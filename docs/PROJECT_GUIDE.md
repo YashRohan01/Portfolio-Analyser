@@ -13,6 +13,8 @@
 7. [Connecting the backend to Supabase Postgres](#7-connecting-the-backend-to-supabase-postgres)
 8. [Is Supabase free forever?](#8-is-supabase-free-forever)
 9. [Things to fix in the current code](#9-things-to-fix-in-the-current-code)
+10. [Database setup: migrations vs manual, and where the schema lives](#10-database-setup-migrations-vs-manual-and-where-the-schema-lives)
+11. [Deployment: Render + Supabase (free)](#11-deployment-render--supabase-free)
 
 ---
 
@@ -49,10 +51,11 @@ Portfolio Analyser/
 ├── backend/                    ← all server-side (Python) code
 │   ├── app/                    ← the actual application package
 │   │   ├── main.py             ← entry point: creates the FastAPI app and attaches routers
+│   │   ├── dependencies.py     ← shared Depends(): DB session, logged-in user, admin check
 │   │   │
 │   │   ├── core/               ← app-wide settings and shared building blocks
 │   │   │   ├── config.py       ← reads .env (DATABASE_URL, secrets, etc.)
-│   │   │   └── security.py     ← password hashing, JWT tokens (later)
+│   │   │   └── security.py     ← password hashing, JWT tokens, admin token check
 │   │   │
 │   │   ├── db/                 ← database connection setup
 │   │   │   ├── session.py      ← engine, SessionLocal, get_db()
@@ -96,12 +99,15 @@ Portfolio Analyser/
 │   ├── data/                   ← local data files (git-ignored)
 │   │   └── nav/                ← NAV history: one CSV per fund, named {scheme_code}.csv
 │   ├── requirements.txt        ← Python dependencies
+│   ├── .python-version         ← Python version Render should use (e.g. 3.12)
 │   ├── .env                    ← YOUR secrets (never commit)
 │   └── .env.example            ← same keys as .env but with dummy values (commit this)
 │
 ├── frontend/                   ← (later) React / Next.js / etc. UI code
 │
 ├── docs/                       ← documentation like this file
+├── .github/
+│   └── workflows/              ← GitHub Actions (daily NAV refresh, Section 11)
 ├── .gitignore                  ← files git should not track
 └── README.md                   ← what the project is + how to run it
 ```
@@ -117,6 +123,7 @@ Portfolio Analyser/
 | `backend/` | Server code | The part that runs on a server, talks to the database and returns JSON. Users never see this code. |
 | `frontend/` | Client code | The part that runs in the user's browser: buttons, charts, pages. It calls the backend's APIs. |
 | `docs/` | Documentation | Notes, designs and guides like this one. |
+| `.github/workflows/` | Automation | Jobs GitHub runs for you on a schedule or on every push (here, the daily NAV refresh). |
 | `README.md` | Project intro | The first thing anyone reads: what the project is and how to run it. |
 | `.gitignore` | Git exclusions | Tells git to ignore files such as `.venv`, `.env` and `__pycache__`. |
 
@@ -127,7 +134,8 @@ Portfolio Analyser/
 | Folder | Holds | Rule of thumb |
 |---|---|---|
 | `main.py` | App creation and router registration | Keep it tiny. It only wires things together. |
-| `core/` | Config and security | Anything the *whole* app needs (settings, secrets, auth helpers). |
+| `core/` | Config and security | Anything the *whole* app needs (settings, secrets, auth helpers). Pure Python: no database, no request objects. |
+| `dependencies.py` | Shared `Depends()` | What endpoints *ask for*: a DB session, the logged-in user, "is this the admin job?". Connects `core/`, `db/` and `models/` for the routers. |
 | `db/` | DB engine and session | The only place that knows *how* to connect to Postgres. |
 | `models/` | **Tables** (SQLAlchemy) | One class = one table. Describes columns, keys and relationships. |
 | `schemas/` | **API data shapes** (Pydantic) | Describes what the client sends and gets back. Validation rules go here. |
@@ -145,6 +153,17 @@ Portfolio Analyser/
 | Example | `Transaction` table with `id`, `user_id`, `units`, … | `TransactionCreate` (what the client sends: no `id`, no `units`) and `TransactionOut` (what you return) |
 
 They look similar but serve different purposes. For example, a password hash lives in the model but must **never** appear in an output schema.
+
+### `core/security.py` vs `dependencies.py`
+
+| | `core/security.py` | `dependencies.py` |
+|---|---|---|
+| Knows about | Only passwords, tokens and settings | The database, models and FastAPI requests |
+| Example | `decode_access_token(token)` → payload or `TokenError` | `get_current_user()` → reads the `Authorization` header, decodes the token, loads the `User` from the DB, returns 401 if anything fails |
+| Used by | `dependencies.py`, `routers/auth.py` | Every router, through `Depends()` / the `CurrentUser`, `DbSession` types |
+| Why separate | Pure functions are easy to test and reuse in scripts | Request-time glue belongs in one shared place, not copied into each router |
+
+Why it isn't in `routers/`: every router needs it. Why it isn't in `core/`: it depends on the database and models, and `core/` must not. On larger projects it's often called `api/deps.py`; the name doesn't matter, but there should be exactly one.
 
 ### Other backend folders
 
@@ -166,6 +185,10 @@ Client (Swagger UI / Postman / later the frontend)
    │  POST /transactions   { scheme_code, amount, txn_date, txn_type }
    ▼
 routers/transactions.py      → receives the request
+   │
+   ▼
+dependencies.py              → Depends(): reads the Bearer token → logged-in user (401 if invalid)
+   │                            and opens a DB session for this request
    │
    ▼
 schemas/transaction.py       → Pydantic validates it (amount > 0? date not in future?)
@@ -384,7 +407,7 @@ Supabase is a hosted **PostgreSQL** database with extra features. Your backend c
 ### Step 1: Create the project
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**.
-2. Pick a **region close to you** (for India: *Mumbai / ap-south-1*). This lowers latency.
+2. Pick a **region close to where the backend runs**. If you deploy on Render (Section 11), choose **Singapore**, because that's Render's closest region to India and the app and database should sit in the same region. For a dev-only project, Mumbai is also fine.
 3. Set a **database password**. Save it in a password manager, because you need it in the connection string.
    - A password with only letters and numbers is easiest. Characters like `@`, `#`, `/` or `:` must be URL-encoded in the connection string (for example, `@` becomes `%40`), or the connection fails.
 4. Wait about 2 minutes for the project to start.
@@ -446,6 +469,8 @@ alembic upgrade head
 
 Always open the generated migration file and read it before running `upgrade`. Autogenerate is good but not perfect.
 
+See **Section 10** for the full workflow, what autogenerate misses, and why you shouldn't create tables by hand in the dashboard.
+
 ### Step 5: Verify
 
 - Supabase dashboard → **Table Editor**: your tables should appear under the `public` schema.
@@ -472,7 +497,7 @@ Always open the generated migration file and read it before running `upgrade`. A
 | Limit | Free plan | What it means for this project |
 |---|---|---|
 | Database size | **500 MB** per project | Plenty, because NAV history is kept in CSV files, not the database (see below). |
-| Active projects | **2** | Enough for one dev project and one spare. |
+| Active projects | **2** | Exactly enough for one **dev** and one **prod** project (Section 10). |
 | Inactivity pause | Paused after **1 week** of no activity | Your app stops working until you click **Restore** in the dashboard. Data is kept. |
 | Automatic backups | **Not included** | Take your own backups (see below). |
 | Egress (data out) | ~5 GB / month | Fine for personal use. |
@@ -518,10 +543,245 @@ These are problems found in the current files. They are listed here only. Nothin
 
 ---
 
+## 10. Database setup: migrations vs manual, and where the schema lives
+
+### Short answer
+
+**Use Alembic migrations. Don't create or change tables by hand in the Supabase dashboard.**
+
+|  | Manually in Supabase (Table Editor / SQL Editor) | Alembic migrations |
+|---|---|---|
+| Speed for the first table | Fastest: click and done | A bit slower: write the model, generate, apply |
+| Record of what changed | None. The only record is the live database. | Every change is a numbered file in git |
+| Second database (dev → prod) | Repeat every click by hand and hope nothing is missed | Run one command against the other database |
+| Starting over / rebuilding | Rebuild from memory | Run `alembic upgrade head` on an empty database |
+| Python models match the DB? | Easily drift apart, causing confusing errors | Models and DB move together |
+| Undoing a change | Hard | `alembic downgrade -1` |
+
+Use the dashboard only for **looking** at data and running read-only queries. Use migrations for **changing** the structure.
+
+### Where the ultimate schema lives
+
+The schema lives **in your code, in git**. The Supabase database is just the result of applying it.
+
+```
+backend/app/models/*.py        ← 1. SOURCE OF TRUTH: what the schema should be
+          │  alembic revision --autogenerate
+          ▼
+backend/alembic/versions/*.py  ← 2. HISTORY: the ordered steps that build it
+          │  alembic upgrade head
+          ▼
+Supabase DEV database          ← 3. RESULT (test here first)
+          │  same command, prod DATABASE_URL
+          ▼
+Supabase PROD database         ← 3. RESULT (live app)
+```
+
+| Where | Role | In git? |
+|---|---|---|
+| `backend/app/models/` | **The schema.** Tables, columns, keys and constraints, as Python classes. | ✅ Yes |
+| `backend/alembic/versions/` | **How to get there.** Running them all in order on an empty DB gives the current schema. | ✅ Yes |
+| `alembic_version` table in each DB | Records which migration that database is on | — (lives in the DB) |
+| Supabase databases | The result. Never edit their structure directly. | ❌ No |
+| ER diagram (Section 6) | A picture for humans. Update it when models change. | ✅ Yes (this doc) |
+| `docs/schema.sql` (optional) | A read-only snapshot for browsing, made with `pg_dump --schema-only`. Not used to build anything. | ✅ Optional |
+
+### One-time setup
+
+1. Create **two** Supabase projects (the free plan allows 2 active): `portfolio-dev` and `portfolio-prod`.
+2. Put the **dev** connection string in your local `.env`. The prod one goes only into Render (Section 11).
+3. Run `alembic init alembic` inside `backend/`.
+4. Edit `alembic/env.py` so it reads `DATABASE_URL` from the environment and uses `Base.metadata` with all models imported. Don't put the URL in `alembic.ini`, because that file is committed.
+5. Write the models, then generate and apply the first migration (steps below).
+6. Check the tables in the dev project's **Table Editor**.
+
+### Every time you change the schema
+
+1. Change the model in `backend/app/models/`.
+2. Generate a migration:
+
+   ```powershell
+   alembic revision --autogenerate -m "add status to sips"
+   ```
+
+3. **Open the new file in `alembic/versions/` and read it.** Fix anything autogenerate got wrong (see the list below).
+4. Apply it to dev:
+
+   ```powershell
+   alembic upgrade head
+   ```
+
+5. Test the APIs against dev.
+6. Commit the model change **and** the migration file together.
+7. Deploy. Prod is upgraded automatically on startup (Section 11), or you can run the same command with the prod URL.
+
+### What autogenerate misses (add these by hand in the migration file)
+
+| Change | What happens | What to do |
+|---|---|---|
+| `CHECK` constraints (for example, `amount > 0`) | Not detected | Add the create/drop constraint lines to the migration yourself |
+| Renaming a table or column | Seen as "drop old + add new", which **deletes the data** | Replace with a rename operation |
+| Enabling Row Level Security (Section 7, Step 6) | Not detected | Add an `ALTER TABLE … ENABLE ROW LEVEL SECURITY` statement for each new table |
+| Postgres enum changes, some server defaults | Not always detected | Check the file and edit as needed |
+
+### Rules
+
+- **Never edit a migration that has already run on prod.** Write a new one instead.
+- **Never change table structure in the Supabase dashboard.** If you experimented there, either undo it or copy the change into the models and generate a migration.
+- **Use one migration tool only.** Supabase has its own CLI migrations (`supabase/migrations/*.sql`). Don't use them alongside Alembic. For a Python backend, stick with Alembic.
+- **Migrations are for structure, not data.** Loading the fund list (`/mf/sync`) or NAV CSVs is done by scripts or endpoints, not by migrations.
+- Autogenerate only looks at the `public` schema by default. That's what you want: Supabase's own `auth` and `storage` schemas should be left alone.
+
+---
+
+## 11. Deployment: Render + Supabase (free)
+
+### Overall picture
+
+```
+                    git push
+   Your laptop ─────────────────► GitHub repo
+                                     │  auto-deploy on push to main
+                                     ▼
+                              Render (free web service)
+                              FastAPI app
+                               │         │            │
+             session pooler ◄──┘         │            └──► mfapi.in
+                     │            private bucket            (only if a CSV is
+                     ▼                   ▼                    missing in the bucket)
+        Supabase PROD Postgres   Supabase Storage
+        (tables)                 bucket "nav-csv"
+                                 ({scheme_code}.csv)
+
+   GitHub Actions (daily schedule) ──► POST /admin/refresh-navs on Render
+   (refreshes NAVs, wakes Render, keeps Supabase from pausing)
+```
+
+| Piece | Job | Free-tier notes |
+|---|---|---|
+| **Render** web service | Runs FastAPI | About 750 hours/month. Sleeps after about 15 min idle, and the first request then takes about a minute. The disk is wiped on every restart, sleep or redeploy. |
+| **Supabase Postgres** (prod project) | All tables | 500 MB |
+| **Supabase Storage** bucket | NAV CSVs that survive Render's disk wipes | About 1 GB of file storage on free (check the pricing page) |
+| **GitHub Actions** | Daily NAV refresh trigger | Free minutes. Scheduled workflows are turned off after **60 days without repo activity** in public repos. |
+
+### Step 1: Prepare the repo
+
+- [ ] Restructure into `backend/` (Section 2) and fix the Section 9 issues.
+- [ ] `requirements.txt` has pinned versions and `python-dotenv` (not `dotenv`).
+- [ ] Add a `.python-version` file in `backend/` with your Python version (`3.12`, since your local `.pyc` files are 3.12). Render reads it. Without it, Render picks its own default.
+- [ ] Add a `GET /health` endpoint that returns 200. Render uses it to check that the app is up.
+- [ ] `.env.example` lists every variable from the table in Step 4.
+- [ ] `.env`, `data/`, `.venv/` and `__pycache__/` are git-ignored.
+- [ ] Push to GitHub. The repo can be private.
+
+### Step 2: Supabase prod project
+
+1. Create the **prod** project. **Region:** Render's closest region to India is **Singapore**, so create the prod Supabase project in **Singapore** too. Keeping the app and the database in the same region matters more than the distance to the user, because every API call makes several DB queries.
+2. Copy the **Session pooler** connection string (Section 7, Step 2). It goes into Render as `DATABASE_URL`.
+3. **Storage → New bucket** → name it `nav-csv` → keep it **private** (not public).
+4. **Project Settings → API**: copy the **Project URL** and the **service_role** key. The backend uses them to read and write the bucket. The service_role key bypasses all security, so it goes only into Render's environment variables, never into code, git or a frontend.
+5. Enable RLS on all tables, or turn off the Data API (Section 7, Step 6).
+
+> To talk to the bucket from Python, you can use the official `supabase` Python package (its storage client) or plain HTTP calls to Supabase's Storage API. Either works. Pick one when you get there.
+
+### Step 3: How NAV CSVs work in production
+
+When the backend needs a fund's NAVs, it checks these in order:
+
+1. **Render's local disk** (`data/nav/{scheme_code}.csv`). Fastest, but disappears whenever Render restarts or sleeps.
+2. **The Supabase bucket** (`nav-csv/{scheme_code}.csv`). Download it and save a local copy.
+3. **mfapi.in.** Download the full history, convert it (Section 6.1), **upload it to the bucket**, then save a local copy.
+
+The **daily refresh** (`POST /admin/refresh-navs`):
+
+- For every fund in `holdings`, gets the latest NAV from mfapi, adds it to the CSV, uploads the CSV to the bucket, and updates `mutual_funds.latest_nav`.
+- Is protected by a secret: the request must send a header matching the `ADMIN_TOKEN` environment variable. Without it, anyone could trigger it.
+- Should return quickly (`202 Accepted`) and do the work in the background, so the GitHub Actions call doesn't time out once you have many funds.
+
+### Step 4: Create the Render web service
+
+Render dashboard → **New → Web Service** → connect your GitHub repo.
+
+| Setting | Value |
+|---|---|
+| Name | `portfolio-analyser-api` (this becomes part of the URL) |
+| Region | **Singapore** (same as Supabase prod) |
+| Branch | `main` |
+| Root Directory | `backend` |
+| Runtime | Python |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Instance Type | **Free** |
+| Health Check Path | `/health` |
+| Auto-Deploy | On (deploys on every push to `main`) |
+
+**Why the start command runs migrations:** every deploy brings the prod database up to date before the app starts. Render also has a separate "pre-deploy command" setting, but it may need a paid plan, so the start command is the free way to do it. If a migration fails, the app doesn't start, which is what you want.
+
+**Environment variables** (Render → your service → **Environment**):
+
+| Key | Value |
+|---|---|
+| `DATABASE_URL` | Supabase **prod** session pooler URI, with `?sslmode=require` |
+| `SUPABASE_URL` | Prod Project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Prod service_role key |
+| `NAV_BUCKET` | `nav-csv` |
+| `ADMIN_TOKEN` | A long random string you generate |
+| `JWT_SECRET` | (later, for auth) another long random string |
+
+### Step 5: Daily refresh with GitHub Actions
+
+1. In GitHub → repo → **Settings → Secrets and variables → Actions**, add:
+   - `API_BASE_URL`: your Render URL (for example, `https://portfolio-analyser-api.onrender.com`)
+   - `ADMIN_TOKEN`: the same value as on Render
+2. Add a workflow file at `.github/workflows/daily-nav-refresh.yml` (at the **repo root**, not inside `backend/`) that:
+   - runs on a `schedule` **and** `workflow_dispatch` (so you can also trigger it by hand)
+   - calls `POST $API_BASE_URL/admin/refresh-navs` with the `ADMIN_TOKEN` header
+   - uses a long timeout and a couple of retries, because Render may need about a minute to wake up
+3. **Timing:** fund houses publish NAVs by about 11 PM IST, and mfapi updates after that. Schedule the job for about **2:00 AM IST**. GitHub schedules are in **UTC**, so that's `30 20 * * *` (20:30 UTC). GitHub can start scheduled jobs late, sometimes by many minutes, which is fine here.
+4. Push a commit at least every couple of months, or GitHub may turn off the schedule. GitHub emails you before it does.
+
+### Step 6: Deploy and verify
+
+1. Push to `main` → Render builds → the start command runs migrations → the app starts.
+2. Open `https://<your-app>.onrender.com/health` → should return 200.
+3. Open `https://<your-app>.onrender.com/docs` → Swagger UI works against prod.
+4. Supabase prod → **Table Editor**: tables exist, and `alembic_version` shows the latest migration.
+5. Run the workflow by hand (**Actions → Daily NAV refresh → Run workflow**) → check that CSVs appear in the `nav-csv` bucket and `latest_nav` has updated.
+6. Add one test transaction in prod → check that its NAV and units are correct, then delete it.
+
+### Day-to-day workflow after the first deploy
+
+```
+change code / models
+   → alembic revision --autogenerate + review the file   (if the schema changed)
+   → alembic upgrade head on DEV, test locally
+   → commit + push to main
+   → Render redeploys and upgrades PROD automatically
+   → check /health and Render logs
+```
+
+### Free-tier limits to remember
+
+| Limit | Effect | Workaround |
+|---|---|---|
+| Render sleeps after ~15 min idle | First request after that takes about a minute | Fine for personal use. The daily job wakes it once a day. |
+| Render disk is wiped on restart/sleep | Local CSV copies disappear | Bucket and mfapi fallback (Step 3) |
+| Supabase pauses after 1 week of no activity | API returns DB errors | The daily job counts as activity. If it does pause, click **Restore**. |
+| No Supabase automatic backups | Data loss risk | `pg_dump` the prod DB now and then (Section 8) |
+| GitHub stops schedules after 60 days with no activity | Daily refresh stops silently | Push something now and then, and watch for GitHub's warning email |
+| Free terms change | Something might start costing money | Re-check the Render and Supabase pricing pages every few months |
+
+When the frontend comes later, you'll also need to allow its URL in FastAPI's CORS settings, and the frontend gets deployed separately (for example, on Vercel or Netlify).
+
+---
+
 ## Sources
 
 - [Supabase pricing](https://supabase.com/pricing)
 - [Supabase: Connect to your database](https://supabase.com/docs/guides/database/connecting-to-postgres)
 - [Supabase: Using SQLAlchemy with Supabase](https://supabase.com/docs/guides/troubleshooting/using-sqlalchemy-with-supabase-FUqebT)
 - [Supabase: Supavisor FAQ](https://supabase.com/docs/guides/troubleshooting/supavisor-faq-YyP5tI)
+- [Render: FastAPI hosting](https://render.com/hosting/fastapi)
+- [Alembic: what autogenerate detects](https://alembic.sqlalchemy.org/en/latest/autogenerate.html#what-does-autogenerate-detect-and-what-does-it-not-detect)
+- [GitHub Actions: scheduled workflows](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule)
 - [mfapi.in](https://www.mfapi.in/)
