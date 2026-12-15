@@ -16,9 +16,9 @@ from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from app.core.security import TokenError, decode_access_token, verify_admin_token
-from app.database import get_db
-from app.models.users import Users
+from core.security import TokenError, decode_access_token, verify_admin_token
+from database import get_db
+from models.users import Users
 
 # The login endpoint must exist at this path and accept form data.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -31,10 +31,7 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 # ---------- Logged-in user ----------
 
-def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
-    db: DbSession,
-) -> Users:
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)],db: DbSession,) -> Users:
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -43,6 +40,7 @@ def get_current_user(
     try:
         payload = decode_access_token(token)
         user_id = int(payload["sub"])
+        print(user_id)
     except (TokenError, KeyError, ValueError):
         raise credentials_error
 
