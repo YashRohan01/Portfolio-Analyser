@@ -13,6 +13,8 @@ import requests
 from dotenv import load_dotenv
 from psycopg2.extras import execute_values
 
+from update_nav_history import PROGRESS_FILE, update_history
+
 AMFI_URL = "https://www.amfiindia.com/spages/NAVAll.txt"
 MIN_FUNDS = 10000
 
@@ -102,6 +104,9 @@ def main() -> None:
 
     changed = save_navs(database_url, funds)
     print(f"Read {len(funds)} funds from AMFI, added or updated {changed}")
+
+    if PROGRESS_FILE.exists():
+        print(f"Added {update_history()} NAVs to the history files")
 
 
 if __name__ == "__main__":
