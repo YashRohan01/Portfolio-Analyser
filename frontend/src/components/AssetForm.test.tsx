@@ -28,6 +28,7 @@ const kind = (more: Partial<AssetKind>): AssetKind => ({
   unit: null,
   entry_kinds: [],
   labels: [],
+  retired: false,
   fields: [
     field("amount", "Amount deposited (₹)", "money", { required: true }),
     field("start_date", "Bought on", "past_date", { required: true }),
@@ -55,7 +56,7 @@ const EPF = kind({
   entry_kinds: ["DEPOSIT", "WITHDRAW", "VALUE", "RATE"],
   labels: ["Your share", "Employer's share"],
 });
-const ASSET = { id: 7, name: "My asset", maturity_date: null, maturity_value: null } as Asset;
+const ASSET = { id: 7, name: "My asset", maturity_date: null, maturity_value: null, account_id: null } as Asset;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -84,6 +85,7 @@ test("narrows the types, fills in the official rate and saves the answers", asyn
   expect(sent.find((item) => item.call === "POST /investments")?.body).toEqual({
     type: "NSC",
     values: { amount: "10000", start_date: "2023-06-01", rate: "7.7", notes: null },
+    account_id: null,
   });
 });
 
@@ -96,6 +98,8 @@ test("never replaces a rate that was typed", async () => {
   expect(screen.getByLabelText("Interest rate")).toHaveValue(9);
 });
 
+const posted = (sent: ReturnType<typeof fakeApi>) => sent.filter((item) => item.call.startsWith("POST")).map((item) => item.body);
+
 test("a sale of gold sends quantity, price and charges", async () => {
   const sent = fakeApi({ "POST /investments/7/entries": null });
   show(<EntryForm asset={ASSET} kind={GOLD} onClose={vi.fn()} />);
@@ -105,8 +109,8 @@ test("a sale of gold sends quantity, price and charges", async () => {
   await userEvent.type(screen.getByLabelText("Charges (₹), optional"), "100");
   expect(screen.getByText("₹11,900.00")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save entry" }));
-  await waitFor(() => expect(sent).toHaveLength(1));
-  expect(sent[0].body).toMatchObject({ kind: "SELL", quantity: "2", price: "6000", charges: "100", amount: null, monthly: false });
+  await waitFor(() => expect(posted(sent)).toHaveLength(1));
+  expect(posted(sent)[0]).toMatchObject({ kind: "SELL", quantity: "2", price: "6000", charges: "100", amount: null, monthly: false });
 });
 
 test("a monthly contribution keeps its share, and a new rate drops both", async () => {
@@ -116,14 +120,14 @@ test("a monthly contribution keeps its share, and a new rate drops both", async 
   await userEvent.selectOptions(screen.getByLabelText("Whose share?"), "Employer's share");
   await userEvent.click(screen.getByLabelText("Repeat every month"));
   await userEvent.click(screen.getByRole("button", { name: "Save entry" }));
-  await waitFor(() => expect(sent).toHaveLength(1));
-  expect(sent[0].body).toMatchObject({ kind: "DEPOSIT", amount: "1800", label: "Employer's share", monthly: true, until: null });
+  await waitFor(() => expect(posted(sent)).toHaveLength(1));
+  expect(posted(sent)[0]).toMatchObject({ kind: "DEPOSIT", amount: "1800", label: "Employer's share", monthly: true, until: null });
 
   await userEvent.click(screen.getByRole("button", { name: "New rate" }));
   await userEvent.type(screen.getByLabelText("Interest rate (% a year)"), "8");
   await userEvent.click(screen.getByRole("button", { name: "Save entry" }));
-  await waitFor(() => expect(sent).toHaveLength(2));
-  expect(sent[1].body).toMatchObject({ kind: "RATE", rate: "8", amount: null, label: null, monthly: false });
+  await waitFor(() => expect(posted(sent)).toHaveLength(2));
+  expect(posted(sent)[1]).toMatchObject({ kind: "RATE", rate: "8", amount: null, label: null, monthly: false });
 });
 
 test("closing something that matured suggests the maturity date and amount", () => {

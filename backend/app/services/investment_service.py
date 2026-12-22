@@ -23,6 +23,7 @@ from app.schemas.investments import (
     FieldOut,
     InterestPage,
     InterestStep,
+    InvestmentChange,
     InvestmentOut,
     OptionOut,
     PayoutOut,
@@ -31,8 +32,8 @@ from app.schemas.investments import (
 )
 from app.schemas.pages import PageRequest, cut
 from app.schemas.portfolio import UpcomingOut
-from app.services import world_price_service
-from app.services.contracts import Position, Snapshot
+from app.services import account_service, world_price_service
+from app.services.contracts import AccountMovement, DuePayment, Position, Snapshot
 from app.services.investment_types import (
     ACCOUNT,
     ENTRY_KINDS,
@@ -51,6 +52,8 @@ from app.utils.dates import today
 ASSET_TYPE = "INVESTMENT"
 ZERO = Decimal(0)
 SOON = timedelta(days=60)
+BALANCE_SO_FAR = "Balance so far"
+SAVINGS = "SAVINGS_ACCOUNT"
 
 COLUMNS = (
     "name",
@@ -109,6 +112,7 @@ def types() -> list[TypeOut]:
                 for question in item.fields
             ],
             rates=[RatePoint(since=since, rate=rate) for since, rate in item.rates],
+            retired=item.retired,
         )
         for item in TYPES.values()
     ]
@@ -241,7 +245,7 @@ def _opening_entries(kind: InvestmentType, answers: dict) -> list[InvestmentEntr
         if since is None:
             raise InvalidRequest("Enter the date of the balance")
         entries.append(
-            InvestmentEntries(kind="DEPOSIT", entry_date=since, amount=answers["balance"], label="Balance so far")
+            InvestmentEntries(kind="DEPOSIT", entry_date=since, amount=answers["balance"], label=BALANCE_SO_FAR)
         )
         since = occurrence(since, 1, "MONTH", 1)
     shares = [(answers.get("monthly_amount"), kind.labels[0] if kind.labels else None)]
@@ -291,12 +295,15 @@ def _check(db: Session, investment: Investments) -> None:
         raise Conflict(f"On {exc.on:%d %b %Y} this takes out {wanted}, but only {held} is there by then.") from exc
 
 
-def add(db: Session, user_id: int, key: str, values: dict[str, str | None]) -> int:
+def add(db: Session, user_id: int, key: str, values: dict[str, str | None], account_id: int | None = None) -> int:
     kind = TYPES.get(key)
     if kind is None:
         raise NotFound("Unknown type of investment")
+    if kind.retired:
+        raise InvalidRequest("Add your savings account under Accounts")
+    account_service.check_link(db, user_id, account_id)
     answers = _answers(kind, values, opening=True)
-    investment = Investments(user_id=user_id, type=key)
+    investment = Investments(user_id=user_id, type=key, account_id=account_id)
     _fill(investment, kind, answers)
     entries = _opening_entries(kind, answers)
     if kind.world:
@@ -374,11 +381,14 @@ def interest_steps(db: Session, user_id: int, investment_id: int, paging: PageRe
     return InterestPage(total=page.total, items=page.items, rules=_rule(investment, kind))
 
 
-def change(db: Session, user_id: int, investment_id: int, values: dict[str, str | None]) -> None:
+def change(db: Session, user_id: int, investment_id: int, details: InvestmentChange) -> None:
     lock_user(db, user_id)
     investment = _get(db, user_id, investment_id)
     kind = TYPES[investment.type]
-    _fill(investment, kind, _answers(kind, values, opening=False))
+    if "account_id" in details.model_fields_set:
+        account_service.check_link(db, user_id, details.account_id, investment.account_id)
+        investment.account_id = details.account_id
+    _fill(investment, kind, _answers(kind, details.values, opening=False))
     _check(db, investment)
     db.commit()
 
@@ -394,18 +404,41 @@ def close(db: Session, user_id: int, investment_id: int, details: ClosingIn) -> 
     investment = _get(db, user_id, investment_id)
     if TYPES[investment.type].method == UNITS:
         raise InvalidRequest("Record a sale instead")
+    if investment.moved_to_id is not None:
+        raise Conflict("This was moved to Accounts")
+    account_service.check_link(db, user_id, details.account_id, investment.closed_account_id)
     investment.closed_on, investment.closed_amount = details.closed_on, details.amount
+    investment.closed_account_id = details.account_id
     _check(db, investment)
     db.commit()
 
 
 def reopen(db: Session, user_id: int, investment_id: int) -> None:
     investment = _get(db, user_id, investment_id)
-    investment.closed_on = investment.closed_amount = None
+    if investment.moved_to_id is not None:
+        raise Conflict("This was moved to Accounts, so it can't be opened again here")
+    investment.closed_on = investment.closed_amount = investment.closed_account_id = None
     db.commit()
 
 
-def _fill_entry(entry: InvestmentEntries, investment: Investments, details: EntryIn) -> None:
+def move_to_accounts(db: Session, user_id: int, investment_id: int) -> int:
+    """Turn a savings account into one of the accounts, starting today with what is in it.
+
+    The old record stays, closed, so the past of the portfolio doesn't change and nothing is counted twice.
+    """
+    lock_user(db, user_id)
+    investment = _get(db, user_id, investment_id)
+    if investment.type != SAVINGS or investment.closed_on is not None:
+        raise InvalidRequest("Only an open savings account can be moved to Accounts")
+    value = value_of(investment, _entries(db, investment.id), {}).value.quantize(Decimal("0.01"))
+    account_id = account_service.add_moved(db, user_id, investment.name, investment.institution, value)
+    investment.closed_on, investment.closed_amount, investment.moved_to_id = today(), value, account_id
+    _check(db, investment)
+    db.commit()
+    return account_id
+
+
+def _fill_entry(db: Session, entry: InvestmentEntries, investment: Investments, details: EntryIn) -> None:
     kind = TYPES[investment.type]
     if details.kind not in ENTRY_KINDS[kind.method]:
         raise InvalidRequest(f"{kind.name} can't have this kind of entry")
@@ -413,6 +446,7 @@ def _fill_entry(entry: InvestmentEntries, investment: Investments, details: Entr
         raise InvalidRequest("Enter the price per unit" if kind.method == UNITS else "Enter the total value")
     if details.label and details.label not in kind.labels:
         raise InvalidRequest("Unknown kind of contribution")
+    account_service.check_link(db, investment.user_id, details.account_id, entry.account_id)
     for name, value in details.model_dump().items():
         setattr(entry, name, value)
 
@@ -421,7 +455,7 @@ def add_entry(db: Session, user_id: int, investment_id: int, details: EntryIn) -
     lock_user(db, user_id)
     investment = _get(db, user_id, investment_id)
     entry = InvestmentEntries(investment_id=investment.id)
-    _fill_entry(entry, investment, details)
+    _fill_entry(db, entry, investment, details)
     db.add(entry)
     _check(db, investment)
     db.commit()
@@ -437,7 +471,7 @@ def _get_entry(db: Session, investment: Investments, entry_id: int) -> Investmen
 def change_entry(db: Session, user_id: int, investment_id: int, entry_id: int, details: EntryIn) -> None:
     lock_user(db, user_id)
     investment = _get(db, user_id, investment_id)
-    _fill_entry(_get_entry(db, investment, entry_id), investment, details)
+    _fill_entry(db, _get_entry(db, investment, entry_id), investment, details)
     _check(db, investment)
     db.commit()
 
@@ -453,7 +487,7 @@ def delete_entry(db: Session, user_id: int, investment_id: int, entry_id: int) -
 # ---------- Reading ----------
 
 
-def _all(db: Session, user_id: int) -> list[tuple[Investments, Valuation]]:
+def _all(db: Session, user_id: int) -> list[tuple[Investments, Valuation, list[InvestmentEntries]]]:
     investments = list(
         db.scalars(select(Investments).where(Investments.user_id == user_id).order_by(Investments.name, Investments.id))
     )
@@ -462,7 +496,7 @@ def _all(db: Session, user_id: int) -> list[tuple[Investments, Valuation]]:
     for entry in db.scalars(select(InvestmentEntries).where(InvestmentEntries.investment_id.in_(ids))):
         entries[entry.investment_id].append(entry)
     world = _world(db, investments)
-    return [(item, value_of(item, entries[item.id], world)) for item in investments]
+    return [(item, value_of(item, entries[item.id], world), entries[item.id]) for item in investments]
 
 
 def _world(db: Session, investments: list[Investments]):
@@ -471,7 +505,7 @@ def _world(db: Session, investments: list[Investments]):
 
 def positions(db: Session, user_id: int) -> list[Position]:
     # An account without any money in it yet has nothing to add to the portfolio
-    return [_position(investment, valued) for investment, valued in _all(db, user_id) if valued.flows]
+    return [_position(investment, valued) for investment, valued, _ in _all(db, user_id) if valued.flows]
 
 
 def _position(investment: Investments, valued: Valuation) -> Position:
@@ -534,6 +568,9 @@ def detail(db: Session, user_id: int, investment_id: int) -> InvestmentOut:
         maturity_date=investment.maturity_date,
         closed_on=investment.closed_on,
         closed_amount=investment.closed_amount,
+        account_id=investment.account_id,
+        closed_account_id=investment.closed_account_id,
+        moved_to_id=investment.moved_to_id,
         values=_values(investment, kind),
         invested=valued.invested,
         value=valued.value,
@@ -564,7 +601,7 @@ def detail(db: Session, user_id: int, investment_id: int) -> InvestmentOut:
 def upcoming(db: Session, user_id: int) -> list[UpcomingOut]:
     """Maturities, instalments and interest in the next 60 days, and what has matured but is still open."""
     result = []
-    for investment, valued in _all(db, user_id):
+    for investment, valued, _ in _all(db, user_id):
         if investment.closed_on or not valued.value:
             continue
         found = [
@@ -586,3 +623,48 @@ def upcoming(db: Session, user_id: int) -> list[UpcomingOut]:
             if on and on <= today() + SOON
         ]
     return result
+
+
+def _is_from_outside(entry: InvestmentEntries, kind: InvestmentType) -> bool:
+    """Money that never was in one of the user's accounts: an old balance, or the employer's share."""
+    return entry.label == BALANCE_SO_FAR or entry.label in kind.labels[1:]
+
+
+def movements(db: Session, user_id: int) -> list[AccountMovement]:
+    """What was paid in from the user's accounts, and the interest, sales and maturities that came back."""
+    result = []
+    for investment, valued, known in _all(db, user_id):
+        kind, entries = TYPES[investment.type], {item.id: item for item in known}
+        for flow in valued.flows:
+            account_id, entry = investment.account_id, entries.get(flow.entry_id)
+            if flow.is_closing:
+                account_id = None if investment.moved_to_id else investment.closed_account_id or account_id
+            elif entry is not None:
+                account_id = None if _is_from_outside(entry, kind) else entry.account_id or account_id
+            if account_id is None or not flow.amount:
+                continue
+            label = f"{'Into' if flow.amount > 0 else 'From'} {investment.name}"
+            ref = str(investment.id)
+            result.append(
+                AccountMovement(account_id, flow.on, -flow.amount, label, ASSET_TYPE, ref, flow.entry_id or 0)
+            )
+    return result
+
+
+def instalments_until(db: Session, user_id: int, until: date) -> list[DuePayment]:
+    """Instalments of recurring deposits from today on."""
+    return [
+        DuePayment(str(item.id), item.name, valued.next_instalment, item.amount, item.account_id)
+        for item, valued, _ in _all(db, user_id)
+        if valued.next_instalment and today() <= valued.next_instalment <= until
+    ]
+
+
+def savings_to_move(db: Session, user_id: int) -> list[Investments]:
+    return list(
+        db.scalars(
+            select(Investments).where(
+                Investments.user_id == user_id, Investments.type == SAVINGS, Investments.closed_on.is_(None)
+            )
+        )
+    )

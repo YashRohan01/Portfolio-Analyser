@@ -41,6 +41,9 @@ class Investments(Base):
     details = Column(JSON, nullable=False, server_default="{}")  # facts that change no calculation
     closed_on = Column(Date)
     closed_amount = Column(MONEY)
+    account_id = Column(Integer, ForeignKey("accounts.id"))  # paid from, and where its interest goes
+    closed_account_id = Column(Integer, ForeignKey("accounts.id"))  # where the money went if not the same account
+    moved_to_id = Column(Integer, ForeignKey("accounts.id"))  # a savings account that became one of the accounts
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -72,6 +75,7 @@ class InvestmentEntries(Base):
     label = Column(String)  # such as "Employer's share"
     monthly = Column(Boolean, nullable=False, server_default="false")  # repeats on the same day every month
     until = Column(Date)  # last day of a monthly entry, empty while it goes on
+    account_id = Column(Integer, ForeignKey("accounts.id"))  # when it differs from the investment's
 
 
 class WorldPrices(Base):

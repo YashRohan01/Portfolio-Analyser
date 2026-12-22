@@ -35,6 +35,7 @@ test("finds a stock, offers its closing price and adds the charges to the cost",
     quantity: 10,
     price: "100.5",
     charges: "20",
+    account_id: null,
   });
 });
 

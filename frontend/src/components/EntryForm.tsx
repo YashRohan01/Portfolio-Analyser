@@ -3,6 +3,7 @@ import { useState } from "react";
 import { type Asset, type AssetKind, assetsApi, type Entry, type EntryKind, type Method } from "../api/assets";
 import { rupeesExact, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { useAccountChoice } from "./AccountField";
 import { Segments } from "./Segments";
 import { Dialog, Field } from "./ui";
 
@@ -27,6 +28,14 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
   const [monthly, setMonthly] = useState(existing?.monthly ?? false);
   const [until, setUntil] = useState(existing?.until ?? "");
 
+  // Rates and values move no money, and the employer's share never was in an account of the user
+  const isPaid = kind !== "RATE" && kind !== "VALUE" && !(kind === "DEPOSIT" && type.labels.indexOf(label) > 0);
+  const fromSalary = type.labels.length > 0 && asset.account_id === null;
+  const account = useAccountChoice({
+    saved: existing ? (existing.account_id ?? asset.account_id) : undefined,
+    start: fromSalary ? null : (asset.account_id ?? undefined),
+    without: fromSalary ? "None, it was taken from my salary" : undefined,
+  });
   const trade = kind === "BUY" || kind === "SELL";
   const perUnit = trade || (kind === "VALUE" && type.method === "UNITS");
   const repeats = kind === "DEPOSIT" || kind === "INCOME";
@@ -44,6 +53,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
         label: kind === "DEPOSIT" && type.labels.includes(label) ? label : null,
         monthly: repeats && monthly,
         until: repeats && monthly && until ? until : null,
+        account_id: isPaid ? account.id : null,
       }),
     onClose,
     existing ? "Entry changed" : "Entry added",
@@ -118,6 +128,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
             </Field>
           )}
         </div>
+        {isPaid && account.field(kind === "DEPOSIT" || kind === "BUY" ? "Paid from" : "Paid into", { date })}
         {repeats && (
           <label className="check">
             <input type="checkbox" checked={monthly} onChange={(event) => setMonthly(event.target.checked)} />

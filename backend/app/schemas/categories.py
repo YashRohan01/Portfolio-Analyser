@@ -1,0 +1,65 @@
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, StringConstraints, model_validator
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+CategoryKind = Literal["EXPENSE", "INCOME"]
+ApplyTo = Literal["NONE", "UNCATEGORISED", "ALL"]
+
+
+class CategoryIn(BaseModel):
+    kind: CategoryKind = "EXPENSE"
+    name: Name
+
+
+class CategoryChange(BaseModel):
+    name: Name | None = None
+    is_hidden: bool | None = None
+
+
+class CategoryOut(BaseModel):
+    id: int
+    key: str | None
+    kind: CategoryKind
+    name: str
+    is_hidden: bool
+
+
+class SuggestionOut(BaseModel):
+    category_id: int | None
+    # Where it came from. ASK means the user wants to be asked every time, UNKNOWN that nothing fits yet.
+    reason: Literal["REMEMBERED", "KEYWORD", "MERCHANT", "WORDS", "ASK", "UNKNOWN"]
+
+
+class RuleIn(BaseModel):
+    kind: CategoryKind = "EXPENSE"
+    match: Literal["PAYEE", "KEYWORD"]
+    text: Name
+    category_id: int | None = None  # empty = ask each time
+    # Which past transactions to put in the category as well
+    apply_to: ApplyTo = "NONE"
+
+    @model_validator(mode="after")
+    def keyword_needs_category(self):
+        if self.match == "KEYWORD" and self.category_id is None:
+            raise ValueError("Choose the category for this word")
+        return self
+
+
+class RuleOut(BaseModel):
+    id: int
+    kind: CategoryKind
+    match: Literal["PAYEE", "KEYWORD"]
+    text: str
+    category_id: int | None
+    category_name: str | None
+    used: int  # past transactions it fits
+
+
+class RulePage(BaseModel):
+    total: int
+    items: list[RuleOut]
+
+
+class RuleSaved(RuleOut):
+    changed: int  # past transactions that were moved to the category

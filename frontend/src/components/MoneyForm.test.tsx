@@ -1,0 +1,178 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Account } from "../api/accounts";
+import { saveTurn } from "../lib/turn";
+import { fakeApi, show } from "../test/render";
+import { MoneyForm } from "./MoneyForm";
+
+const account = (id: number, name: string, more: Partial<Account> = {}): Account => ({
+  id,
+  name,
+  type: "SAVINGS",
+  bank: null,
+  last4: null,
+  upi_ids: [],
+  opening_balance: "0",
+  opened_on: "2024-01-01",
+  low_balance: null,
+  credit_limit: null,
+  statement_day: null,
+  due_day: null,
+  closed_on: null,
+  balance: "3200.00",
+  available: "3200.00",
+  next_due: null,
+  is_low: false,
+  last_used: false,
+  ...more,
+});
+
+const CATEGORIES = [
+  { id: 1, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false },
+  { id: 2, key: "HOME", kind: "EXPENSE", name: "Home", is_hidden: false },
+  { id: 3, key: "TAXES", kind: "EXPENSE", name: "Taxes", is_hidden: true },
+  { id: 4, key: "SALARY", kind: "INCOME", name: "Salary", is_hidden: false },
+];
+
+const answers = (more: Record<string, unknown> = {}) => ({
+  "GET /accounts": [account(1, "HDFC"), account(2, "ICICI", { last_used: true }), account(3, "Old", { closed_on: "2024-01-01" })],
+  "GET /categories": CATEGORIES,
+  "GET /entries/payees": [],
+  "GET /categories/suggestion": { category_id: null, reason: "UNKNOWN" },
+  "POST /entries/check": [],
+  "POST /entries": { id: 1 },
+  ...more,
+});
+
+beforeEach(() => saveTurn.reset());
+afterEach(() => vi.unstubAllGlobals());
+
+const fill = async (payee: string, amount = "450") => {
+  await userEvent.type(await screen.findByLabelText("Amount (₹)"), amount);
+  await userEvent.type(screen.getByLabelText("Paid to"), payee);
+};
+const posted = (sent: ReturnType<typeof fakeApi>) => sent.find((item) => item.call === "POST /entries")?.body;
+
+test("starts on the account used last and leaves out closed ones", async () => {
+  fakeApi(answers());
+  show(<MoneyForm onClose={vi.fn()} />);
+  expect(await screen.findByLabelText("Paid from")).toHaveValue("2");
+  expect(screen.queryByRole("option", { name: /Old/ })).not.toBeInTheDocument();
+  await screen.findByRole("option", { name: "Food" });
+  expect(screen.queryByRole("option", { name: "Taxes" })).not.toBeInTheDocument();
+});
+
+test("asks once about an unknown payee and sends the answer", async () => {
+  const sent = fakeApi(answers());
+  const closed = vi.fn();
+  show(<MoneyForm start={{ account_id: 1 }} onClose={closed} />);
+  await fill("Ramesh");
+  expect(await screen.findByText("Ramesh is new. What was it for?")).toBeInTheDocument();
+  expect(screen.queryByText("For Ramesh, next time")).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText("Category"), "Home");
+  expect(screen.getByRole("button", { name: "Always this" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(posted(sent)).toMatchObject({ kind: "EXPENSE", account_id: 1, amount: "450", payee: "Ramesh", category_id: 2, remember: "ALWAYS" });
+});
+
+test("fills in the category of a known payee without asking", async () => {
+  const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }));
+  show(<MoneyForm onClose={vi.fn()} />);
+  await fill("Swiggy");
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
+  expect(screen.getByText("From the list of known merchants")).toBeInTheDocument();
+  expect(screen.queryByText("For Swiggy, next time")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ category_id: 1, remember: "ONCE" }));
+});
+
+test("another choice for a known payee is for once unless told otherwise", async () => {
+  const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }));
+  show(<MoneyForm onClose={vi.fn()} />);
+  await fill("Swiggy");
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
+  await userEvent.selectOptions(screen.getByLabelText("Category"), "Home");
+  expect(screen.getByRole("button", { name: "Just this once" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Ask each time" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ category_id: 2, remember: "ASK" }));
+});
+
+test("shows a warning about the balance and can still be saved", async () => {
+  const text = "ICICI has ₹3,200, and this is ₹4,500.";
+  const sent = fakeApi(answers({ "POST /entries/check": [{ kind: "BALANCE", text }] }));
+  show(<MoneyForm onClose={vi.fn()} />);
+  await fill("Croma", "4500");
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ amount: "4500" }));
+});
+
+test("a transfer needs two accounts and has no payee or category", async () => {
+  const sent = fakeApi(answers());
+  show(<MoneyForm start={{ kind: "TRANSFER", account_id: 1 }} onClose={vi.fn()} />);
+  await userEvent.type(await screen.findByLabelText("Amount (₹)"), "1000");
+  expect(screen.queryByLabelText("Paid to")).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText("To"), "2");
+  // Choosing the same account on both sides swaps them
+  await userEvent.selectOptions(screen.getByLabelText("From"), "2");
+  expect(screen.getByLabelText("To")).toHaveValue("1");
+  await userEvent.click(screen.getByRole("button", { name: "Save transfer" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ kind: "TRANSFER", account_id: 2, to_account_id: 1, payee: null }));
+});
+
+test("income has its own categories", async () => {
+  fakeApi(answers());
+  show(<MoneyForm start={{ kind: "INCOME" }} onClose={vi.fn()} />);
+  expect(await screen.findByRole("option", { name: "Salary" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Food" })).not.toBeInTheDocument();
+});
+
+test("the button counts down after a transaction, and when the server says it is too soon", async () => {
+  const refusal = () =>
+    new Response(JSON.stringify({ detail: "Ready in 3 seconds." }), { status: 429, headers: { "Retry-After": "3" } });
+  const sent = fakeApi(answers({ "POST /entries": refusal }));
+  show(<MoneyForm onClose={vi.fn()} />);
+  await fill("Zepto");
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  const save = screen.getByRole("button", { name: "Save expense" });
+  await waitFor(() => expect(save).toHaveAccessibleDescription("Ready in 3 seconds"));
+  act(() => saveTurn.used());
+  await waitFor(() => expect(save).toHaveAccessibleDescription("Ready in 5 seconds"));
+  const tries = sent.length;
+  await userEvent.click(save);
+  expect(sent).toHaveLength(tries);
+  act(() => saveTurn.reset());
+  await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled"));
+});
+
+test("an old transaction keeps its category and can be saved without waiting", async () => {
+  const existing = {
+    id: 7,
+    kind: "EXPENSE" as const,
+    account_id: 3,
+    account_name: "Old",
+    to_account_id: null,
+    to_account_name: null,
+    entry_date: "2024-01-01",
+    amount: "50.00",
+    payee: "Swiggy",
+    category_id: 2,
+    category_name: "Home",
+    note: null,
+    source: "VOICE" as const,
+  };
+  saveTurn.used();
+  const sent = fakeApi(answers({ "PUT /entries/7": { id: 7 }, "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }));
+  show(<MoneyForm existing={existing} onClose={vi.fn()} />);
+  await screen.findByRole("option", { name: "Home" });
+  expect(screen.getByLabelText("Category")).toHaveValue("2");
+  expect(screen.getByLabelText("Paid from")).toHaveValue("3");
+  fireEvent.change(screen.getByLabelText("Amount (₹)"), { target: { value: "60" } });
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: 2 }),
+  );
+});

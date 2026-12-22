@@ -1,0 +1,117 @@
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+
+from app.schemas.numbers import Rupees
+from app.schemas.transactions import not_in_future
+
+EntryKind = Literal["EXPENSE", "INCOME", "TRANSFER"]
+Remember = Literal["ONCE", "ALWAYS", "ASK"]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class EntryDraft(BaseModel):
+    """What is known about a transaction before it is saved."""
+
+    kind: EntryKind = "EXPENSE"
+    account_id: int | None = None
+    to_account_id: int | None = None
+    entry_date: date | None = None
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=2)
+    payee: Text | None = None
+
+
+class EntryIn(BaseModel):
+    """Used for adding and for editing. Leave the category out to let the rules pick it."""
+
+    kind: EntryKind
+    account_id: int
+    to_account_id: int | None = None
+    entry_date: date
+    amount: Decimal = Field(gt=0, max_digits=15, decimal_places=2)
+    payee: Text | None = None
+    category_id: int | None = None
+    note: Text | None = None
+    voice_request_id: int | None = None  # set when it was spoken; only used when adding
+    # What to do the next time this payee turns up
+    remember: Remember = "ONCE"
+
+    _date = field_validator("entry_date")(not_in_future)
+
+    @model_validator(mode="after")
+    def fits_the_kind(self):
+        if self.kind == "TRANSFER":
+            if self.to_account_id is None:
+                raise ValueError("Choose the account the money went to")
+            if self.to_account_id == self.account_id:
+                raise ValueError("Choose two different accounts")
+            self.payee = self.category_id = None
+            self.remember = "ONCE"
+        elif self.to_account_id is not None:
+            raise ValueError("Only a transfer goes to another account")
+        if self.remember != "ONCE" and not self.payee:
+            raise ValueError("Enter who it was paid to, so it can be remembered")
+        if self.remember == "ALWAYS" and self.category_id is None:
+            raise ValueError("Choose the category to remember")
+        return self
+
+
+class EntryOut(BaseModel):
+    id: int
+    kind: str
+    account_id: int
+    account_name: str
+    to_account_id: int | None
+    to_account_name: str | None
+    entry_date: date
+    amount: Rupees
+    payee: str | None
+    category_id: int | None
+    category_name: str | None
+    note: str | None
+    source: str
+
+
+class EntryPage(BaseModel):
+    total: int
+    items: list[EntryOut]
+
+
+class Warning(BaseModel):
+    kind: Literal["BALANCE", "LIMIT", "DUPLICATE", "DATE", "CLOSED"]
+    text: str
+
+
+class PayeeOut(BaseModel):
+    payee: str
+    count: int
+
+
+class SpendingPart(BaseModel):
+    ref: int | None
+    name: str
+    amount: Rupees
+    share: float
+    previous: Rupees  # in the period before this one
+
+
+class SpendingPoint(BaseModel):
+    date: date  # the first day of the bar
+    amount: float
+
+
+class SpendingOut(BaseModel):
+    since: date
+    until: date
+    previous_since: date
+    previous_until: date
+    total: Rupees
+    previous: Rupees
+    count: int
+    step: Literal["DAY", "WEEK", "MONTH"]
+    points: list[SpendingPoint]
+    by_category: list[SpendingPart]
+    by_payee: list[SpendingPart]
+    by_account: list[SpendingPart]

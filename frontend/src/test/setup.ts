@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { forgetPlaces } from "../lib/place";
 
-afterEach(forgetPlaces);
+afterEach(() => {
+  forgetPlaces();
+  localStorage.clear(); // folds remember whether they were open
+});
 
 // jsdom has <dialog> but not its open and close methods.
 HTMLDialogElement.prototype.showModal = function () {

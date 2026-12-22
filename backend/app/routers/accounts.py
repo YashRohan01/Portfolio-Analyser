@@ -1,0 +1,75 @@
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from app.dependencies import CurrentUser, DbSession
+from app.schemas.accounts import AccountIn, AccountOut, BalanceIn, BalancePoint, StatementPage
+from app.services import account_service, balance_service
+
+router = APIRouter(prefix="/accounts", tags=["Accounts"])
+
+
+@router.get("", response_model=list[AccountOut])
+def list_accounts(user: CurrentUser, db: DbSession):
+    """Every account with its balance, closed ones too."""
+    return balance_service.accounts(db, user.id)
+
+
+@router.post("", response_model=AccountOut, status_code=201)
+def add_account(details: AccountIn, user: CurrentUser, db: DbSession):
+    return balance_service.account(db, user.id, account_service.add(db, user.id, details))
+
+
+@router.get("/{account_id}", response_model=AccountOut)
+def get_account(account_id: int, user: CurrentUser, db: DbSession):
+    return balance_service.account(db, user.id, account_id)
+
+
+@router.put("/{account_id}", response_model=AccountOut)
+def change_account(account_id: int, details: AccountIn, user: CurrentUser, db: DbSession):
+    account_service.change(db, user.id, account_id, details)
+    return balance_service.account(db, user.id, account_id)
+
+
+@router.delete("/{account_id}", status_code=204)
+def delete_account(account_id: int, user: CurrentUser, db: DbSession):
+    """Only an account without any transactions. Others are closed."""
+    account_service.delete(db, user.id, account_id)
+
+
+@router.get("/{account_id}/statement", response_model=StatementPage)
+def get_statement(
+    account_id: int,
+    user: CurrentUser,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """Everything that went in and out, with the balance after each."""
+    return balance_service.statement(db, user.id, account_id, limit, offset)
+
+
+@router.get("/{account_id}/history", response_model=list[BalancePoint])
+def get_history(
+    account_id: int, user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None
+):
+    """The balance over time, for the graph."""
+    return balance_service.history(db, user.id, account_id, since, until)
+
+
+@router.post("/{account_id}/correction", response_model=AccountOut)
+def correct_balance(account_id: int, details: BalanceIn, user: CurrentUser, db: DbSession):
+    """Say what the bank shows. The difference is added as a visible correction."""
+    balance_service.correct(db, user.id, account_id, details.balance)
+    return balance_service.account(db, user.id, account_id)
+
+
+@router.put("/{account_id}/closing", status_code=204)
+def close_account(account_id: int, user: CurrentUser, db: DbSession):
+    balance_service.close(db, user.id, account_id)
+
+
+@router.delete("/{account_id}/closing", status_code=204)
+def reopen_account(account_id: int, user: CurrentUser, db: DbSession):
+    account_service.reopen(db, user.id, account_id)

@@ -25,4 +25,5 @@ class Transactions(Base):
     nav = Column(PRICE, nullable=False)
     nav_is_custom = Column(Boolean, nullable=False, server_default=text("false"), default=False)  # typed by the user
     units = Column(UNITS, nullable=False)
+    account_id = Column(Integer, ForeignKey("accounts.id"))  # paid from, or into for a sale
     created_at = Column(DateTime(timezone=True), server_default=func.now())

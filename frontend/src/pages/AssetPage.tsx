@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Asset, type AssetField, type AssetKind, assetsApi, type Entry, type Payment } from "../api/assets";
 import type { Paged, PageFilter } from "../api/client";
 import { AssetForm, useAssetTypes } from "../components/AssetForm";
@@ -19,6 +19,7 @@ import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
 import { Button, Ending, ErrorNote, Fold } from "../components/ui";
+import { useAccounts } from "../lib/accounts";
 import { INVESTMENT } from "../lib/assets";
 import { longDate, price, rupees, rupeesExact, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -47,6 +48,8 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
   const hasEntries = kind.entry_kinds.length > 0 && !asset.closed_on;
   const isOver = !asset.closed_on && !!asset.maturity_date && asset.maturity_date < today() && Number(asset.value) > 0;
   const close = () => setOpen(null);
+  const accounts = useAccounts();
+  const account = accounts.data?.find((item) => item.id === asset.account_id);
   return (
     <Page
       title={asset.name}
@@ -71,6 +74,12 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
             : "Close it at the bottom of this page and record the money you received."}
         </p>
       )}
+      {asset.moved_to_id !== null && (
+        <p className="notice">
+          This is one of your accounts now. <Link to={`/accounts/${asset.moved_to_id}`}>Open the account</Link>
+        </p>
+      )}
+      {kind.retired && !asset.closed_on && <MoveToAccounts asset={asset} />}
       <section className="card">
         <Totals totals={asset} />
         <dl className="facts">
@@ -84,6 +93,11 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
           {asset.price !== null && (
             <Fact name={asset.price_is_estimate ? "Estimated price" : "Latest price"}>
               {price(asset.price)} on {longDate(asset.price_date)}
+            </Fact>
+          )}
+          {account && (
+            <Fact name="Paid from">
+              <Link to={`/accounts/${account.id}`}>{account.name}</Link>
             </Fact>
           )}
           {asset.start_date && <Fact name="Started">{longDate(asset.start_date)}</Fact>}
@@ -124,6 +138,23 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
   );
 }
 
+/** Savings accounts were an asset before there were accounts. */
+function MoveToAccounts({ asset }: { asset: Asset }) {
+  const go = useNavigate();
+  const move = useSave(assetsApi.moveToAccounts, ({ id }) => go(`/accounts/${id}`), `${asset.name} moved to Accounts`);
+  return (
+    <>
+      <p className="notice">
+        Savings accounts are under Accounts now, where you can also add what you spend.{" "}
+        <button type="button" className="text-button" disabled={move.isPending} onClick={() => move.mutate(asset.id)}>
+          Move it
+        </button>
+      </p>
+      <ErrorNote error={move.error} />
+    </>
+  );
+}
+
 // These have their own line above
 const SHOWN = new Set(["name", "rate", "start_date", "maturity_date"]);
 
@@ -153,7 +184,7 @@ function Endings({ asset, onClose }: { asset: Asset; onClose: () => void }) {
     <Fold card title={asset.closed_on ? "Reopen or delete" : canClose ? "Close or delete" : "Delete"}>
       <ErrorNote error={remove.error ?? reopen.error} />
       <div className="endings">
-        {asset.closed_on && (
+        {asset.closed_on && asset.moved_to_id === null && (
           <Ending text="Counts it as still running again.">
             <Button onClick={() => reopen.mutate(asset.id)} disabled={reopen.isPending}>
               Reopen

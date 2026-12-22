@@ -5,6 +5,7 @@ import { type Sip, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
 import { today } from "../lib/format";
 import { MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { useSave } from "../lib/useSave";
+import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { countSelected, NO_EDITS, SipDates, toRequest } from "./SipDates";
@@ -12,7 +13,7 @@ import { Form, Progress } from "./Form";
 import { Dialog, Field } from "./ui";
 
 /** What is already known when a SIP starts from a transaction. */
-export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null };
+export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null; account_id: number | null };
 
 const STEPS = ["Fund, amount and how often", "Check the purchase dates"];
 
@@ -24,6 +25,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
   const [amount, setAmount] = useState(given?.amount ?? "");
   const [start, setStart] = useState(given?.date ?? "");
   const [recurrence, setRecurrence] = useState(MONTHLY);
+  const account = useAccountChoice({ start: given?.account_id ?? undefined });
   const [choosing, setChoosing] = useState(false);
   const [preview, setPreview] = useState<SipPreview | null>(null);
   const [edits, setEdits] = useState(NO_EDITS);
@@ -50,7 +52,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
     },
   });
   const save = useSave(
-    () => sipsApi.create({ ...plan(), ...toRequest(edits) }),
+    () => sipsApi.create({ ...plan(), ...toRequest(edits), account_id: account.id }),
     (sip) => {
       onClose();
       onCreated?.(sip);
@@ -110,6 +112,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
             </button>
           )}
         </Field>
+        {account.field("Paid from", { hint: "Each purchase takes its amount out of this account" })}
       </Form>
       {choosing && <RecurrenceDialog value={recurrence} start={start} onDone={setRecurrence} onClose={() => setChoosing(false)} />}
     </Dialog>

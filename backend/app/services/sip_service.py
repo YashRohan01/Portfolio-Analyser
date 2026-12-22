@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.calculations.price_series import PriceSeries
 from app.calculations.schedule import describe, occurrence, occurrences
 from app.core.errors import Conflict, InvalidRequest, NotFound, SourceUnavailable
-from app.models import SIPS, Mutual_Funds, SipInstallments, Transactions
+from app.models import SIPS, Accounts, Mutual_Funds, SipInstallments, Transactions
 from app.schemas.pages import PageRequest, cut
 from app.schemas.sips import (
     LATEST,
@@ -30,8 +30,8 @@ from app.schemas.sips import (
     SipPlan,
     SipPreview,
 )
-from app.services import fund_service, holding_service, nav_service
-from app.services.contracts import Position
+from app.services import account_service, fund_service, holding_service, nav_service
+from app.services.contracts import DuePayment, Position
 from app.services.transaction_service import UNIT, lock_user
 from app.utils.dates import today
 
@@ -166,6 +166,7 @@ def _check_dates(scheme_code: int, items: list[SipInstallments]) -> None:
 
 
 def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
+    account_service.check_link(db, user_id, details.account_id)
     items = _installments_of(db, details)
     _check_dates(details.scheme_code, items)
     open_ended = details.end_date is None and details.installment_count is None
@@ -181,6 +182,7 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
         start_date=details.start_date,
         end_date=None if open_ended else _last_date(details),
         status="ACTIVE",
+        account_id=details.account_id,
     )
     db.add(sip)
     db.flush()
@@ -219,8 +221,13 @@ def _post_due(db: Session, sip: SIPS) -> int:
     return _post(db, sip, due)
 
 
-def _post(db: Session, sip: SIPS, due: Sequence[SipInstallments]) -> int:
-    """Turn purchases into transactions. Those without a NAV yet stay scheduled."""
+def _post(
+    db: Session, sip: SIPS, due: Sequence[SipInstallments], paid_from: dict[int, int | None] | None = None
+) -> int:
+    """Turn purchases into transactions. Those without a NAV yet stay scheduled.
+
+    `paid_from` has the accounts of purchases that are posted again, by installment.
+    """
     if not due:
         return 0
     try:
@@ -247,6 +254,7 @@ def _post(db: Session, sip: SIPS, due: Sequence[SipInstallments]) -> int:
             nav=nav,
             nav_is_custom=item.custom_nav is not None,
             units=item.custom_units or (amount / nav).quantize(UNIT),
+            account_id=(paid_from or {}).get(item.id, sip.account_id),
         )
         db.add(txn)
         db.flush()
@@ -383,6 +391,8 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
         "invested": held.invested if held else Decimal(0),
         "units": held.units if held else Decimal(0),
         "value": held.value if held else Decimal(0),
+        "account_id": sip.account_id,
+        "account_name": db.get(Accounts, sip.account_id).name if sip.account_id else None,
     }
 
 
@@ -424,7 +434,7 @@ def _installment(sip: SIPS, item: SipInstallments, txn: Transactions | None) -> 
         sequence=item.sequence,
         date=txn.txn_date if txn else item.purchase_date,
         amount=txn.amount if txn else item.amount or sip.amount,
-        status="WAITING" if waiting else item.status,
+        status="WAITING" if waiting else "FAILED" if item.is_failed else item.status,
         transaction_id=item.transaction_id,
         nav=txn.nav if txn else item.custom_nav,
         nav_is_custom=txn.nav_is_custom if txn else item.custom_nav is not None,
@@ -432,6 +442,31 @@ def _installment(sip: SIPS, item: SipInstallments, txn: Transactions | None) -> 
         nav_date=txn.nav_date if txn else None,
         units=txn.units if txn else item.custom_units,
     )
+
+
+def due_until(db: Session, user_id: int, until: date, since: date | None = None) -> list[DuePayment]:
+    """Purchases from today (or `since`) on that are not in the portfolio yet, the soonest first."""
+    rows = db.execute(
+        select(SIPS, SipInstallments, Mutual_Funds)
+        .join(SipInstallments, SipInstallments.sip_id == SIPS.id)
+        .join(Mutual_Funds, Mutual_Funds.scheme_code == SIPS.scheme_code)
+        .where(
+            SIPS.user_id == user_id,
+            SIPS.status == "ACTIVE",
+            SipInstallments.status == "SCHEDULED",
+            SipInstallments.purchase_date.between(since or today(), until),
+        )
+        .order_by(SipInstallments.purchase_date, SIPS.id)
+    )
+    return [
+        DuePayment(str(sip.id), fund.full_name, item.purchase_date, item.amount or sip.amount, sip.account_id)
+        for sip, item, fund in rows
+    ]
+
+
+def without_account(db: Session, user_id: int) -> list[SipOut]:
+    """Running SIPs that no account pays yet."""
+    return [item for item in list_all(db, user_id) if item.account_id is None and item.status in ("ACTIVE", "PAUSED")]
 
 
 # ---------- Changing ----------
@@ -445,6 +480,8 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
         raise Conflict("This SIP was stopped. Create a new one instead.")
     if details.amount is not None:
         sip.amount = details.amount
+    if "account_id" in details.model_fields_set:
+        _pay_from(db, sip, details.account_id)
     if "end_date" in details.model_fields_set:
         if details.end_date is not None and details.end_date < max(sip.start_date, today()):
             raise InvalidRequest("Pick an end date from today on, or stop the SIP")
@@ -464,6 +501,14 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
     _post_due(db, sip)
     db.commit()
     return get(db, user_id, sip_id)
+
+
+def _pay_from(db: Session, sip: SIPS, account_id: int | None) -> None:
+    """From now on, or no account any more. Past purchases without one get this one, and the others keep theirs."""
+    account_service.check_link(db, sip.user_id, account_id, sip.account_id)
+    sip.account_id = account_id
+    no_account = Transactions.sip_id == sip.id, Transactions.account_id.is_(None)
+    db.execute(update(Transactions).where(*no_account).values(account_id=account_id))
 
 
 def _change_status(db: Session, sip: SIPS, status: str) -> None:
@@ -562,13 +607,14 @@ def _apply(db: Session, sip: SIPS, items: list[SipInstallments], details: Instal
     """Change the purchases and commit. Posted ones are taken back and posted again."""
     given = details.model_fields_set
     posted = [item.transaction_id for item in items if item.transaction_id is not None]
-    paid = dict(db.execute(select(Transactions.id, Transactions.amount).where(Transactions.id.in_(posted))).all())
+    paid = {txn.id: txn for txn in db.scalars(select(Transactions).where(Transactions.id.in_(posted)))}
+    paid_from = {item.id: paid[item.transaction_id].account_id for item in items if item.transaction_id is not None}
     for item in items:
         _refuse_if_stopped(sip, item, details)
         if details.amount is not None:
             item.amount = details.amount
         elif item.transaction_id is not None:
-            item.amount = paid[item.transaction_id]  # the SIP's own amount may have changed since
+            item.amount = paid[item.transaction_id].amount  # the SIP's own amount may have changed since
         if "nav" in given:
             item.custom_nav = details.nav
         if "units" in given:
@@ -580,10 +626,11 @@ def _apply(db: Session, sip: SIPS, items: list[SipInstallments], details: Instal
             item.status = "SCHEDULED"
         if details.skipped is not None:
             item.status = "SKIPPED" if details.skipped else "SCHEDULED"
+            item.is_failed = details.failed
     db.flush()
     if posted:
         db.execute(delete(Transactions).where(Transactions.id.in_(posted)))
-    _post(db, sip, [item for item in items if item.status == "SCHEDULED" and item.purchase_date <= today()])
+    _post(db, sip, [item for item in items if item.status == "SCHEDULED" and item.purchase_date <= today()], paid_from)
     if posted:
         holding_service.rebuild(db, sip.user_id, sip.scheme_code)
     db.commit()

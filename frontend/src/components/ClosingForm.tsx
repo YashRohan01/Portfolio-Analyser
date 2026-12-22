@@ -3,6 +3,7 @@ import { useState } from "react";
 import { type Asset, assetsApi } from "../api/assets";
 import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { useAccountChoice } from "./AccountField";
 import { Dialog, Field } from "./ui";
 
 /** Matured, or ended early: the day and the money that came back. */
@@ -10,7 +11,8 @@ export function ClosingForm({ asset, onClose }: { asset: Asset; onClose: () => v
   const isOver = !!asset.maturity_date && asset.maturity_date <= today();
   const [date, setDate] = useState(isOver ? asset.maturity_date! : today());
   const [amount, setAmount] = useState(isOver && asset.maturity_value ? asset.maturity_value : "");
-  const save = useSave<void, void>(() => assetsApi.close(asset.id, { closed_on: date, amount }), onClose, "Asset closed");
+  const account = useAccountChoice({ start: asset.account_id ?? undefined });
+  const save = useSave<void, void>(() => assetsApi.close(asset.id, { closed_on: date, amount, account_id: account.id }), onClose, "Asset closed");
   return (
     <Dialog title={`Close ${asset.name}`} onClose={onClose}>
       <Form submit="Close asset" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
@@ -36,6 +38,7 @@ export function ClosingForm({ asset, onClose }: { asset: Asset; onClose: () => v
             )}
           </Field>
         </div>
+        {account.field("Paid into", { date })}
       </Form>
     </Dialog>
   );

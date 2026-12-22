@@ -9,7 +9,8 @@ from app.core.errors import AppError, InvalidRequest, NotFound
 from app.models import Mutual_Funds, SipInstallments, Transactions, Users
 from app.schemas.pages import PageRequest
 from app.schemas.transactions import TransactionIn, TransactionOut, TransactionPage
-from app.services import fund_service, holding_service, nav_service
+from app.services import account_service, fund_service, holding_service, nav_service
+from app.services.contracts import AccountMovement
 
 CENT = Decimal("0.01")
 UNIT = Decimal("0.000001")
@@ -40,6 +41,8 @@ def _fill(txn: Transactions, details: TransactionIn) -> None:
     txn.nav_is_custom = details.nav is not None
     txn.amount = amount
     txn.units = units
+    if "account_id" in details.model_fields_set:
+        txn.account_id = details.account_id
 
 
 def _get(db: Session, user_id: int, transaction_id: int) -> Transactions:
@@ -56,6 +59,7 @@ def _out(txn: Transactions, scheme_name: str | None) -> TransactionOut:
 
 def add(db: Session, user_id: int, details: TransactionIn, sip_id: int | None = None) -> TransactionOut:
     fund = fund_service.get(db, details.scheme_code)
+    account_service.check_link(db, user_id, details.account_id)
     txn = Transactions(user_id=user_id, sip_id=sip_id)
     _fill(txn, details)
     lock_user(db, user_id)
@@ -69,6 +73,7 @@ def change(db: Session, user_id: int, transaction_id: int, details: TransactionI
     txn = _get(db, user_id, transaction_id)
     if txn.sip_id is not None and (details.scheme_code, details.txn_type) != (txn.scheme_code, "BUY"):
         raise InvalidRequest("This purchase belongs to a SIP, so it has to stay a purchase of the same fund")
+    account_service.check_link(db, user_id, details.account_id, txn.account_id)
     fund = fund_service.get(db, details.scheme_code)
     old_scheme = txn.scheme_code
     _fill(txn, details)
@@ -128,3 +133,28 @@ def list_page(
         .offset(paging.offset)
     )
     return TransactionPage(total=total, items=[_out(txn, fund.full_name) for txn, fund in rows])
+
+
+def movements(db: Session, user_id: int) -> list[AccountMovement]:
+    """Purchases out of the user's accounts, and sales into them."""
+    rows = db.execute(
+        select(Transactions, Mutual_Funds)
+        .join(Mutual_Funds, Mutual_Funds.scheme_code == Transactions.scheme_code)
+        .where(Transactions.user_id == user_id, Transactions.account_id.is_not(None))
+    )
+    result = []
+    for txn, fund in rows:
+        is_buy = txn.txn_type == "BUY"
+        what = "SIP in" if txn.sip_id else "Bought" if is_buy else "Sold"
+        result.append(
+            AccountMovement(
+                account_id=txn.account_id,
+                on=txn.txn_date,
+                amount=-txn.amount if is_buy else txn.amount,
+                label=f"{what} {fund.full_name}",
+                source=holding_service.ASSET_TYPE,
+                ref=str(txn.scheme_code),
+                order=txn.id,
+            )
+        )
+    return result

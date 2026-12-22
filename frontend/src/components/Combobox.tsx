@@ -8,27 +8,30 @@ type Props = {
   label: string;
   /** Below the box. It keeps its place while the list is open. */
   hint: ReactNode;
+  /** Something to look at. It takes the place of the hint. */
+  check?: string;
   /** Shown inside the empty field. */
   example: string;
   text: string;
   onText: (text: string) => void;
   options: Option[] | undefined;
   onPick: (key: Option["key"]) => void;
-  /** Shown in the list instead of options. */
-  empty: string;
+  /** Shown in the list instead of options. Left out where any text will do: the list then opens only when it has some. */
+  empty?: string;
   error?: unknown;
   /** What to do while nothing is picked yet. */
   missing?: string;
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, example, text, onText, options, onPick, empty, error, missing }: Props) {
+export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const items = options ?? [];
+  const isShown = open && (empty !== undefined || items.length > 0);
 
   useEffect(() => setActive(-1), [options]);
   useEffect(() => {
@@ -47,10 +50,10 @@ export function Combobox({ label, hint, example, text, onText, options, onPick, 
       if (!items.length) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
       setActive((current) => (current < 0 && step < 0 ? items.length - 1 : (current + step + items.length) % items.length));
-    } else if (event.key === "Enter" && open) {
+    } else if (event.key === "Enter" && isShown && (empty !== undefined || items[active])) {
       event.preventDefault(); // picks from the list instead of sending the form
       if (items[active]) pick(items[active].key);
-    } else if (event.key === "Escape" && open) {
+    } else if (event.key === "Escape" && isShown) {
       event.preventDefault(); // closes the list, not the dialog around it
       event.stopPropagation();
       setOpen(false);
@@ -58,7 +61,7 @@ export function Combobox({ label, hint, example, text, onText, options, onPick, 
   };
 
   return (
-    <Field label={label} hint={hint} className="combobox">
+    <Field label={label} hint={hint} check={check} className="combobox">
       {(field) => (
         <div
           className="combobox-box"
@@ -72,7 +75,7 @@ export function Combobox({ label, hint, example, text, onText, options, onPick, 
             type="text"
             placeholder={example}
             role="combobox"
-            aria-expanded={open}
+            aria-expanded={isShown}
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
             aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
@@ -99,7 +102,7 @@ export function Combobox({ label, hint, example, text, onText, options, onPick, 
           >
             <ChevronDown size={18} aria-hidden />
           </button>
-          {open && (
+          {isShown && (
             <div className="combobox-list">
               {!!error && <ErrorNote error={error} />}
               {!error && !items.length && (

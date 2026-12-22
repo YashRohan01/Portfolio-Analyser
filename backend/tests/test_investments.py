@@ -118,7 +118,7 @@ def test_every_field_to_type_in_shows_an_example():
     assert [field.label for field in typed if not field.example] == []
 
 
-@pytest.mark.parametrize("key", TYPES)
+@pytest.mark.parametrize("key", [key for key, kind in TYPES.items() if not kind.retired])
 def test_every_type_can_be_added_shown_edited_and_drawn(api, key, network):
     network.get(re.compile("https://query1.*"), status=503)  # metals work without a world price too
     kind = TYPES[key]

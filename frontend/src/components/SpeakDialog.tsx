@@ -1,0 +1,153 @@
+import { Mic, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError } from "../api/client";
+import type { EntryKind } from "../api/entries";
+import { type VoiceDraft, voiceApi } from "../api/voice";
+import { type Recording, record } from "../lib/recorder";
+import { useWait, voiceTurn, waitText } from "../lib/turn";
+import { Button, Dialog, ErrorNote } from "./ui";
+
+const EXAMPLES: Record<EntryKind, string> = {
+  EXPENSE: "Paid 450 to Swiggy from HDFC yesterday",
+  INCOME: "Got 52,000 salary into HDFC today",
+  TRANSFER: "Moved 5,000 from HDFC to cash",
+};
+
+const TITLES: Record<EntryKind, string> = {
+  EXPENSE: "Speak an expense",
+  INCOME: "Speak income",
+  TRANSFER: "Speak a transfer",
+};
+
+type Props = {
+  kind: EntryKind;
+  accountId?: number;
+  maxSeconds: number;
+  /** The companies that may get the recording. */
+  sentTo: string[];
+  onFilled: (draft: VoiceDraft) => void;
+  onType: () => void;
+  onClose: () => void;
+};
+
+type Stage = "STARTING" | "LISTENING" | "WORKING" | "STOPPED";
+
+/** Listens, then hands over the form filled in from what was said. */
+export function SpeakDialog({ kind, accountId, maxSeconds, sentTo, onFilled, onType, onClose }: Props) {
+  const [stage, setStage] = useState<Stage>("STARTING");
+  const [error, setError] = useState<unknown>(null);
+  const [left, setLeft] = useState(maxSeconds);
+  const recording = useRef<Recording | null>(null);
+  const isOpen = useRef(true);
+  const wait = useWait(voiceTurn);
+  const isReady = wait === 0;
+
+  const fail = useCallback((problem: unknown) => {
+    if (!isOpen.current) return;
+    setError(problem);
+    setStage("STOPPED");
+  }, []);
+
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+      recording.current?.cancel();
+      recording.current = null;
+    };
+  }, []);
+
+  // Start listening as soon as the five seconds since the last time are over
+  useEffect(() => {
+    if (stage !== "STARTING" || !isReady) return;
+    let isCurrent = true;
+    record(maxSeconds).then(
+      (started) => {
+        if (!isCurrent) return started.cancel();
+        recording.current = started;
+        setLeft(maxSeconds);
+        setStage("LISTENING");
+      },
+      (problem) => isCurrent && fail(microphoneError(problem)),
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [stage, isReady, maxSeconds, fail]);
+
+  const finish = useCallback(async () => {
+    const current = recording.current;
+    if (!current) return;
+    recording.current = null;
+    setStage("WORKING");
+    try {
+      const audio = await current.stop();
+      if (!isOpen.current) return;
+      voiceTurn.used();
+      const draft = await voiceApi.fill(audio, kind, accountId);
+      if (isOpen.current) onFilled(draft);
+    } catch (problem) {
+      voiceTurn.refused(problem);
+      fail(problem instanceof ApiError ? problem : new ApiError(0, "The recording could not be read. Try again, or type it instead."));
+    }
+  }, [kind, accountId, onFilled, fail]);
+
+  useEffect(() => {
+    if (stage !== "LISTENING") return;
+    const end = Date.now() + maxSeconds * 1000;
+    const timer = setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setLeft(seconds);
+      if (!seconds) void finish();
+    }, 200);
+    return () => clearInterval(timer);
+  }, [stage, maxSeconds, finish]);
+
+  return (
+    <Dialog title={TITLES[kind]} onClose={onClose} narrow>
+      <div className="speak">
+        <span className={`speak-mic ${stage === "LISTENING" ? "is-listening" : ""}`}>
+          <Mic size={28} aria-hidden />
+        </span>
+        <p className="speak-stage" role="status">
+          {stage === "STARTING" && (isReady ? "Turning on the microphone…" : waitText(wait))}
+          {stage === "LISTENING" && "Listening"}
+          {stage === "WORKING" && "Filling in the form…"}
+          {stage === "STOPPED" && "Nothing was filled in"}
+        </p>
+        <p className="hint">{stage === "LISTENING" && left <= 10 ? `Stops by itself in ${left} seconds` : `Say something like “${EXAMPLES[kind]}”`}</p>
+        <ErrorNote error={error} />
+        <p className="hint">The recording goes to {sentTo.join(" or ")} to be turned into words. This app doesn't keep it, and nothing is saved until you check it.</p>
+      </div>
+      <div className="form-foot">
+        <div className="actions">
+          <Button onClick={onType}>Type instead</Button>
+          {stage === "STOPPED" ? (
+            <Button
+              kind="primary"
+              disabled={wait > 0}
+              onClick={() => {
+                setError(null);
+                setStage("STARTING");
+              }}
+            >
+              {wait > 0 ? waitText(wait) : "Speak again"}
+            </Button>
+          ) : (
+            <Button kind="primary" disabled={stage !== "LISTENING"} onClick={() => void finish()}>
+              <Square size={14} aria-hidden />
+              Done speaking
+            </Button>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function microphoneError(problem: unknown): ApiError {
+  const { name } = problem as DOMException;
+  if (name === "NotAllowedError") return new ApiError(0, "The browser may not use the microphone. Allow it beside the address bar, then speak again.");
+  if (name === "NotFoundError") return new ApiError(0, "No microphone was found. Plug one in, or type it instead.");
+  return new ApiError(0, "The microphone could not be turned on. Close other apps that use it, or type it instead.");
+}

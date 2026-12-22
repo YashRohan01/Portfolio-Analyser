@@ -40,6 +40,8 @@ class StockTransactionIn(BaseModel):
     price: Decimal = Field(gt=0, max_digits=15, decimal_places=4)
     charges: Decimal = Field(default=Decimal(0), ge=0, max_digits=15, decimal_places=2)
 
+    account_id: int | None = None  # paid from, or into for a sale
+
     _date = field_validator("trade_date")(not_in_future)
 
     @model_validator(mode="after")
@@ -59,6 +61,7 @@ class StockTransactionOut(BaseModel):
     price: Price
     charges: Rupees
     amount: Rupees  # paid or received, after charges
+    account_id: int | None
 
 
 class StockTransactionPage(BaseModel):

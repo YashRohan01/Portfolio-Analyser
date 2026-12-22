@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { type StockTransaction, stocksApi } from "../api/stocks";
 import { longDate, price, rupeesExact, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { useAccountChoice } from "./AccountField";
 import { Segments } from "./Segments";
 import { type PickedStock, StockPicker } from "./StockPicker";
 import { TRADES } from "./TransactionForm";
@@ -18,6 +19,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
   const [quantity, setQuantity] = useState(existing ? String(existing.quantity) : "");
   const [paid, setPaid] = useState(existing ? String(Number(existing.price)) : "");
   const [charges, setCharges] = useState(existing && Number(existing.charges) ? existing.charges : "");
+  const account = useAccountChoice({ saved: existing?.account_id });
 
   const quote = useQuery({
     queryKey: ["stock-quote", stock?.symbol, date],
@@ -34,6 +36,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
         quantity: Number(quantity),
         price: paid,
         charges: charges || "0",
+        account_id: account.id,
       }),
     onClose,
     existing ? "Transaction changed" : "Transaction added",
@@ -117,6 +120,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
           </div>
         )}
         <ErrorNote error={quote.error} />
+        {account.field(type === "BUY" ? "Paid from" : "Paid into", { date })}
         {total > 0 && (
           <p aria-live="polite">
             {type === "BUY" ? "You paid" : "You received"} <strong>{rupeesExact(total)}</strong>

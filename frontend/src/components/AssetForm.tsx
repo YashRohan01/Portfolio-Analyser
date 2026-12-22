@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { type Asset, type AssetField, type AssetKind, assetsApi, type Estimate, type Values } from "../api/assets";
 import { dayAfter, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { useAccountChoice } from "./AccountField";
 import { AssetTypePicker } from "./AssetTypePicker";
 import { Form, type Step } from "./Form";
 import { ConfirmFigures, hasReceipt, RECEIPT, ReceiptFields } from "./ReceiptFields";
@@ -35,7 +36,7 @@ export function AssetForm({ existing, onClose, top }: Props) {
         {top}
         <ErrorNote error={types.error} />
         {types.isPending && <Loading what="the list" />}
-        {types.data && !kind && <AssetTypePicker types={types.data} onPick={setKey} />}
+        {types.data && !kind && <AssetTypePicker types={types.data.filter((item) => !item.retired)} onPick={setKey} />}
         {kind && <Questions key={key} kind={kind} existing={existing} onClose={onClose} onBack={() => setKey("")} />}
       </div>
     </Dialog>
@@ -48,9 +49,15 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
     Object.fromEntries(fields.map((field) => [field.name, existing ? (existing.values[field.name] ?? null) : field.default])),
   );
   const [ownRate, setOwnRate] = useState(!!existing);
+  const fromSalary = kind.labels.length > 0;
+  const account = useAccountChoice({
+    saved: existing?.account_id,
+    start: fromSalary ? null : undefined,
+    without: fromSalary ? "Taken from my salary before I get it" : undefined,
+  });
   const [doubt, setDoubt] = useState<Estimate | null>(null);
   const save = useSave<Values, unknown>(
-    (answers) => (existing ? assetsApi.change(existing.id, answers) : assetsApi.add(kind.key, answers)),
+    (answers) => (existing ? assetsApi.change(existing.id, answers, account.id) : assetsApi.add(kind.key, answers, account.id)),
     onClose,
     existing ? "Changes saved" : `${kind.name} added`,
   );
@@ -103,6 +110,10 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
     </div>
   );
   const receipt = withReceipt && <ReceiptFields kind={kind} values={values} onChange={(change) => setValues({ ...values, ...change })} />;
+  const paidFrom = account.field(fromSalary ? "Your share is paid from" : "Paid from", {
+    hint: "Interest and sales go into it too",
+    date: values.start_date ?? undefined,
+  });
   const isLong = withReceipt || main.length > FEW;
   const steps: Step[] = [
     {
@@ -111,6 +122,7 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
         <>
           {type}
           {inputs(main.filter((field) => !isTerm(field)))}
+          {paidFrom}
         </>
       ),
     },
@@ -139,6 +151,7 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
       >
         {type}
         {inputs(main)}
+        {paidFrom}
         {more.length > 0 && (
           <Fold title="More details" summary="Optional">
             {inputs(more)}

@@ -1,0 +1,35 @@
+import { request, toQuery } from "./client";
+
+export type CategoryKind = "EXPENSE" | "INCOME";
+export type Category = { id: number; key: string | null; kind: CategoryKind; name: string; is_hidden: boolean };
+
+export type Suggestion = {
+  category_id: number | null;
+  reason: "REMEMBERED" | "KEYWORD" | "MERCHANT" | "WORDS" | "ASK" | "UNKNOWN";
+};
+
+export type RuleInput = {
+  kind: CategoryKind;
+  match: "PAYEE" | "KEYWORD";
+  text: string;
+  /** Empty means ask each time. */
+  category_id: number | null;
+  apply_to: "NONE" | "UNCATEGORISED" | "ALL";
+};
+
+export type Rule = Omit<RuleInput, "apply_to"> & { id: number; category_name: string | null; used: number };
+
+export const categoriesApi = {
+  list: () => request<Category[]>("/categories"),
+  add: (body: { kind: CategoryKind; name: string }) => request<Category>("/categories", { method: "POST", body }),
+  change: (id: number, body: { name?: string; is_hidden?: boolean }) =>
+    request<Category>(`/categories/${id}`, { method: "PATCH", body }),
+  suggest: (payee: string, kind: CategoryKind) => request<Suggestion>(`/categories/suggestion${toQuery({ payee, kind })}`),
+  rules: (page: { q?: string; limit?: number; offset?: number }) =>
+    request<{ total: number; items: Rule[] }>(`/rules${toQuery(page)}`),
+  saveRule: (id: number | null, body: RuleInput) =>
+    id === null
+      ? request<Rule & { changed: number }>("/rules", { method: "POST", body })
+      : request<Rule & { changed: number }>(`/rules/${id}`, { method: "PUT", body }),
+  removeRule: (id: number) => request<void>(`/rules/${id}`, { method: "DELETE" }),
+};

@@ -16,6 +16,8 @@ class CashFlow:
 
     on: date
     amount: Decimal
+    entry_id: int | None = None  # the entry that caused it, where there is one
+    is_closing: bool = False
 
 
 @dataclass(frozen=True)
@@ -47,3 +49,27 @@ class Position:
     @property
     def is_open(self) -> bool:
         return self.value > 0 or self.invested > 0
+
+
+@dataclass(frozen=True)
+class AccountMovement:
+    """Money into (positive) or out of (negative) one of the user's accounts, whatever caused it."""
+
+    account_id: int
+    on: date
+    amount: Decimal
+    label: str
+    source: str  # ENTRY, or the kind of investment
+    ref: str  # the id of the entry or the investment
+    order: int = 0  # keeps movements of one day in the order they were added
+
+
+@dataclass(frozen=True)
+class DuePayment:
+    """A payment to an investment that is coming up."""
+
+    ref: str
+    name: str
+    on: date
+    amount: Decimal
+    account_id: int | None

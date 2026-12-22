@@ -67,6 +67,9 @@ export type Sip = {
   invested: string;
   units: string;
   value: string;
+  /** The account it is paid from. */
+  account_id: number | null;
+  account_name: string | null;
 };
 
 export type Installment = {
@@ -74,7 +77,7 @@ export type Installment = {
   sequence: number;
   date: string;
   amount: string;
-  status: "POSTED" | "SCHEDULED" | "WAITING" | "SKIPPED";
+  status: "POSTED" | "SCHEDULED" | "WAITING" | "SKIPPED" | "FAILED";
   transaction_id: number | null;
   nav: string | null;
   nav_is_custom: boolean;
@@ -90,16 +93,23 @@ export type InstallmentPage = Paged<Installment> & {
   first: string | null;
   last: string | null;
 };
-export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED" };
+export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED"; account_id?: number | null };
 /** A null NAV or units goes back to the published figures. */
-export type InstallmentValues = { amount?: string; nav?: string | null; units?: string | null; skipped?: boolean };
+export type InstallmentValues = {
+  amount?: string;
+  nav?: string | null;
+  units?: string | null;
+  skipped?: boolean;
+  /** The bank didn't pay it. */
+  failed?: boolean;
+};
 export type InstallmentChange = InstallmentValues & { date?: string };
 
 type SipFilter = { sip_id?: number; benchmark?: string[]; since?: string; until?: string };
 
 export const sipsApi = {
   preview: (plan: SipPlan, offset = 0) => request<SipPreview>(`/sips/preview${toQuery({ offset })}`, { method: "POST", body: plan }),
-  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[] }) => request<Sip>("/sips", { method: "POST", body: plan }),
+  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[]; account_id: number | null }) => request<Sip>("/sips", { method: "POST", body: plan }),
   list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
   get: (id: string) => request<Sip>(`/sips/${id}`),
   change: (id: number, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),

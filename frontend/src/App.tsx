@@ -1,26 +1,48 @@
-import { ArrowLeftRight, CalendarSync, ChartCandlestick, ChartPie, Landmark, LayoutDashboard, Settings, Wallet } from "lucide-react";
+import {
+  ArrowLeftRight,
+  CalendarSync,
+  ChartCandlestick,
+  ChartPie,
+  CreditCard,
+  Landmark,
+  Layers,
+  LayoutDashboard,
+  ReceiptIndianRupee,
+  Settings,
+  Tags,
+  Wallet,
+} from "lucide-react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
+import { AccountsPage } from "./pages/AccountsPage";
 import { LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
 import { AssetsPage } from "./pages/AssetsPage";
+import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
+import { RulesPage } from "./pages/RulesPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SipPage } from "./pages/SipPage";
 import { SipsPage } from "./pages/SipsPage";
+import { SpendingPage } from "./pages/SpendingPage";
 import { FundPage } from "./pages/FundPage";
 import { StockPage } from "./pages/StockPage";
 import { StocksPage } from "./pages/StocksPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
+import { WealthPage } from "./pages/WealthPage";
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/", label: "Wealth", icon: LayoutDashboard },
+  { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
+  { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money" },
+  { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
+  { to: "/investments", label: "Overview", icon: ChartPie, group: "Investments" },
   { to: "/portfolio", label: "My portfolio", icon: Wallet, group: "Investments" },
-  { to: "/analysis", label: "Holdings analysis", icon: ChartPie, group: "Investments" },
+  { to: "/analysis", label: "Holdings analysis", icon: Layers, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
   { to: "/assets", label: "Other assets", icon: Landmark, group: "Investments" },
@@ -49,7 +71,12 @@ export function App() {
       </Route>
       <Route path="/link-google" element={<LinkGooglePage />} />
       <Route element={<LoggedIn />}>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/" element={<WealthPage />} />
+        <Route path="/investments" element={<DashboardPage />} />
+        <Route path="/accounts" element={<AccountsPage />} />
+        <Route path="/accounts/:id" element={<MoneyAccountPage />} />
+        <Route path="/spending" element={<SpendingPage />} />
+        <Route path="/rules" element={<RulesPage />} />
         <Route path="/portfolio" element={<PortfolioPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />

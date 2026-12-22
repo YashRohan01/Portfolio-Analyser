@@ -24,7 +24,7 @@ test("adds a purchase: find a fund, see its NAV, save", async () => {
   const closed = vi.fn();
   show(<TransactionForm onClose={closed} />);
   const save = screen.getByRole("button", { name: "Save transaction" });
-  expect(save).toHaveAccessibleDescription("Still needed: fund, date and amount");
+  await waitFor(() => expect(save).toHaveAccessibleDescription("Still needed: fund, date and amount"));
 
   await userEvent.type(screen.getByLabelText("Fund"), "alpha");
   await userEvent.click(await screen.findByText("Alpha Fund"));
@@ -42,6 +42,7 @@ test("adds a purchase: find a fund, see its NAV, save", async () => {
     amount: "1000",
     units: null,
     nav: null,
+    account_id: null,
   });
 });
 
@@ -83,6 +84,7 @@ const EXISTING = {
   nav_date: "2020-01-06",
   units: "40.000000",
   sip_id: null,
+  account_id: null,
 };
 
 test("changing the amount of a saved purchase drops its old units", async () => {
@@ -106,7 +108,7 @@ test("a purchase can go on to become a SIP without being saved twice", async () 
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
   await userEvent.click(screen.getByRole("checkbox", { name: /Make this a recurring SIP/ }));
   await userEvent.click(screen.getByRole("button", { name: "Continue to SIP" }));
-  expect(recurring).toHaveBeenCalledWith({ fund: FUND, amount: "1000", date: "2020-01-06", nav: null, units: null });
+  expect(recurring).toHaveBeenCalledWith({ fund: FUND, amount: "1000", date: "2020-01-06", nav: null, units: null, account_id: null });
   expect(sent.some((item) => item.call.startsWith("POST"))).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: "Sold" }));
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();

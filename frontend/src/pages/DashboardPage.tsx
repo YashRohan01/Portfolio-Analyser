@@ -21,6 +21,7 @@ import { percent, rupees, signedRupees, tone } from "../lib/format";
 import { useKept } from "../lib/place";
 import { notices } from "../lib/due";
 
+/** How the investments do. The whole wealth, with accounts and loans, is on the first page. */
 export function DashboardPage() {
   const [tab, setTab] = useKept<"holdings" | "upcoming">("tab", "holdings");
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
@@ -32,7 +33,7 @@ export function DashboardPage() {
   const urgent = upcoming.data ? notices(upcoming.data) : [];
 
   return (
-    <Page title="Dashboard" actions={<AddTransaction />}>
+    <Page title="Investments" actions={<AddTransaction />}>
       <ErrorNote error={error} />
       {urgent.length > 0 && tab === "holdings" && (
         <p className="notice">
@@ -48,7 +49,7 @@ export function DashboardPage() {
             <>
               <Segments
                 tabs
-                label="Dashboard"
+                label="Investments"
                 value={tab}
                 onChange={setTab}
                 options={[

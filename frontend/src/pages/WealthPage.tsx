@@ -1,0 +1,336 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowDownRight, ArrowUpRight, Landmark, Plus } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { entriesApi } from "../api/entries";
+import type { Slice } from "../api/portfolio";
+import { type Attention, type Wealth, type WealthPart, wealthApi } from "../api/wealth";
+import { AccountForm } from "../components/AccountForm";
+import { AddMoney } from "../components/AddMoney";
+import { Donut } from "../components/Donut";
+import { Page } from "../components/Layout";
+import { LineChart, type Series } from "../components/LineChart";
+import { Loans, showLoans } from "../components/Loans";
+import { usePeriod } from "../components/PeriodPicker";
+import { useRange } from "../components/RangePicker";
+import { Segments } from "../components/Segments";
+import { Bone, DashboardSkeleton, Handoff } from "../components/Skeleton";
+import { SpendingBars } from "../components/SpendingBars";
+import { Button, Empty, ErrorNote } from "../components/ui";
+import { ACCOUNT_TYPES, useAccounts } from "../lib/accounts";
+import { ASSET_NAMES } from "../lib/assets";
+import { useKept } from "../lib/place";
+import { monthYear, rupees, share, signedRupees, tone } from "../lib/format";
+
+/** The first page: everything owned less everything owed, and what needs a look. */
+export function WealthPage() {
+  const [adding, setAdding] = useState(false);
+  const wealth = useQuery({ queryKey: ["wealth"], queryFn: wealthApi.get });
+  const accounts = useAccounts();
+  const hasAccounts = accounts.data?.some((item) => !item.closed_on);
+  return (
+    <Page
+      title="Wealth"
+      actions={
+        hasAccounts ? (
+          <AddMoney />
+        ) : (
+          accounts.data && (
+            <Button kind="primary" onClick={() => setAdding(true)}>
+              <Plus size={16} aria-hidden />
+              Add account
+            </Button>
+          )
+        )
+      }
+    >
+      <ErrorNote error={wealth.error} />
+      {!wealth.error && (
+        <Handoff ready={!!wealth.data} what="your wealth" skeleton={<DashboardSkeleton />}>
+          {() => <Everything wealth={wealth.data!} hasAccounts={!!hasAccounts} />}
+        </Handoff>
+      )}
+      {adding && <AccountForm onClose={() => setAdding(false)} />}
+    </Page>
+  );
+}
+
+function Everything({ wealth, hasAccounts }: { wealth: Wealth; hasAccounts: boolean }) {
+  const isEmpty = !wealth.parts.length && !hasAccounts;
+  return (
+    <>
+      {isEmpty ? (
+        <Empty
+          icon={Landmark}
+          title="Start with what you have"
+          steps={[
+            "Press “Add account” at the top right for each bank account, card, wallet and your cash, with what is in it now.",
+            "Add your funds, stocks and deposits under Investments. Their value is looked up for you.",
+            "Add any loan below. This page then shows your true total and how it changes.",
+          ]}
+        >
+          <Link to="/investments">Go to investments</Link>
+        </Empty>
+      ) : (
+        <>
+          <Total wealth={wealth} />
+          {wealth.attention.length > 0 && <ToDo items={wealth.attention} />}
+          <div className="split">
+            <OverTime />
+            <MadeOf parts={wealth.parts} />
+          </div>
+          {hasAccounts && (
+            <div className="halves">
+              <ThisMonth month={wealth.month} />
+              <Spent />
+            </div>
+          )}
+        </>
+      )}
+      <Loans />
+    </>
+  );
+}
+
+function Total({ wealth }: { wealth: Wealth }) {
+  const change = Number(wealth.change);
+  const added = Number(wealth.newly_added);
+  const Arrow = change < 0 ? ArrowDownRight : ArrowUpRight;
+  const owed = Number(wealth.cards) + Number(wealth.loans);
+  return (
+    <section className="card">
+      <dl className="totals">
+        <div className="lead">
+          <dt>Total wealth</dt>
+          <dd>{rupees(wealth.total)}</dd>
+        </div>
+        <div>
+          <dt>This month</dt>
+          <dd className={tone(change)}>
+            {change !== 0 && <Arrow size={18} aria-hidden />} {change ? signedRupees(change) : "No change"}
+          </dd>
+        </div>
+        <div>
+          <dt>In your accounts</dt>
+          <dd>{rupees(wealth.accounts)}</dd>
+        </div>
+        <div>
+          <dt>Investments</dt>
+          <dd>{rupees(wealth.investments)}</dd>
+        </div>
+        <div>
+          <dt>Owed</dt>
+          <dd>{owed ? rupees(owed) : "Nothing"}</dd>
+        </div>
+      </dl>
+      {added !== 0 && (
+        <p className="hint">
+          Accounts and loans that you added to the app this month ({signedRupees(added)}) aren't counted as a change.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const DO: Record<Attention["kind"], { label: string; to: (ref: string | null) => string | null }> = {
+  CATEGORY: { label: "Sort them", to: () => "/spending" },
+  SIP: { label: "Open SIP", to: (ref) => `/sips/${ref}` },
+  NO_ACCOUNT: { label: "Choose account", to: (ref) => `/sips/${ref}` },
+  INSTALMENT: { label: "Open deposit", to: (ref) => `/assets/${ref}` },
+  SAVINGS: { label: "Move it", to: (ref) => `/assets/${ref}` },
+  EMI: { label: "See loans", to: () => null },
+  CARD_BILL: { label: "Open card", to: (ref) => `/accounts/${ref}` },
+  LOW_BALANCE: { label: "Open account", to: (ref) => `/accounts/${ref}` },
+};
+const FEW = 5;
+
+function ToDo({ items }: { items: Attention[] }) {
+  const [all, setAll] = useState(false);
+  return (
+    <section className="card">
+      <h2>Needs attention</h2>
+      <ul className="to-do">
+        {(all ? items : items.slice(0, FEW)).map((item) => {
+          const { label, to } = DO[item.kind];
+          const target = to(item.ref);
+          return (
+            <li key={`${item.kind}-${item.ref}-${item.text}`} className={item.is_urgent ? "urgent" : ""}>
+              <span>{item.text}</span>
+              {target ? (
+                <Link to={target}>{label}</Link>
+              ) : (
+                <button type="button" className="text-button plain" onClick={showLoans}>
+                  {label}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {items.length > FEW && !all && (
+        <div>
+          <Button onClick={() => setAll(true)}>Show all {items.length}</Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const LINES: Series[] = [
+  { key: "total", name: "Total wealth", color: "var(--ink)" },
+  { key: "accounts", name: "Accounts", color: "var(--series-1)" },
+  { key: "investments", name: "Investments", color: "var(--series-2)" },
+  { key: "owed", name: "Owed", color: "var(--series-7)", dashed: true },
+];
+
+function OverTime() {
+  const { since, until, picker } = useRange();
+  const timeline = useQuery({
+    queryKey: ["wealth-timeline", since, until],
+    queryFn: () => wealthApi.timeline({ since, until }),
+    placeholderData: keepPreviousData,
+  });
+  // A line that is always zero says nothing
+  const lines = LINES.filter(({ key }) => key === "total" || timeline.data?.some((point) => point[key as "owed"]));
+  return (
+    <section className="card">
+      <div className="section-head">
+        <h2>Wealth over time</h2>
+        {picker}
+      </div>
+      <ErrorNote error={timeline.error} />
+      {timeline.isPending && <Bone height={20} />}
+      {timeline.data && <LineChart label="Wealth over time" rows={timeline.data} series={lines} height={400} />}
+      {timeline.data?.length === 0 && <p className="hint">Nothing to show for this period.</p>}
+    </section>
+  );
+}
+
+const SPLITS = [
+  { value: "kind", label: "Type" },
+  { value: "name", label: "Each one" },
+] as const;
+
+const KIND_NAMES: Record<string, string> = {
+  ...ASSET_NAMES,
+  ...Object.fromEntries(ACCOUNT_TYPES.map((item) => [item.value, item.label])),
+};
+
+/** What is owned, added up by type or one by one, the largest first. */
+export function toSlices(parts: WealthPart[], by: "kind" | "name"): Slice[] {
+  const sums = new Map<string, number>();
+  for (const part of parts) {
+    const name = by === "kind" ? (KIND_NAMES[part.kind] ?? part.kind) : part.name;
+    sums.set(name, (sums.get(name) ?? 0) + Number(part.value));
+  }
+  const whole = [...sums.values()].reduce((sum, value) => sum + value, 0);
+  return [...sums]
+    .sort((one, other) => other[1] - one[1])
+    .map(([name, value]) => ({ name, value: String(value), share: String(value / whole) }));
+}
+
+function MadeOf({ parts }: { parts: WealthPart[] }) {
+  const [by, setBy] = useKept<"kind" | "name">("made of", "kind");
+  const owned = parts.filter((part) => Number(part.value) > 0);
+  const owed = parts.filter((part) => Number(part.value) < 0);
+  return (
+    <section className="card">
+      <div className="section-head">
+        <h2>What it's made of</h2>
+        <Segments label="Split by" options={SPLITS} value={by} onChange={setBy} />
+      </div>
+      {owned.length > 0 ? (
+        <Donut slices={toSlices(owned, by)} label="What you own" unit="you own" />
+      ) : (
+        <p className="hint">Nothing in your accounts or investments yet. What you add shows up here with its share.</p>
+      )}
+      {owed.length > 0 && (
+        <div className="stack">
+          <h3>You owe</h3>
+          <ul className="owed-list">
+            {owed.map((part) => (
+              <li key={`${part.group}-${part.ref}`}>
+                <span className="bar-name">
+                  {part.group === "LOANS" ? (
+                    <button type="button" className="text-button plain" onClick={showLoans}>
+                      {part.name}
+                    </button>
+                  ) : (
+                    <Link to={`/accounts/${part.ref}`}>{part.name}</Link>
+                  )}
+                </span>
+                <span className="num">{rupees(-Number(part.value))}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ThisMonth({ month }: { month: Wealth["month"] }) {
+  const left = Number(month.left);
+  const income = Number(month.income);
+  const whole = Math.max(income, Number(month.spent) + Math.max(Number(month.invested), 0));
+  const rows = [
+    { name: "Came in", value: income },
+    { name: "Spent", value: Number(month.spent) },
+    { name: Number(month.invested) < 0 ? "Back from investments" : "Invested", value: Math.abs(Number(month.invested)) },
+  ];
+  return (
+    <section className="card">
+      <h2>{monthYear(month.since)} so far</h2>
+      <dl className="totals">
+        <div className="lead">
+          <dt>{left < 0 ? "More went out than came in" : "Left over"}</dt>
+          <dd>{rupees(Math.abs(left))}</dd>
+        </div>
+      </dl>
+      <ul className="bars">
+        {rows.map((row) => (
+          <li key={row.name}>
+            <span className="bar-name">{row.name}</span>
+            <span className="num bar-value">{rupees(row.value)}</span>
+            <span className="num">{income > 0 && share(row.value / income)}</span>
+            <span className="bar-track">{row.value > 0 && <i style={{ width: `${Math.min(100, (row.value / whole) * 100)}%` }} />}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const GROUPS = [
+  { value: "by_category", label: "Category" },
+  { value: "by_payee", label: "Payee" },
+  { value: "by_account", label: "Account" },
+] as const;
+
+function Spent() {
+  const { since, until, isValid, picker } = usePeriod();
+  const [group, setGroup] = useKept<(typeof GROUPS)[number]["value"]>("spent by", "by_category");
+  const spending = useQuery({
+    queryKey: ["spending", since, until],
+    queryFn: () => entriesApi.spending({ since, until }),
+    enabled: isValid,
+    placeholderData: keepPreviousData,
+  });
+  const parts = spending.data?.[group].filter((part) => Number(part.amount)).slice(0, FEW) ?? [];
+  return (
+    <section className="card">
+      <div className="section-head">
+        <h2>Where it went</h2>
+        <Segments label="Split spending by" options={GROUPS} value={group} onChange={setGroup} />
+      </div>
+      {picker}
+      <ErrorNote error={spending.error} />
+      {spending.isPending && <Bone height={12} />}
+      {spending.data && !parts.length && <p className="hint">No expenses in this period. Add one with the buttons at the top, or by speaking.</p>}
+      <SpendingBars parts={parts} />
+      <p>
+        <Link to="/spending">See all spending</Link>
+      </p>
+    </section>
+  );
+}
