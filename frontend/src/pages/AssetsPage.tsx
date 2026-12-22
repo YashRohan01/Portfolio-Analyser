@@ -1,3 +1,4 @@
+import { Landmark } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { portfolioApi } from "../api/portfolio";
 import { AddTransaction } from "../components/AddTransaction";
@@ -22,9 +23,15 @@ export function AssetsPage() {
           {() => (
             <>
               {!any && (
-                <Empty title="No other assets yet">
-                  <p>Add fixed and recurring deposits, PPF, EPF, bonds, gold, silver, property and more. Interest is worked out for you.</p>
-                </Empty>
+                <Empty
+                  icon={Landmark}
+                  title="Add deposits, provident funds, bonds, gold and more"
+                  steps={[
+                    "Press “Add asset” and pick one of 48 types, such as fixed deposit, PPF or gold coin.",
+                    "Enter what your receipt or passbook says. Interest is worked out from the rate and the dates.",
+                    "See its value every day, and get a reminder here before it matures.",
+                  ]}
+                />
               )}
               {summary.data && any && (
                 <>

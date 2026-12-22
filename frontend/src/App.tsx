@@ -18,12 +18,12 @@ import { TransactionsPage } from "./pages/TransactionsPage";
 
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/portfolio", label: "My portfolio", icon: Wallet },
-  { to: "/sips", label: "SIPs", icon: CalendarSync },
-  { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
-  { to: "/assets", label: "Other assets", icon: Landmark },
-  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
-  { to: "/account", label: "Settings", icon: Settings },
+  { to: "/portfolio", label: "My portfolio", icon: Wallet, group: "Investments" },
+  { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
+  { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
+  { to: "/assets", label: "Other assets", icon: Landmark, group: "Investments" },
+  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight, group: "Investments" },
+  { to: "/account", label: "Settings", icon: Settings, group: "You" },
 ];
 
 function LoggedIn() {

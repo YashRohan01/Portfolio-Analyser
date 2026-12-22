@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { ArrowLeftRight } from "lucide-react";
+import { useKept } from "../lib/place";
 import { transactionsApi } from "../api/transactions";
 import { AddTransaction } from "../components/AddTransaction";
 import { Page } from "../components/Layout";
@@ -15,7 +16,7 @@ const KINDS = [
 ] as const;
 
 export function TransactionsPage() {
-  const [kind, setKind] = useState<"fund" | "stock">("fund");
+  const [kind, setKind] = useKept<"fund" | "stock">("tab", "fund");
   return (
     <Page title="Transactions" actions={<AddTransaction key={kind} start={kind} />}>
       <Segments tabs label="Transactions" options={KINDS} value={kind} onChange={setKind} />
@@ -40,9 +41,15 @@ function FundTransactions() {
             {page.pager}
           </section>
         ) : (
-          <Empty title="No mutual fund transactions yet">
-            <p>Add each purchase or sale from your statement.</p>
-          </Empty>
+          <Empty
+            icon={ArrowLeftRight}
+            title="Every fund you buy or sell is listed here"
+            steps={[
+              "Open the statement from your fund house, CAMS or KFintech.",
+              "Press “Add transaction” and enter the fund, the date and the amount.",
+              "The NAV of that day is filled in. Type your own price if the statement shows another one.",
+            ]}
+          />
         )
       }
     </Handoff>

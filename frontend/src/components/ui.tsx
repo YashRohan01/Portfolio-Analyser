@@ -1,22 +1,65 @@
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
+import { ChevronDown, CircleAlert, type LucideIcon } from "lucide-react";
+import {
+  type ButtonHTMLAttributes,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { ApiError } from "../api/client";
+import { afterPress, type Control, CONTROLS, isTyped, plainName, problemOf } from "../lib/problems";
 import { hostToasts } from "../lib/toasts";
+
+/** Set once someone tried to send a form too early. From then on every field in it shows what is wrong. */
+export const Tried = createContext(false);
 
 type FieldProps = {
   label: string;
   hint?: ReactNode;
-  children: (props: { id: string; "aria-describedby"?: string }) => ReactNode;
+  /** Something to look at that does not stop the form. It takes the place of the hint. */
+  check?: ReactNode;
+  className?: string;
+  children: (props: { id: string; "aria-describedby"?: string; "aria-invalid"?: true }) => ReactNode;
 };
 
-export function Field({ label, hint, children }: FieldProps) {
+/** A question with its label above it. It is checked when it is left, and says how to fix what is wrong. */
+export function Field({ label, hint, check, className = "", children }: FieldProps) {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const tried = useContext(Tried);
+  const [left, setLeft] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [, look] = useReducer((count: number) => count + 1, 0);
+  // After every change, because the answer lives in the input
+  useLayoutEffect(() => {
+    const input = root.current?.querySelector<Control>(CONTROLS);
+    setProblem(input && (left || tried) ? problemOf(input, plainName(label)) : null);
+  });
+  const text = problem ?? check ?? hint;
   return (
-    <div className="field">
+    <div
+      ref={root}
+      className={`field ${check && !problem ? "field-check" : ""} ${className}`}
+      onInput={(event) => {
+        if (!isTyped(event.target)) return;
+        if (!problem) setLeft(false); // it was fine, so wait until this change is finished
+        look();
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) afterPress(() => setLeft(true));
+      }}
+    >
       <label htmlFor={id}>{label}</label>
-      {children({ id, "aria-describedby": hint ? `${id}-hint` : undefined })}
-      {hint && (
-        <p className="hint" id={`${id}-hint`}>
-          {hint}
+      {children({ id, "aria-describedby": text ? `${id}-hint` : undefined, "aria-invalid": problem ? true : undefined })}
+      {text && (
+        <p className={problem ? "field-error" : "hint"} id={`${id}-hint`} role={problem ? "alert" : undefined}>
+          {problem && <CircleAlert size={14} aria-hidden />}
+          <span>{text}</span>
         </p>
       )}
     </div>
@@ -32,7 +75,7 @@ export function Button({
 
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
-  const message = error instanceof ApiError ? error.message : "Something went wrong. Try again.";
+  const message = error instanceof ApiError ? error.message : "This page ran into a problem. Reload it and try again.";
   return (
     <p className="error-note" role="alert">
       {message}
@@ -44,10 +87,86 @@ export function Loading({ what }: { what: string }) {
   return <p className="loading">Loading {what}…</p>;
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+type EmptyProps = {
+  title: string;
+  icon?: LucideIcon;
+  /** What to do first, second and third. */
+  steps?: string[];
+  action?: ReactNode;
+  children?: ReactNode;
+};
+
+/** An empty page says what will be here and how to get there. */
+export function Empty({ title, icon: Icon, steps, action, children }: EmptyProps) {
   return (
     <div className="empty">
-      <h3>{title}</h3>
+      {Icon && (
+        <span className="stat-icon">
+          <Icon size={20} aria-hidden />
+        </span>
+      )}
+      <h2>{title}</h2>
+      {children}
+      {steps && (
+        <ol>
+          {steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      )}
+      {action}
+    </div>
+  );
+}
+
+type FoldProps = {
+  title: string;
+  /** The main point, so nobody has to open it to know. */
+  summary?: ReactNode;
+  children: ReactNode;
+  open?: boolean;
+  /** Remembers under this name whether it was open. */
+  remember?: string;
+  card?: boolean;
+};
+
+/** Less important things behind one line. What is inside is only drawn once it is opened. */
+export function Fold({ title, summary, children, open = false, remember, card }: FoldProps) {
+  const key = `fold-${remember}`;
+  const [isOpen, setOpen] = useState(() => {
+    const last = remember && localStorage.getItem(key);
+    return last ? last === "open" : open;
+  });
+  const [drawn, setDrawn] = useState(isOpen || !remember);
+  return (
+    <details
+      className={card ? "fold card" : "fold"}
+      open={isOpen}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next === isOpen) return;
+        setOpen(next);
+        if (next) setDrawn(true);
+        if (remember) localStorage.setItem(key, next ? "open" : "closed");
+      }}
+    >
+      <summary>
+        <span>
+          <span className="fold-title">{title}</span>
+          {summary && <span className="sub">{summary}</span>}
+        </span>
+        <ChevronDown size={18} aria-hidden />
+      </summary>
+      {drawn && <div className="fold-body">{children}</div>}
+    </details>
+  );
+}
+
+/** One way to end or delete something, with what it does. Kept away from the everyday buttons. */
+export function Ending({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <div className="ending">
+      <p className="hint">{text}</p>
       {children}
     </div>
   );

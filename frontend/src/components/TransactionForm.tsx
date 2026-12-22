@@ -1,3 +1,4 @@
+import { Form } from "./Form";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type Transaction, transactionsApi } from "../api/transactions";
@@ -6,7 +7,7 @@ import { useSave } from "../lib/useSave";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { Segments } from "./Segments";
 import type { SipStart } from "./SipForm";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Dialog, ErrorNote, Field, Fold } from "./ui";
 
 export const TRADES = [
   { value: "BUY", label: "Bought" },
@@ -62,16 +63,41 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
   const estimate = nav && amount && !unitCount ? Number(amount) / nav : null;
   const canRecur = !!onRecurring && !existing && type === "BUY";
   const toSip = canRecur && recurring;
-  const ready = fund && date && (amount || (type === "SELL" && unitCount));
+
+  const unitsField = (
+    <Field
+      label={type === "BUY" ? "Units, optional" : "Units"}
+      hint={type === "BUY" ? "As your statement shows them" : "Enter the amount, the units or both"}
+    >
+      {(field) => (
+        <input
+          {...field}
+          type="number"
+          inputMode="decimal"
+          min="0.000001"
+          step="0.000001"
+          value={unitCount}
+          onChange={(e) => {
+            setUnitCount(e.target.value);
+            setTyped({ ...typed, units: true });
+            if (type === "SELL" && !typed.amount) setAmount("");
+          }}
+        />
+      )}
+    </Field>
+  );
 
   return (
     <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={onClose} steady>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
+      <Form
+        submit={toSip ? "Continue to SIP" : existing ? "Save changes" : "Save transaction"}
+        onSubmit={() => {
           if (toSip) onRecurring({ fund: fund!, amount, date, nav: ownNav || null, units: unitCount || null });
           else save.mutate(undefined);
         }}
+        busy={save.isPending}
+        blocked={!amount && !unitCount && "Still needed: the amount or the units"}
+        error={save.error}
       >
         {top}
         <Segments label="Type" options={TRADES} value={type} onChange={setType} />
@@ -105,26 +131,6 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
               />
             )}
           </Field>
-          <Field label="Price per unit (₹)" hint={ownNav ? "Your own price. Empty it to use the NAV" : "Type a price to use your own"}>
-            {(field) => (
-              <input
-                {...field}
-                type="number"
-                inputMode="decimal"
-                min="0.000001"
-                step="0.000001"
-                placeholder={quote.data ? String(Number(quote.data.nav)) : "NAV of that day"}
-                value={ownNav}
-                onChange={(e) => {
-                  setOwnNav(e.target.value);
-                  priceChanged();
-                }}
-              />
-            )}
-          </Field>
-        </div>
-        {!ownNav && <ErrorNote error={quote.error} />}
-        <div className="field-row">
           <Field label="Amount (₹)" hint={estimate ? `About ${units(estimate)} units` : undefined}>
             {(field) => (
               <input
@@ -143,27 +149,34 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
               />
             )}
           </Field>
-          <Field
-            label={type === "BUY" ? "Units (optional)" : "Units"}
-            hint={type === "BUY" ? "Fill in to match your statement exactly" : "Enter the amount, the units or both"}
-          >
-            {(field) => (
-              <input
-                {...field}
-                type="number"
-                inputMode="decimal"
-                min="0.000001"
-                step="0.000001"
-                value={unitCount}
-                onChange={(e) => {
-                  setUnitCount(e.target.value);
-                  setTyped({ ...typed, units: true });
-                  if (type === "SELL" && !typed.amount) setAmount("");
-                }}
-              />
-            )}
-          </Field>
         </div>
+        {!ownNav && <ErrorNote error={quote.error} />}
+        {type === "SELL" && unitsField}
+        <Fold title={type === "SELL" ? "Use your own price" : "Match your statement exactly"} open={!!ownNav} summary="Optional">
+          <div className="field-row">
+            <Field
+              label="Price per unit (₹), optional"
+              hint={ownNav ? "Your own price. Empty it to use the NAV" : "Type a price to use your own"}
+            >
+              {(field) => (
+                <input
+                  {...field}
+                  type="number"
+                  inputMode="decimal"
+                  min="0.000001"
+                  step="0.000001"
+                  placeholder={quote.data ? String(Number(quote.data.nav)) : "NAV of that day"}
+                  value={ownNav}
+                  onChange={(e) => {
+                    setOwnNav(e.target.value);
+                    priceChanged();
+                  }}
+                />
+              )}
+            </Field>
+            {type === "BUY" && unitsField}
+          </div>
+        </Fold>
         {canRecur && (
           <label className="check">
             <input type="checkbox" checked={recurring} onChange={(event) => setRecurring(event.target.checked)} />
@@ -173,11 +186,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
             </span>
           </label>
         )}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={!ready || save.isPending}>
-          {toSip ? "Continue to SIP" : existing ? "Save changes" : "Save transaction"}
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

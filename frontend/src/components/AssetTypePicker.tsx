@@ -14,7 +14,9 @@ export function AssetTypePicker({ types, onPick }: { types: AssetKind[]; onPick:
       <Field label="What do you own?" hint="Try FD, PPF, gold or bond">
         {(field) => <input {...field} type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} />}
       </Field>
-      {!shown.length && <p className="hint">Nothing in the list matches that.</p>}
+      {!shown.length && (
+        <p className="hint">Nothing in the list matches “{text}”. Try a shorter word such as deposit, bond, gold or pension.</p>
+      )}
       <div className="type-list">
         {groups.map((group) => (
           <section key={group}>

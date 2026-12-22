@@ -63,6 +63,12 @@ export function today(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+export function dayAfter(iso: string): string {
+  const day = new Date(`${iso}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+}
+
 export function duration(days: number): string {
   if (days < 31) return `${days} ${days === 1 ? "day" : "days"}`;
   const months = Math.floor(days / 30.44);

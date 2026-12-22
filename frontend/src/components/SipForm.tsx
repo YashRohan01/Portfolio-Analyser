@@ -8,10 +8,13 @@ import { useSave } from "../lib/useSave";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { countSelected, NO_EDITS, SipDates, toRequest } from "./SipDates";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Form, Progress } from "./Form";
+import { Dialog, Field } from "./ui";
 
 /** What is already known when a SIP starts from a transaction. */
 export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null };
+
+const STEPS = ["Fund, amount and how often", "Check the purchase dates"];
 
 type Props = { start?: SipStart; onClose: () => void; onCreated?: (sip: Sip) => void };
 
@@ -57,34 +60,27 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
 
   if (preview) {
     return (
-      <Dialog title="Check the purchase dates" onClose={onClose} wide>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            save.mutate(undefined);
-          }}
+      <Dialog title="Set up a SIP" onClose={onClose} wide>
+        <Form
+          submit="Create SIP"
+          busyText="Creating…"
+          onSubmit={() => save.mutate(undefined)}
+          onBack={() => setPreview(null)}
+          busy={save.isPending}
+          blocked={!countSelected(edits, preview, amount).included && "Include at least one purchase"}
+          error={save.error}
         >
+          <Progress titles={STEPS} at={1} />
           <SipDates fund={fund!} plan={plan()} preview={preview} edits={edits} onChange={setEdits} />
-          <ErrorNote error={save.error} />
-          <div className="actions dialog-foot">
-            <Button onClick={() => setPreview(null)}>Back</Button>
-            <Button type="submit" kind="primary" disabled={save.isPending || !countSelected(edits, preview, amount).included}>
-              {save.isPending ? "Creating…" : "Create SIP"}
-            </Button>
-          </div>
-        </form>
+        </Form>
       </Dialog>
     );
   }
 
   return (
     <Dialog title="Set up a SIP" onClose={onClose} steady>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          load.mutate();
-        }}
-      >
+      <Form submit="Continue" busyText="Working out the dates…" onSubmit={() => load.mutate()} busy={load.isPending} error={load.error}>
+        <Progress titles={STEPS} at={0} />
         <FundPicker value={fund} onChange={setFund} />
         <div className="field-row">
           <Field label="Amount each time (₹)">
@@ -113,11 +109,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
             </button>
           )}
         </Field>
-        <ErrorNote error={load.error} />
-        <Button type="submit" kind="primary" disabled={!fund || load.isPending}>
-          {load.isPending ? "Working out the dates…" : "Show purchase dates"}
-        </Button>
-      </form>
+      </Form>
       {choosing && <RecurrenceDialog value={recurrence} start={start} onDone={setRecurrence} onClose={() => setChoosing(false)} />}
     </Dialog>
   );

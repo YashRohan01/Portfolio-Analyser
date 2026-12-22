@@ -6,6 +6,7 @@ import { holdingLink } from "../lib/assets";
 import { percent, share } from "../lib/format";
 import { ShareBars } from "./Allocation";
 import { monthName } from "./FundHoldings";
+import { healthWord } from "./Health";
 
 const RISK = { LOW: "Low", MODERATE: "Moderate", HIGH: "High", VERY_HIGH: "Very high" };
 const CAPS = [
@@ -15,13 +16,12 @@ const CAPS = [
   { key: "other", name: "Not classed" },
 ] as const;
 
-/** What the holdings of the funds say about the portfolio. Only what can be worked out is shown. */
-export function Insights({ data }: { data: InsightData }) {
-  const { market_cap: caps, sectors, overlap, risk, lagging } = data;
+/** How the money is divided over companies, sizes and industries. Only what can be worked out is shown. */
+export function Spread({ data }: { data: InsightData }) {
+  const { market_cap: caps, sectors, overlap } = data;
   const waiting = data.funds - data.funds_known;
   return (
-    <section className="card">
-      <h2>Portfolio insights</h2>
+    <>
       <div className="insights">
         <Insight icon={Building2} title="Diversification">
           {data.effective_companies !== null ? (
@@ -72,36 +72,6 @@ export function Insights({ data }: { data: InsightData }) {
             <Unknown>Needs two funds that hold shares.</Unknown>
           )}
         </Insight>
-        <Insight icon={CircleGauge} title="Risk">
-          {risk ? (
-            <>
-              <strong>{RISK[risk.level]}</strong>
-              <p>
-                Results swing by about {share(risk.volatility)} a year. The deepest fall in the last year was {share(risk.deepest_fall)}.
-              </p>
-            </>
-          ) : (
-            <Unknown>Needs about half a year of results.</Unknown>
-          )}
-        </Insight>
-        <Insight icon={TrendingDown} title="Behind their index">
-          {data.compared_funds === 0 ? (
-            <Unknown>Needs an actively run equity fund held for a year.</Unknown>
-          ) : (
-            <>
-              <strong>
-                {lagging.length} of {data.compared_funds} {data.compared_funds === 1 ? "fund" : "funds"}
-              </strong>
-              {lagging.slice(0, 3).map((fund) => (
-                <p key={fund.ref}>
-                  <Link to={holdingLink("MUTUAL_FUND", fund.ref)!}>{fund.name}</Link> made {percent(fund.yearly_return)} a year,{" "}
-                  {fund.benchmark} {percent(fund.benchmark_return)}.
-                </p>
-              ))}
-              {!lagging.length && <p>All kept up with the same money in an index of similar companies.</p>}
-            </>
-          )}
-        </Insight>
       </div>
       {data.companies.length > 1 && (
         <div className="stack">
@@ -119,9 +89,58 @@ export function Insights({ data }: { data: InsightData }) {
           {waiting > 0 && `The holdings of ${waiting} of your ${data.funds} funds are not known yet. They are added in the daily update.`}
         </p>
       )}
-    </section>
+    </>
   );
 }
+
+/** How bumpy the way was, and which funds stayed behind their index. */
+export function Risk({ data }: { data: InsightData }) {
+  const { risk, lagging } = data;
+  return (
+    <div className="insights">
+      <Insight icon={CircleGauge} title="Risk">
+        {risk ? (
+          <>
+            <strong>{RISK[risk.level]}</strong>
+            <p>
+              Results swing by about {share(risk.volatility)} a year. The deepest fall in the last year was {share(risk.deepest_fall)}.
+            </p>
+          </>
+        ) : (
+          <Unknown>Needs about half a year of results.</Unknown>
+        )}
+      </Insight>
+      <Insight icon={TrendingDown} title="Behind their index">
+        {data.compared_funds === 0 ? (
+          <Unknown>Needs an actively run equity fund held for a year.</Unknown>
+        ) : (
+          <>
+            <strong>
+              {lagging.length} of {data.compared_funds} {data.compared_funds === 1 ? "fund" : "funds"}
+            </strong>
+            {lagging.slice(0, 3).map((fund) => (
+              <p key={fund.ref}>
+                <Link to={holdingLink("MUTUAL_FUND", fund.ref)!}>{fund.name}</Link> made {percent(fund.yearly_return)} a year,{" "}
+                {fund.benchmark} {percent(fund.benchmark_return)}.
+              </p>
+            ))}
+            {!lagging.length && <p>All kept up with the same money in an index of similar companies.</p>}
+          </>
+        )}
+      </Insight>
+    </div>
+  );
+}
+
+export const spreadSummary = ({ company_count, effective_companies, sectors }: InsightData) =>
+  [effective_companies !== null && `${company_count} companies`, sectors[0] && `${share(sectors[0].share)} in ${sectors[0].name}`]
+    .filter(Boolean)
+    .join(", ") || "Not known yet";
+
+export const riskSummary = ({ health, risk }: InsightData) =>
+  [health && `${healthWord(health.score)}, ${health.score} out of 100`, risk && `${RISK[risk.level].toLowerCase()} risk`]
+    .filter(Boolean)
+    .join(", ") || "Needs more history";
 
 /** The licence of the data asks for this wherever it is shown. */
 export function Credit({ name = "Capital Friends", url = "https://capitalfriends.in" }: { name?: string; url?: string }) {

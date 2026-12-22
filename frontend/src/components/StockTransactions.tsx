@@ -1,3 +1,4 @@
+import { ChartCandlestick } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { type StockTransaction, stocksApi } from "../api/stocks";
@@ -19,9 +20,15 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
   if (!page.data) return <Loading what="trades" />;
   if (!page.data.total) {
     return (
-      <Empty title="No stocks or ETFs yet">
-        <p>Add each buy and sell from your contract notes. Splits, bonuses and dividends are filled in for you.</p>
-      </Empty>
+      <Empty
+        icon={ChartCandlestick}
+        title="Every share and ETF you buy or sell is listed here"
+        steps={[
+          "Open the contract notes from your broker.",
+          "Press “Add transaction” and enter the date, the number of shares and the price of each trade.",
+          "Splits, bonuses and dividends since then are filled in for you.",
+        ]}
+      />
     );
   }
   return (

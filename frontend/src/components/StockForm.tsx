@@ -1,3 +1,4 @@
+import { Form } from "./Form";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type StockTransaction, stocksApi } from "../api/stocks";
@@ -41,11 +42,12 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
 
   return (
     <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={onClose} steady>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate(undefined);
-        }}
+      <Form
+        submit="Save transaction"
+        onSubmit={() => save.mutate(undefined)}
+        busy={save.isPending}
+        blocked={total <= 0 && !!Number(quantity) && !!Number(paid) && "The charges are higher than the sale itself"}
+        error={save.error}
       >
         {top}
         <Segments label="Type" options={TRADES} value={type} onChange={setType} />
@@ -117,11 +119,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
             {type === "BUY" ? "You paid" : "You received"} <strong>{rupeesExact(total)}</strong>
           </p>
         )}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={!stock || !date || !(total > 0) || save.isPending}>
-          Save transaction
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

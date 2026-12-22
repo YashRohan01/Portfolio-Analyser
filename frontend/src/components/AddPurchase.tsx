@@ -5,7 +5,8 @@ import type { AddedDate } from "../api/sips";
 import { longDate, lowerFirst } from "../lib/format";
 import { type Gap, gapText, hasRoom, placeOf } from "../lib/purchasePlace";
 import { dismiss, toast } from "../lib/toasts";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Form } from "./Form";
+import { Dialog, Field } from "./ui";
 
 /** The "+" between two purchases. Left out where no date would fit. */
 export function InsertButton({ gap, onClick }: { gap: Gap; onClick: () => void }) {
@@ -31,18 +32,21 @@ type Props = {
 /** One more purchase. Its date has to fit between its neighbours, or be older or newer than all of them. */
 export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props) {
   const [values, setValues] = useState({ date: "", amount, nav: "", units: "" });
-  const [asked, setAsked] = useState(false);
   // The question is about the date in the box, so it goes away with it
   const question = useRef(0);
   const unask = () => dismiss(question.current);
   useEffect(() => unask, []);
   const set = (key: keyof typeof values) => (event: { target: { value: string } }) => {
-    setAsked(false);
     unask();
     setValues({ ...values, [key]: event.target.value });
   };
   const place = values.date ? placeOf(values.date, gap) : null;
-  const fits = place !== "elsewhere" && place !== "future";
+  const misfit =
+    place === "future"
+      ? "A purchase after the last one can't be in the future. Pick today or earlier."
+      : place === "elsewhere"
+        ? `This date belongs further along the list. Pick one ${lowerFirst(gapText(gap))}.`
+        : undefined;
   const add = (where: "here" | "first" | "last") =>
     onAdd(
       {
@@ -57,11 +61,9 @@ export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props)
   // Outside the page, because the dates may sit in a form and a form can't hold another one
   return createPortal(
     <Dialog title="Add a purchase" onClose={onClose} narrow>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (!place || !fits) return setAsked(true);
+      <Form
+        submit={place === "first" ? "Add as the first purchase" : "Add purchase"}
+        onSubmit={() => {
           if (place === "last" && gap.before) {
             // It was opened further up, so moving it to the end is the user's choice
             unask();
@@ -69,24 +71,17 @@ export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props)
               label: "Add at the end",
               run: () => add("last"),
             });
-            return;
-          }
-          add(place as "here" | "first" | "last");
+          } else add(place as "here" | "first" | "last");
         }}
+        busy={busy}
+        error={error}
       >
         <Field label="Date" hint={gapText(gap)}>
-          {(field) => <input {...field} type="date" required value={values.date} onChange={set("date")} />}
+          {(field) => <input {...field} type="date" required data-problem={misfit} value={values.date} onChange={set("date")} />}
         </Field>
         {place === "first" && (
           <p className="notice" role="status">
             This is older than every other purchase, so it will be added as the first one.
-          </p>
-        )}
-        {!fits && (
-          <p className="error-note" role={asked ? "alert" : "status"}>
-            {place === "future"
-              ? "A purchase after the last one can't be in the future."
-              : `${longDate(values.date)} belongs further along the list. Pick a date ${lowerFirst(gapText(gap))}.`}
           </p>
         )}
         <Field label="Amount (₹)">
@@ -112,11 +107,7 @@ export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props)
             )}
           </Field>
         </div>
-        <ErrorNote error={error} />
-        <Button type="submit" kind="primary" disabled={busy || (!!place && !fits)}>
-          {place === "first" ? "Add as the first purchase" : "Add purchase"}
-        </Button>
-      </form>
+      </Form>
     </Dialog>,
     document.body,
   );

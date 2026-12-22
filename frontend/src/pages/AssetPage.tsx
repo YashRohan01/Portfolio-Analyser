@@ -18,7 +18,7 @@ import { RowActions } from "../components/RowActions";
 import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
-import { Button, ErrorNote } from "../components/ui";
+import { Button, Ending, ErrorNote, Fold } from "../components/ui";
 import { INVESTMENT } from "../lib/assets";
 import { longDate, price, rupees, rupeesExact, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -52,18 +52,23 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
       title={asset.name}
       parent={PARENT}
       actions={
-        hasEntries && (
-          <Button kind="primary" onClick={() => setOpen("entry")}>
-            <Plus size={16} aria-hidden />
-            Add entry
-          </Button>
-        )
+        <>
+          <Button onClick={() => setOpen("edit")}>Edit details</Button>
+          {hasEntries && (
+            <Button kind="primary" onClick={() => setOpen("entry")}>
+              <Plus size={16} aria-hidden />
+              Add entry
+            </Button>
+          )}
+        </>
       }
     >
       {isOver && (
         <p className="notice">
           This matured on {longDate(asset.maturity_date)}.{" "}
-          {asset.method === "UNITS" ? "Add a sale for the money you received." : "Close it and record the money you received."}
+          {asset.method === "UNITS"
+            ? "Add a sale for the money you received."
+            : "Close it at the bottom of this page and record the money you received."}
         </p>
       )}
       <section className="card">
@@ -101,7 +106,6 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
               </Fact>
             ))}
         </dl>
-        <Manage asset={asset} onEdit={() => setOpen("edit")} onClose={() => setOpen("close")} />
       </section>
       {asset.yearly_return !== null || Number(asset.value) > 0 ? (
         <Performance title="Growth over time" valueName={asset.type_name} assetType={INVESTMENT} refId={String(asset.id)} />
@@ -112,6 +116,7 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
       <Money title="Interest and income received" of={["payouts", asset.id]} load={(page) => assetsApi.payouts(asset.id, page)} />
       <Money title="Interest added to the balance" of={["credited", asset.id]} load={(page) => assetsApi.credited(asset.id, page)} />
       <Entries asset={asset} kind={kind} />
+      <Endings asset={asset} onClose={() => setOpen("close")} />
       {open === "edit" && <AssetForm existing={asset} onClose={close} />}
       {open === "close" && <ClosingForm asset={asset} onClose={close} />}
       {open === "entry" && <EntryForm asset={asset} kind={kind} onClose={close} />}
@@ -138,31 +143,39 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   );
 }
 
-function Manage({ asset, onEdit, onClose }: { asset: Asset; onEdit: () => void; onClose: () => void }) {
+/** Closing and deleting, away from the buttons for everyday use. */
+function Endings({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   const go = useNavigate();
   const remove = useSave(assetsApi.remove, undefined, `${asset.name} deleted`);
   const reopen = useSave(assetsApi.reopen, undefined, "Asset reopened");
+  const canClose = !asset.closed_on && asset.method !== "UNITS";
   return (
-    <>
+    <Fold card title={asset.closed_on ? "Reopen or delete" : canClose ? "Close or delete" : "Delete"}>
       <ErrorNote error={remove.error ?? reopen.error} />
-      <div className="actions">
-        <Button onClick={onEdit}>Edit details</Button>
-        {asset.closed_on ? (
-          <Button onClick={() => reopen.mutate(asset.id)} disabled={reopen.isPending}>
-            Reopen
-          </Button>
-        ) : (
-          asset.method !== "UNITS" && <Button onClick={onClose}>Close or withdraw all</Button>
+      <div className="endings">
+        {asset.closed_on && (
+          <Ending text="Counts it as still running again.">
+            <Button onClick={() => reopen.mutate(asset.id)} disabled={reopen.isPending}>
+              Reopen
+            </Button>
+          </Ending>
         )}
-        <HoldButton
-          className="button button-danger"
-          disabled={remove.isPending}
-          onConfirm={() => remove.mutate(asset.id, { onSuccess: () => go("/assets") })}
-        >
-          Hold to delete with all entries
-        </HoldButton>
+        {canClose && (
+          <Ending text="For money that came back to you. The history stays.">
+            <Button onClick={onClose}>Close or withdraw all</Button>
+          </Ending>
+        )}
+        <Ending text="Removes it with all its entries, for example after a mistake. This can't be undone.">
+          <HoldButton
+            className="button button-danger"
+            disabled={remove.isPending}
+            onConfirm={() => remove.mutate(asset.id, { onSuccess: () => go("/assets") })}
+          >
+            Hold to delete
+          </HoldButton>
+        </Ending>
       </div>
-    </>
+    </Fold>
   );
 }
 
@@ -173,8 +186,7 @@ function Interest({ id }: { id: number }) {
   if (!steps.data?.total) return null;
   const { items, rules } = steps.data;
   return (
-    <section className="card">
-      <h2>How the interest is worked out</h2>
+    <Fold card title="How the interest is worked out" summary="Every quarter with its days, to compare with your bank" remember="interest">
       <Table
         size="medium"
         rows={items}
@@ -190,7 +202,7 @@ function Interest({ id }: { id: number }) {
       />
       {steps.pager}
       <p className="hint">{rules}</p>
-    </section>
+    </Fold>
   );
 }
 

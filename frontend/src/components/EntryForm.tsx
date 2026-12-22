@@ -1,9 +1,10 @@
+import { Form } from "./Form";
 import { useState } from "react";
 import { type Asset, type AssetKind, assetsApi, type Entry, type EntryKind, type Method } from "../api/assets";
 import { rupeesExact, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { Segments } from "./Segments";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Dialog, Field } from "./ui";
 
 /** What each kind of entry is called for this asset. */
 export function entryName(kind: EntryKind, method: Method): string {
@@ -60,12 +61,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
 
   return (
     <Dialog title={existing ? "Edit entry" : `Add to ${asset.name}`} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form submit="Save entry" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Segments
           label="Kind of entry"
           options={type.entry_kinds.map((item) => ({ value: item, label: entryName(item, type.method) }))}
@@ -126,11 +122,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
             {kind === "BUY" ? "You paid" : "You received"} <strong>{rupeesExact(total)}</strong>
           </p>
         )}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          Save entry
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

@@ -1,3 +1,4 @@
+import { CalendarSync } from "lucide-react";
 import { Link } from "react-router-dom";
 import { type Sip, sipsApi } from "../api/sips";
 import { DueDate } from "../components/DueDate";
@@ -38,9 +39,15 @@ export function SipsPage() {
           {() => (
             <>
               {sips.data?.total === 0 && (
-                <Empty title="No SIPs yet">
-                  <p>Pick a fund, an amount and how often. You can check and change every purchase date before the SIP is created.</p>
-                </Empty>
+                <Empty
+                  icon={CalendarSync}
+                  title="Set up a SIP once, and its purchases add themselves"
+                  steps={[
+                    "Pick the fund, the amount and how often you invest.",
+                    "Check the list of purchase dates. Skip, move or correct any of them, or add one in between.",
+                    "From then on, each purchase is added as soon as its NAV is published.",
+                  ]}
+                />
               )}
               {!!sips.data?.total && (
                 <section className="card">
