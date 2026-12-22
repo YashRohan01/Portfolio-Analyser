@@ -217,6 +217,29 @@ def test_when_the_words_win_over_the_button(button, words, found, expected):
     assert check(words, button, **found).kind_said == expected
 
 
+@pytest.mark.parametrize(
+    ("words", "account", "to_account", "expected"),
+    [
+        ("Deposited 3000 cash into HDFC", "HDFC", "cash", (5, 1)),
+        ("Deposited 3000 cash into HDFC", "cash", "HDFC", (5, 1)),
+        ("Added 2000 to Paytm from SBI", "Paytm", "SBI", (3, 4)),
+        ("Moved 500 to my SBI from the HDFC", "HDFC", "SBI", (1, 3)),
+        ("Withdrew 900 from HDFC as cash", "cash", "HDFC", (1, 5)),
+        ("500 between HDFC and SBI", "HDFC", "SBI", (1, 3)),
+    ],
+)
+def test_from_and_into_settle_the_way_of_a_transfer(words, account, to_account, expected):
+    draft = check(words, "TRANSFER", account=account, to_account=to_account)
+    assert (draft.account_id, draft.to_account_id) == expected
+
+
+def test_income_from_a_wallet_says_who_paid():
+    draft = check("Cashback of 50 rupees from Paytm", "INCOME", account="Paytm", payee="Paytm")
+    assert (draft.payee, draft.account_id) == ("Paytm", 1)
+    assert "used last" in texts(draft)["account_id"]
+    assert check("Cashback of 50 into Paytm", "INCOME", account="Paytm").account_id == 4
+
+
 def test_a_transfer_that_only_says_where_the_money_came_from():
     draft = check("Paid ICICI credit card bill of 12,450 from HDFC", "TRANSFER", account="HDFC")
     assert (draft.account_id, draft.to_account_id) == (1, 2)
