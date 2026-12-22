@@ -1,7 +1,8 @@
 from datetime import date
-from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
+
+from app.schemas.numbers import Price
 
 
 class FundOut(BaseModel):
@@ -11,5 +12,5 @@ class FundOut(BaseModel):
     scheme_name: str | None
     fund_house: str | None
     category: str | None
-    latest_nav: Decimal | None
+    latest_nav: Price | None
     latest_nav_date: date | None

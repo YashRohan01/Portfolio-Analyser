@@ -3,10 +3,13 @@ import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
 import { LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
-import { FundsPage } from "./pages/FundsPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { FundPage } from "./pages/FundPage";
+import { TransactionsPage } from "./pages/TransactionsPage";
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Find a fund" },
+  { to: "/", label: "Portfolio" },
+  { to: "/transactions", label: "Mutual funds" },
   { to: "/account", label: "Account" },
 ];
 
@@ -31,7 +34,9 @@ export function App() {
       </Route>
       <Route path="/link-google" element={<LinkGooglePage />} />
       <Route element={<LoggedIn />}>
-        <Route path="/" element={<FundsPage />} />
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/transactions" element={<TransactionsPage />} />
+        <Route path="/funds/:scheme" element={<FundPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

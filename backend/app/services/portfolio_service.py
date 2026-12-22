@@ -1,0 +1,214 @@
+"""Merges every kind of investment into one portfolio.
+
+This is the only file that knows about all of them. Each provider returns Positions.
+"""
+
+from collections import defaultdict
+from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from app.calculations.returns import xirr
+from app.calculations.sampling import sample_dates
+from app.core.errors import NotFound
+from app.schemas.portfolio import (
+    AllocationOut,
+    BenchmarkOut,
+    HoldingOut,
+    SliceOut,
+    SummaryOut,
+    TimelineOut,
+    TimelinePoint,
+    TotalsOut,
+)
+from app.services import benchmark_service, holding_service
+from app.services.benchmark_service import BENCHMARKS
+from app.services.contracts import CashFlow, Position
+from app.utils.dates import today
+
+PROVIDERS: dict[str, Callable[[Session, int], list[Position]]] = {
+    holding_service.ASSET_TYPE: holding_service.positions,
+}
+
+ZERO = Decimal(0)
+
+
+def positions(db: Session, user_id: int, asset_type: str | None = None, ref: str | None = None) -> list[Position]:
+    if asset_type is not None and asset_type not in PROVIDERS:
+        raise NotFound("Unknown type of investment")
+    wanted = [asset_type] if asset_type else list(PROVIDERS)
+    found = [position for key in wanted for position in PROVIDERS[key](db, user_id)]
+    if ref is not None:
+        found = [position for position in found if position.ref == ref]
+        if not found:
+            raise NotFound("You don't have this investment")
+    return found
+
+
+def _flows(items: list[Position]) -> list[CashFlow]:
+    return [flow for item in items for flow in item.flows]
+
+
+def _yearly_return(flows: list[CashFlow], value: Decimal) -> float | None:
+    return xirr([*((flow.on, -flow.amount) for flow in flows), (today(), value)])
+
+
+def _ratio(part: Decimal, whole: Decimal) -> Decimal | None:
+    return part / whole if whole else None
+
+
+def _totals(items: list[Position]) -> TotalsOut:
+    invested = sum((item.invested for item in items), ZERO)
+    value = sum((item.value for item in items), ZERO)
+    put_in = sum((flow.amount for flow in _flows(items) if flow.amount > 0), ZERO)
+    gain = sum((item.gain for item in items), ZERO)
+    return TotalsOut(
+        invested=invested,
+        value=value,
+        unrealised_gain=value - invested,
+        realised_gain=sum((item.realised for item in items), ZERO),
+        income=sum((item.income for item in items), ZERO),
+        total_gain=gain,
+        gain_ratio=_ratio(gain, put_in),
+        yearly_return=_yearly_return(_flows(items), value),
+    )
+
+
+def summary(db: Session, user_id: int, asset_type: str | None = None) -> SummaryOut:
+    items = positions(db, user_id, asset_type)
+    by_type = defaultdict(list)
+    for item in items:
+        by_type[item.asset_type].append(item)
+    return SummaryOut(
+        total=_totals(items),
+        by_asset_type={key: _totals(group) for key, group in by_type.items()},
+        holding_count=sum(item.is_open for item in items),
+    )
+
+
+def holdings(db: Session, user_id: int, asset_type: str | None = None) -> list[HoldingOut]:
+    items = positions(db, user_id, asset_type)
+    total = sum((item.value for item in items), ZERO)
+    result = [
+        HoldingOut(
+            asset_type=item.asset_type,
+            ref=item.ref,
+            name=item.name,
+            units=item.units,
+            price=item.price,
+            price_date=item.price_date,
+            invested=item.invested,
+            value=item.value,
+            realised_gain=item.realised,
+            income=item.income,
+            total_gain=item.gain,
+            gain_ratio=_ratio(item.gain, sum((flow.amount for flow in item.flows if flow.amount > 0), ZERO)),
+            yearly_return=_yearly_return(item.flows, item.value),
+            share=_ratio(item.value, total),
+            is_open=item.is_open,
+        )
+        for item in items
+    ]
+    return sorted(result, key=lambda item: (not item.is_open, -item.value))
+
+
+def allocation(db: Session, user_id: int, group: str) -> AllocationOut:
+    """How the current value is split. This is the diversification view."""
+    totals: dict[str, Decimal] = defaultdict(Decimal)
+    for item in positions(db, user_id):
+        if item.value > 0:
+            label = item.asset_type if group == "asset_type" else item.name
+            totals[item.groups.get(group, label)] += item.value
+    whole = sum(totals.values(), ZERO)
+    slices = sorted(totals.items(), key=lambda pair: -pair[1])
+    return AllocationOut(slices=[SliceOut(name=name, value=value, share=value / whole) for name, value in slices])
+
+
+# ---------- Graphs ----------
+
+
+def _start(flows: list[CashFlow], since: date | None) -> date:
+    first = min(flow.on for flow in flows)
+    return max(first, since) if since else first
+
+
+def timeline(
+    db: Session,
+    user_id: int,
+    asset_type: str | None = None,
+    ref: str | None = None,
+    benchmarks: list[str] | None = None,
+    since: date | None = None,
+) -> TimelineOut:
+    """Money invested against its value over time, next to the same money in each index."""
+    return compare(positions(db, user_id, asset_type, ref), benchmarks or [], since)
+
+
+def compare(items: list[Position], benchmarks: list[str], since: date | None = None) -> TimelineOut:
+    flows = _flows(items)
+    if not flows:
+        return TimelineOut(points=[], benchmarks=[])
+    dates = sample_dates(_start(flows, since), today())
+    points = {day: TimelinePoint(date=day, invested=0, value=0, benchmarks={}) for day in dates}
+    for item in items:
+        for day, point in points.items():
+            snapshot = item.snapshot_on(day)
+            point.invested += float(snapshot.invested)
+            point.value += float(snapshot.value)
+
+    results = []
+    for key in benchmarks:
+        benchmark = BENCHMARKS.get(key)
+        if benchmark is None:
+            raise NotFound(f"Unknown index {key}")
+        copy = benchmark_service.copy_into_index(benchmark, flows)
+        if copy is None:
+            results.append(BenchmarkOut(key=key, name=benchmark.name, available=False))
+            continue
+        for day, point in points.items():
+            point.benchmarks[key] = round(float(copy.value_on(day)), 2)
+        value = copy.value_on(today())
+        results.append(
+            BenchmarkOut(
+                key=key, name=benchmark.name, available=True, value=value, yearly_return=_yearly_return(flows, value)
+            )
+        )
+    for point in points.values():
+        point.invested, point.value = round(point.invested, 2), round(point.value, 2)
+    return TimelineOut(points=list(points.values()), benchmarks=results)
+
+
+def _value_since_first_flow(item: Position, day: date) -> float | None:
+    """Empty before the first purchase, so the line starts there instead of at zero."""
+    if day < min(flow.on for flow in item.flows):
+        return None
+    return round(float(item.snapshot_on(day).value), 2)
+
+
+def timeline_by_holding(
+    db: Session, user_id: int, asset_type: str | None = None, since: date | None = None, top: int = 7
+) -> list[dict]:
+    """The value of each holding over time. The largest get their own line, the rest become Other."""
+    items = sorted(positions(db, user_id, asset_type), key=lambda item: (-item.value, item.name))
+    if not items:
+        return []
+    dates = sample_dates(_start(_flows(items), since), today())
+    lines = [
+        {
+            "name": item.name,
+            "ref": item.ref,
+            "asset_type": item.asset_type,
+            "points": [{"date": day, "value": _value_since_first_flow(item, day)} for day in dates],
+        }
+        for item in items
+    ]
+    if len(lines) <= top + 1:
+        return lines
+    rest = lines[top:]
+    other = [
+        {"date": day, "value": round(sum(line["points"][index]["value"] or 0 for line in rest), 2)}
+        for index, day in enumerate(dates)
+    ]
+    return [*lines[:top], {"name": f"{len(rest)} others", "ref": None, "asset_type": None, "points": other}]
