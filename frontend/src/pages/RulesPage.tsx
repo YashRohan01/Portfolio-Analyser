@@ -53,7 +53,15 @@ function Rules() {
         {(!!rules.data?.total || text) && (
           <div className="toolbar">
             <Field label="Search rules">
-              {(field) => <input {...field} type="search" value={text} onChange={(event) => setText(event.target.value)} />}
+              {(field) => (
+                <input
+                  {...field}
+                  type="search"
+                  placeholder="e.g. swiggy"
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                />
+              )}
             </Field>
           </div>
         )}
@@ -63,7 +71,11 @@ function Rules() {
       </p>
       <ErrorNote error={rules.error ?? remove.error} />
       {rules.data && !rules.data.total && (
-        <p>{q ? `No rule has “${q}” in it. Try fewer letters.` : "When you choose “Always this” for a payee, the answer is kept here. You can also add rules yourself."}</p>
+        <p>
+          {q
+            ? `No rule has “${q}” in it. Try fewer letters.`
+            : "When you choose “Always this” for a payee, the answer is kept here. You can also add rules yourself."}
+        </p>
       )}
       {!!rules.data?.total && (
         <>
@@ -142,7 +154,12 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   );
   return (
     <Dialog title={existing ? "Edit rule" : "Add rule"} onClose={onClose}>
-      <Form submit={existing ? "Save changes" : "Save rule"} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
+      <Form
+        submit={existing ? "Save changes" : "Save rule"}
+        onSubmit={() => save.mutate()}
+        busy={save.isPending}
+        error={save.error}
+      >
         <Segments
           label="For"
           options={KINDS}
@@ -158,7 +175,15 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
           hint={match === "KEYWORD" ? "Whole words only, so “Ola” doesn't match “Cola”" : "The full name as you enter it"}
         >
           {(field) => (
-            <input {...field} type="text" required maxLength={60} value={text} onChange={(event) => setText(event.target.value)} />
+            <input
+              {...field}
+              type="text"
+              placeholder={match === "KEYWORD" ? "e.g. petrol" : "e.g. Swiggy"}
+              required
+              maxLength={60}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
           )}
         </Field>
         <Field label="Category">
@@ -256,7 +281,15 @@ function CategoryForm({ existing, kind, onClose }: { existing?: Category; kind: 
       <Form submit="Save category" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Field label="Name">
           {(field) => (
-            <input {...field} type="text" required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
+            <input
+              {...field}
+              type="text"
+              placeholder="e.g. Pets"
+              required
+              maxLength={60}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
           )}
         </Field>
       </Form>

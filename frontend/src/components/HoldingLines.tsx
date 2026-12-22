@@ -42,7 +42,11 @@ export function HoldingLines({ title, assetType, load = portfolioApi.byHolding, 
         <h2>{title}</h2>
         {range.picker}
       </div>
-      {rows.length ? <LineChart label={title} rows={rows} series={series} /> : <p className="hint">Nothing was held in this period.</p>}
+      {rows.length ? (
+        <LineChart label={title} rows={rows} series={series} waiting={lines.isPlaceholderData} />
+      ) : (
+        <p className="hint">Nothing was held in this period.</p>
+      )}
     </section>
   );
 }

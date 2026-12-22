@@ -65,6 +65,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 10"
                 type="number"
                 inputMode="numeric"
                 min="1"
@@ -87,6 +88,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 1450.50"
                 type="number"
                 inputMode="decimal"
                 min="0.0001"
@@ -101,6 +103,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 20"
                 type="number"
                 inputMode="decimal"
                 min="0"

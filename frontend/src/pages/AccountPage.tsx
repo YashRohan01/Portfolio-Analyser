@@ -43,6 +43,7 @@ export function AccountPage() {
               {(field) => (
                 <input
                   {...field}
+                  placeholder="The one you use now"
                   type="password"
                   autoComplete="current-password"
                   required
@@ -52,10 +53,11 @@ export function AccountPage() {
               )}
             </Field>
           )}
-          <Field label="New password" hint="At least 8 characters. Your other devices will be logged out.">
+          <Field label="New password" hint="Your other devices will be logged out.">
             {(field) => (
               <input
                 {...field}
+                placeholder="At least 8 characters"
                 type="password"
                 autoComplete="new-password"
                 minLength={8}

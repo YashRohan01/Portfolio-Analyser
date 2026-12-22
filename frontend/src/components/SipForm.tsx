@@ -89,6 +89,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 5000"
                 type="number"
                 inputMode="decimal"
                 min="1"

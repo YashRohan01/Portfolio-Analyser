@@ -53,7 +53,9 @@ export function MoneyForm({ existing, ...props }: Props) {
     <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={props.onClose} steady>
       <ErrorNote error={accounts.error} />
       {accounts.isPending && <Loading what="your accounts" />}
-      {usable && !usable.length && <p>Add a bank account, card, wallet or cash first. Then you can add what you spend from it.</p>}
+      {usable && !usable.length && (
+        <p>Add a bank account, card, wallet or cash first. Then you can add what you spend from it.</p>
+      )}
       {!!usable?.length && <Fields existing={existing} accounts={usable} {...props} />}
     </Dialog>
   );
@@ -75,7 +77,8 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   const [answer, setAnswer] = useState<Remember | null>(null);
   // A field that was pointed out is fine once the user has changed it
   const [seen, setSeen] = useState<VoiceField[]>([]);
-  const check = (field: VoiceField) => (seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text);
+  const check = (field: VoiceField) =>
+    seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text;
   const changed = (field: VoiceField) => spoken && setSeen((fields) => [...fields, field]);
 
   const isTransfer = kind === "TRANSFER";
@@ -216,6 +219,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
             <input
               {...field}
               type="number"
+              placeholder="e.g. 450"
               inputMode="decimal"
               min="0.01"
               step="0.01"
@@ -247,7 +251,13 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
       {isTransfer ? (
         <>
           <div className="field-row">
-            {accountPicker("From", "account_id", accountId, (id) => (id === toId ? (setToId(accountId), setAccountId(id)) : setAccountId(id)), accounts)}
+            {accountPicker(
+              "From",
+              "account_id",
+              accountId,
+              (id) => (id === toId ? (setToId(accountId), setAccountId(id)) : setAccountId(id)),
+              accounts,
+            )}
             {accountPicker("To", "to_account_id", toId, setToId, others)}
           </div>
           <p className="hint">
@@ -262,6 +272,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
           <Combobox
             label={kind === "INCOME" ? "Received from" : "Paid to"}
             hint={kind === "INCOME" ? "Such as your employer" : "A shop, app or person"}
+            example={kind === "INCOME" ? "e.g. Infosys" : "e.g. Swiggy"}
             text={payee}
             check={check("payee")}
             onText={(text) => {
@@ -280,7 +291,11 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
           />
           <Field label="Category" hint={categoryHint(suggestion, name, categoryId)}>
             {(field) => (
-              <select {...field} value={categoryId ?? ""} onChange={(event) => setOwn(event.target.value ? Number(event.target.value) : null)}>
+              <select
+                {...field}
+                value={categoryId ?? ""}
+                onChange={(event) => setOwn(event.target.value ? Number(event.target.value) : null)}
+              >
                 <option value="">Choose a category</option>
                 {shown.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -301,7 +316,16 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
       )}
       <Fold title="Add a note" summary="Optional" open={!!note}>
         <Field label="Note">
-          {(field) => <input {...field} type="text" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />}
+          {(field) => (
+            <input
+              {...field}
+              type="text"
+              placeholder="e.g. Dinner with friends"
+              maxLength={200}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
         </Field>
       </Fold>
       {draft.amount && warnings.data?.length ? (

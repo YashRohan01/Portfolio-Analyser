@@ -10,6 +10,8 @@ type Props = {
   hint: ReactNode;
   /** Something to look at. It takes the place of the hint. */
   check?: string;
+  /** Shown inside the empty field. */
+  example: string;
   text: string;
   onText: (text: string) => void;
   options: Option[] | undefined;
@@ -22,7 +24,7 @@ type Props = {
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, check, text, onText, options, onPick, empty, error, missing }: Props) {
+export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -71,6 +73,7 @@ export function Combobox({ label, hint, check, text, onText, options, onPick, em
             ref={input}
             {...field}
             type="text"
+            placeholder={example}
             role="combobox"
             aria-expanded={isShown}
             aria-controls={`${id}-list`}

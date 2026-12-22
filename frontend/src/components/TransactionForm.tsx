@@ -75,6 +75,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
       {(field) => (
         <input
           {...field}
+          placeholder="e.g. 42.318"
           type="number"
           inputMode="decimal"
           min="0.000001"
@@ -138,6 +139,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 5000"
                 type="number"
                 inputMode="decimal"
                 min="0.01"

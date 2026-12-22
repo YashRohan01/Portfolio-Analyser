@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { isTyped, problemsIn, whyNot } from "../lib/problems";
+import { afterPress, isTyped, problemsIn, whyNot } from "../lib/problems";
 import { Button, ErrorNote, Tried } from "./ui";
 
 /** Where someone is in a longer form. Steps can be opened directly when everything was filled in before. */
@@ -62,7 +62,7 @@ type Props = {
  */
 export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack, children, steps, saved, className = "" }: Props) {
   const form = useRef<HTMLFormElement>(null);
-  const [tried, setTried] = useState(false);
+  const [tried, setTried] = useState(0); // how often the main button was pressed too early
   const [reason, setReason] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [, look] = useReducer((count: number) => count + 1, 0);
@@ -75,7 +75,7 @@ export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack,
   const moved = useRef(false);
   const go = (to: number) => {
     moved.current = true;
-    setTried(false);
+    setTried(0);
     setStep(to);
   };
   useEffect(() => {
@@ -86,7 +86,7 @@ export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack,
   const send = () => {
     const [first] = problemsIn(form.current!);
     if (first) {
-      setTried(true);
+      setTried(tried + 1);
       first.input.closest("details")?.setAttribute("open", "");
       first.input.focus();
       return;
@@ -104,6 +104,7 @@ export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack,
         noValidate
         className={`form ${tried ? "tried" : ""} ${className}`}
         onInput={(event) => isTyped(event.target) && look()}
+        onBlur={() => afterPress(look)}
         onSubmit={(event) => {
           event.preventDefault();
           event.stopPropagation(); // a dialog opened from a form sits inside it for React

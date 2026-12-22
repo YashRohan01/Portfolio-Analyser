@@ -240,7 +240,7 @@ function MadeOf({ parts }: { parts: WealthPart[] }) {
         <Segments label="Split by" options={SPLITS} value={by} onChange={setBy} />
       </div>
       {owned.length > 0 ? (
-        <Donut slices={toSlices(owned, by)} label="What you own" whole="you own" />
+        <Donut slices={toSlices(owned, by)} label="What you own" unit="you own" />
       ) : (
         <p className="hint">Nothing in your accounts or investments yet. What you add shows up here with its share.</p>
       )}

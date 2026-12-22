@@ -36,7 +36,10 @@ export function SpendingPage() {
     enabled: isValid,
     placeholderData: keepPreviousData,
   });
-  const unsorted = useQuery({ queryKey: ["entries", "unsorted"], queryFn: () => entriesApi.list({ uncategorised: true, limit: 1 }) });
+  const unsorted = useQuery({
+    queryKey: ["entries", "unsorted"],
+    queryFn: () => entriesApi.list({ uncategorised: true, limit: 1 }),
+  });
   const missing = unsorted.data?.total ?? 0;
   const show = (next: Chosen) => {
     setChosen(next);
@@ -182,7 +185,15 @@ function Transactions({ period, chosen, onClear }: TransactionsProps) {
           <div className="toolbar">
             <Segments label="Show" options={KINDS} value={kind} onChange={setKind} />
             <Field label="Payee, note or category">
-              {(field) => <input {...field} type="search" value={text} onChange={(event) => setText(event.target.value)} />}
+              {(field) => (
+                <input
+                  {...field}
+                  type="search"
+                  placeholder="e.g. groceries"
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                />
+              )}
             </Field>
           </div>
         )}

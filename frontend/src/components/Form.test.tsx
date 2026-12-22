@@ -149,3 +149,27 @@ test("something saved before can be opened at any step and saved from there", as
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(send).toHaveBeenCalledOnce();
 });
+
+test("a problem never shows while someone is typing, also when they come back to fix it", async () => {
+  show(
+    <Form submit="Log in" onSubmit={vi.fn()}>
+      <Question label="Email" type="email" required />
+      <Question label="Password" type="password" required />
+    </Form>,
+  );
+  const button = screen.getByRole("button", { name: "Log in" });
+  await userEvent.click(button);
+  expect(screen.getAllByRole("alert")).toHaveLength(2);
+  const email = screen.getByLabelText("Email");
+  await userEvent.type(email, "y");
+  expect(email).not.toHaveAttribute("aria-invalid");
+  expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Enter the password."]);
+  await userEvent.type(screen.getByLabelText("Password"), "secret");
+  expect(screen.getByRole("alert")).toHaveTextContent("Invalid email");
+  expect(button).toHaveAccessibleDescription("Check the email");
+  await userEvent.type(email, "o");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(button).toHaveAccessibleDescription("Finish the email");
+  await userEvent.keyboard("{Enter}"); // sending it is asking for the check
+  expect(screen.getByRole("alert")).toHaveTextContent("Invalid email");
+});

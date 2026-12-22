@@ -56,6 +56,7 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
         <input
           {...field}
           type="text"
+          placeholder="Optional"
           maxLength={60}
           {...props}
           value={values[name]}
@@ -81,12 +82,15 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
             </select>
           )}
         </Field>
-        {input("name", "Name", "What you call it, such as HDFC", { required: true })}
+        {input("name", "Name", "What you call it, such as HDFC", { required: true, placeholder: "e.g. HDFC savings" })}
       </div>
       {!isCash && (
         <div className="field-row">
-          {input("bank", type === "WALLET" ? "App, optional" : "Bank, optional")}
+          {input("bank", type === "WALLET" ? "App, optional" : "Bank, optional", undefined, {
+            placeholder: type === "WALLET" ? "e.g. Paytm" : "e.g. HDFC Bank",
+          })}
           {input("last4", "Last 4 digits, optional", "Tells two accounts at one bank apart", {
+            placeholder: "e.g. 4321",
             inputMode: "numeric",
             pattern: "\\d{4}",
             maxLength: 4,
@@ -99,18 +103,37 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
   const amounts = (
     <>
       <div className="field-row">
-        {input("balance", isCard ? "Amount owed (₹)" : "Balance (₹)", isCard ? "On the starting date. 0 if nothing" : "At the start of the starting date", {
-          ...money,
+        {input(
+          "balance",
+          isCard ? "Amount owed (₹)" : "Balance (₹)",
+          isCard ? "On the starting date. 0 if nothing" : "At the start of the starting date",
+          {
+            ...money,
+            required: true,
+            placeholder: isCard ? "e.g. 8000" : "e.g. 25000",
+          },
+        )}
+        {input("opened", "Starting date", "Later transactions change the balance, earlier ones don't", {
+          type: "date",
+          max: today(),
           required: true,
         })}
-        {input("opened", "Starting date", "Later transactions change the balance, earlier ones don't", { type: "date", max: today(), required: true })}
       </div>
       {isCard
-        ? input("limit", "Credit limit (₹), optional", "You are warned before you go over it", { ...money, min: "0.01" })
-        : input("low", "Warn below (₹), optional", "You see a note when the balance is under this", { ...money, min: "0" })}
+        ? input("limit", "Credit limit (₹), optional", "You are warned before you go over it", {
+            ...money,
+            min: "0.01",
+            placeholder: "e.g. 150000",
+          })
+        : input("low", "Warn below (₹), optional", "You see a note when the balance is under this", {
+            ...money,
+            min: "0",
+            placeholder: "e.g. 5000",
+          })}
     </>
   );
   const upi = input("upi", "UPI IDs, optional", "Such as name@okhdfcbank. Separate several with commas", {
+    placeholder: "e.g. name@okhdfcbank",
     maxLength: 500,
     pattern: `[\\s,]*${UPI}([\\s,]+${UPI})*[\\s,]*`,
     title: "Invalid UPI ID. Write it like name@okhdfcbank.",
@@ -118,8 +141,8 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
   const bill = (
     <>
       <div className="field-row">
-        {input("statement", "Statement day, optional", "Day of the month", day)}
-        {input("due", "Due day, optional", "Day of the month the bill is due", day)}
+        {input("statement", "Statement day, optional", "Day of the month", { ...day, placeholder: "e.g. 18" })}
+        {input("due", "Due day, optional", "Day of the month the bill is due", { ...day, placeholder: "e.g. 5" })}
       </div>
       {upi}
     </>
@@ -176,6 +199,7 @@ export function BalanceForm({ account, onClose }: { account: Account; onClose: (
             <input
               {...field}
               type="number"
+              placeholder="e.g. 25000"
               inputMode="decimal"
               step="0.01"
               required

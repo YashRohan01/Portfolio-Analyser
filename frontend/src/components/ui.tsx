@@ -16,7 +16,7 @@ import { afterPress, type Control, CONTROLS, isTyped, plainName, problemOf } fro
 import { hostToasts } from "../lib/toasts";
 
 /** Set once someone tried to send a form too early. From then on every field in it shows what is wrong. */
-export const Tried = createContext(false);
+export const Tried = createContext(0);
 
 type FieldProps = {
   label: string;
@@ -33,12 +33,15 @@ export function Field({ label, hint, check, className = "", children }: FieldPro
   const root = useRef<HTMLDivElement>(null);
   const tried = useContext(Tried);
   const [left, setLeft] = useState(false);
+  const [typing, setTyping] = useState(false);
+  // Pressing the main button asks for the problems, also in the field that is being filled in
+  useLayoutEffect(() => setTyping(false), [tried]);
   const [problem, setProblem] = useState<string | null>(null);
   const [, look] = useReducer((count: number) => count + 1, 0);
   // After every change, because the answer lives in the input
   useLayoutEffect(() => {
     const input = root.current?.querySelector<Control>(CONTROLS);
-    setProblem(input && (left || tried) ? problemOf(input, plainName(label)) : null);
+    setProblem(input && !typing && (left || tried) ? problemOf(input, plainName(label)) : null);
   });
   const text = problem ?? check ?? hint;
   return (
@@ -47,11 +50,16 @@ export function Field({ label, hint, check, className = "", children }: FieldPro
       className={`field ${check && !problem ? "field-check" : ""} ${className}`}
       onInput={(event) => {
         if (!isTyped(event.target)) return;
-        if (!problem) setLeft(false); // it was fine, so wait until this change is finished
+        setTyping(true);
         look();
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) afterPress(() => setLeft(true));
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          afterPress(() => {
+            setTyping(false);
+            setLeft(true);
+          });
+        }
       }}
     >
       <label htmlFor={id}>{label}</label>

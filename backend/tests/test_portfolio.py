@@ -153,7 +153,7 @@ def test_a_line_starts_at_the_first_purchase(api, two_funds, make_fund):
     ],
 )
 def test_diversification(api, two_funds, group, names):
-    slices = get(api, "allocation", group=group)["slices"]
+    slices = get(api, "allocation")[group]
     assert [item["name"] for item in slices] == names
     assert sum(float(item["share"]) for item in slices) == pytest.approx(1)
 
@@ -162,7 +162,7 @@ def test_empty_portfolio(api):
     assert get(api, "summary")["total"]["value"] == "0.00"
     assert get(api, "summary")["total"]["yearly_return"] is None
     assert rows(api, "/portfolio/holdings") == []
-    assert get(api, "allocation") == {"slices": []}
+    assert get(api, "allocation") == {"asset_type": [], "category": [], "issuer": [], "holding": []}
     assert get(api, "timeline", benchmark="NIFTY50") == {"points": [], "benchmarks": [], "period": None}
     assert get(api, "timeline/by-holding") == []
 

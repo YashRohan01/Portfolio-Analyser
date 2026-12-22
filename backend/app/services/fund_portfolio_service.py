@@ -1,12 +1,13 @@
 """What each mutual fund holds: filled in slowly, starting with the funds that users have."""
 
 import logging
+import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select, union
+from sqlalchemy import Select, delete, func, select, union
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -15,7 +16,8 @@ from app.clients.fund_data_client import CREDIT, CREDIT_URL, FundPortfolio, List
 from app.core.config import settings
 from app.core.errors import NotFound, SourceUnavailable
 from app.db.session import SessionLocal
-from app.models import SIPS, FundHoldings, FundPortfolioLinks, FundPortfolios, Mutual_Funds, Transactions
+from app.models import SIPS, FundHoldings, FundPortfolioLinks, FundPortfolios, Mutual_Funds, Stocks, Transactions
+from app.schemas.market import HoldingFund, HoldingFunds
 from app.schemas.mutual_funds import FundHoldingRow, FundPortfolioOut, Weight
 from app.schemas.pages import PAGE_SIZE, Page, PageRequest, cut
 from app.services import fund_service
@@ -99,11 +101,17 @@ def refresh(db: Session, others: int | None = None) -> int:
     """Bring every fund that users have up to date, then a few of the others. Returns how many were stored."""
     others = settings.FUND_DATA_PER_RUN if others is None else others
     used = set(db.scalars(union(select(Transactions.scheme_code), select(SIPS.scheme_code))))
+    etfs = {_plain(name) for name in db.scalars(select(Stocks.name).where(Stocks.kind == "ETF"))}
     stored = dict(db.execute(select(FundPortfolios.source_id, FundPortfolios.mark)).all())
     db.commit()  # don't keep a transaction open during the downloads
     outdated = [item for item in _load_catalogue() if item.scheme_codes and stored.get(item.source_id) != item.mark]
-    first = [item for item in outdated if used.intersection(item.scheme_codes)]
-    rest = [item for item in outdated if not used.intersection(item.scheme_codes)]
+
+    def is_used(item: ListedScheme) -> bool:
+        """ETFs are bought on an exchange, so they are found by their name instead of a scheme code."""
+        return bool(used.intersection(item.scheme_codes)) or _plain(item.source_id.split("/")[-1]) in etfs
+
+    first = [item for item in outdated if is_used(item)]
+    rest = [item for item in outdated if not is_used(item)]
     rest.sort(key=lambda item: item.source_id in stored)  # new ones before newer months
 
     saved = failures = 0
@@ -165,6 +173,117 @@ def stored(db: Session, scheme_codes: list[int]) -> dict[int, StoredPortfolio]:
     ):
         by_portfolio[item.portfolio_id].append(item)
     return {code: StoredPortfolio(details, by_portfolio[details.id]) for code, details in rows}
+
+
+def stored_by_name(db: Session, names: list[str]) -> dict[str, StoredPortfolio]:
+    """The same for ETFs bought on an exchange, where only the name is known."""
+    keys = {name: _plain(name) for name in names}
+    codes = dict(
+        db.execute(
+            select(company_key(FundPortfolios.name), func.min(FundPortfolioLinks.scheme_code))
+            .join(FundPortfolioLinks, FundPortfolioLinks.portfolio_id == FundPortfolios.id)
+            .where(company_key(FundPortfolios.name).in_(keys.values()))
+            .group_by(company_key(FundPortfolios.name))
+        ).all()
+        if keys
+        else []
+    )
+    found = stored(db, list(codes.values())) if codes else {}
+    return {name: found[codes[key]] for name, key in keys.items() if key in codes}
+
+
+# ---------- The other way round: who holds a company ----------
+
+
+# Fund houses write "Tata Consultancy Services Ltd." and Yahoo writes "... Limited"
+_LEFT_OUT = r"(limited|ltd|the|and)"
+
+
+def company_key(name):
+    """A name without what is spelled differently from place to place, for use in a query."""
+    return func.regexp_replace(func.lower(name), rf"\m{_LEFT_OUT}\M|[^a-z0-9]", "", "g")
+
+
+def _plain(name: str) -> str:
+    """The same as company_key, worked out here."""
+    return re.sub(rf"\b{_LEFT_OUT}\b|[^a-z0-9]", "", name.lower())
+
+
+def isins_named(name: str) -> Select:
+    return select(FundHoldings.isin).where(
+        company_key(FundHoldings.name) == _plain(name),
+        FundHoldings.isin.is_not(None),
+        FundHoldings.asset.in_(SHARES),
+    )
+
+
+def companies_named(db: Session, names: list[str]) -> dict[str, FundHoldings]:
+    """A stored row of each of these companies, for its ISIN, industry and size."""
+    if not names:
+        return {}
+    key = company_key(FundHoldings.name)
+    rows = db.execute(
+        select(key, FundHoldings)
+        .where(
+            key.in_([_plain(name) for name in names]), FundHoldings.isin.is_not(None), FundHoldings.asset.in_(SHARES)
+        )
+        .distinct(key)
+        .order_by(key, FundHoldings.cap.is_(None), FundHoldings.id)
+    )
+    found = dict(rows.tuples().all())
+    return {name: found[_plain(name)] for name in names if _plain(name) in found}
+
+
+@dataclass(frozen=True)
+class Owners:
+    page: HoldingFunds
+    portfolio_ids: list[int]  # of the funds on this page, in the same order
+
+
+def owners(db: Session, isins: list[str] | Select, paging: PageRequest, only: list[int] | None = None) -> Owners:
+    """Every stored fund that holds one of these, those with the largest share of their money in it first.
+
+    `only` limits it to some stored portfolios.
+    """
+    # Every plan has its own code. Direct growth is the one to show.
+    full_name = func.concat(Mutual_Funds.scheme_name, " ", Mutual_Funds.variant)
+    shown_plan = (
+        select(FundPortfolioLinks.scheme_code)
+        .join(Mutual_Funds, Mutual_Funds.scheme_code == FundPortfolioLinks.scheme_code)
+        .where(FundPortfolioLinks.portfolio_id == FundPortfolios.id)
+        .order_by(full_name.ilike("%direct%").desc(), full_name.ilike("%growth%").desc(), Mutual_Funds.scheme_code)
+        .limit(1)
+        .scalar_subquery()
+    )
+    weight = func.sum(FundHoldings.weight)
+    found = (
+        select(
+            FundPortfolios.id,
+            shown_plan.label("code"),
+            FundPortfolios.name,
+            weight.label("weight"),
+            FundPortfolios.month,
+        )
+        .join(FundHoldings, FundHoldings.portfolio_id == FundPortfolios.id)
+        .where(FundHoldings.isin.in_(isins))
+        .group_by(FundPortfolios.id)
+        .having(weight > 0)
+        .subquery()
+    )
+    known = select(found).where(found.c.code.is_not(None))
+    if only is not None:
+        known = known.where(found.c.id.in_(only))
+    rows = db.execute(
+        known.order_by(found.c.weight.desc(), found.c.name).limit(paging.limit).offset(paging.offset)
+    ).all()
+    page = HoldingFunds(
+        total=db.scalar(select(func.count()).select_from(known.subquery())),
+        items=[HoldingFund(scheme_code=row.code, name=row.name, weight=row.weight, month=row.month) for row in rows],
+        funds_checked=progress(db),
+        credit=CREDIT,
+        credit_url=CREDIT_URL,
+    )
+    return Owners(page, [row.id for row in rows])
 
 
 def _one(db: Session, scheme_code: int) -> StoredPortfolio:

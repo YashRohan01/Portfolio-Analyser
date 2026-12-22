@@ -74,7 +74,14 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong.
 | `backend/app/services/wealth_service.py` | The only file that adds up accounts, investments and loans. |
 | `backend/app/services/voice_workflow.py` | The fixed steps from a recording to a filled-in form, in LangGraph. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
+| `backend/app/services/analysis_service.py` | Looks through the funds: what the money is really in, and which funds hold a stock. |
 | `frontend/src` | The React app: `api`, `components`, `pages`. |
+
+## Logos
+
+Logos are linked to, never stored here. Banks, their fund houses and some companies work as they are. For all others, get a
+free client ID from https://developers.brandfetch.com and add it to `backend/.env` as `BRANDFETCH_CLIENT_ID`. Without a logo,
+the initials are shown.
 
 ## Publish the images
 

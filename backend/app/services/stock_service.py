@@ -30,6 +30,7 @@ from app.services.transaction_service import lock_user
 from app.utils.dates import today
 
 ASSET_TYPE = "STOCK"
+ETFS = "ETFs"  # the category of every ETF
 ZERO = Decimal(0)
 
 
@@ -107,7 +108,7 @@ def _position(stock: Stocks, transactions: list[StockTransactions], market: Mark
         ],
         snapshot_on=lambda day: Snapshot(*history.on(day)),
         groups={
-            "category": "ETFs" if stock.kind == "ETF" else (stock.sector or "Stocks"),
+            "category": ETFS if stock.kind == "ETF" else (stock.sector or "Stocks"),
             "issuer": stock.name,
         },
     )

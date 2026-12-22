@@ -10,6 +10,7 @@ const holding = (name: string, category: string, value: string, gain: string): H
   ref: name,
   name,
   category,
+  issuer: null,
   units: "10",
   price: "10",
   price_date: "2024-01-31",
@@ -85,5 +86,5 @@ test("asks for 30 at a time, and a new filter starts at the first page", async (
   expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   await userEvent.type(screen.getByLabelText("Filter by name"), "fund 1");
   await waitFor(() => expect(names()[0]).toBe("Fund 1"));
-  expect(sent.every((item) => item.url.includes("limit=30"))).toBe(true);
+  expect(sent.filter((item) => item.call === "GET /portfolio/holdings").every((item) => item.url.includes("limit=30"))).toBe(true);
 });

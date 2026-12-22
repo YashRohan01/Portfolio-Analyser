@@ -32,7 +32,8 @@ export function FundPicker({ value, onChange }: Props) {
     <Combobox
       missing={value ? undefined : "Search for the fund and pick it from the list."}
       label="Fund"
-      hint={(value && details(value)) || "Type any words from the name, such as “parag flexi direct”"}
+      example="e.g. parag flexi direct"
+      hint={(value && details(value)) || "Type any words from its name"}
       text={value ? (value.scheme_name ?? "") : text}
       onText={(next) => {
         setText(next);

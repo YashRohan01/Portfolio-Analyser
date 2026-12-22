@@ -195,7 +195,16 @@ function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
       <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} error={save.error}>
         <Field label="Amount each time (₹)" hint="Applies from the next purchase. Past purchases keep their amount.">
           {(field) => (
-            <input {...field} type="number" min="1" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <input
+              {...field}
+              placeholder="e.g. 5000"
+              type="number"
+              min="1"
+              step="0.01"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
           )}
         </Field>
         <Field label="End date" hint="Leave empty to run until you stop it">
@@ -468,7 +477,18 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
         <div className="field-row">
           <Field label="Date">{(field) => <input {...field} type="date" required value={values.date} onChange={set("date")} />}</Field>
           <Field label="Amount (₹)">
-            {(field) => <input {...field} {...number} min="1" step="0.01" required value={values.amount} onChange={set("amount")} />}
+            {(field) => (
+              <input
+                {...field}
+                placeholder="e.g. 5000"
+                {...number}
+                min="1"
+                step="0.01"
+                required
+                value={values.amount}
+                onChange={set("amount")}
+              />
+            )}
           </Field>
         </div>
         <div className="field-row">

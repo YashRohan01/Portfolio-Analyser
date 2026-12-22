@@ -26,6 +26,8 @@ type Props = {
   againstInvested?: boolean;
   /** For prices: paise matter, and the axis starts near the lowest one. */
   prices?: boolean;
+  /** Something else was chosen and is still on its way. */
+  waiting?: boolean;
 };
 
 const GAIN_LEGEND: LegendItem[] = [
@@ -80,7 +82,7 @@ function ChartTooltip({
   );
 }
 
-export function LineChart({ label, rows, series, height = 320, againstInvested, prices }: Props) {
+export function LineChart({ label, rows, series, height = 320, againstInvested, prices, waiting }: Props) {
   const gradient = useId();
   const [asTable, setAsTable] = useState(false);
   const data = useMemo(
@@ -100,6 +102,8 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
   const gainPaint = oneColor ? stops[0]?.color : `url(#${gradient})`;
   const legend: LegendItem[] = againstInvested ? [...GAIN_LEGEND, ...series.filter((item) => item.key !== "value")] : series;
   const spanDays = (data[data.length - 1].time - data[0].time) / 86_400_000;
+  // Drawn from left to right again when it shows another period or other lines, not when the same data comes back
+  const drawing = [...series.map((item) => item.key), rows.length, JSON.stringify(rows[0]), JSON.stringify(rows.at(-1))].join();
   const tick = (time: number) => (spanDays > 300 ? monthYear(toIso(time)) : longDate(toIso(time)).replace(/ \d{4}$/, ""));
 
   return (
@@ -122,9 +126,9 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
       {asTable ? (
         <DataTable rows={rows} series={series} prices={prices} />
       ) : (
-        <div className="plot">
+        <div className={waiting ? "plot waiting" : "plot"}>
           <ResponsiveContainer width="100%" height={height}>
-            <Chart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <Chart key={drawing} data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
               {!oneColor && (
                 <defs>
                   <linearGradient id={gradient}>

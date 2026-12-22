@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Insights } from "../api/portfolio";
 
 const RADIUS = 52;
@@ -21,6 +22,7 @@ export function Health({ health }: { health: Insights["health"] }) {
                   cy="60"
                   r={RADIUS}
                   strokeDasharray={`${(ROUND * health.score) / 100} ${ROUND}`}
+                  style={{ "--length": (ROUND * health.score) / 100 } as CSSProperties}
                   transform="rotate(-90 60 60)"
                 />
               </svg>

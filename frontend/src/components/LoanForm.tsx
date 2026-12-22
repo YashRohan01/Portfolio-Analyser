@@ -18,6 +18,7 @@ function OwedFields({ value, onChange }: { value: Owed; onChange: (value: Owed) 
           <input
             {...field}
             type="number"
+            placeholder="e.g. 1850000"
             inputMode="decimal"
             min="0"
             step="0.01"
@@ -72,12 +73,27 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
           <div className="field-row">
             <Field label="Name" hint="Such as Home loan">
               {(field) => (
-                <input {...field} type="text" maxLength={60} required value={name} onChange={(event) => setName(event.target.value)} />
+                <input
+                  {...field}
+                  type="text"
+                  placeholder="e.g. Home loan"
+                  maxLength={60}
+                  required
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
               )}
             </Field>
             <Field label="Lender, optional">
               {(field) => (
-                <input {...field} type="text" maxLength={60} value={lender} onChange={(event) => setLender(event.target.value)} />
+                <input
+                  {...field}
+                  type="text"
+                  placeholder="e.g. SBI"
+                  maxLength={60}
+                  value={lender}
+                  onChange={(event) => setLender(event.target.value)}
+                />
               )}
             </Field>
           </div>
@@ -95,6 +111,7 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
                 <input
                   {...field}
                   type="number"
+                  placeholder="e.g. 18500"
                   inputMode="decimal"
                   min="0.01"
                   step="0.01"
@@ -109,6 +126,7 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
                 <input
                   {...field}
                   type="number"
+                  placeholder="e.g. 5"
                   inputMode="numeric"
                   min={1}
                   max={31}

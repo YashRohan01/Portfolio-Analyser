@@ -37,9 +37,16 @@ function IndexPicker({ chosen, onChange }: { chosen: string[]; onChange: (chosen
 
 const LUMP_SUM = { key: "LUMP_SUM", name: "All at once on day one", color: "var(--series-8)", dashed: true };
 
-type ViewProps = { timeline: Timeline; valueName: string; label: string; indexes: string[]; onIndexes: (chosen: string[]) => void };
+type ViewProps = {
+  waiting: boolean;
+  timeline: Timeline;
+  valueName: string;
+  label: string;
+  indexes: string[];
+  onIndexes: (chosen: string[]) => void;
+};
 
-function TimelineView({ timeline, valueName, label, indexes, onIndexes }: ViewProps) {
+function TimelineView({ waiting, timeline, valueName, label, indexes, onIndexes }: ViewProps) {
   const available = timeline.benchmarks.filter((item) => item.available);
   const missing = timeline.benchmarks.filter((item) => !item.available);
   const shown = [...INDEXES, LUMP_SUM].filter((index) => available.some((item) => item.key === index.key));
@@ -54,7 +61,7 @@ function TimelineView({ timeline, valueName, label, indexes, onIndexes }: ViewPr
   const ahead = first && mine - Number(first.value);
   return (
     <>
-      <LineChart label={label} rows={rows} series={series} againstInvested />
+      <LineChart label={label} rows={rows} series={series} againstInvested waiting={waiting} />
       <Fold
         title="Compare with an index"
         remember="compare"
@@ -169,7 +176,14 @@ export function Performance({
       {/* For the whole time, the totals already say this */}
       {timeline.data && (range.since || range.until) && <PeriodFacts period={timeline.data.period} />}
       {timeline.data && (
-        <TimelineView timeline={timeline.data} valueName={valueName} label={title} indexes={indexes} onIndexes={setIndexes} />
+        <TimelineView
+          waiting={timeline.isPlaceholderData}
+          timeline={timeline.data}
+          valueName={valueName}
+          label={title}
+          indexes={indexes}
+          onIndexes={setIndexes}
+        />
       )}
     </section>
   );

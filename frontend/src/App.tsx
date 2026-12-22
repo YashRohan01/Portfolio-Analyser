@@ -5,6 +5,7 @@ import {
   ChartPie,
   CreditCard,
   Landmark,
+  Layers,
   LayoutDashboard,
   ReceiptIndianRupee,
   Settings,
@@ -17,6 +18,7 @@ import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
 import { LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
 import { AssetsPage } from "./pages/AssetsPage";
@@ -40,6 +42,7 @@ const NAV: NavItem[] = [
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
   { to: "/investments", label: "Overview", icon: ChartPie, group: "Investments" },
   { to: "/portfolio", label: "My portfolio", icon: Wallet, group: "Investments" },
+  { to: "/analysis", label: "Holdings analysis", icon: Layers, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
   { to: "/assets", label: "Other assets", icon: Landmark, group: "Investments" },
@@ -75,6 +78,7 @@ export function App() {
         <Route path="/spending" element={<SpendingPage />} />
         <Route path="/rules" element={<RulesPage />} />
         <Route path="/portfolio" element={<PortfolioPage />} />
+        <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
         <Route path="/sips" element={<SipsPage />} />
         <Route path="/sips/:id" element={<SipPage />} />

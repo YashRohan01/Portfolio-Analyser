@@ -26,6 +26,7 @@ export function ClosingForm({ asset, onClose }: { asset: Asset; onClose: () => v
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 52500"
                 type="number"
                 inputMode="decimal"
                 min="0"

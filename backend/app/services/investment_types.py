@@ -40,6 +40,47 @@ class Field:
     options: Options = ()
     default: str | None = None
 
+    @property
+    def example(self) -> str | None:
+        """Shown inside the empty field."""
+        text = EXAMPLES.get(self.label) or EXAMPLES.get(self.name) or EXAMPLES.get(self.kind)
+        return text and f"e.g. {text}"
+
+
+# By label, by name or by kind of answer, whichever is found first
+EXAMPLES = {
+    "Bank": "HDFC Bank",
+    "Bank or post office": "State Bank of India",
+    "Post office or bank": "Post office, Andheri",
+    "Issuer": "NABARD",
+    "Bought from": "Tanishq",
+    "Bought through": "ICICI Bank",
+    "Employer": "Infosys",
+    "Department": "Ministry of Railways",
+    "Pension fund manager": "SBI Pension Funds",
+    "City or address": "Baner, Pune",
+    "Insurer": "LIC",
+    "Borrower": "Rahul Verma",
+    "Platform": "Faircent",
+    "Company": "Acme Private Limited",
+    "Manager": "Motilal Oswal",
+    "Fund house": "Edelweiss",
+    "name": "Holiday savings",
+    "notes": "Papers are in the blue folder",
+    "nominee": "Priya Sharma",
+    "reference": "4821",
+    "uan": "7306",
+    "child": "Anaya Sharma",
+    "isin": "INE261F08DK7",
+    "credit_rating": "AAA",
+    "series": "2023-24 Series IV",
+    "area": "1100",
+    "money": "50000",
+    "price": "6500",
+    "quantity": "10",
+    "percent": "7.1",
+}
+
 
 @dataclass(frozen=True)
 class InvestmentType:
