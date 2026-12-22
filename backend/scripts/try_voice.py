@@ -1,7 +1,7 @@
-"""Tries the 50 sample sentences against the real NVIDIA models and says which details came out wrong.
+"""Tries the sample sentences against the real NVIDIA models and says which details came out wrong.
 
     python -m scripts.try_voice                 the words go straight to the chat model
-    python -m scripts.try_voice recordings      also speech to text, from recordings/1.wav to recordings/50.wav
+    python -m scripts.try_voice recordings      also speech to text, from recordings/1.wav, recordings/2.wav and so on
 
 It uses NVIDIA_API_KEY from .env and made-up accounts. It reads and changes nothing in the database.
 """

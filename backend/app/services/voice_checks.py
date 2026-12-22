@@ -30,6 +30,9 @@ DATE_WORDS = re.compile(
 )
 
 
+ARTICLE = re.compile(r"^(the|a|an|my|our) (?=[a-z])")  # "the maid", but not "The Bombay Canteen"
+
+
 @dataclass(frozen=True)
 class SpokenAccount:
     id: int
@@ -51,13 +54,17 @@ class Situation:
 
 
 def was_said(word: str, transcript: str) -> bool:
-    """Speech to text spells names in its own way, so a near miss counts, and so does "H D F C"."""
+    """Speech to text spells names in its own way, so a near miss counts, and so does "H D F C".
+
+    A part of a longer word doesn't: "cashback" says nothing about the cash account.
+    """
     words = transcript.split()
     if word in words:
         return True
     if len(word) < 4 or word.isdigit():  # too short to tell apart by a near miss
         return False
-    if word in "".join(words):
+    ends = range(1, len(words) + 1)
+    if any("".join(words[start:end]) == word for end in ends for start in range(max(0, end - len(word)), end)):
         return True
     return any(SequenceMatcher(None, word, other).ratio() >= 0.75 for other in words)
 
@@ -124,9 +131,33 @@ def _payee(heard: Heard, transcript: str) -> tuple[str | None, str | None]:
     payee = (heard.payee or "").strip()[:200]
     if not plain(payee):
         return None, "Who was it? You can also leave this empty."
-    if any(was_said(word, transcript) for word in plain(payee).split()):
-        return payee, None
+    words = plain(payee).split()
+    if any(was_said(word, transcript) for word in [*words, "".join(words)]):
+        return ARTICLE.sub("", payee), None
     return None, "The name wasn't clear. Type it."
+
+
+def _kind_said(heard: Heard, now: Situation, account_id: int | None, to_account_id: int | None) -> str | None:
+    """What the words say it was, when that isn't the button that was pressed.
+
+    A transfer goes to one of the user's own accounts. Without one, or with both accounts named, the button is right.
+    """
+    if heard.kind in (None, now.kind):
+        return None
+    has_both = None not in (account_id, to_account_id) and account_id != to_account_id
+    if heard.kind == "TRANSFER":
+        is_right = has_both or (now.kind == "EXPENSE" and to_account_id is not None)
+    else:
+        is_right = now.kind != "TRANSFER" or not has_both
+    return heard.kind if is_right else None
+
+
+def _other_account(transcript: str, account_id: int, accounts: Sequence[SpokenAccount]) -> int | None:
+    """The one other account in the words of a transfer, when the AI only found where the money came from."""
+    [known] = [item for item in accounts if item.id == account_id]
+    said = set(transcript.split()) - FILLER - _words(known)
+    found = matching(said, [item for item in accounts if item.id != account_id])
+    return found[0].id if len(found) == 1 else None
 
 
 def _note(heard: Heard, transcript: str) -> str | None:
@@ -142,6 +173,10 @@ def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
     payee, payee_text = _payee(heard, words)
     account_id, account_text = _account(heard.account, words, now.accounts)
     to_account_id, to_text = _account(heard.to_account, words, now.accounts)
+    kind_said = _kind_said(heard, now, account_id, to_account_id)
+    if (kind_said or now.kind) == "TRANSFER" and account_id is not None and to_account_id is None and to_text is None:
+        to_account_id = _other_account(words, account_id, now.accounts)
+        to_text = to_account_id and "Check that this is where the money went."
 
     if account_id is None and account_text is None:
         if now.page_account_id is not None and now.page_account_id != to_account_id:
@@ -166,7 +201,7 @@ def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
     return VoiceDraft(
         transcript=transcript,
         kind=now.kind,
-        kind_said=heard.kind if heard.kind != now.kind else None,
+        kind_said=kind_said,
         amount=amount,
         account_id=account_id,
         to_account_id=to_account_id,

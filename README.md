@@ -58,7 +58,7 @@ npm run dev
 name ends in `_test`, given as `TEST_DATABASE_URL`. They refuse to run on any other, because they clear every table.
 
 **Voice against the real models:** the tests use saved answers and cost nothing. `python -m scripts.try_voice` in `backend`
-sends 50 sentences to NVIDIA and lists the fields that came back wrong.
+sends 60 sentences to NVIDIA and lists the fields that came back wrong.
 
 ## How the code is split
 
