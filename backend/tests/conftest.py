@@ -65,13 +65,23 @@ USES_TODAY = [
     "app.schemas.transactions",
     "app.services.holding_service",
     "app.services.portfolio_service",
+    "app.services.sip_service",
+    "app.services.daily_service",
 ]
 
 
+@pytest.fixture
+def set_today(monkeypatch):
+    def move(day: date) -> None:
+        for module in USES_TODAY:
+            monkeypatch.setattr(f"{module}.today", lambda: day)
+
+    return move
+
+
 @pytest.fixture(autouse=True)
-def fixed_today(monkeypatch):
-    for module in USES_TODAY:
-        monkeypatch.setattr(f"{module}.today", lambda: TODAY)
+def fixed_today(set_today):
+    set_today(TODAY)
 
 
 @pytest.fixture(autouse=True)
