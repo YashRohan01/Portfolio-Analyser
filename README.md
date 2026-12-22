@@ -17,6 +17,11 @@ docker compose up --build
 When the backend starts, it adds any missing tables and columns to the database in `DATABASE_URL`. Upgrades never
 remove data.
 
+**Supabase:** use the Session pooler address (Connect > Session pooler) as `DATABASE_URL`. The direct address,
+`db.PROJECT_REF.supabase.co`, usually works over IPv6 only, which Docker containers rarely have.
+
+**If the backend is unhealthy:** `docker compose logs backend --tail 30` says why.
+
 **Google login:** put the client file from Google Cloud Console in `backend/credentials/`, or set `GOOGLE_CLIENT_ID`
 and `GOOGLE_CLIENT_SECRET`. The client's redirect address must be `http://localhost:8000/auth/google/callback`.
 

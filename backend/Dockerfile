@@ -17,5 +17,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=5 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
 
-# Update the tables first. Upgrades only add to the database, they never remove data.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Check the database can be reached, then update the tables. Upgrades only add to the database, they never remove data.
+CMD ["sh", "-c", "python -m app.db.check && alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
