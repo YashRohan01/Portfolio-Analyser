@@ -16,7 +16,7 @@ type Options = {
   saved?: number | null;
   /** For something new, instead of the account that was used last. Null starts on `without`. */
   start?: number | null;
-  /** Names the choice of no account at all, for money that never was in one. */
+  /** Names the choice of no account where that is nothing to warn about, such as money that never was in one. */
   without?: string;
 };
 
@@ -26,7 +26,9 @@ type FieldOptions = {
   date?: string;
 };
 
-/** Which account pays for an investment, or gets the money from it. */
+const NO_ACCOUNT = "No balance changes without an account, so your total wealth and financial health will be less accurate";
+
+/** Which account pays for an investment, or gets the money from it. Choosing none is allowed, with a warning. */
 export function useAccountChoice({ saved, start, without }: Options) {
   const accounts = useAccounts();
   const [picked, setPicked] = useState<number | null>();
@@ -34,7 +36,6 @@ export function useAccountChoice({ saved, start, without }: Options) {
   const usable = list.filter((item) => !item.closed_on || item.id === saved);
   const first = saved !== undefined ? saved : start !== undefined ? start : usualAccount(list);
   const id = picked !== undefined ? picked : first;
-  const none = without ?? (saved === null ? "No account" : undefined);
   const chosen = usable.find((item) => item.id === id);
 
   const field = (label: string, { hint, date }: FieldOptions = {}) => {
@@ -49,20 +50,20 @@ export function useAccountChoice({ saved, start, without }: Options) {
     const isOld = chosen && date && date < chosen.opened_on;
     const text = isOld ? `${chosen.name} starts on ${longDate(chosen.opened_on)}, so this doesn't change its balance` : hint;
     return (
-      <Field label={label} hint={text}>
+      <Field label={label} hint={text} check={accounts.data && id === null && !without ? NO_ACCOUNT : undefined}>
         {(props) => (
           <select
             {...props}
-            required={!none}
+            required={accounts.isPending} // nothing is saved without an account by accident
             value={id ?? ""}
             onChange={(event) => setPicked(event.target.value ? Number(event.target.value) : null)}
           >
-            {none ? <option value="">{none}</option> : id === null && <option value="">Choose an account</option>}
             {usable.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}, {balanceText(item)}
               </option>
             ))}
+            <option value="">{accounts.isPending ? "Loading your accounts…" : (without ?? "No account")}</option>
           </select>
         )}
       </Field>

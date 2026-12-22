@@ -159,7 +159,7 @@ function EditSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
     () => {
       const body: SipChange = { amount };
       if (end !== (sip.end_date ?? "")) body.end_date = end || null;
-      if (account.id !== null && account.id !== sip.account_id) body.account_id = account.id;
+      if (account.id !== sip.account_id) body.account_id = account.id;
       return sipsApi.change(sip.id, body);
     },
     onClose,

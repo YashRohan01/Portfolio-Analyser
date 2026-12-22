@@ -74,7 +74,7 @@ export type Installment = {
 };
 
 export type SipDetail = Sip & { installments: Installment[] };
-export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED"; account_id?: number };
+export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED"; account_id?: number | null };
 /** A null NAV or units goes back to the published figures. */
 export type InstallmentValues = {
   amount?: string;

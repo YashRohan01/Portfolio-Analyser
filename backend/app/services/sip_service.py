@@ -414,7 +414,7 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipDet
         raise Conflict("This SIP was stopped. Create a new one instead.")
     if details.amount is not None:
         sip.amount = details.amount
-    if details.account_id is not None:
+    if "account_id" in details.model_fields_set:
         _pay_from(db, sip, details.account_id)
     if "end_date" in details.model_fields_set:
         if details.end_date is not None and details.end_date < max(sip.start_date, today()):
@@ -437,8 +437,8 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipDet
     return get(db, user_id, sip_id)
 
 
-def _pay_from(db: Session, sip: SIPS, account_id: int) -> None:
-    """From now on. Past purchases without an account get this one, and the others keep theirs."""
+def _pay_from(db: Session, sip: SIPS, account_id: int | None) -> None:
+    """From now on, or no account any more. Past purchases without an account get this one, and the others keep theirs."""
     account_service.check_link(db, sip.user_id, account_id, sip.account_id)
     sip.account_id = account_id
     no_account = Transactions.sip_id == sip.id, Transactions.account_id.is_(None)
