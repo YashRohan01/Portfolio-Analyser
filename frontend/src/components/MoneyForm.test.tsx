@@ -11,6 +11,7 @@ const account = (id: number, name: string, more: Partial<Account> = {}): Account
   name,
   type: "SAVINGS",
   bank: null,
+  color: null,
   last4: null,
   upi_ids: [],
   opening_balance: "0",
@@ -74,7 +75,14 @@ test("asks once about an unknown payee and sends the answer", async () => {
   expect(screen.getByRole("button", { name: "Always this" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
   await waitFor(() => expect(closed).toHaveBeenCalled());
-  expect(posted(sent)).toMatchObject({ kind: "EXPENSE", account_id: 1, amount: "450", payee: "Ramesh", category_id: 2, remember: "ALWAYS" });
+  expect(posted(sent)).toMatchObject({
+    kind: "EXPENSE",
+    account_id: 1,
+    amount: "450",
+    payee: "Ramesh",
+    category_id: 2,
+    remember: "ALWAYS",
+  });
 });
 
 test("fills in the category of a known payee without asking", async () => {
@@ -131,8 +139,7 @@ test("income has its own categories", async () => {
 });
 
 test("the button counts down after a transaction, and when the server says it is too soon", async () => {
-  const refusal = () =>
-    new Response(JSON.stringify({ detail: "Ready in 3 seconds." }), { status: 429, headers: { "Retry-After": "3" } });
+  const refusal = () => new Response(JSON.stringify({ detail: "Ready in 3 seconds." }), { status: 429, headers: { "Retry-After": "3" } });
   const sent = fakeApi(answers({ "POST /entries": refusal }));
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Zepto");
@@ -172,7 +179,5 @@ test("an old transaction keeps its category and can be saved without waiting", a
   expect(screen.getByLabelText("Paid from")).toHaveValue("3");
   fireEvent.change(screen.getByLabelText("Amount (₹)"), { target: { value: "60" } });
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  await waitFor(() =>
-    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: 2 }),
-  );
+  await waitFor(() => expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: 2 }));
 });

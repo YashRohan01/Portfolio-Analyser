@@ -22,6 +22,7 @@ const holding = (name: string, category: string, value: string, gain: string): H
   gain_ratio: "0.1",
   yearly_return: null,
   share: "0.5",
+  trend: [0, 5, 10],
   is_open: true,
 });
 

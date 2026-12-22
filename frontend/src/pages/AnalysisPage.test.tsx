@@ -66,7 +66,7 @@ test("shows each split with its money, and leaves out what is empty", async () =
   await screen.findByRole("heading", { name: "Equity, debt and more" });
   expect(card("Equity, debt and more").getByText("75%")).toBeInTheDocument();
   expect(card("Large, mid and small companies").getByText(/100 stocks/)).toBeInTheDocument();
-  expect(card("Large, mid and small companies").getByText(/1 stock$/)).toBeInTheDocument();
+  expect(card("Large, mid and small companies").getByText(/^1 stock,/)).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Indexes you follow" })).not.toBeInTheDocument();
   expect(screen.getByText(/1 of your 2 funds is not known yet/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Money you put in" }));
@@ -100,7 +100,7 @@ test("the dashboard pie changes its split without asking again", async () => {
   const sent = serve();
   show(<HoldingsPie />);
   await userEvent.click(await screen.findByRole("button", { name: "Company size" }));
-  expect(screen.getByText("Large companies")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Asset mix" })).getByText("Large companies")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Index" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Holdings analysis" })).toHaveAttribute("href", "/analysis");
   expect(sent).toHaveLength(1);

@@ -5,6 +5,7 @@ export const ACCOUNT: Account = {
   type: "SAVINGS",
   name: "HDFC",
   bank: "HDFC Bank",
+  color: null,
   last4: "4821",
   upi_ids: [],
   opening_balance: "0",

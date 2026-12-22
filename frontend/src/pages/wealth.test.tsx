@@ -11,7 +11,13 @@ import { toSlices, WealthPage } from "./WealthPage";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const part = (group: WealthPart["group"], kind: string, name: string, value: string, ref = name): WealthPart => ({ group, kind, name, value, ref });
+const part = (group: WealthPart["group"], kind: string, name: string, value: string, ref = name): WealthPart => ({
+  group,
+  kind,
+  name,
+  value,
+  ref,
+});
 const PARTS = [
   part("LOANS", "LOAN", "Car loan", "-310000"),
   part("ACCOUNTS", "SALARY", "HDFC", "100000", "1"),
@@ -80,7 +86,7 @@ test("the first page shows the total, this month and what is owed", async () => 
   show(<WealthPage />);
   expect(await screen.findByText("−₹1,32,000")).toBeInTheDocument();
   expect(screen.getByText("+₹12,500")).toBeInTheDocument();
-  expect(screen.getByText("₹3,32,000")).toBeInTheDocument();
+  expect(screen.getByText("You owe ₹3,32,000")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Mar 2024 so far" })).toBeInTheDocument();
   expect(screen.getByText("₹25,500")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Regalia" })).toHaveAttribute("href", "/accounts/2");
@@ -181,9 +187,7 @@ test("what is owed on a loan is updated by itself", async () => {
   await userEvent.type(screen.getByLabelText("Amount owed (₹)"), "301000");
   fireEvent.change(screen.getByLabelText("On"), { target: { value: "2024-02-10" } });
   await userEvent.click(screen.getByRole("button", { name: "Save amount" }));
-  await waitFor(() =>
-    expect(sent.find((item) => item.call === "PUT /loans/5/owed")?.body).toEqual({ owed: "301000", on: "2024-02-10" }),
-  );
+  await waitFor(() => expect(sent.find((item) => item.call === "PUT /loans/5/owed")?.body).toEqual({ owed: "301000", on: "2024-02-10" }));
 });
 
 // ---------- The account of a SIP ----------
@@ -255,9 +259,7 @@ test("a purchase the bank didn't pay is marked, and can come back", async () => 
   expect(await screen.findByText("Bank didn't pay")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Actions for 5 Jan 2024" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Bank didn't pay it" }));
-  await waitFor(() =>
-    expect(sent.find((item) => item.call === "PATCH /sips/9/installments")?.body).toEqual({ ids: [21], failed: true }),
-  );
+  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9/installments")?.body).toEqual({ ids: [21], failed: true }));
   await userEvent.click(screen.getByRole("button", { name: "Actions for 5 Feb 2024" }));
   expect(screen.queryByRole("menuitem", { name: "Bank didn't pay it" })).not.toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: "Bring back" })).toBeInTheDocument();
