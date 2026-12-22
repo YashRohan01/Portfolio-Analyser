@@ -1,6 +1,6 @@
 """Voice to transaction: the limits, the steps, and the rules that check what the AI made of the words.
 
-NVIDIA is never called here. Its answers are written down in the same shape as the real ones. To try the same 50
+NVIDIA is never called here. Its answers are written down in the same shape as the real ones. To try the same
 sentences against the real models, run scripts/try_voice.py.
 """
 
@@ -179,6 +179,51 @@ def test_a_made_up_payee_is_left_empty():
 def test_a_made_up_note_is_dropped():
     assert check("450 for lunch", note="lunch").note == "lunch"
     assert check("450 for lunch", note="birthday party with friends").note is None
+
+
+def test_a_word_that_only_contains_an_account_doesnt_name_it():
+    draft = check("Cashback of 50 rupees from Paytm", "INCOME", account="Cash", payee="Paytm")
+    assert draft.account_id == 1
+    assert "used last" in texts(draft)["account_id"]
+
+
+@pytest.mark.parametrize(
+    ("payee", "words", "expected"),
+    [
+        ("the maid", "Paid the maid 3000", "maid"),
+        ("my landlord", "Paid my landlord 9000", "landlord"),
+        ("The Bombay Canteen", "900 at the bombay canteen", "The Bombay Canteen"),
+        ("Book My Show", "640 on BookMyShow", "Book My Show"),
+    ],
+)
+def test_the_name_of_the_payee(payee, words, expected):
+    assert check(words, payee=payee).payee == expected
+
+
+@pytest.mark.parametrize(
+    ("button", "words", "found", "expected"),
+    [
+        ("INCOME", "Rohit paid me back 750 in cash", {"kind": "TRANSFER", "to_account": "cash"}, None),
+        ("EXPENSE", "Paid 750 to Rohit", {"kind": "TRANSFER"}, None),
+        ("EXPENSE", "Cleared the ICICI card bill of 900", {"kind": "TRANSFER", "to_account": "ICICI"}, "TRANSFER"),
+        ("INCOME", "900 from SBI to HDFC", {"kind": "TRANSFER", "account": "SBI", "to_account": "HDFC"}, "TRANSFER"),
+        ("TRANSFER", "900 from HDFC as cash", {"kind": "EXPENSE", "account": "HDFC", "to_account": "cash"}, None),
+        ("TRANSFER", "Paid 300 to Zomato from HDFC", {"kind": "EXPENSE", "account": "HDFC"}, "EXPENSE"),
+        ("EXPENSE", "Received 900 from Neha", {"kind": "INCOME"}, "INCOME"),
+        ("EXPENSE", "450", {"kind": None}, None),
+    ],
+)
+def test_when_the_words_win_over_the_button(button, words, found, expected):
+    assert check(words, button, **found).kind_said == expected
+
+
+def test_a_transfer_that_only_says_where_the_money_came_from():
+    draft = check("Paid ICICI credit card bill of 12,450 from HDFC", "TRANSFER", account="HDFC")
+    assert (draft.account_id, draft.to_account_id) == (1, 2)
+    assert "Check" in texts(draft)["to_account_id"]
+    draft = check("Moved 500 out of HDFC", "TRANSFER", account="HDFC")
+    assert (draft.account_id, draft.to_account_id) == (1, None)
+    assert "Choose" in texts(draft)["to_account_id"]
 
 
 def test_no_account_named_uses_the_page_then_the_last_one():

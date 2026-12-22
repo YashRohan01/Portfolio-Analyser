@@ -48,5 +48,15 @@
   {"say": "Paid one crore for the flat to Prestige from HDFC", "button": "EXPENSE", "kind": "EXPENSE", "amount": 10000000, "payee": "Prestige", "account": "HDFC", "to_account": null, "date": null},
   {"say": "Donated 1,001 to the temple", "button": "EXPENSE", "kind": "EXPENSE", "amount": 1001, "payee": "temple", "account": null, "to_account": null, "date": null},
   {"say": "Lunch at Saravana Bhavan for four hundred and eighty rupees from Paytm on Friday", "button": "EXPENSE", "kind": "EXPENSE", "amount": 480, "payee": "Saravana Bhavan", "account": "Paytm", "to_account": null, "date": "2024-01-26"},
-  {"say": "D-Mart 2,765 rupees from HDFC on 15th January", "button": "EXPENSE", "kind": "EXPENSE", "amount": 2765, "payee": "D-Mart", "account": "HDFC", "to_account": null, "date": "2024-01-15"}
+  {"say": "D-Mart 2,765 rupees from HDFC on 15th January", "button": "EXPENSE", "kind": "EXPENSE", "amount": 2765, "payee": "D-Mart", "account": "HDFC", "to_account": null, "date": "2024-01-15"},
+  {"say": "Anita gave back the 600 she borrowed, in cash", "button": "INCOME", "kind": "INCOME", "amount": 600, "payee": "Anita", "account": "Cash", "to_account": null, "date": null},
+  {"say": "Took fifteen hundred out of SBI in cash", "button": "TRANSFER", "kind": "TRANSFER", "amount": 1500, "payee": null, "account": "SBI Salary", "to_account": "Cash", "date": null},
+  {"say": "Put eight thousand cash in my SBI account yesterday", "button": "TRANSFER", "kind": "TRANSFER", "amount": 8000, "payee": null, "account": "Cash", "to_account": "SBI Salary", "date": "2024-01-30"},
+  {"say": "ICICI card bill paid from SBI, nine thousand two hundred", "button": "EXPENSE", "kind": "TRANSFER", "amount": 9200, "payee": null, "account": "SBI Salary", "to_account": "ICICI Credit Card", "date": null},
+  {"say": "Auto fare 80 rupees in cash", "button": "EXPENSE", "kind": "EXPENSE", "amount": 80, "payee": null, "account": "Cash", "to_account": null, "date": null},
+  {"say": "Birthday cake 650 from HDFC", "button": "EXPENSE", "kind": "EXPENSE", "amount": 650, "payee": null, "account": "HDFC", "to_account": null, "date": null},
+  {"say": "Gave the driver five hundred by cash", "button": "EXPENSE", "kind": "EXPENSE", "amount": 500, "payee": "driver", "account": "Cash", "to_account": null, "date": null},
+  {"say": "Cashback of 120 from Amazon in ICICI credit card", "button": "INCOME", "kind": "INCOME", "amount": 120, "payee": "Amazon", "account": "ICICI Credit Card", "to_account": null, "date": null},
+  {"say": "Sold old newspapers for two hundred and ten, got cash", "button": "INCOME", "kind": "INCOME", "amount": 210, "payee": null, "account": "Cash", "to_account": null, "date": null},
+  {"say": "Loaded one thousand into Paytm from HDFC", "button": "EXPENSE", "kind": "TRANSFER", "amount": 1000, "payee": null, "account": "HDFC", "to_account": "Paytm", "date": null}
 ]
