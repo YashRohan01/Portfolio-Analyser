@@ -59,7 +59,8 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
     NAV_BUCKET: str = "nav-csv"
 
-    # --- Voice, through NVIDIA's hosted models. Without a key the microphone is hidden and typing still works. ---
+    # --- Voice, through NVIDIA's hosted models, and Groq's when those don't answer. One key is enough.
+    # Without any the microphone is hidden and typing still works. ---
     NVIDIA_API_KEY: SecretStr = SecretStr("")
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
     NVIDIA_CHAT_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # finds the details in the words
@@ -72,6 +73,13 @@ class Settings(BaseSettings):
     VOICE_PER_DAY: int = 50  # for each user
     # For all users together. The free key allows about 40 a minute and one recording takes two.
     NVIDIA_REQUESTS_PER_MINUTE: int = 36
+
+    GROQ_API_KEY: SecretStr = SecretStr("")
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    GROQ_SPEECH_MODEL: str = "whisper-large-v3"
+    GROQ_CHAT_MODEL: str = "openai/gpt-oss-120b"
+    # For all users together. The free key allows 10 a minute for each model, and one recording takes one of each.
+    GROQ_REQUESTS_PER_MINUTE: int = 18
 
     # In .env write it as JSON: ["http://localhost:5173"]
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
@@ -109,7 +117,7 @@ class Settings(BaseSettings):
 
     @property
     def voice_enabled(self) -> bool:
-        return bool(self.NVIDIA_API_KEY.get_secret_value())
+        return bool(self.NVIDIA_API_KEY.get_secret_value() or self.GROQ_API_KEY.get_secret_value())
 
     @property
     def cookie_secure(self) -> bool:

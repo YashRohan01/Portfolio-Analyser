@@ -50,3 +50,4 @@ class VoiceDraftOut(VoiceDraft):
 class VoiceSettings(BaseModel):
     enabled: bool
     max_seconds: int
+    sent_to: list[str]  # the companies that may get the recording

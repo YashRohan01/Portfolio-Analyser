@@ -46,6 +46,7 @@ export function AddMoney({ accountId }: { accountId?: number }) {
           kind={open.kind}
           accountId={accountId}
           maxSeconds={voice.data.max_seconds}
+          sentTo={voice.data.sent_to}
           onFilled={(spoken) => setOpen({ how: "TYPE", kind: open.kind, spoken })}
           onType={() => setOpen({ how: "TYPE", kind: open.kind })}
           onClose={close}

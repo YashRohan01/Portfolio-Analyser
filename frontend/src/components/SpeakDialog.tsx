@@ -23,6 +23,8 @@ type Props = {
   kind: EntryKind;
   accountId?: number;
   maxSeconds: number;
+  /** The companies that may get the recording. */
+  sentTo: string[];
   onFilled: (draft: VoiceDraft) => void;
   onType: () => void;
   onClose: () => void;
@@ -31,7 +33,7 @@ type Props = {
 type Stage = "STARTING" | "LISTENING" | "WORKING" | "STOPPED";
 
 /** Listens, then hands over the form filled in from what was said. */
-export function SpeakDialog({ kind, accountId, maxSeconds, onFilled, onType, onClose }: Props) {
+export function SpeakDialog({ kind, accountId, maxSeconds, sentTo, onFilled, onType, onClose }: Props) {
   const [stage, setStage] = useState<Stage>("STARTING");
   const [error, setError] = useState<unknown>(null);
   const [left, setLeft] = useState(maxSeconds);
@@ -115,7 +117,7 @@ export function SpeakDialog({ kind, accountId, maxSeconds, onFilled, onType, onC
         </p>
         <p className="hint">{stage === "LISTENING" && left <= 10 ? `Stops by itself in ${left} seconds` : `Say something like “${EXAMPLES[kind]}”`}</p>
         <ErrorNote error={error} />
-        <p className="hint">The recording goes to NVIDIA to be turned into words. This app doesn't keep it, and nothing is saved until you check it.</p>
+        <p className="hint">The recording goes to {sentTo.join(" or ")} to be turned into words. This app doesn't keep it, and nothing is saved until you check it.</p>
       </div>
       <div className="form-foot">
         <div className="actions">

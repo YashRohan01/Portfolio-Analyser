@@ -11,9 +11,8 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
-from app.clients import nvidia_client
 from app.schemas.voice import Heard, VoiceDraft
-from app.services import voice_checks
+from app.services import voice_checks, voice_models
 from app.services.voice_checks import Situation
 
 INSTRUCTIONS = """\
@@ -75,11 +74,11 @@ def instructions(now: Situation) -> str:
 
 
 def _transcribe(state: Steps) -> Steps:
-    return {"transcript": nvidia_client.transcribe(state["audio"])}
+    return {"transcript": voice_models.transcribe(state["audio"])}
 
 
 def _extract(state: Steps, runtime: Runtime[Situation]) -> Steps:
-    return {"heard": nvidia_client.extract(instructions(runtime.context), state["transcript"])}
+    return {"heard": voice_models.extract(instructions(runtime.context), state["transcript"])}
 
 
 def _check(state: Steps, runtime: Runtime[Situation]) -> Steps:

@@ -22,7 +22,7 @@ export type VoiceDraft = {
 };
 
 export const voiceApi = {
-  settings: () => request<{ enabled: boolean; max_seconds: number }>("/voice"),
+  settings: () => request<{ enabled: boolean; max_seconds: number; sent_to: string[] }>("/voice"),
   fill: (audio: Blob, kind: EntryKind, account_id?: number) => {
     const body = new FormData();
     body.append("file", audio, "speech.wav");

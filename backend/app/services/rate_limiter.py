@@ -87,7 +87,7 @@ class Throttle:
 
 
 class SharedLimit:
-    """A number of requests a minute for all users together, because they share one key."""
+    """A number of requests a minute to one service for all users together, because they share one key."""
 
     WINDOW = 60
 
@@ -95,17 +95,26 @@ class SharedLimit:
         self._taken: deque[float] = deque()
         self._lock = threading.Lock()
 
-    def take(self, requests: int, per_minute: int) -> None:
+    def _wait(self, requests: int, per_minute: int) -> int:
+        now = time.monotonic()
+        while self._taken and self._taken[0] <= now - self.WINDOW:
+            self._taken.popleft()
+        if len(self._taken) + requests <= per_minute:
+            return 0
+        return math.ceil(self._taken[0] + self.WINDOW - now) if self._taken else self.WINDOW
+
+    def wait(self, requests: int, per_minute: int) -> int:
+        """Seconds until there is room for this many, and 0 when there is."""
         with self._lock:
-            now = time.monotonic()
-            while self._taken and self._taken[0] <= now - self.WINDOW:
-                self._taken.popleft()
-            if len(self._taken) + requests > per_minute:
-                wait = math.ceil(self._taken[0] + self.WINDOW - now) if self._taken else self.WINDOW
-                raise TooManyAttempts(
-                    "Many people are speaking right now. Try again in a minute, or type it instead.", retry_after=wait
-                )
-            self._taken.extend([now] * requests)
+            return self._wait(requests, per_minute)
+
+    def take(self, per_minute: int) -> bool:
+        """Use one request, if there is room."""
+        with self._lock:
+            if self._wait(1, per_minute):
+                return False
+            self._taken.append(time.monotonic())
+            return True
 
     def reset(self) -> None:
         with self._lock:
@@ -117,5 +126,4 @@ ENTRY_SECONDS = 5
 entry_throttle = Throttle(ENTRY_SECONDS, "add a transaction")
 # Speaking has its own clock, so a spoken transaction can be saved as soon as it is checked
 voice_throttle = Throttle(ENTRY_SECONDS, "speak a transaction")
-provider_limit = SharedLimit()
 login_limiter = RateLimiter(max_failures=5, window_seconds=15 * 60)

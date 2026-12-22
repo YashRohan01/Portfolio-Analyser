@@ -33,13 +33,17 @@ from mfapi.in the first time they are needed.
 has a SIP in, then for 150 other schemes each time it runs, every six hours (`FUND_DATA_PER_RUN`). The data comes from
 [Capital Friends](https://capitalfriends.in) under CC BY 4.0, so keep the credit wherever the app shows it.
 
-**Voice:** set `NVIDIA_API_KEY` in `backend/.env` to show the microphone buttons. The recording, its words and the names of
-the user's accounts go to NVIDIA's hosted models. Balances and other transactions don't. Read NVIDIA's terms on what it keeps
-before you use a free key for private things. Without a key everything can still be typed. Browsers allow the microphone on
-`localhost` or over HTTPS only.
+**Voice:** set `NVIDIA_API_KEY`, `GROQ_API_KEY` or both in `backend/.env` to show the microphone buttons. The recording, its
+words and the names of the user's accounts go to NVIDIA's hosted models, or to Groq's when NVIDIA's don't answer. Balances and
+other transactions don't. Read the terms of both on what they keep before you use a free key for private things. Without a
+key everything can still be typed. Browsers allow the microphone on `localhost` or over HTTPS only.
+
+**When NVIDIA doesn't answer:** a failed request is tried again after 0.5 and then 1 second, within 10 seconds in all. Then
+Groq gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
+again, so nobody waits for it each time. `voice_models.py` holds these numbers.
 
 **One transaction every 5 seconds** for each user, typed or spoken, and 50 spoken ones a day (`VOICE_PER_DAY`). All users
-together stay under `NVIDIA_REQUESTS_PER_MINUTE`.
+together stay under `NVIDIA_REQUESTS_PER_MINUTE` and `GROQ_REQUESTS_PER_MINUTE`.
 
 ## Work on it
 
@@ -58,20 +62,21 @@ npm run dev
 name ends in `_test`, given as `TEST_DATABASE_URL`. They refuse to run on any other, because they clear every table.
 
 **Voice against the real models:** the tests use saved answers and cost nothing. `python -m scripts.try_voice` in `backend`
-sends 80 sentences to NVIDIA and lists the fields that came back wrong.
+sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--company groq` asks Groq instead.
 
 ## How the code is split
 
 | Folder | What is in it |
 | --- | --- |
 | `backend/app/calculations` | The maths: cost, returns, SIP dates, splits, interest. No database or network. |
-| `backend/app/clients` | One file per outside source: mfapi.in, AMFI, Capital Friends, Yahoo Finance, Google, NVIDIA. |
+| `backend/app/clients` | One file per outside source: mfapi.in, AMFI, Capital Friends, Yahoo Finance, Google, NVIDIA, Groq. |
 | `backend/app/services` | One file per kind of investment. Each reports its holdings in the same shape. |
 | `backend/app/services/portfolio_service.py` | The only file that merges them into one portfolio. |
 | `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
 | `backend/app/services/balance_service.py` | Balances: every payment in or out of an account, whichever service it comes from. |
 | `backend/app/services/wealth_service.py` | The only file that adds up accounts, investments and loans. |
+| `backend/app/services/voice_models.py` | Which company's model answers: the tries, the waits and the fallback. |
 | `backend/app/services/voice_workflow.py` | The fixed steps from a recording to a filled-in form, in LangGraph. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
 | `backend/app/services/analysis_service.py` | Looks through the funds: what the money is really in, and which funds hold a stock. |
