@@ -438,7 +438,7 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipDet
 
 
 def _pay_from(db: Session, sip: SIPS, account_id: int | None) -> None:
-    """From now on, or no account any more. Past purchases without an account get this one, and the others keep theirs."""
+    """From now on, or no account any more. Past purchases without one get this one, and the others keep theirs."""
     account_service.check_link(db, sip.user_id, account_id, sip.account_id)
     sip.account_id = account_id
     no_account = Transactions.sip_id == sip.id, Transactions.account_id.is_(None)
