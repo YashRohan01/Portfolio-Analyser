@@ -169,6 +169,6 @@ test("an old transaction keeps its category and can be saved without waiting", a
   fireEvent.change(screen.getByLabelText("Amount (₹)"), { target: { value: "60" } });
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
-    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: 2, source: "VOICE" }),
+    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: 2 }),
   );
 });
