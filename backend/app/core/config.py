@@ -27,12 +27,16 @@ class Settings(BaseSettings):
     # --- Google login. Leave the first two empty to hide the Google button. ---
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
-    GOOGLE_REDIRECT_URI: str = "http://localhost:5173/api/auth/google/callback"
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/auth/google/callback"
     FRONTEND_URL: str = "http://localhost:5173"
 
     MFAPI_BASE_URL: str = "https://api.mfapi.in/mf"
     # The folder scripts/update_nav_history.py writes to: one {scheme_code}.csv per fund
     NAV_HISTORY_DIR: Path = BASE_DIR / "data" / "nav_history"
+
+    # The server itself refreshes NAVs and posts due SIP purchases every few hours
+    ENABLE_SCHEDULER: bool = True
+    SCHEDULER_HOURS: float = 6
 
     # --- Supabase Storage (only needed once deployed) ---
     SUPABASE_URL: str | None = None

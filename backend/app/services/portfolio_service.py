@@ -23,7 +23,7 @@ from app.schemas.portfolio import (
     TimelinePoint,
     TotalsOut,
 )
-from app.services import benchmark_service, holding_service
+from app.services import benchmark_service, holding_service, nav_service, sip_service
 from app.services.benchmark_service import BENCHMARKS
 from app.services.contracts import CashFlow, Position
 from app.utils.dates import today
@@ -191,7 +191,11 @@ def timeline_by_holding(
     db: Session, user_id: int, asset_type: str | None = None, since: date | None = None, top: int = 7
 ) -> list[dict]:
     """The value of each holding over time. The largest get their own line, the rest become Other."""
-    items = sorted(positions(db, user_id, asset_type), key=lambda item: (-item.value, item.name))
+    return _lines(positions(db, user_id, asset_type), since, top)
+
+
+def _lines(items: list[Position], since: date | None, top: int = 7) -> list[dict]:
+    items = sorted(items, key=lambda item: (-item.value, item.name))
     if not items:
         return []
     dates = sample_dates(_start(_flows(items), since), today())
@@ -212,3 +216,49 @@ def timeline_by_holding(
         for index, day in enumerate(dates)
     ]
     return [*lines[:top], {"name": f"{len(rest)} others", "ref": None, "asset_type": None, "points": other}]
+
+
+# ---------- SIPs ----------
+
+LUMP_SUM = "LUMP_SUM"
+
+
+def sip_timeline(
+    db: Session, user_id: int, sip_id: int | None = None, benchmarks: list[str] | None = None, since: date | None = None
+) -> TimelineOut:
+    """One SIP, or all of them together, next to each index and to investing it all on day one."""
+    items = sip_service.positions(db, user_id, sip_id)
+    result = compare(items, benchmarks or [], since)
+    copies = [_lump_sum(item) for item in items]
+    if not copies or None in copies:
+        return result
+    for point in result.points:
+        point.benchmarks[LUMP_SUM] = round(sum(float(copy.value_on(point.date)) for copy in copies), 2)
+    value = sum((copy.value_on(today()) for copy in copies), ZERO)
+    flows = [flow for item in items for flow in _all_on_day_one(item)]
+    result.benchmarks.append(
+        BenchmarkOut(
+            key=LUMP_SUM,
+            name="All at once on day one",
+            available=True,
+            value=value,
+            yearly_return=_yearly_return(flows, value),
+        )
+    )
+    return result
+
+
+def _all_on_day_one(item: Position) -> list[CashFlow]:
+    return [CashFlow(min(flow.on for flow in item.flows), sum((flow.amount for flow in item.flows), ZERO))]
+
+
+def _lump_sum(item: Position) -> benchmark_service.IndexCopy | None:
+    prices = nav_service.history_or_empty(int(item.groups["scheme_code"]))
+    flows = _all_on_day_one(item)
+    if not prices or prices.first_date > flows[0].on:
+        return None
+    return benchmark_service.IndexCopy(flows, prices)
+
+
+def sip_lines(db: Session, user_id: int, since: date | None = None) -> list[dict]:
+    return _lines(sip_service.positions(db, user_id), since)

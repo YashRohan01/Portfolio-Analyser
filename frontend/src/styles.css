@@ -261,3 +261,17 @@ th:last-child, td:last-child { padding-right: 0; }
   .bar-track { grid-row: 2; grid-column: 1 / -1; }
   .bar-value { display: none; }
 }
+
+/* ---------- SIPs ---------- */
+
+.every { display: grid; grid-template-columns: auto 6rem 1fr; gap: 0.75rem; align-items: center; }
+.choice { display: flex; align-items: center; gap: 0.6rem; font-weight: 400; }
+.dialog-foot { margin-top: 1rem; justify-content: flex-end; }
+.stack { display: grid; gap: 1rem; }
+.dates { max-height: 42vh; overflow: auto; border-block: 1px solid var(--rule); }
+.dates thead th { position: sticky; top: 0; background: var(--page); z-index: 1; }
+.dates td { vertical-align: middle; padding-block: 0.35rem; }
+.date-cell { display: inline-flex; align-items: center; gap: 0.6rem; white-space: nowrap; }
+.date-cell input { width: 10rem; min-height: 2.1rem; }
+.off td { color: var(--ink-soft); }
+.pager { align-items: center; }

@@ -3,8 +3,8 @@
 from app.models.holdings import Holdings
 from app.models.mutual_funds import Mutual_Funds
 from app.models.refresh_tokens import RefreshTokens
-from app.models.sips import SIPS
+from app.models.sips import SIPS, SipInstallments
 from app.models.transactions import Transactions
 from app.models.users import Users
 
-__all__ = ["SIPS", "Holdings", "Mutual_Funds", "RefreshTokens", "Transactions", "Users"]
+__all__ = ["SIPS", "Holdings", "Mutual_Funds", "RefreshTokens", "SipInstallments", "Transactions", "Users"]

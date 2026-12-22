@@ -55,3 +55,20 @@ def get_timeline(
 @router.get("/timeline/by-holding", response_model=list[HoldingLine])
 def get_timeline_by_holding(user: CurrentUser, db: DbSession, asset_type: str | None = None, since: date | None = None):
     return portfolio_service.timeline_by_holding(db, user.id, asset_type, since)
+
+
+@router.get("/sips/timeline", response_model=TimelineOut)
+def get_sip_timeline(
+    user: CurrentUser,
+    db: DbSession,
+    sip_id: int | None = None,
+    benchmark: Annotated[list[str] | None, Query()] = None,
+    since: date | None = None,
+):
+    """One SIP, or all SIPs together."""
+    return portfolio_service.sip_timeline(db, user.id, sip_id, benchmark, since)
+
+
+@router.get("/sips/timeline/by-holding", response_model=list[HoldingLine])
+def get_sip_timeline_by_holding(user: CurrentUser, db: DbSession, since: date | None = None):
+    return portfolio_service.sip_lines(db, user.id, since)

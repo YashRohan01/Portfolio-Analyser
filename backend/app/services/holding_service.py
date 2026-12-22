@@ -76,10 +76,10 @@ def positions(db: Session, user_id: int) -> list[Position]:
     by_fund: dict[int, tuple[Mutual_Funds, list[Transactions]]] = {}
     for txn, fund in rows:
         by_fund.setdefault(fund.scheme_code, (fund, []))[1].append(txn)
-    return [_position(fund, transactions) for fund, transactions in by_fund.values()]
+    return [build_position(fund, transactions) for fund, transactions in by_fund.values()]
 
 
-def _position(fund: Mutual_Funds, transactions: list[Transactions]) -> Position:
+def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Position:
     ledger = replay(_trades(transactions))
     prices = _prices(fund, transactions)
     history = HoldingHistory(ledger, prices)
@@ -99,6 +99,7 @@ def _position(fund: Mutual_Funds, transactions: list[Transactions]) -> Position:
         groups={
             "category": fund.category or "Not classified",
             "issuer": fund.fund_house or "Not known",
+            "scheme_code": str(fund.scheme_code),
         },
     )
 

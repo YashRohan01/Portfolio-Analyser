@@ -1,18 +1,56 @@
-from sqlalchemy import Column, Date, ForeignKey, Integer, String
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
 
 from app.db.base import Base
 from app.models.types import MONEY
 
 
 class SIPS(Base):
+    """A plan to invest the same amount again and again."""
+
     __tablename__ = "sips"
+    __table_args__ = (Index("ix_sips_user_id", "user_id"),)
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     scheme_code = Column(Integer, ForeignKey("mutual_funds.scheme_code"), nullable=False)
     amount = Column(MONEY)
-    frequency = Column(String)
+    frequency = Column(String)  # in words, such as "Every 2 weeks"
+    interval_count = Column(Integer, nullable=False, server_default="1")
+    interval_unit = Column(String, nullable=False, server_default="MONTH")  # DAY, WEEK, MONTH or YEAR
     sip_day = Column(Integer)
     start_date = Column(Date)
-    end_date = Column(Date)
-    status = Column(String)
+    end_date = Column(Date)  # empty = runs until stopped
+    status = Column(String)  # ACTIVE, PAUSED or STOPPED
+    paused_on = Column(Date)  # purchases up to this day still count
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class SipInstallments(Base):
+    """One purchase date of a SIP. It turns into a transaction once its NAV is published."""
+
+    __tablename__ = "sip_installments"
+    __table_args__ = (
+        UniqueConstraint("sip_id", "purchase_date", name="uq_sip_installments_date"),
+        CheckConstraint("status IN ('SCHEDULED', 'POSTED', 'SKIPPED')", name="ck_sip_installments_status"),
+        CheckConstraint("amount > 0", name="ck_sip_installments_amount"),
+        Index("ix_sip_installments_due", "status", "purchase_date"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    sip_id = Column(Integer, ForeignKey("sips.id", ondelete="CASCADE"), nullable=False)
+    sequence = Column(Integer, nullable=False)  # its place in the plan, kept when the date is changed
+    purchase_date = Column(Date, nullable=False)
+    amount = Column(MONEY)  # only when it differs from the SIP's amount
+    status = Column(String, nullable=False)
+    transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { type AssetType, portfolioApi, type Timeline } from "../api/portfolio";
+import { type AssetType, portfolioApi, type Timeline, type TimelineFilter } from "../api/portfolio";
 import { percent, rupees, signedRupees, today, tone } from "../lib/format";
 import { LineChart, type Row, type Series } from "./LineChart";
 import { ErrorNote, Loading } from "./ui";
@@ -59,13 +59,14 @@ export function IndexPicker({ chosen, onChange }: { chosen: string[]; onChange: 
   );
 }
 
-export function TimelineView({ timeline, valueName, label, extra = [] }: { timeline: Timeline; valueName: string; label: string; extra?: Series[] }) {
-  const shown = INDEXES.filter((index) => timeline.benchmarks.some((item) => item.key === index.key && item.available));
+const LUMP_SUM = { key: "LUMP_SUM", name: "All at once on day one", color: "var(--series-6)" };
+
+export function TimelineView({ timeline, valueName, label }: { timeline: Timeline; valueName: string; label: string }) {
+  const shown = [...INDEXES, LUMP_SUM].filter((index) => timeline.benchmarks.some((item) => item.key === index.key && item.available));
   const missing = timeline.benchmarks.filter((item) => !item.available);
   const series: Series[] = [
     { key: "value", name: valueName, color: "var(--series-1)" },
     { key: "invested", name: "Money invested", color: "var(--ink-soft)", step: true },
-    ...extra,
     ...shown,
   ];
   const rows: Row[] = timeline.points.map(({ date, benchmarks, ...values }) => ({ date, ...values, ...benchmarks }));
@@ -109,16 +110,25 @@ export function TimelineView({ timeline, valueName, label, extra = [] }: { timel
   );
 }
 
-type Props = { title: string; valueName?: string; assetType?: AssetType; refId?: string; children?: ReactNode };
+type Props = {
+  title: string;
+  valueName?: string;
+  assetType?: AssetType;
+  refId?: string;
+  /** Another source for the graph, with a name that tells its data apart. */
+  load?: (filter: TimelineFilter) => Promise<Timeline>;
+  name?: string;
+  children?: ReactNode;
+};
 
 /** Value against money invested and against indexes, for the whole portfolio or any part of it. */
-export function Performance({ title, valueName = "Worth", assetType, refId, children }: Props) {
+export function Performance({ title, valueName = "Worth", assetType, refId, load = portfolioApi.timeline, name = "", children }: Props) {
   const [years, setYears] = useState(0);
   const [indexes, setIndexes] = useState(["NIFTY50"]);
   const filter = { asset_type: assetType, ref: refId, benchmark: indexes, since: sinceDate(years) };
   const timeline = useQuery({
-    queryKey: ["timeline", filter],
-    queryFn: () => portfolioApi.timeline(filter),
+    queryKey: ["timeline", name, filter],
+    queryFn: () => load(filter),
     placeholderData: keepPreviousData,
   });
   return (

@@ -1,0 +1,15 @@
+import { sipsApi } from "../api/sips";
+import { Performance } from "./Performance";
+
+export function SipPerformance({ title, valueName, sipId }: { title: string; valueName: string; sipId?: number }) {
+  return (
+    <Performance
+      title={title}
+      valueName={valueName}
+      name={`sip-${sipId ?? "all"}`}
+      load={({ benchmark, since }) => sipsApi.timeline({ sip_id: sipId, benchmark, since })}
+    >
+      <p className="hint">This counts every SIP purchase, as if you had sold none of them.</p>
+    </Performance>
+  );
+}

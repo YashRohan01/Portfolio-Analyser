@@ -1,12 +1,30 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.errors import AppError
-from app.routers import auth, mutual_funds, portfolio, transactions, users
+from app.core.scheduler import Scheduler
+from app.routers import admin, auth, mutual_funds, portfolio, sips, transactions, users
+from app.services import daily_service
 
-app = FastAPI(title="Portfolio Analyser")
+logging.basicConfig(level=logging.INFO)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    scheduler = Scheduler(daily_service.run, settings.SCHEDULER_HOURS * 3600)
+    if settings.ENABLE_SCHEDULER:
+        scheduler.start()
+    yield
+    scheduler.stop()
+
+
+app = FastAPI(title="Portfolio Analyser", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,5 +45,5 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for router in (auth.router, users.router, mutual_funds.router, transactions.router, portfolio.router):
-    app.include_router(router)
+for module in (auth, users, mutual_funds, transactions, sips, portfolio, admin):
+    app.include_router(module.router)

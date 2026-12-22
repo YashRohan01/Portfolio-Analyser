@@ -3,6 +3,12 @@ __pycache__
 .env
 
 backend/data/nav_history/
+
+# Google OAuth credentials
+credentials/
+*.json
+# These hold settings, not secrets
+!frontend/*.json
 .coverage
 .pytest_cache
 .ruff_cache
