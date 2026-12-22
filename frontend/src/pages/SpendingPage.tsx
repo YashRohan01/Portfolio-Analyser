@@ -9,8 +9,9 @@ import { Pager } from "../components/Pager";
 import { usePeriod } from "../components/PeriodPicker";
 import { Segments } from "../components/Segments";
 import { CardSkeleton, Handoff } from "../components/Skeleton";
+import { SpendingBars } from "../components/SpendingBars";
 import { ErrorNote } from "../components/ui";
-import { longDate, rupees, share } from "../lib/format";
+import { longDate, rupees } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
 
 const PAGE = 30;
@@ -145,39 +146,13 @@ function comparison(now: number, before: number): string {
   return `${rupees(Math.abs(change))} ${change > 0 ? "more now" : "less now"}`;
 }
 
-type PartsProps = {
-  title: string;
-  parts: SpendingPart[];
-  onShow: (part: SpendingPart) => void;
-  /** Parts that can't be looked up in the list. */
-  fixed?: (part: SpendingPart, index: number) => boolean;
-};
+type PartsProps = Omit<Parameters<typeof SpendingBars>[0], "parts"> & { title: string; parts: SpendingPart[] };
 
-function Parts({ title, parts, onShow, fixed }: PartsProps) {
+function Parts({ title, ...bars }: PartsProps) {
   return (
     <section className="card">
       <h2>{title}</h2>
-      <ul className="bars">
-        {parts.map((part, index) => (
-          <li key={`${part.ref}-${part.name}`}>
-            <span className="bar-name">
-              {fixed?.(part, index) || !Number(part.amount) ? (
-                part.name
-              ) : (
-                <button type="button" className="text-button plain" onClick={() => onShow(part)}>
-                  {part.name}
-                </button>
-              )}
-              <span className="sub">{Number(part.previous) ? `${rupees(part.previous)} before` : "nothing before"}</span>
-            </span>
-            <span className="num bar-value">{rupees(part.amount)}</span>
-            <span className="num">{share(part.share)}</span>
-            <span className="bar-track">
-              {part.share > 0 && <i style={{ width: `${part.share * 100}%` }} />}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <SpendingBars {...bars} />
     </section>
   );
 }

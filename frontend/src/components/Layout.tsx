@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 import { Search } from "./Search";
 import { useAuth } from "../auth/AuthContext";
 
-export type NavItem = { to: string; label: string; icon: LucideIcon };
+export type NavItem = { to: string; label: string; icon: LucideIcon; /** The heading it is listed under. */ group?: string };
 
 export function Brand() {
   return (
@@ -21,6 +21,7 @@ export function Layout({ items }: { items: NavItem[] }) {
   const { user, logout } = useAuth();
   const names = [user?.first_name, user?.last_name].filter(Boolean) as string[];
   const initials = (names.length ? names.map((name) => name[0]).join("") : (user?.email[0] ?? "")).toUpperCase();
+  const groups = [...new Set(items.map((item) => item.group))];
   return (
     <div className="shell">
       <a className="skip" href="#main">
@@ -29,11 +30,22 @@ export function Layout({ items }: { items: NavItem[] }) {
       <aside className="side">
         <Brand />
         <nav aria-label="Main">
-          {items.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === "/"} className="side-link">
-              <Icon size={18} aria-hidden />
-              {label}
-            </NavLink>
+          {groups.map((group) => (
+            <div key={group ?? ""} className="side-group" role={group && "group"} aria-label={group}>
+              {group && (
+                <p className="side-head" aria-hidden>
+                  {group}
+                </p>
+              )}
+              {items
+                .filter((item) => item.group === group)
+                .map(({ to, label, icon: Icon }) => (
+                  <NavLink key={to} to={to} end={to === "/"} className="side-link">
+                    <Icon size={18} aria-hidden />
+                    {label}
+                  </NavLink>
+                ))}
+            </div>
           ))}
         </nav>
         <div className="holder">

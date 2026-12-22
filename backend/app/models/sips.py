@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     Date,
@@ -37,6 +38,7 @@ class SIPS(Base):
     end_date = Column(Date)  # empty = runs until stopped
     status = Column(String)  # ACTIVE, PAUSED or STOPPED
     paused_on = Column(Date)  # purchases up to this day still count
+    account_id = Column(Integer, ForeignKey("accounts.id"))  # it is paid from here
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -60,4 +62,6 @@ class SipInstallments(Base):
     custom_nav = Column(PRICE)  # a price typed by the user, used instead of the published NAV
     custom_units = Column(UNITS)  # units typed by the user, to match a statement
     status = Column(String, nullable=False)
+    # Skipped because the bank didn't pay it
+    is_failed = Column(Boolean, nullable=False, server_default="false", default=False)
     transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)

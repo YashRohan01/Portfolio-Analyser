@@ -19,6 +19,7 @@ import { matured, Upcoming, upcomingEvents } from "../components/Upcoming";
 import { Empty, ErrorNote } from "../components/ui";
 import { soonSummary } from "../lib/due";
 
+/** How the investments do. The whole wealth, with accounts and loans, is on the first page. */
 export function DashboardPage() {
   const [tab, setTab] = useState<"holdings" | "upcoming">("holdings");
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
@@ -34,7 +35,7 @@ export function DashboardPage() {
   );
 
   return (
-    <Page title="Dashboard" actions={<AddTransaction />}>
+    <Page title="Investments" actions={<AddTransaction />}>
       <ErrorNote error={error} />
       {notices.length > 0 && tab === "holdings" && (
         <p className="notice">
@@ -50,7 +51,7 @@ export function DashboardPage() {
             <>
               <Segments
                 tabs
-                label="Dashboard"
+                label="Investments"
                 value={tab}
                 onChange={setTab}
                 options={[

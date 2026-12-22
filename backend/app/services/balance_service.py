@@ -10,20 +10,24 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from dateutil.relativedelta import relativedelta
 from sqlalchemy.orm import Session
 
 from app.calculations.sampling import sample_dates
 from app.core.errors import Conflict
 from app.models import Accounts
 from app.schemas.accounts import AccountOut, BalancePoint, StatementLine, StatementPage
-from app.services import account_service, entry_service
+from app.services import account_service, entry_service, investment_service, stock_service, transaction_service
 from app.services.contracts import AccountMovement
 from app.services.transaction_service import lock_user
-from app.utils.dates import today
+from app.utils.dates import monthly_on, today
 from app.utils.money import rupees
 
-PROVIDERS: list[Callable[[Session, int], list[AccountMovement]]] = [entry_service.movements]
+PROVIDERS: list[Callable[[Session, int], list[AccountMovement]]] = [
+    entry_service.movements,
+    transaction_service.movements,
+    stock_service.movements,
+    investment_service.movements,
+]
 
 ZERO = Decimal(0)
 
@@ -48,25 +52,25 @@ class Book:
         return self.balance(account_id) + (self.accounts[account_id].credit_limit or ZERO)
 
 
+def movements(db: Session, user_id: int) -> list[AccountMovement]:
+    return [item for provider in PROVIDERS for item in provider(db, user_id)]
+
+
 def book(db: Session, user_id: int) -> Book:
     accounts = {account.id: account for account in account_service.all_of(db, user_id)}
-    movements: dict[int, list[AccountMovement]] = defaultdict(list)
-    for provider in PROVIDERS:
-        for item in provider(db, user_id):
-            # The opening balance already includes everything before it
-            if item.on >= accounts[item.account_id].opened_on:
-                movements[item.account_id].append(item)
-    for items in movements.values():
+    by_account: dict[int, list[AccountMovement]] = defaultdict(list)
+    for item in movements(db, user_id):
+        # The opening balance already includes everything before it
+        if item.on >= accounts[item.account_id].opened_on:
+            by_account[item.account_id].append(item)
+    for items in by_account.values():
         items.sort(key=lambda item: (item.on, item.order))
-    return Book(accounts, movements)
+    return Book(accounts, by_account)
 
 
 def next_due(account: Accounts, after: date) -> date | None:
-    """The next day the card bill has to be paid. In a short month that is its last day."""
-    if account.due_day is None:
-        return None
-    this_month = after + relativedelta(day=account.due_day)
-    return this_month if this_month >= after else after + relativedelta(months=1, day=account.due_day)
+    """The next day the card bill has to be paid."""
+    return None if account.due_day is None else monthly_on(account.due_day, after)
 
 
 def _out(accounts: Book, account: Accounts, last_used: int | None) -> AccountOut:

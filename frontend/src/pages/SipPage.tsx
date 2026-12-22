@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, SkipForward, Undo2 } from "lucide-react";
+import { CircleX, Pencil, SkipForward, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Installment, type InstallmentChange, type InstallmentValues, type SipChange, type SipDetail, sipsApi } from "../api/sips";
+import { useAccountChoice } from "../components/AccountField";
 import { BulkBar } from "../components/BulkBar";
 import { DueDate } from "../components/DueDate";
 import { HoldButton } from "../components/HoldButton";
@@ -12,6 +13,7 @@ import { SipPerformance } from "../components/SipPerformance";
 import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Dialog, ErrorNote, Field } from "../components/ui";
+import { useAccounts } from "../lib/accounts";
 import { lowerFirst, longDate, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
@@ -22,13 +24,24 @@ const STATUS: Record<Installment["status"], string> = {
   SCHEDULED: "Upcoming",
   WAITING: "Waiting for NAV",
   SKIPPED: "Skipped",
+  FAILED: "Bank didn't pay",
 };
 
-const CHIP: Record<Installment["status"], string> = { POSTED: "chip-good", SCHEDULED: "", WAITING: "chip-wait", SKIPPED: "" };
+const CHIP: Record<Installment["status"], string> = {
+  POSTED: "chip-good",
+  SCHEDULED: "",
+  WAITING: "chip-wait",
+  SKIPPED: "",
+  FAILED: "chip-bad",
+};
+
+/** Nothing was bought, and it can be brought back. */
+const isOff = (item: Installment) => item.status === "SKIPPED" || item.status === "FAILED";
 
 export function SipPage() {
   const { id = "" } = useParams();
-  const [dialog, setDialog] = useState<"edit" | "stop" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "account" | "stop" | "delete" | null>(null);
+  const accounts = useAccounts();
   const sip = useQuery({ queryKey: ["sip", id], queryFn: () => sipsApi.get(id) });
   const change = useSave(
     (body: SipChange) => sipsApi.change(Number(id), body),
@@ -75,11 +88,25 @@ export function SipPage() {
       }
     >
       {!dialog && <ErrorNote error={change.error} />}
+      {data.account_id === null && data.status !== "STOPPED" && accounts.data?.some((item) => !item.closed_on) && (
+        <p className="notice">
+          Which account pays this SIP?{" "}
+          <button type="button" className="text-button" onClick={() => setDialog("account")}>
+            Choose it
+          </button>
+        </p>
+      )}
       <section className="card">
         <p>
           <span className={`chip ${SIP_CHIP[data.status]}`}>{SIP_STATUS[data.status]}</span> {rupees(data.amount)}{" "}
           {lowerFirst(data.frequency)} from {longDate(data.start_date)}
           {data.end_date ? ` to ${longDate(data.end_date)}` : " until you stop it"}.
+          {data.account_id !== null && (
+            <>
+              {" "}
+              Paid from <Link to={`/accounts/${data.account_id}`}>{data.account_name}</Link>.
+            </>
+          )}
           {data.next_date && (
             <>
               {" "}
@@ -105,6 +132,7 @@ export function SipPage() {
       {data.posted_count > 0 && <SipPerformance title="Growth of this SIP" valueName="This SIP" sipId={data.id} />}
       <Installments sip={data} />
       {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} />}
+      {dialog === "account" && <PayFrom sip={data} onClose={() => setDialog(null)} />}
       {dialog === "stop" && (
         <Dialog title="Stop this SIP?" onClose={() => setDialog(null)}>
           <p>No more purchases will be made, and it can't be started again. What you already bought stays in your portfolio.</p>
@@ -121,13 +149,17 @@ export function SipPage() {
   );
 }
 
+const PAST_TOO = "Purchases since the account's starting date come out of it too";
+
 function EditSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
   const [amount, setAmount] = useState(sip.amount);
   const [end, setEnd] = useState(sip.end_date ?? "");
+  const account = useAccountChoice({ saved: sip.account_id });
   const save = useSave(
     () => {
       const body: SipChange = { amount };
       if (end !== (sip.end_date ?? "")) body.end_date = end || null;
+      if (account.id !== null && account.id !== sip.account_id) body.account_id = account.id;
       return sipsApi.change(sip.id, body);
     },
     onClose,
@@ -149,9 +181,32 @@ function EditSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
         <Field label="End date" hint="Leave empty to run until you stop it">
           {(field) => <input {...field} type="date" min={today()} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
+        {account.field("Paid from", { hint: sip.account_id === null ? PAST_TOO : "Applies from the next purchase" })}
         <ErrorNote error={save.error} />
         <Button type="submit" kind="primary" disabled={save.isPending}>
           Save changes
+        </Button>
+      </form>
+    </Dialog>
+  );
+}
+
+/** For a SIP from before there were accounts. */
+function PayFrom({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
+  const account = useAccountChoice({});
+  const save = useSave(() => sipsApi.change(sip.id, { account_id: account.id! }), onClose, "Account saved");
+  return (
+    <Dialog title="Which account pays this SIP?" onClose={onClose} narrow>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate(undefined);
+        }}
+      >
+        {account.field("Paid from", { hint: PAST_TOO })}
+        <ErrorNote error={save.error} />
+        <Button type="submit" kind="primary" disabled={save.isPending || account.id === null}>
+          Save account
         </Button>
       </form>
     </Dialog>
@@ -207,8 +262,10 @@ function Installments({ sip }: { sip: SipDetail }) {
   const change = useSave(
     (body: InstallmentValues & { ids: number[] }) => sipsApi.changeInstallments(sip.id, body),
     selection.clear,
-    ({ ids, skipped }) =>
-      `${ids.length} ${ids.length === 1 ? "purchase" : "purchases"} ${skipped === undefined ? "changed" : skipped ? "skipped" : "included"}`,
+    ({ ids, skipped, failed }) => {
+      const what = failed ? "marked as not paid" : skipped === undefined ? "changed" : skipped ? "skipped" : "included";
+      return `${ids.length} ${ids.length === 1 ? "purchase" : "purchases"} ${what}`;
+    },
   );
   const changeSelected = (body: InstallmentValues) => change.mutate({ ids: selection.selected, ...body });
 
@@ -217,7 +274,7 @@ function Installments({ sip }: { sip: SipDetail }) {
       size="small"
       rows={rows}
       rowKey={(item) => item.id}
-      rowClass={(item) => [item.status === "SKIPPED" ? "off" : "", selection.has(item.id) ? "chosen" : ""].join(" ")}
+      rowClass={(item) => [isOff(item) ? "off" : "", selection.has(item.id) ? "chosen" : ""].join(" ")}
       columns={[
         {
           label: "Date",
@@ -264,9 +321,15 @@ function Installments({ sip }: { sip: SipDetail }) {
                 busy={change.isPending}
                 items={[
                   { label: "Edit", icon: Pencil, onSelect: () => setEditing(item) },
-                  item.status === "SKIPPED"
+                  isOff(item)
                     ? { label: "Bring back", icon: Undo2, onSelect: () => change.mutate({ ids: [item.id], skipped: false }) }
                     : { label: "Skip", icon: SkipForward, onSelect: () => change.mutate({ ids: [item.id], skipped: true }) },
+                  !isOff(item) &&
+                    item.date <= today() && {
+                      label: "Bank didn't pay it",
+                      icon: CircleX,
+                      onSelect: () => change.mutate({ ids: [item.id], failed: true }),
+                    },
                 ]}
               />
             ),
@@ -329,13 +392,13 @@ function EditInstallment({ sip, item, onClose }: { sip: SipDetail; item: Install
       if (values.amount !== given.amount) body.amount = values.amount;
       if (values.nav !== given.nav) body.nav = values.nav || null;
       if (values.units !== given.units) body.units = values.units || null;
-      if (item.status === "SKIPPED") body.skipped = false;
+      if (isOff(item)) body.skipped = false;
       return sipsApi.changeInstallment(sip.id, item.id, body);
     },
     onClose,
     "Purchase changed",
   );
-  const changed = item.status === "SKIPPED" || Object.entries(given).some(([key, value]) => values[key as keyof typeof given] !== value);
+  const changed = isOff(item) || Object.entries(given).some(([key, value]) => values[key as keyof typeof given] !== value);
   const number = { type: "number", inputMode: "decimal" as const };
   return (
     <Dialog title="Edit purchase" onClose={onClose}>

@@ -22,8 +22,8 @@ from app.schemas.stocks import (
     StockTransactionOut,
     StockTransactionPage,
 )
-from app.services import stock_price_service
-from app.services.contracts import CashFlow, Position, Snapshot
+from app.services import account_service, stock_price_service
+from app.services.contracts import AccountMovement, CashFlow, Position, Snapshot
 from app.services.lots import open_lots, sales
 from app.services.stock_price_service import MarketData
 from app.services.transaction_service import lock_user
@@ -156,6 +156,37 @@ def detail(db: Session, user_id: int, symbol: str) -> StockHoldingOut:
     )
 
 
+def movements(db: Session, user_id: int) -> list[AccountMovement]:
+    """Trades, and dividends into the account of the latest trade before them."""
+    result = []
+    by_stock: dict[int, tuple[Stocks, list[StockTransactions]]] = {}
+    rows = db.execute(
+        select(StockTransactions, Stocks)
+        .join(Stocks, Stocks.id == StockTransactions.stock_id)
+        .where(StockTransactions.user_id == user_id)
+        .order_by(StockTransactions.trade_date, StockTransactions.id)
+    )
+    for txn, stock in rows:
+        by_stock.setdefault(stock.id, (stock, []))[1].append(txn)
+    linked = {key: item for key, item in by_stock.items() if any(txn.account_id for txn in item[1])}
+    market = stock_price_service.load(db, linked)
+    for key, (stock, transactions) in linked.items():
+
+        def move(account_id: int, on: date, amount: Decimal, label: str, order: int, stock: Stocks = stock) -> None:
+            result.append(AccountMovement(account_id, on, amount, label, ASSET_TYPE, stock.symbol, order))
+
+        for txn in transactions:
+            if txn.account_id is not None:
+                is_buy = txn.txn_type == "BUY"
+                amount = -_amount(txn) if is_buy else _amount(txn)
+                move(txn.account_id, txn.trade_date, amount, f"{'Bought' if is_buy else 'Sold'} {stock.name}", txn.id)
+        for item in _holding(transactions, market[key]).dividends:
+            into = [txn.account_id for txn in transactions if txn.account_id is not None and txn.trade_date <= item.on]
+            if into:
+                move(into[-1], item.on, item.amount, f"Dividend from {stock.name}", 0)
+    return result
+
+
 # ---------- Trades ----------
 
 
@@ -205,6 +236,7 @@ def _out(txn: StockTransactions, stock: Stocks) -> StockTransactionOut:
         price=txn.price,
         charges=txn.charges,
         amount=_amount(txn),
+        account_id=txn.account_id,
     )
 
 
@@ -212,9 +244,12 @@ def _fill(txn: StockTransactions, details: StockTransactionIn, stock: Stocks) ->
     txn.stock_id = stock.id
     for name in ("txn_type", "trade_date", "quantity", "price", "charges"):
         setattr(txn, name, getattr(details, name))
+    if "account_id" in details.model_fields_set:
+        txn.account_id = details.account_id
 
 
 def add(db: Session, user_id: int, details: StockTransactionIn) -> StockTransactionOut:
+    account_service.check_link(db, user_id, details.account_id)
     stock = stock_price_service.get_or_add(db, details.symbol)
     txn = StockTransactions(user_id=user_id)
     _fill(txn, details, stock)
@@ -226,7 +261,8 @@ def add(db: Session, user_id: int, details: StockTransactionIn) -> StockTransact
 
 
 def change(db: Session, user_id: int, transaction_id: int, details: StockTransactionIn) -> StockTransactionOut:
-    _get(db, user_id, transaction_id)  # refuse before asking Yahoo about a new symbol
+    before = _get(db, user_id, transaction_id)  # refuse before asking Yahoo about a new symbol
+    account_service.check_link(db, user_id, details.account_id, before.account_id)
     stock = stock_price_service.get_or_add(db, details.symbol)
     lock_user(db, user_id)
     txn = _get(db, user_id, transaction_id)

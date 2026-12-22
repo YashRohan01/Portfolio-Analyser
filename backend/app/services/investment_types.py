@@ -60,6 +60,7 @@ class InvestmentType:
     rule: str = accounts.NONE
     credit_months: tuple[int, ...] = (3,)
     labels: tuple[str, ...] = ()  # kinds of contribution
+    retired: bool = False  # what is there stays, but no new ones
     multiple: Decimal | None = None
     pays_back_face: bool = False
     world: str | None = None  # Yahoo's symbol for the world price in dollars
@@ -359,6 +360,7 @@ _ALL = (
         where="Bank",
         rule=accounts.DAILY,
         credit_months=(3, 6, 9, 12),
+        retired=True,  # savings accounts are under Accounts now
     ),
     # ---------- Post office ----------
     _post_office(

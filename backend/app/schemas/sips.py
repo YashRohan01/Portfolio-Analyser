@@ -79,6 +79,7 @@ class ChosenDate(BaseModel):
 
 class SipCreate(SipPlan):
     dates: list[ChosenDate] = Field(min_length=1, max_length=3000)
+    account_id: int | None = None  # paid from
 
     @model_validator(mode="after")
     def dates_make_sense(self):
@@ -98,6 +99,7 @@ class SipChange(BaseModel):
     amount: Decimal | None = Field(default=None, ge=1, max_digits=15, decimal_places=2)
     end_date: date | None = Field(default=None, le=LATEST)
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
+    account_id: int | None = None  # also for past purchases that have none
 
 
 class InstallmentValues(BaseModel):
@@ -107,6 +109,13 @@ class InstallmentValues(BaseModel):
     nav: OwnNav | None = None
     units: OwnUnits | None = None
     skipped: bool | None = None
+    failed: bool = False  # the bank didn't pay it, so it is skipped
+
+    @model_validator(mode="after")
+    def failed_is_skipped(self):
+        if self.failed:
+            self.skipped = True
+        return self
 
 
 class InstallmentChange(InstallmentValues):
@@ -125,7 +134,7 @@ class InstallmentOut(BaseModel):
     date: Date
     amount: Rupees
     # WAITING means the date has passed but its NAV isn't published yet
-    status: Literal["POSTED", "SCHEDULED", "WAITING", "SKIPPED"]
+    status: Literal["POSTED", "SCHEDULED", "WAITING", "SKIPPED", "FAILED"]
     transaction_id: int | None
     nav: Price | None
     nav_is_custom: bool
@@ -153,6 +162,8 @@ class SipOut(BaseModel):
     invested: Rupees
     units: Units
     value: Rupees
+    account_id: int | None
+    account_name: str | None
 
 
 class SipDetail(SipOut):

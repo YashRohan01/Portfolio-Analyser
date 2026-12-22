@@ -4,6 +4,7 @@ from app.models.accounts import AccountEntries, Accounts, Categories, PayeeRules
 from app.models.fund_portfolios import FundHoldings, FundPortfolioLinks, FundPortfolios
 from app.models.holdings import Holdings
 from app.models.investments import InvestmentEntries, Investments, WorldPrices
+from app.models.loans import LoanBalances, Loans
 from app.models.mutual_funds import Mutual_Funds
 from app.models.refresh_tokens import RefreshTokens
 from app.models.sips import SIPS, SipInstallments
@@ -23,6 +24,8 @@ __all__ = [
     "Holdings",
     "InvestmentEntries",
     "Investments",
+    "LoanBalances",
+    "Loans",
     "Mutual_Funds",
     "PayeeRules",
     "RefreshTokens",

@@ -15,7 +15,9 @@ export function foldSlices(slices: Slice[]): (Slice & { color: string })[] {
   return [...top, { name: OTHER, value: sum("value"), share: sum("share"), color: "var(--series-other)" }];
 }
 
-export function Donut({ slices, label }: { slices: Slice[]; label: string }) {
+type Props = { slices: Slice[]; label: string; /** What the whole ring is. */ whole?: string };
+
+export function Donut({ slices, label, whole: wholeName = "worth now" }: Props) {
   const shown = foldSlices(slices);
   const whole = slices.reduce((sum, slice) => sum + Number(slice.value), 0);
   const data = shown.map((slice) => ({ ...slice, amount: Number(slice.value) }));
@@ -58,7 +60,7 @@ export function Donut({ slices, label }: { slices: Slice[]; label: string }) {
         </ResponsiveContainer>
         <p className="donut-middle">
           <strong>{compactRupees(whole)}</strong>
-          <span className="sub">worth now</span>
+          <span className="sub">{wholeName}</span>
         </p>
       </div>
       <ul className="donut-legend" aria-label={label}>

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Account, accountsApi } from "../api/accounts";
 import { AccountForm, BalanceForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
@@ -15,6 +15,7 @@ import { Bone, CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Empty, ErrorNote } from "../components/ui";
 import { accountDetails, balanceText } from "../lib/accounts";
+import { holdingLink } from "../lib/assets";
 import { longDate, rupees, rupeesExact, tone } from "../lib/format";
 import { useSave } from "../lib/useSave";
 
@@ -195,7 +196,7 @@ function Statement({ account }: { account: Account }) {
             bare: true,
             cell: (line) => (
               <>
-                {line.label}
+                {holdingLink(line.source, line.ref) ? <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link> : line.label}
                 {(line.entry?.category_name || line.entry?.note) && (
                   <span className="sub">
                     {[line.entry.category_name, line.entry.note !== line.label && line.entry.note].filter(Boolean).join(", ")}

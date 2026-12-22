@@ -30,6 +30,8 @@ export type AssetKind = {
   labels: string[];
   fields: AssetField[];
   rates: { since: string; rate: string }[];
+  /** What is there stays, but no new ones can be added. */
+  retired: boolean;
 };
 
 export type EntryInput = {
@@ -43,6 +45,8 @@ export type EntryInput = {
   label?: string | null;
   monthly?: boolean;
   until?: string | null;
+  /** When it isn't the account of the asset. */
+  account_id?: number | null;
 };
 
 export type Entry = Required<EntryInput> & { id: number };
@@ -60,6 +64,11 @@ export type Asset = {
   maturity_date: string | null;
   closed_on: string | null;
   closed_amount: string | null;
+  /** Paid from, and paid into when it was closed. */
+  account_id: number | null;
+  closed_account_id: number | null;
+  /** The account that a savings account became. */
+  moved_to_id: number | null;
   values: Values;
   invested: string;
   value: string;
@@ -98,11 +107,16 @@ export const assetsApi = {
   types: () => request<AssetKind[]>("/investments/types"),
   upcoming: () => request<AssetEvent[]>("/investments/upcoming"),
   get: (id: number) => request<Asset>(at(id)),
-  add: (type: string, values: Values) => request<{ id: number }>("/investments", { method: "POST", body: { type, values } }),
-  change: (id: number, values: Values) => request<void>(at(id), { method: "PUT", body: { values } }),
+  add: (type: string, values: Values, account_id: number | null) =>
+    request<{ id: number }>("/investments", { method: "POST", body: { type, values, account_id } }),
+  change: (id: number, values: Values, account_id: number | null) =>
+    request<void>(at(id), { method: "PUT", body: { values, account_id } }),
   remove: (id: number) => request<void>(at(id), { method: "DELETE" }),
-  close: (id: number, body: { closed_on: string; amount: string }) => request<void>(`${at(id)}/closing`, { method: "PUT", body }),
+  close: (id: number, body: { closed_on: string; amount: string; account_id: number | null }) =>
+    request<void>(`${at(id)}/closing`, { method: "PUT", body }),
   reopen: (id: number) => request<void>(`${at(id)}/closing`, { method: "DELETE" }),
+  /** Answers with the id of the account it became. */
+  moveToAccounts: (id: number) => request<{ id: number }>(`${at(id)}/move-to-accounts`, { method: "POST" }),
   saveEntry: (id: number, entry: number | null, body: EntryInput) =>
     entry === null
       ? request<void>(`${at(id)}/entries`, { method: "POST", body })

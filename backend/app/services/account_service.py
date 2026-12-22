@@ -1,15 +1,40 @@
 """The accounts themselves. What is in them is worked out by balance_service."""
 
 from datetime import date
+from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, InvalidRequest, NotFound
-from app.models import AccountEntries, Accounts
+from app.models import (
+    SIPS,
+    AccountEntries,
+    Accounts,
+    InvestmentEntries,
+    Investments,
+    Loans,
+    StockTransactions,
+    Transactions,
+)
 from app.schemas.accounts import AccountIn
+from app.utils.dates import today
 
 CARD = "CREDIT_CARD"
+
+# Everything that can belong to an account
+LINKS = (
+    AccountEntries.account_id,
+    AccountEntries.to_account_id,
+    SIPS.account_id,
+    Transactions.account_id,
+    StockTransactions.account_id,
+    Investments.account_id,
+    Investments.closed_account_id,
+    Investments.moved_to_id,
+    InvestmentEntries.account_id,
+    Loans.account_id,
+)
 
 
 def find(db: Session, user_id: int, account_id: int) -> Accounts:
@@ -24,6 +49,12 @@ def find_open(db: Session, user_id: int, account_id: int) -> Accounts:
     if account.closed_on is not None:
         raise Conflict(f"{account.name} is closed")
     return account
+
+
+def check_link(db: Session, user_id: int, account_id: int | None, before: int | None = None) -> None:
+    """Refuse somebody else's account, and a closed one unless it was chosen before it closed."""
+    if account_id is not None:
+        (find if account_id == before else find_open)(db, user_id, account_id)
 
 
 def all_of(db: Session, user_id: int) -> list[Accounts]:
@@ -57,6 +88,24 @@ def add(db: Session, user_id: int, details: AccountIn) -> int:
     return account.id
 
 
+def add_moved(db: Session, user_id: int, name: str, bank: str | None, balance: Decimal) -> int:
+    """A savings account that was among the investments. The caller commits."""
+    name = name[:60]
+    _refuse_same_name(db, user_id, name)
+    account = Accounts(
+        user_id=user_id,
+        type="SAVINGS",
+        name=name,
+        bank=bank and bank[:60],
+        opening_balance=balance,
+        opened_on=today(),
+        upi_ids=[],
+    )
+    db.add(account)
+    db.flush()
+    return account.id
+
+
 def change(db: Session, user_id: int, account_id: int, details: AccountIn) -> None:
     account = find(db, user_id, account_id)
     if (account.type == CARD) != (details.type == CARD):
@@ -79,10 +128,7 @@ def reopen(db: Session, user_id: int, account_id: int) -> None:
 def delete(db: Session, user_id: int, account_id: int) -> None:
     """Only for an account added by mistake. One with history is closed instead."""
     account = find(db, user_id, account_id)
-    used = select(AccountEntries.id).where(
-        or_(AccountEntries.account_id == account_id, AccountEntries.to_account_id == account_id)
-    )
-    if db.scalar(used.limit(1)) is not None:
-        raise Conflict(f"{account.name} has transactions, so close it instead. Its history stays.")
+    if any(db.scalar(select(column).where(column == account_id).limit(1)) for column in LINKS):
+        raise Conflict(f"{account.name} is in use, so close it instead. Its history stays.")
     db.delete(account)
     db.commit()

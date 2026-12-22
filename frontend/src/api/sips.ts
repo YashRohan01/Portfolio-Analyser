@@ -54,6 +54,9 @@ export type Sip = {
   invested: string;
   units: string;
   value: string;
+  /** The account it is paid from. */
+  account_id: number | null;
+  account_name: string | null;
 };
 
 export type Installment = {
@@ -61,7 +64,7 @@ export type Installment = {
   sequence: number;
   date: string;
   amount: string;
-  status: "POSTED" | "SCHEDULED" | "WAITING" | "SKIPPED";
+  status: "POSTED" | "SCHEDULED" | "WAITING" | "SKIPPED" | "FAILED";
   transaction_id: number | null;
   nav: string | null;
   nav_is_custom: boolean;
@@ -71,16 +74,23 @@ export type Installment = {
 };
 
 export type SipDetail = Sip & { installments: Installment[] };
-export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED" };
+export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED"; account_id?: number };
 /** A null NAV or units goes back to the published figures. */
-export type InstallmentValues = { amount?: string; nav?: string | null; units?: string | null; skipped?: boolean };
+export type InstallmentValues = {
+  amount?: string;
+  nav?: string | null;
+  units?: string | null;
+  skipped?: boolean;
+  /** The bank didn't pay it. */
+  failed?: boolean;
+};
 export type InstallmentChange = InstallmentValues & { date?: string };
 
 type SipFilter = { sip_id?: number; benchmark?: string[]; since?: string; until?: string };
 
 export const sipsApi = {
   preview: (plan: SipPlan) => request<SipPreview>("/sips/preview", { method: "POST", body: plan }),
-  create: (plan: SipPlan & { dates: ChosenDate[] }) => request<SipDetail>("/sips", { method: "POST", body: plan }),
+  create: (plan: SipPlan & { dates: ChosenDate[]; account_id: number | null }) => request<SipDetail>("/sips", { method: "POST", body: plan }),
   list: () => request<Sip[]>("/sips"),
   get: (id: string) => request<SipDetail>(`/sips/${id}`),
   change: (id: number, body: SipChange) => request<SipDetail>(`/sips/${id}`, { method: "PATCH", body }),

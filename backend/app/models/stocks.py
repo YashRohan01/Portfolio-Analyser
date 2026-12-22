@@ -66,4 +66,5 @@ class StockTransactions(Base):
     quantity = Column(Integer, nullable=False)
     price = Column(PRICE, nullable=False)
     charges = Column(MONEY, nullable=False, server_default="0")  # brokerage, STT, stamp duty and the rest
+    account_id = Column(Integer, ForeignKey("accounts.id"))  # paid from, or into for a sale
     created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -43,6 +43,7 @@ class TypeOut(BaseModel):
     labels: list[str]
     fields: list[FieldOut]
     rates: list[RatePoint]
+    retired: bool  # what is there stays, but no new ones
 
 
 class InvestmentIn(BaseModel):
@@ -50,10 +51,12 @@ class InvestmentIn(BaseModel):
 
     type: str
     values: dict[str, str | None] = Field(max_length=40)
+    account_id: int | None = None  # paid from
 
 
 class InvestmentChange(BaseModel):
     values: dict[str, str | None] = Field(max_length=40)
+    account_id: int | None = None  # stays as it is when left out
 
 
 class InvestmentCreated(BaseModel):
@@ -63,6 +66,7 @@ class InvestmentCreated(BaseModel):
 class ClosingIn(BaseModel):
     closed_on: date
     amount: Decimal = Field(ge=0, max_digits=15, decimal_places=2)
+    account_id: int | None = None  # paid into, when it isn't the one it was paid from
 
     _date = field_validator("closed_on")(not_in_future)
 
@@ -78,6 +82,7 @@ class EntryIn(BaseModel):
     label: str | None = Field(default=None, max_length=60)
     monthly: bool = False
     until: date | None = None
+    account_id: int | None = None  # when it isn't the investment's
 
     _date = field_validator("entry_date")(not_in_future)
 
@@ -114,6 +119,7 @@ class EntryOut(BaseModel):
     label: str | None
     monthly: bool
     until: date | None
+    account_id: int | None
 
 
 class PayoutOut(BaseModel):
@@ -134,6 +140,9 @@ class InvestmentOut(BaseModel):
     maturity_date: date | None
     closed_on: date | None
     closed_amount: Rupees | None
+    account_id: int | None
+    closed_account_id: int | None
+    moved_to_id: int | None  # the account a savings account was moved to
     values: dict[str, str | None]  # fills in the form for editing
     invested: Rupees
     value: Rupees

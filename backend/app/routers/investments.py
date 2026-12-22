@@ -29,7 +29,7 @@ def list_upcoming(user: CurrentUser, db: DbSession):
 
 @router.post("", response_model=InvestmentCreated, status_code=201)
 def add_investment(details: InvestmentIn, user: CurrentUser, db: DbSession):
-    return InvestmentCreated(id=investment_service.add(db, user.id, details.type, details.values))
+    return InvestmentCreated(id=investment_service.add(db, user.id, details.type, details.values, details.account_id))
 
 
 @router.get("/{investment_id}", response_model=InvestmentOut)
@@ -39,7 +39,7 @@ def get_investment(investment_id: int, user: CurrentUser, db: DbSession):
 
 @router.put("/{investment_id}", status_code=204)
 def change_investment(investment_id: int, details: InvestmentChange, user: CurrentUser, db: DbSession):
-    investment_service.change(db, user.id, investment_id, details.values)
+    investment_service.change(db, user.id, investment_id, details)
 
 
 @router.delete("/{investment_id}", status_code=204)
@@ -56,6 +56,12 @@ def close_investment(investment_id: int, details: ClosingIn, user: CurrentUser, 
 @router.delete("/{investment_id}/closing", status_code=204)
 def reopen_investment(investment_id: int, user: CurrentUser, db: DbSession):
     investment_service.reopen(db, user.id, investment_id)
+
+
+@router.post("/{investment_id}/move-to-accounts", response_model=InvestmentCreated, status_code=201)
+def move_to_accounts(investment_id: int, user: CurrentUser, db: DbSession):
+    """A savings account becomes one of the accounts. Answers with the id of the new account."""
+    return InvestmentCreated(id=investment_service.move_to_accounts(db, user.id, investment_id))
 
 
 @router.post("/{investment_id}/entries", status_code=204)

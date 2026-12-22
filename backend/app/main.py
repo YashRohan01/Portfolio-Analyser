@@ -16,6 +16,7 @@ from app.routers import (
     categories,
     entries,
     investments,
+    loans,
     mutual_funds,
     portfolio,
     sips,
@@ -23,6 +24,7 @@ from app.routers import (
     transactions,
     users,
     voice,
+    wealth,
 )
 from app.services import daily_service
 
@@ -75,6 +77,8 @@ for module in (
     entries,
     categories,
     voice,
+    loans,
+    wealth,
     admin,
 ):
     app.include_router(module.router)

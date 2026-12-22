@@ -1,5 +1,6 @@
 """What to point out before a transaction is saved. Nothing here stops the user from saving it."""
 
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -8,13 +9,14 @@ from sqlalchemy.orm import Session
 from app.calculations.payees import plain
 from app.models import AccountEntries
 from app.schemas.entries import EntryDraft, Warning
-from app.services import balance_service, entry_service
+from app.services import balance_service, entry_service, sip_service
 from app.services.account_service import CARD
 from app.services.balance_service import Book
 from app.utils.dates import today
 from app.utils.money import rupees
 
 ZERO = Decimal(0)
+NEAR = timedelta(days=5)  # banks take an instalment a few days before or after its date
 
 
 def check(db: Session, user_id: int, draft: EntryDraft, entry_id: int | None = None) -> list[Warning]:
@@ -34,7 +36,7 @@ def check(db: Session, user_id: int, draft: EntryDraft, entry_id: int | None = N
         return warnings
     if draft.kind != "INCOME" and not warnings:
         warnings += _short(found, draft, editing)
-    return warnings + _duplicates(db, user_id, draft, entry_id)
+    return warnings + (_duplicates(db, user_id, draft, entry_id) or _instalment(db, user_id, draft, found))
 
 
 def _short(found: Book, draft: EntryDraft, editing: AccountEntries | None) -> list[Warning]:
@@ -82,4 +84,23 @@ def _duplicates(db: Session, user_id: int, draft: EntryDraft, entry_id: int | No
         payee = f" for {entry.payee}" if entry.payee else ""
         when = "today" if day == today() else f"on {day:%d %b %Y}"
         return [Warning(kind="DUPLICATE", text=f"You already saved {rupees(entry.amount)}{payee} {when}.")]
+    return []
+
+
+def _instalment(db: Session, user_id: int, draft: EntryDraft, found: Book) -> list[Warning]:
+    """A SIP or an investment that is counted by itself, and is now also being typed as an expense."""
+    if draft.kind != "EXPENSE":
+        return []
+    day = draft.entry_date or today()
+    for item in found.movements[draft.account_id]:
+        if item.source != entry_service.SOURCE and item.amount == -draft.amount and abs(item.on - day) <= NEAR:
+            text = f"{rupees(draft.amount)} on {item.on:%d %b %Y} is already counted: {item.label}. Is this the same?"
+            return [Warning(kind="DUPLICATE", text=text)]
+    for due in sip_service.due_until(db, user_id, day + NEAR, day - NEAR):
+        if due.account_id == draft.account_id and due.amount == draft.amount:
+            text = (
+                f"Your {rupees(due.amount)} SIP in {due.name} on {due.on:%d %b %Y} will be counted by itself. "
+                "Is this the same?"
+            )
+            return [Warning(kind="DUPLICATE", text=text)]
     return []

@@ -275,8 +275,18 @@ samp {
 }
 .side nav {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.75rem;
   margin-top: 0.75rem;
+}
+.side-group {
+  display: grid;
+  gap: 0.15rem;
+}
+.side-head {
+  padding: 0.25rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: var(--smallest);
+  font-weight: 600;
 }
 .side-link {
   display: flex;
@@ -1813,6 +1823,53 @@ th[aria-sort] .sort {
   color: var(--ink-soft);
 }
 
+.to-do {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 -0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.to-do li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+}
+.to-do li:hover {
+  background: var(--raised);
+}
+.to-do .urgent {
+  background: var(--warn-wash);
+  color: var(--warn-ink);
+  font-weight: 500;
+}
+.to-do .urgent:hover {
+  background: var(--warn-wash);
+}
+.to-do a {
+  white-space: nowrap;
+  font-weight: 500;
+}
+.to-do .urgent a {
+  color: inherit;
+}
+.owed-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.owed-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .text-button.plain {
   text-decoration: none;
   text-align: left;
@@ -2077,6 +2134,12 @@ summary:hover {
     display: flex;
     flex-wrap: wrap;
     margin-top: 0;
+  }
+  .side-group {
+    display: contents;
+  }
+  .side-head {
+    display: none;
   }
   .side-link {
     width: auto;

@@ -95,7 +95,7 @@ def _deposit(investment: Investments, kind: InvestmentType) -> Valuation:
     flows = [CashFlow(on, amount) for on, amount in deposit.cash_in if on <= today()]
     flows += [CashFlow(item.on, -item.amount) for item in now.payouts]
     if closing:
-        flows.append(CashFlow(closing.on, -closing.amount))
+        flows.append(CashFlow(closing.on, -closing.amount, is_closing=True))
     return Valuation(
         invested=now.invested,
         value=now.value,
@@ -133,10 +133,14 @@ def _account(investment: Investments, kind: InvestmentType, entries: Sequence[In
         movements, today(), rates, kind.rule, kind.credit_months, investment.closed_on, investment.closed_amount or ZERO
     )
     income = _income(entries, last)
-    flows = [CashFlow(m.on, m.amount if m.kind == "DEPOSIT" else -m.amount) for m in movements if m.kind != "VALUE"]
-    flows += [CashFlow(item.on, -item.amount) for item in income]
+    flows = [
+        CashFlow(day, item.amount if item.kind == "DEPOSIT" else -item.amount, item.id)
+        for item in entries
+        if item.kind in ("DEPOSIT", "WITHDRAW", "INCOME")
+        for day in _repeated(item, last)
+    ]
     if investment.closed_on:
-        flows.append(CashFlow(investment.closed_on, -investment.closed_amount))
+        flows.append(CashFlow(investment.closed_on, -investment.closed_amount, is_closing=True))
     return Valuation(
         invested=account.invested,
         value=account.value,
@@ -166,13 +170,20 @@ def _units(
     price_date, price = prices.on_or_before(today()) or (None, ledger.average_cost)
 
     received, following = _income(entries, today()), None
+    flows = [CashFlow(t.entry_date, _trade_amount(t) if t.kind == "BUY" else -_trade_amount(t), t.id) for t in trades]
+    flows += [
+        CashFlow(day, -item.amount, item.id)
+        for item in entries
+        if item.kind == "INCOME"
+        for day in _repeated(item, today())
+    ]
     times = _or(investment.payout, kind.payout)
     if investment.rate is not None and times and investment.maturity_date:
         rates = _rates(investment, kind)
         maturity = investment.maturity_date
-        received += [
-            Payout(on, amount) for on, amount in coupons(ledger, investment.face_value, rates, times, maturity, today())
-        ]
+        interest = coupons(ledger, investment.face_value, rates, times, maturity, today())
+        received += [Payout(on, amount) for on, amount in interest]
+        flows += [CashFlow(on, -amount) for on, amount in interest]
         ahead = coupon_dates(maturity, times, today(), maturity)
         if ahead and ledger.units:
             following = Payout(ahead[0], ledger.units * investment.face_value * rates.on(ahead[0]) / times)
@@ -181,10 +192,7 @@ def _units(
         invested=ledger.cost,
         value=ledger.units * price,
         realised=ledger.realised,
-        flows=[
-            *(CashFlow(t.entry_date, _trade_amount(t) if t.kind == "BUY" else -_trade_amount(t)) for t in trades),
-            *(CashFlow(item.on, -item.amount) for item in received),
-        ],
+        flows=flows,
         snapshot_on=HoldingHistory(ledger, prices).on,
         payouts=received,
         maturity_value=ledger.units * investment.face_value if redemption else None,

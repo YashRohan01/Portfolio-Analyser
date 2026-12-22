@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { type Transaction, transactionsApi } from "../api/transactions";
 import { longDate, price, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { Segments } from "./Segments";
 import type { SipStart } from "./SipForm";
@@ -30,6 +31,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
   const [unitCount, setUnitCount] = useState(existing ? String(Number(existing.units)) : "");
   const [ownNav, setOwnNav] = useState(existing?.nav_is_custom ? String(Number(existing.nav)) : "");
   const [recurring, setRecurring] = useState(false);
+  const account = useAccountChoice({ saved: existing?.account_id });
   // Figures that came with the entry are dropped when what they were worked out from changes.
   const [typed, setTyped] = useState({ amount: !existing, units: !existing });
 
@@ -48,6 +50,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
         amount: amount || null,
         units: unitCount || null,
         nav: ownNav || null,
+        account_id: account.id,
       }),
     onClose,
     existing ? "Transaction changed" : "Transaction added",
@@ -69,7 +72,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (toSip) onRecurring({ fund: fund!, amount, date, nav: ownNav || null, units: unitCount || null });
+          if (toSip) onRecurring({ fund: fund!, amount, date, nav: ownNav || null, units: unitCount || null, account_id: account.id });
           else save.mutate(undefined);
         }}
       >
@@ -164,6 +167,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
             )}
           </Field>
         </div>
+        {account.field(type === "BUY" ? "Paid from" : "Paid into", { date })}
         {canRecur && (
           <label className="check">
             <input type="checkbox" checked={recurring} onChange={(event) => setRecurring(event.target.checked)} />

@@ -29,6 +29,8 @@ class TransactionIn(BaseModel):
     # A price of your own, used instead of the published NAV
     nav: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=6)
 
+    account_id: int | None = None  # paid from, or into for a sale
+
     _date = field_validator("txn_date")(not_in_future)
 
     @model_validator(mode="after")
@@ -54,6 +56,7 @@ class TransactionOut(BaseModel):
     nav: Price
     nav_is_custom: bool
     units: Units
+    account_id: int | None
 
 
 class TransactionPage(BaseModel):

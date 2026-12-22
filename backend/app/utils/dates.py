@@ -3,8 +3,22 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from dateutil.relativedelta import relativedelta
+
 INDIA = ZoneInfo("Asia/Kolkata")
 
 
 def today() -> date:
     return datetime.now(INDIA).date()
+
+
+def monthly_on(day: int, after: date) -> date:
+    """The next time a day of the month comes round, today included. In a short month that is its last day."""
+    this_month = after + relativedelta(day=day)
+    return this_month if this_month >= after else after + relativedelta(months=1, day=day)
+
+
+def in_days(day: date, now: date) -> str:
+    """How soon, in words."""
+    left = (day - now).days
+    return {0: "today", 1: "tomorrow"}.get(left, f"in {left} days")

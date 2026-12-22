@@ -13,6 +13,7 @@ export type StockTransaction = {
   price: string;
   charges: string;
   amount: string;
+  account_id: number | null;
 };
 
 export type StockTransactionInput = {
@@ -22,6 +23,8 @@ export type StockTransactionInput = {
   quantity: number;
   price: string;
   charges: string;
+  /** Paid from, or into for a sale. */
+  account_id: number | null;
 };
 
 export type StockHolding = {

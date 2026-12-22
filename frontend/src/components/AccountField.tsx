@@ -1,0 +1,72 @@
+import { type ReactNode, useState } from "react";
+import { Link } from "react-router-dom";
+import type { Account } from "../api/accounts";
+import { balanceText, useAccounts } from "../lib/accounts";
+import { longDate } from "../lib/format";
+import { ErrorNote, Field } from "./ui";
+
+/** An investment is usually paid from a bank account, so a card is never the first choice. */
+export function usualAccount(accounts: Account[]): number | null {
+  const own = accounts.filter((item) => !item.closed_on && item.type !== "CREDIT_CARD");
+  return (own.find((item) => item.last_used) ?? own[0])?.id ?? null;
+}
+
+type Options = {
+  /** What was saved before: an account, or null when none was chosen. Left out for something new. */
+  saved?: number | null;
+  /** For something new, instead of the account that was used last. Null starts on `without`. */
+  start?: number | null;
+  /** Names the choice of no account at all, for money that never was in one. */
+  without?: string;
+};
+
+type FieldOptions = {
+  hint?: ReactNode;
+  /** The day of the payment, to say when it is too old to change the balance. */
+  date?: string;
+};
+
+/** Which account pays for an investment, or gets the money from it. */
+export function useAccountChoice({ saved, start, without }: Options) {
+  const accounts = useAccounts();
+  const [picked, setPicked] = useState<number | null>();
+  const list = accounts.data ?? [];
+  const usable = list.filter((item) => !item.closed_on || item.id === saved);
+  const first = saved !== undefined ? saved : start !== undefined ? start : usualAccount(list);
+  const id = picked !== undefined ? picked : first;
+  const none = without ?? (saved === null ? "No account" : undefined);
+  const chosen = usable.find((item) => item.id === id);
+
+  const field = (label: string, { hint, date }: FieldOptions = {}) => {
+    if (accounts.error) return <ErrorNote error={accounts.error} />;
+    if (accounts.data && !usable.length) {
+      return (
+        <p className="hint">
+          <Link to="/accounts">Add a bank account</Link> first if you want this to change its balance.
+        </p>
+      );
+    }
+    const isOld = chosen && date && date < chosen.opened_on;
+    const text = isOld ? `${chosen.name} starts on ${longDate(chosen.opened_on)}, so this doesn't change its balance` : hint;
+    return (
+      <Field label={label} hint={text}>
+        {(props) => (
+          <select
+            {...props}
+            required={!none}
+            value={id ?? ""}
+            onChange={(event) => setPicked(event.target.value ? Number(event.target.value) : null)}
+          >
+            {none ? <option value="">{none}</option> : id === null && <option value="">Choose an account</option>}
+            {usable.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}, {balanceText(item)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+    );
+  };
+  return { id, field, hasAccounts: usable.length > 0 };
+}

@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   CalendarSync,
   ChartCandlestick,
+  ChartPie,
   CreditCard,
   Landmark,
   LayoutDashboard,
@@ -29,18 +30,20 @@ import { FundPage } from "./pages/FundPage";
 import { StockPage } from "./pages/StockPage";
 import { StocksPage } from "./pages/StocksPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
+import { WealthPage } from "./pages/WealthPage";
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/accounts", label: "Accounts", icon: CreditCard },
-  { to: "/spending", label: "Spending", icon: ReceiptIndianRupee },
-  { to: "/rules", label: "Categories", icon: Tags },
-  { to: "/portfolio", label: "My portfolio", icon: Wallet },
-  { to: "/sips", label: "SIPs", icon: CalendarSync },
-  { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
-  { to: "/assets", label: "Other assets", icon: Landmark },
-  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
-  { to: "/account", label: "Settings", icon: Settings },
+  { to: "/", label: "Wealth", icon: LayoutDashboard },
+  { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
+  { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money" },
+  { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
+  { to: "/investments", label: "Overview", icon: ChartPie, group: "Investments" },
+  { to: "/portfolio", label: "My portfolio", icon: Wallet, group: "Investments" },
+  { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
+  { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
+  { to: "/assets", label: "Other assets", icon: Landmark, group: "Investments" },
+  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight, group: "Investments" },
+  { to: "/account", label: "Settings", icon: Settings, group: "You" },
 ];
 
 function LoggedIn() {
@@ -64,7 +67,8 @@ export function App() {
       </Route>
       <Route path="/link-google" element={<LinkGooglePage />} />
       <Route element={<LoggedIn />}>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/" element={<WealthPage />} />
+        <Route path="/investments" element={<DashboardPage />} />
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/accounts/:id" element={<MoneyAccountPage />} />
         <Route path="/spending" element={<SpendingPage />} />

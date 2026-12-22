@@ -5,13 +5,14 @@ import { type PlannedDate, type SipDetail, type SipPlan, type SipPreview, sipsAp
 import { today } from "../lib/format";
 import { MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { useSave } from "../lib/useSave";
+import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { SipDates, toChosenDate } from "./SipDates";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
 
 /** What is already known when a SIP starts from a transaction. */
-export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null };
+export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null; account_id: number | null };
 
 type Props = { start?: SipStart; onClose: () => void; onCreated?: (sip: SipDetail) => void };
 
@@ -21,6 +22,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
   const [amount, setAmount] = useState(given?.amount ?? "");
   const [start, setStart] = useState(given?.date ?? "");
   const [recurrence, setRecurrence] = useState(MONTHLY);
+  const account = useAccountChoice({ start: given?.account_id ?? undefined });
   const [choosing, setChoosing] = useState(false);
   const [preview, setPreview] = useState<SipPreview | null>(null);
   const [dates, setDates] = useState<PlannedDate[]>([]);
@@ -49,7 +51,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
     },
   });
   const save = useSave(
-    () => sipsApi.create({ ...plan(), dates: dates.map(toChosenDate) }),
+    () => sipsApi.create({ ...plan(), dates: dates.map(toChosenDate), account_id: account.id }),
     (sip) => {
       onClose();
       onCreated?.(sip);
@@ -115,6 +117,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
             </button>
           )}
         </Field>
+        {account.field("Paid from", { hint: "Each purchase takes its amount out of this account" })}
         <ErrorNote error={load.error} />
         <Button type="submit" kind="primary" disabled={!fund || load.isPending}>
           {load.isPending ? "Working out the dates…" : "Show purchase dates"}
