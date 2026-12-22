@@ -1,54 +1,92 @@
 import { useQuery } from "@tanstack/react-query";
+import { CalendarSync, Wallet } from "lucide-react";
 import { useState } from "react";
 import { portfolioApi } from "../api/portfolio";
-import { Allocation } from "../components/Allocation";
-import { HoldingLines } from "../components/HoldingLines";
-import { HoldingsTable } from "../components/HoldingsTable";
+import { sipsApi } from "../api/sips";
+import { HoldingsTable, holdingKey } from "../components/HoldingsTable";
+import { Page } from "../components/Layout";
 import { Performance } from "../components/Performance";
-import { Headline, Totals } from "../components/Totals";
-import { TransactionForm } from "../components/TransactionForm";
-import { Button, Empty, ErrorNote, Loading } from "../components/ui";
+import { Totals } from "../components/Totals";
+import { AddTransaction } from "../components/AddTransaction";
+import { Upcoming, upcomingSips } from "../components/Upcoming";
+import { Empty, ErrorNote, Loading } from "../components/ui";
+import { soonSummary } from "../lib/due";
 
 export function DashboardPage() {
-  const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState<"holdings" | "upcoming">("holdings");
+  const [scope, setScope] = useState("");
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
   const holdings = useQuery({ queryKey: ["holdings"], queryFn: () => portfolioApi.holdings() });
-  const error = summary.error ?? holdings.error;
-  if (error) return <ErrorNote error={error} />;
-  if (!summary.data || !holdings.data) return <Loading what="your portfolio" />;
+  const sips = useQuery({ queryKey: ["sips"], queryFn: sipsApi.list });
+  const error = summary.error ?? holdings.error ?? sips.error;
+  const ready = summary.data && holdings.data;
+  const upcoming = upcomingSips(sips.data ?? []);
+  const soon = soonSummary(upcoming.map((sip) => sip.next_date));
+  const chosen = holdings.data?.find((item) => holdingKey(item) === scope);
 
-  const dialog = adding && <TransactionForm onClose={() => setAdding(false)} />;
-  if (!holdings.data.length) {
-    return (
-      <>
-        <h1 className="headline">Start with one purchase</h1>
+  return (
+    <Page title="Dashboard" actions={<AddTransaction />}>
+      <ErrorNote error={error} />
+      {soon && tab === "holdings" && (
+        <p className="notice">
+          {soon}.{" "}
+          <button type="button" className="text-button" onClick={() => setTab("upcoming")}>
+            See them
+          </button>
+        </p>
+      )}
+      {!ready && !error && <Loading what="your portfolio" />}
+      {ready && (
+        <div className="segments tabs" role="tablist" aria-label="Dashboard">
+          <button type="button" role="tab" aria-selected={tab === "holdings"} onClick={() => setTab("holdings")}>
+            <Wallet size={16} aria-hidden />
+            Holdings
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "upcoming"} onClick={() => setTab("upcoming")}>
+            <CalendarSync size={16} aria-hidden />
+            Upcoming purchases
+            {upcoming.length > 0 && <span className="count">{upcoming.length}</span>}
+          </button>
+        </div>
+      )}
+      {ready && tab === "upcoming" && <Upcoming sips={upcoming} />}
+      {ready && tab === "holdings" && !holdings.data.length && (
         <Empty title="Your portfolio is empty">
           <p>Add a mutual fund purchase from any date. The NAV of that day is filled in for you.</p>
-          <Button kind="primary" onClick={() => setAdding(true)}>
-            Add transaction
-          </Button>
         </Empty>
-        {dialog}
-      </>
-    );
-  }
-  return (
-    <>
-      <header className="page-head">
-        <Headline totals={summary.data.total} />
-        <Button kind="primary" onClick={() => setAdding(true)}>
-          Add transaction
-        </Button>
-        <Totals totals={summary.data.total} />
-      </header>
-      <Performance title="Growth of your portfolio" valueName="Your portfolio" />
-      <section>
-        <h2>What you hold</h2>
-        <HoldingsTable holdings={holdings.data} />
-      </section>
-      <HoldingLines title="Value of each holding" />
-      <Allocation />
-      {dialog}
-    </>
+      )}
+      {ready && tab === "holdings" && holdings.data.length > 0 && (
+        <>
+          <Performance
+            title="Invested and current value"
+            valueName={chosen?.name ?? "Your portfolio"}
+            assetType={chosen?.asset_type}
+            refId={chosen?.ref}
+            picker={
+              <select aria-label="Show on the graph" value={scope} onChange={(event) => setScope(event.target.value)}>
+                <option value="">All holdings</option>
+                {holdings.data.map((item) => (
+                  <option key={holdingKey(item)} value={holdingKey(item)}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            }
+          >
+            <Totals totals={chosen ?? summary.data.total} />
+          </Performance>
+          <section className="card">
+            <HoldingsTable
+              holdings={holdings.data}
+              inspected={scope}
+              onInspect={(item) => {
+                setScope(holdingKey(item));
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          </section>
+        </>
+      )}
+    </Page>
   );
 }

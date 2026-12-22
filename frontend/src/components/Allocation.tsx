@@ -19,9 +19,8 @@ export function Allocation() {
     placeholderData: keepPreviousData,
   });
   const slices = allocation.data?.slices ?? [];
-  const largest = Number(slices[0]?.share ?? 1);
   return (
-    <section>
+    <section className="card">
       <div className="section-head">
         <h2>How it is spread</h2>
         <div className="segments" role="group" aria-label="Split by">
@@ -37,11 +36,11 @@ export function Allocation() {
         {slices.map((slice) => (
           <li key={slice.name}>
             <span className="bar-name">{ASSET_NAMES[slice.name] ?? slice.name}</span>
-            <span className="bar-track">
-              <i style={{ width: `${(Number(slice.share) / largest) * 100}%` }} />
-            </span>
-            <span className="num">{share(slice.share)}</span>
             <span className="num bar-value">{rupees(slice.value)}</span>
+            <span className="num">{share(slice.share)}</span>
+            <span className="bar-track">
+              <i style={{ width: `${Number(slice.share) * 100}%` }} />
+            </span>
           </li>
         ))}
       </ul>

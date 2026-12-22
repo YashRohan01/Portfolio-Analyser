@@ -11,8 +11,7 @@ function format(value: Num, options: Intl.NumberFormatOptions, scale = 1): strin
   return text.replace("-", "−");
 }
 
-export const rupees = (value: Num) =>
-  format(value, { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+export const rupees = (value: Num) => format(value, { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 
 export const rupeesExact = (value: Num) =>
   format(value, { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -46,8 +45,7 @@ const parse = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`);
 export const longDate = (iso: string | null | undefined) =>
   iso ? parse(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "–";
 
-export const monthYear = (iso: string) =>
-  parse(iso).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+export const monthYear = (iso: string) => parse(iso).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 
 export const weekday = (iso: string) => parse(iso).toLocaleDateString("en-IN", { weekday: "short" });
 

@@ -26,6 +26,7 @@ class HoldingOut(BaseModel):
     asset_type: str
     ref: str
     name: str
+    category: str | None
     units: Units | None
     price: Price | None
     price_date: date | None

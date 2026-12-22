@@ -29,6 +29,5 @@ export const transactionsApi = {
       ? request<Transaction>("/transactions", { method: "POST", body })
       : request<Transaction>(`/transactions/${id}`, { method: "PUT", body }),
   remove: (id: number) => request<void>(`/transactions/${id}`, { method: "DELETE" }),
-  nav: (scheme_code: number, on: string) =>
-    request<{ nav: string; nav_date: string }>(`/transactions/nav${toQuery({ scheme_code, on })}`),
+  nav: (scheme_code: number, on: string) => request<{ nav: string; nav_date: string }>(`/transactions/nav${toQuery({ scheme_code, on })}`),
 };

@@ -65,12 +65,32 @@ export function TransactionForm({ existing, fund: startFund, onClose }: Props) {
         <div className="field-row">
           <Field label="Amount (₹)" hint={estimate ? `About ${units(estimate)} units` : undefined}>
             {(field) => (
-              <input {...field} type="number" inputMode="decimal" min="0.01" step="0.01" required={type === "BUY"} value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <input
+                {...field}
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                step="0.01"
+                required={type === "BUY"}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
             )}
           </Field>
-          <Field label={type === "BUY" ? "Units (optional)" : "Units"} hint={type === "BUY" ? "Fill in to match your statement exactly" : "Enter the amount, the units or both"}>
+          <Field
+            label={type === "BUY" ? "Units (optional)" : "Units"}
+            hint={type === "BUY" ? "Fill in to match your statement exactly" : "Enter the amount, the units or both"}
+          >
             {(field) => (
-              <input {...field} type="number" inputMode="decimal" min="0.000001" step="0.000001" value={unitCount} onChange={(e) => setUnitCount(e.target.value)} />
+              <input
+                {...field}
+                type="number"
+                inputMode="decimal"
+                min="0.000001"
+                step="0.000001"
+                value={unitCount}
+                onChange={(e) => setUnitCount(e.target.value)}
+              />
             )}
           </Field>
         </div>

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { PlannedDate, SipPreview } from "../api/sips";
 import { transactionsApi } from "../api/transactions";
+import { dueText } from "../lib/due";
 import { longDate, price, rupees, today, units, weekday } from "../lib/format";
 import type { PickedFund } from "./FundPicker";
+import { Table } from "./Table";
 import { Button } from "./ui";
 
 const PAGE = 60;
@@ -46,6 +48,13 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
     }
   };
 
+  const note = (item: PlannedDate) => {
+    if (repeated.has(item.date)) return "Same date twice. Change one of them.";
+    if (item.note) return item.note;
+    if (item.nav_date && item.nav_date !== item.date) return `NAV of ${longDate(item.nav_date)}`;
+    return item.is_past ? "" : (dueText(item.date) ?? "Upcoming");
+  };
+
   return (
     <>
       <p>
@@ -56,57 +65,49 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
         <strong>
           {selected.length} of {dates.length} dates selected.
         </strong>{" "}
-        {past.length > 0 && `${past.length} are in the past and add ${rupees(past.length * Number(amount))} to your portfolio now.`}
+        {past.length > 0 &&
+          `${past.length} ${past.length === 1 ? "is in the past and adds" : "are in the past and add"} ${rupees(past.length * Number(amount))} to your portfolio now.`}
       </p>
       <div className="actions">
-        <Button onClick={() => onChange((all) => all.map((item) => ({ ...item, selected: item.note !== "Before the fund's first NAV" })))}>Select all</Button>
+        <Button onClick={() => onChange((all) => all.map((item) => ({ ...item, selected: item.note !== "Before the fund's first NAV" })))}>
+          Select all
+        </Button>
         <Button onClick={() => onChange((all) => all.map((item) => ({ ...item, selected: false })))}>Clear all</Button>
       </div>
-      <div className="table-wrap dates">
-        <table>
-          <thead>
-            <tr>
-              <th>Buy</th>
-              <th>Date</th>
-              <th className="num">NAV</th>
-              <th className="num">Units</th>
-              <th>Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dates.slice(page * PAGE, (page + 1) * PAGE).map((item) => (
-              <tr key={item.sequence} className={item.selected ? "" : "off"}>
-                <td>
+      <div className="dates">
+        <Table
+          size="small"
+          rows={dates.slice(page * PAGE, (page + 1) * PAGE)}
+          rowKey={(item) => item.sequence}
+          rowClass={(item) => (item.selected ? "" : "off")}
+          columns={[
+            {
+              label: "Date",
+              cell: (item) => (
+                <span className="date-cell">
                   <input
                     type="checkbox"
                     aria-label={`Buy on ${longDate(item.date)}`}
                     checked={item.selected}
                     onChange={(event) => update(item.sequence, { selected: event.target.checked })}
                   />
-                </td>
-                <td>
-                  <span className="date-cell">
-                    <input
-                      type="date"
-                      aria-label={`Date of purchase ${item.sequence + 1}`}
-                      min={preview.first_nav_date ?? undefined}
-                      value={item.date}
-                      onChange={(event) => move(item, event.target.value)}
-                    />
-                    {weekday(item.date)}
-                  </span>
-                </td>
-                <td className="num">{price(item.nav)}</td>
-                <td className="num">{units(item.units)}</td>
-                <td>
-                  {repeated.has(item.date)
-                    ? "Same date twice. Change one of them."
-                    : (item.note ?? (item.nav_date && item.nav_date !== item.date ? `NAV of ${longDate(item.nav_date)}` : item.is_past ? "" : "Upcoming"))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  <input
+                    type="date"
+                    aria-label={`Date of purchase ${item.sequence + 1}`}
+                    min={preview.first_nav_date ?? undefined}
+                    value={item.date}
+                    onChange={(event) => move(item, event.target.value)}
+                  />
+                  {weekday(item.date)}
+                </span>
+              ),
+              bare: true,
+            },
+            { label: "NAV", cell: (item) => price(item.nav), kind: "code" },
+            { label: "Units", cell: (item) => units(item.units), kind: "code" },
+            { label: "Note", cell: note },
+          ]}
+        />
       </div>
       {pages > 1 && (
         <div className="actions pager">

@@ -96,6 +96,7 @@ def holdings(db: Session, user_id: int, asset_type: str | None = None) -> list[H
             asset_type=item.asset_type,
             ref=item.ref,
             name=item.name,
+            category=item.groups.get("category"),
             units=item.units,
             price=item.price,
             price_date=item.price_date,

@@ -3,12 +3,13 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi, googleLoginUrl } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
+import { Brand } from "../components/Layout";
 import { Button, ErrorNote, Field } from "../components/ui";
 
 function AuthShell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="auth">
-      <p className="auth-brand">Portfolio Analyser</p>
+      <Brand />
       <section className="auth-panel">
         <h1>{title}</h1>
         {children}
@@ -54,7 +55,14 @@ export function LoginPage() {
         </Field>
         <Field label="Password">
           {(field) => (
-            <input {...field} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input
+              {...field}
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           )}
         </Field>
         <ErrorNote error={login.error} />
@@ -102,7 +110,15 @@ export function RegisterPage() {
         </Field>
         <Field label="Password" hint="At least 8 characters">
           {(field) => (
-            <input {...field} type="password" autoComplete="new-password" required minLength={8} value={details.password} onChange={set("password")} />
+            <input
+              {...field}
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={details.password}
+              onChange={set("password")}
+            />
           )}
         </Field>
         <ErrorNote error={register.error} />
@@ -137,7 +153,14 @@ export function LinkGooglePage() {
       >
         <Field label="Password">
           {(field) => (
-            <input {...field} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input
+              {...field}
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           )}
         </Field>
         <ErrorNote error={link.error} />

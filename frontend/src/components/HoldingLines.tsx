@@ -37,7 +37,7 @@ export function HoldingLines({ title, assetType, load = portfolioApi.byHolding, 
     return row;
   });
   return (
-    <section>
+    <section className="card">
       <div className="section-head">
         <h2>{title}</h2>
         <RangePicker years={years} onChange={setYears} />

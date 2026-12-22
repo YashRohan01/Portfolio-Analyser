@@ -1,32 +1,42 @@
 import type { Totals as TotalsData } from "../api/portfolio";
 import { percent, rupees, signedRupees, tone } from "../lib/format";
 
-/** The first line of the page is a sentence, so the main number explains itself. */
-export function Headline({ totals }: { totals: TotalsData }) {
-  const sold = Number(totals.invested) === 0;
-  if (sold) return <h1 className="headline">Everything here is sold. You made {signedRupees(totals.total_gain)}.</h1>;
-  return (
-    <h1 className="headline">
-      {rupees(totals.invested)} invested is now worth {rupees(totals.value)}
-    </h1>
-  );
-}
+type Figures = Pick<TotalsData, "invested" | "value" | "total_gain" | "gain_ratio" | "yearly_return"> & Partial<TotalsData>;
 
-export function Totals({ totals }: { totals: TotalsData }) {
-  const items = [
-    { label: "Gain on what you hold", value: signedRupees(totals.unrealised_gain), tone: tone(totals.unrealised_gain) },
-    { label: "Gain from sales", value: signedRupees(totals.realised_gain), tone: tone(totals.realised_gain) },
-    ...(Number(totals.income) ? [{ label: "Interest and dividends", value: signedRupees(totals.income), tone: "up" }] : []),
-    { label: "Yearly return", value: percent(totals.yearly_return), tone: tone(totals.yearly_return) },
-  ];
+/** The main figures of the portfolio or of one holding. */
+export function Totals({ totals }: { totals: Figures }) {
   return (
     <dl className="totals">
-      {items.map((item) => (
-        <div key={item.label}>
-          <dt>{item.label}</dt>
-          <dd className={item.tone}>{item.value}</dd>
+      <div className="lead">
+        <dt>Worth now</dt>
+        <dd>{rupees(totals.value)}</dd>
+      </div>
+      <div>
+        <dt>Invested</dt>
+        <dd>{rupees(totals.invested)}</dd>
+      </div>
+      <div>
+        <dt>Total gain</dt>
+        <dd className={tone(totals.total_gain)}>
+          {signedRupees(totals.total_gain)} <small>{percent(totals.gain_ratio)}</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Yearly return</dt>
+        <dd className={tone(totals.yearly_return)}>{percent(totals.yearly_return)}</dd>
+      </div>
+      {!!Number(totals.realised_gain) && (
+        <div>
+          <dt>From sales</dt>
+          <dd className={tone(totals.realised_gain)}>{signedRupees(totals.realised_gain)}</dd>
         </div>
-      ))}
+      )}
+      {!!Number(totals.income) && (
+        <div>
+          <dt>Interest and dividends</dt>
+          <dd className="up">{signedRupees(totals.income)}</dd>
+        </div>
+      )}
     </dl>
   );
 }

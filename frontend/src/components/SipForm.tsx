@@ -90,7 +90,16 @@ export function SipForm({ onClose, onCreated }: Props) {
         <div className="field-row">
           <Field label="Amount each time (₹)">
             {(field) => (
-              <input {...field} type="number" inputMode="decimal" min="1" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <input
+                {...field}
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="0.01"
+                required
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
             )}
           </Field>
           <Field label="First purchase" hint={start && start < today() ? "Past purchases are added for you" : undefined}>
@@ -132,12 +141,22 @@ export function SipForm({ onClose, onCreated }: Props) {
             <input type="radio" name="end" checked={end === "date"} onChange={() => setEnd("date")} />
             An end date
           </label>
-          {end === "date" && <input aria-label="End date" type="date" required min={start} value={endDate} onChange={(e) => setEndDate(e.target.value)} />}
+          {end === "date" && (
+            <input aria-label="End date" type="date" required min={start} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          )}
           <label className="choice">
             <input type="radio" name="end" checked={end === "count"} onChange={() => setEnd("count")} />A number of purchases
           </label>
           {end === "count" && (
-            <input aria-label="Number of purchases" type="number" required min="1" max="3000" value={installments} onChange={(e) => setInstallments(e.target.value)} />
+            <input
+              aria-label="Number of purchases"
+              type="number"
+              required
+              min="1"
+              max="3000"
+              value={installments}
+              onChange={(e) => setInstallments(e.target.value)}
+            />
           )}
         </fieldset>
         <ErrorNote error={load.error} />

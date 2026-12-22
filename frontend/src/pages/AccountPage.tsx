@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { authApi } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
+import { Page } from "../components/Layout";
 import { Button, ErrorNote, Field } from "../components/ui";
 
 export function AccountPage() {
@@ -21,17 +22,17 @@ export function AccountPage() {
   });
   if (!user) return null;
   return (
-    <>
-      <header className="page-head">
-        <h1>Account</h1>
-      </header>
-      <dl className="facts">
-        <dt>Email</dt>
-        <dd>{user.email}</dd>
-        <dt>Google login</dt>
-        <dd>{user.google_linked ? "Connected" : "Not connected"}</dd>
-      </dl>
-      <section>
+    <Page title="Settings">
+      <section className="card">
+        <h2>Account</h2>
+        <dl className="facts">
+          <dt>Email</dt>
+          <dd>{user.email}</dd>
+          <dt>Google login</dt>
+          <dd>{user.google_linked ? "Connected" : "Not connected"}</dd>
+        </dl>
+      </section>
+      <section className="card">
         <h2>{user.has_password ? "Change password" : "Set a password"}</h2>
         <form
           className="narrow"
@@ -43,13 +44,28 @@ export function AccountPage() {
           {user.has_password && (
             <Field label="Current password">
               {(field) => (
-                <input {...field} type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+                <input
+                  {...field}
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                />
               )}
             </Field>
           )}
           <Field label="New password" hint="At least 8 characters. Your other devices will be logged out.">
             {(field) => (
-              <input {...field} type="password" autoComplete="new-password" minLength={8} required value={next} onChange={(e) => setNext(e.target.value)} />
+              <input
+                {...field}
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+              />
             )}
           </Field>
           <ErrorNote error={change.error} />
@@ -59,6 +75,6 @@ export function AccountPage() {
           </Button>
         </form>
       </section>
-    </>
+    </Page>
   );
 }

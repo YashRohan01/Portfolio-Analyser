@@ -19,6 +19,7 @@ export type Holding = {
   asset_type: AssetType;
   ref: string;
   name: string;
+  category: string | null;
   units: string | null;
   price: string | null;
   price_date: string | null;

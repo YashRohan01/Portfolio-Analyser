@@ -1,19 +1,36 @@
-import { useMemo, useState } from "react";
-import { CartesianGrid, Line, LineChart as Chart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useId, useMemo, useState } from "react";
+import { Area, CartesianGrid, ComposedChart as Chart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { GAIN_COLORS, gainStops } from "../lib/gainColors";
 import { compactRupees, longDate, monthYear, rupees } from "../lib/format";
+import { Table } from "./Table";
 import { Button } from "./ui";
 
 export type Series = {
   key: string;
   name: string;
   color: string;
-  /** Money invested moves in steps and is context, so it is drawn thinner. */
-  step?: boolean;
+  /** Reference lines, such as the money invested. */
+  dashed?: boolean;
 };
 
 export type Row = { date: string } & Record<string, number | string | null>;
 
-type Props = { label: string; rows: Row[]; series: Series[]; height?: number };
+type LegendItem = Pick<Series, "name" | "color" | "dashed">;
+
+type Props = {
+  label: string;
+  rows: Row[];
+  series: Series[];
+  height?: number;
+  /** Colour the "value" line by whether it is above or below the "invested" line, and shade the gap. */
+  againstInvested?: boolean;
+};
+
+const GAIN_LEGEND: LegendItem[] = [
+  { name: "Above invested", color: GAIN_COLORS.above },
+  { name: "Close to invested", color: GAIN_COLORS.near },
+  { name: "Below invested", color: GAIN_COLORS.below },
+];
 
 const toTime = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
 const toIso = (time: number) => {
@@ -29,6 +46,10 @@ function pickTicks(rows: { time: number }[]): number[] {
   return [0, 1, 2, 3, 4].map((step) => first + ((last - first) * step) / 4);
 }
 
+function Swatch({ color, dashed }: { color: string; dashed?: boolean }) {
+  return <i className={dashed ? "swatch swatch-dashed" : "swatch"} style={{ color }} />;
+}
+
 function ChartTooltip({ active, payload, series }: { active?: boolean; payload?: readonly { payload: Row }[]; series: Series[] }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
@@ -38,7 +59,7 @@ function ChartTooltip({ active, payload, series }: { active?: boolean; payload?:
       <p>{longDate(row.date)}</p>
       {ordered.map((item) => (
         <p key={item.key} className="chart-tip-row">
-          <i className="swatch" style={{ background: item.color }} />
+          <Swatch color={item.color} dashed={item.dashed} />
           <span>{item.name}</span>
           <b>{rupees(row[item.key])}</b>
         </p>
@@ -47,10 +68,25 @@ function ChartTooltip({ active, payload, series }: { active?: boolean; payload?:
   );
 }
 
-export function LineChart({ label, rows, series, height = 320 }: Props) {
+export function LineChart({ label, rows, series, height = 320, againstInvested }: Props) {
+  const gradient = useId();
   const [asTable, setAsTable] = useState(false);
-  const data = useMemo(() => rows.map((row) => ({ ...row, time: toTime(row.date) })), [rows]);
+  const data = useMemo(
+    () => rows.map((row) => ({ ...row, time: toTime(row.date), gap: [Number(row.invested), Number(row.value)] })),
+    [rows],
+  );
+  const stops = useMemo(
+    () =>
+      againstInvested
+        ? gainStops(rows.map((row) => ({ time: toTime(row.date), value: Number(row.value), invested: Number(row.invested) })))
+        : [],
+    [rows, againstInvested],
+  );
   if (!data.length) return null;
+  // A gradient can't be painted on a perfectly flat line, so one colour is used directly.
+  const oneColor = stops.every((stop) => stop.color === stops[0].color);
+  const gainPaint = oneColor ? stops[0]?.color : `url(#${gradient})`;
+  const legend: LegendItem[] = againstInvested ? [...GAIN_LEGEND, ...series.filter((item) => item.key !== "value")] : series;
   const spanDays = (data[data.length - 1].time - data[0].time) / 86_400_000;
   const tick = (time: number) => (spanDays > 300 ? monthYear(toIso(time)) : longDate(toIso(time)).replace(/ \d{4}$/, ""));
 
@@ -59,9 +95,9 @@ export function LineChart({ label, rows, series, height = 320 }: Props) {
       <figcaption>
         {series.length > 1 && (
           <ul className="legend">
-            {series.map((item) => (
-              <li key={item.key}>
-                <i className="swatch" style={{ background: item.color }} />
+            {legend.map((item) => (
+              <li key={item.name}>
+                <Swatch color={item.color} dashed={item.dashed} />
                 {item.name}
               </li>
             ))}
@@ -74,45 +110,78 @@ export function LineChart({ label, rows, series, height = 320 }: Props) {
       {asTable ? (
         <DataTable rows={rows} series={series} />
       ) : (
-        <ResponsiveContainer width="100%" height={height}>
-          <Chart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--rule)" />
-            <XAxis
-              dataKey="time"
-              type="number"
-              scale="time"
-              domain={["dataMin", "dataMax"]}
-              ticks={pickTicks(data)}
-              tickFormatter={tick}
-              tick={{ fill: "var(--ink-soft)", fontSize: 13 }}
-              tickLine={false}
-              axisLine={{ stroke: "var(--rule)" }}
-              interval="preserveStartEnd"
-              minTickGap={24}
-            />
-            <YAxis
-              width={62}
-              tickFormatter={compactRupees}
-              tick={{ fill: "var(--ink-soft)", fontSize: 13 }}
-              tickLine={false}
-              axisLine={false}
-            />
-            <Tooltip cursor={{ stroke: "var(--ink-soft)" }} content={(props) => <ChartTooltip {...(props as object)} series={series} />} />
-            {series.map((item) => (
-              <Line
-                key={item.key}
-                dataKey={item.key}
-                name={item.name}
-                type={item.step ? "stepAfter" : "linear"}
-                stroke={item.color}
-                strokeWidth={item.step ? 1.5 : 2}
-                dot={data.length === 1}
-                activeDot={{ r: 4, stroke: "var(--page)", strokeWidth: 2 }}
-                isAnimationActive={false}
+        <div className="plot">
+          <ResponsiveContainer width="100%" height={height}>
+            <Chart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+              {!oneColor && (
+                <defs>
+                  <linearGradient id={gradient}>
+                    {stops.map((stop) => (
+                      <stop key={stop.offset} offset={stop.offset} style={{ stopColor: stop.color }} />
+                    ))}
+                  </linearGradient>
+                </defs>
+              )}
+              <CartesianGrid vertical={false} stroke="var(--raised)" />
+              <XAxis
+                dataKey="time"
+                type="number"
+                scale="time"
+                domain={["dataMin", "dataMax"]}
+                ticks={pickTicks(data)}
+                tickFormatter={tick}
+                tick={{ fill: "var(--ink-soft)", fontSize: 12, fontWeight: 500 }}
+                tickLine={false}
+                axisLine={false}
+                interval="preserveStartEnd"
+                minTickGap={24}
               />
-            ))}
-          </Chart>
-        </ResponsiveContainer>
+              <YAxis
+                width={62}
+                tickCount={4}
+                domain={againstInvested ? ["auto", "auto"] : [0, "auto"]}
+                tickFormatter={compactRupees}
+                tick={{ fill: "var(--ink-soft)", fontSize: 12, fontWeight: 500 }}
+                tickLine={false}
+                axisLine={false}
+              />
+              <Tooltip
+                cursor={{ stroke: "var(--ink-soft)" }}
+                content={(props) => <ChartTooltip {...(props as object)} series={series} />}
+              />
+              {againstInvested && (
+                <Area
+                  dataKey="gap"
+                  type="linear"
+                  stroke="none"
+                  fill={gainPaint}
+                  fillOpacity={0.16}
+                  activeDot={false}
+                  isAnimationActive={false}
+                />
+              )}
+              {series.map((item) => (
+                <Line
+                  key={item.key}
+                  dataKey={item.key}
+                  name={item.name}
+                  type="linear"
+                  stroke={againstInvested && item.key === "value" ? gainPaint : item.color}
+                  strokeWidth={item.dashed ? 1.5 : 2}
+                  strokeDasharray={item.dashed ? "5 4" : undefined}
+                  dot={data.length === 1}
+                  activeDot={{
+                    r: 4,
+                    fill: againstInvested && item.key === "value" ? "var(--ink)" : item.color,
+                    stroke: "var(--card)",
+                    strokeWidth: 2,
+                  }}
+                  isAnimationActive={false}
+                />
+              ))}
+            </Chart>
+          </ResponsiveContainer>
+        </div>
       )}
     </figure>
   );
@@ -122,31 +191,16 @@ function DataTable({ rows, series }: { rows: Row[]; series: Series[] }) {
   const step = Math.max(1, Math.floor(rows.length / 24));
   const shown = rows.filter((_, index) => (rows.length - 1 - index) % step === 0).reverse();
   return (
-    <div className="table-wrap chart-table">
-      <table>
-        <thead>
-          <tr>
-            <th>Date</th>
-            {series.map((item) => (
-              <th key={item.key} className="num">
-                {item.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((row) => (
-            <tr key={row.date}>
-              <td>{longDate(row.date)}</td>
-              {series.map((item) => (
-                <td key={item.key} className="num">
-                  {rupees(row[item.key])}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="chart-table">
+      <Table
+        size={series.length > 5 ? "large" : "medium"}
+        rows={shown}
+        rowKey={(row) => row.date}
+        columns={[
+          { label: "Date", cell: (row) => longDate(row.date), bare: true },
+          ...series.map((item) => ({ label: item.name, cell: (row: Row) => rupees(row[item.key]), kind: "number" as const })),
+        ]}
+      />
     </div>
   );
 }

@@ -73,8 +73,7 @@ export const sipsApi = {
   change: (id: number, body: SipChange) => request<SipDetail>(`/sips/${id}`, { method: "PATCH", body }),
   changeInstallment: (id: number, installment: number, body: InstallmentChange) =>
     request<SipDetail>(`/sips/${id}/installments/${installment}`, { method: "PATCH", body }),
-  remove: (id: number, with_transactions: boolean) =>
-    request<void>(`/sips/${id}${toQuery({ with_transactions })}`, { method: "DELETE" }),
+  remove: (id: number, with_transactions: boolean) => request<void>(`/sips/${id}${toQuery({ with_transactions })}`, { method: "DELETE" }),
   timeline: (filter: SipFilter) => request<Timeline>(`/portfolio/sips/timeline${toQuery(filter)}`),
   lines: (filter: { since?: string }) => request<HoldingLine[]>(`/portfolio/sips/timeline/by-holding${toQuery(filter)}`),
 };
