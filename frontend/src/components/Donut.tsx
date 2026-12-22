@@ -3,18 +3,19 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { Slice } from "../api/portfolio";
 import { DRAW_TIME, drawingOf, isStill } from "../lib/drawing";
 import { compactRupees, rupees, share } from "../lib/format";
+import { partColors, REST } from "../lib/partColors";
 
 const SHOWN = 5;
-export const SLICE_COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"];
 const OTHER = "Everything else";
 
 /** The largest slices, and the rest as one. */
 export function foldSlices(slices: Slice[]): (Slice & { color: string })[] {
-  const top = slices.slice(0, SHOWN).map((slice, index) => ({ ...slice, color: SLICE_COLORS[index] }));
+  const colors = partColors(slices.map((slice) => slice.name));
+  const top = slices.slice(0, SHOWN).map((slice, index) => ({ ...slice, color: colors[index] }));
   const rest = slices.slice(SHOWN);
   if (!rest.length) return top;
   const sum = (key: "value" | "share") => String(rest.reduce((total, slice) => total + Number(slice[key]), 0));
-  return [...top, { name: OTHER, value: sum("value"), share: sum("share"), color: "var(--series-other)" }];
+  return [...top, { name: OTHER, value: sum("value"), share: sum("share"), color: REST }];
 }
 
 type Props = {
@@ -24,16 +25,17 @@ type Props = {
   middle?: ReactNode;
   /** What the total in the middle is. */
   unit?: string;
-  /** A full pie, without a hole. */
-  pie?: boolean;
+  /** The largest part goes in the middle, instead of the total. */
+  lead?: boolean;
   /** Something to say below the name of a part, such as how many companies are in it. */
   note?: (slice: Slice) => ReactNode;
 };
 
 /** Turns open from the top each time it shows something else. */
-export function Donut({ slices, label, middle, unit = "worth now", pie, note }: Props) {
+export function Donut({ slices, label, middle, unit = "worth now", lead, note }: Props) {
   const shown = foldSlices(slices);
   const whole = slices.reduce((sum, slice) => sum + Number(slice.value), 0);
+  const largest = slices.reduce((most, slice) => (Number(slice.value) > Number(most.value) ? slice : most), slices[0]);
   const data = shown.map((slice) => ({ ...slice, amount: Number(slice.value) }));
   return (
     <div className="donut-block">
@@ -44,7 +46,7 @@ export function Donut({ slices, label, middle, unit = "worth now", pie, note }: 
               data={data}
               dataKey="amount"
               nameKey="name"
-              innerRadius={pie ? 0 : "68%"}
+              innerRadius="70%"
               outerRadius="100%"
               startAngle={90}
               endAngle={-270}
@@ -76,29 +78,23 @@ export function Donut({ slices, label, middle, unit = "worth now", pie, note }: 
             />
           </PieChart>
         </ResponsiveContainer>
-        {!pie && (
-          <p className="donut-middle">
-            {middle ?? (
-              <>
-                <strong>{compactRupees(whole)}</strong>
-                <span className="sub">{unit}</span>
-              </>
-            )}
-          </p>
-        )}
+        <p className="donut-middle">
+          {middle ?? (
+            <>
+              <strong>{lead ? share(largest.share) : compactRupees(whole)}</strong>
+              <span className="sub">{lead ? largest.name : unit}</span>
+            </>
+          )}
+        </p>
       </div>
       <ul className="donut-legend" aria-label={label}>
         {shown.map((slice) => (
           <li key={slice.name}>
             <i style={{ background: slice.color }} />
             <span className="bar-name">{slice.name}</span>
+            {!middle && <span className="num">{rupees(slice.value)}</span>}
             <span className="num">{share(slice.share)}</span>
-            {!middle && (
-              <span className="sub">
-                {rupees(slice.value)}
-                {note?.(slice)}
-              </span>
-            )}
+            {note?.(slice) && <span className="sub">{note(slice)}</span>}
           </li>
         ))}
       </ul>

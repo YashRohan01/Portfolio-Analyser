@@ -96,11 +96,11 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
-export function toQuery(params: Record<string, string | number | boolean | string[] | null | undefined>): string {
+export function toQuery(params: Record<string, string | number | boolean | (string | number)[] | null | undefined>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === null || value === undefined || value === "") continue;
-    if (Array.isArray(value)) value.forEach((item) => query.append(key, item));
+    if (Array.isArray(value)) value.forEach((item) => query.append(key, String(item)));
     else query.set(key, String(value));
   }
   const text = query.toString();

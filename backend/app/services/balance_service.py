@@ -82,6 +82,7 @@ def _out(accounts: Book, account: Accounts, last_used: int | None) -> AccountOut
         name=account.name,
         bank=account.bank,
         last4=account.last4,
+        color=account.color,
         upi_ids=account.upi_ids,
         opening_balance=account_service.signed(account, account.opening_balance),
         opened_on=account.opened_on,

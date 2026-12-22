@@ -7,6 +7,7 @@ import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
 import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
+import { Sparkline } from "./Sparkline";
 import { Bone } from "./Skeleton";
 import { type Column, Table } from "./Table";
 import { Button, ErrorNote, Field } from "./ui";
@@ -14,7 +15,7 @@ import { Button, ErrorNote, Field } from "./ui";
 type Props = {
   /** Only one kind of investment. */
   assetType?: AssetType;
-  /** Adds units, latest price and yearly return. */
+  /** Adds units, latest price, yearly return and a small graph. */
   detailed?: boolean;
 };
 
@@ -109,6 +110,7 @@ export function HoldingsTable({ assetType, detailed }: Props) {
           },
           { ...sortable("invested", "Invested"), cell: (item) => rupees(item.invested), kind: "number" },
           { ...sortable("value", "Worth"), cell: (item) => rupees(item.value), kind: "number" },
+          detailed && { label: "Gain, 1 year", cell: (item) => <Sparkline values={item.trend} /> },
           {
             ...sortable("total_gain", "Gain"),
             cell: (item) => (

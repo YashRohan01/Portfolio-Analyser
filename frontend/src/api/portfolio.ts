@@ -34,6 +34,8 @@ export type Holding = {
   yearly_return: number | null;
   share: string | null;
   is_open: boolean;
+  /** The gain on what is held, over the last year. */
+  trend: number[];
 };
 
 export type Timeline = {

@@ -89,7 +89,7 @@ export function Inside() {
               cell: (item) => (
                 <WithLogo name={item.name} isin={item.isin}>
                   {item.isin ? (
-                    <button type="button" className="text-button" aria-haspopup="dialog" onClick={() => setOpen(item)}>
+                    <button type="button" className="text-button plain" aria-haspopup="dialog" onClick={() => setOpen(item)}>
                       {item.name}
                     </button>
                   ) : (
@@ -142,7 +142,7 @@ function Owners({ item, onClose }: { item: Item; onClose: () => void }) {
   const owners = usePages(["owners", isin], (page) => portfolioApi.owners(isin, page), { staleTime: 600_000 });
   const { data } = owners;
   return (
-    <Dialog title={item.name} onClose={onClose} steady>
+    <Dialog title={item.name} onClose={onClose} steady side>
       <p>
         You have <b>{rupees(item.value)}</b> in it, {share(item.share)} of your money.{" "}
         {item.symbol && <Link to={`/stocks/${encodeURIComponent(item.symbol)}`}>Open its page</Link>}

@@ -3,6 +3,7 @@ import { ReceiptIndianRupee } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Account, accountsApi } from "../api/accounts";
+import { Dot } from "../components/AccountCards";
 import { AccountForm, BalanceForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
 import { DueDate } from "../components/DueDate";
@@ -15,7 +16,7 @@ import { useRange } from "../components/RangePicker";
 import { Bone, CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Empty, Ending, ErrorNote, Fold } from "../components/ui";
-import { accountDetails, balanceText } from "../lib/accounts";
+import { accountDetails, balanceText, colorName, colorOf } from "../lib/accounts";
 import { holdingLink } from "../lib/assets";
 import { longDate, rupees, rupeesExact, tone } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -75,6 +76,13 @@ function Summary({ account }: { account: Account }) {
         <div>
           <dt>Account</dt>
           <dd>{accountDetails(account)}</dd>
+        </div>
+        <div>
+          <dt>Colour</dt>
+          <dd className="with-dot">
+            <Dot color={colorOf(account)} />
+            {colorName(colorOf(account))}
+          </dd>
         </div>
         {account.upi_ids.length > 0 && (
           <div>
@@ -171,7 +179,7 @@ function History({ account }: { account: Account }) {
           label={`${name} over time`}
           height={240}
           rows={history.data.map((point) => ({ date: point.date, balance: isCard ? -point.balance : point.balance }))}
-          series={[{ key: "balance", name, color: "var(--series-1)" }]}
+          series={[{ key: "balance", name, color: colorOf(account) }]}
         />
       )}
       {history.data?.length === 0 && <p className="hint">Nothing to show for this period.</p>}

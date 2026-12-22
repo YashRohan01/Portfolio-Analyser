@@ -2,11 +2,11 @@ import {
   ArrowLeftRight,
   CalendarSync,
   ChartCandlestick,
+  ChartNoAxesCombined,
   ChartPie,
   CreditCard,
-  Landmark,
-  Layers,
   LayoutDashboard,
+  PiggyBank,
   ReceiptIndianRupee,
   Settings,
   Tags,
@@ -36,18 +36,18 @@ import { TransactionsPage } from "./pages/TransactionsPage";
 import { WealthPage } from "./pages/WealthPage";
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Wealth", icon: LayoutDashboard },
+  { to: "/", label: "Wealth", icon: Wallet, group: "Overview" },
+  { to: "/investments", label: "Dashboard", icon: LayoutDashboard, group: "Overview" },
   { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
   { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money" },
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
-  { to: "/investments", label: "Overview", icon: ChartPie, group: "Investments" },
-  { to: "/portfolio", label: "My portfolio", icon: Wallet, group: "Investments" },
-  { to: "/analysis", label: "Holdings analysis", icon: Layers, group: "Investments" },
+  { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
-  { to: "/assets", label: "Other assets", icon: Landmark, group: "Investments" },
-  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight, group: "Investments" },
-  { to: "/account", label: "Settings", icon: Settings, group: "You" },
+  { to: "/assets", label: "Other assets", icon: PiggyBank, group: "Investments" },
+  { to: "/analysis", label: "Holdings analysis", icon: ChartNoAxesCombined, group: "Analysis" },
+  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight, group: "Records" },
+  { to: "/account", label: "Settings", icon: Settings },
 ];
 
 function LoggedIn() {

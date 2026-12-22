@@ -80,8 +80,9 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
         </p>
       )}
       {kind.retired && !asset.closed_on && <MoveToAccounts asset={asset} />}
+      <Totals totals={asset} />
       <section className="card">
-        <Totals totals={asset} />
+        <h2>Details</h2>
         <dl className="facts">
           <Fact name="Type">{asset.type_name}</Fact>
           {asset.rate !== null && <Fact name="Interest rate">{Number(asset.rate)}% a year</Fact>}

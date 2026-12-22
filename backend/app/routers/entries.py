@@ -8,6 +8,9 @@ from app.schemas.entries import EntryDraft, EntryIn, EntryOut, EntryPage, PayeeO
 from app.services import entry_check_service, entry_service, spending_service
 from app.services.rate_limiter import entry_throttle
 
+# Repeat it for several accounts: ?account_id=1&account_id=2
+AccountIds = Annotated[list[int] | None, Query(max_length=100)]
+
 router = APIRouter(prefix="/entries", tags=["Expenses, income and transfers"])
 
 
@@ -16,7 +19,7 @@ def list_entries(
     user: CurrentUser,
     db: DbSession,
     kind: Literal["EXPENSE", "INCOME", "TRANSFER", "CORRECTION"] | None = None,
-    account_id: int | None = None,
+    account_id: AccountIds = None,
     category_id: int | None = None,
     uncategorised: bool = False,
     q: Annotated[str | None, Query(max_length=100)] = None,
@@ -29,7 +32,7 @@ def list_entries(
         db,
         user.id,
         kind=kind,
-        account_id=account_id,
+        account_ids=account_id,
         category_id=category_id,
         uncategorised=uncategorised,
         q=q,
@@ -64,7 +67,7 @@ def get_spending(
     db: DbSession,
     since: date | None = None,
     until: date | None = None,
-    account_id: int | None = None,
+    account_id: AccountIds = None,
 ):
     """Spending by category, payee and account. Without dates it is this month so far."""
     return spending_service.report(db, user.id, since, until, account_id)

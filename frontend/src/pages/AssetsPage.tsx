@@ -16,7 +16,11 @@ export function AssetsPage() {
   const failed = summary.error;
   const any = !!summary.data?.by_asset_type[INVESTMENT];
   return (
-    <Page title="Other assets" actions={<AddTransaction start="asset" />}>
+    <Page
+      title="Other assets"
+      lead="Deposits, provident funds, bonds, gold and everything else you own."
+      actions={<AddTransaction start="asset" />}
+    >
       <ErrorNote error={failed} />
       {!failed && (
         <Handoff ready={!!summary.data} what="your assets" skeleton={<PageSkeleton />}>
@@ -35,9 +39,8 @@ export function AssetsPage() {
               )}
               {summary.data && any && (
                 <>
-                  <Performance title="All other assets" valueName="Your assets" assetType={INVESTMENT}>
-                    <Totals totals={summary.data.total} />
-                  </Performance>
+                  <Totals totals={summary.data.total} />
+                  <Performance title="All other assets" valueName="Your assets" assetType={INVESTMENT} />
                   <section className="card">
                     <HoldingsTable assetType={INVESTMENT} />
                   </section>

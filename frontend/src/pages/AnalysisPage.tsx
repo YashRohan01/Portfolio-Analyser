@@ -2,6 +2,7 @@ import { ChartPie } from "lucide-react";
 import type { ReactNode } from "react";
 import { type Part } from "../api/portfolio";
 import { AddTransaction } from "../components/AddTransaction";
+import { ShareBars } from "../components/Allocation";
 import { Donut } from "../components/Donut";
 import { monthName } from "../components/FundHoldings";
 import { useAnalysis } from "../components/HoldingsPie";
@@ -11,6 +12,7 @@ import { Page } from "../components/Layout";
 import { Segments } from "../components/Segments";
 import { Handoff, PageSkeleton } from "../components/Skeleton";
 import { Empty, ErrorNote } from "../components/ui";
+import { rupees, share } from "../lib/format";
 import { counted, type Money, toSlices } from "../lib/parts";
 import { useKept } from "../lib/place";
 
@@ -25,7 +27,7 @@ export function AnalysisPage() {
   const { data, error } = useAnalysis();
   const chart = { money };
   return (
-    <Page title="Holdings analysis">
+    <Page title="Holdings analysis" lead="Looks through your funds and ETFs to the stocks and bonds inside them.">
       <ErrorNote error={error} />
       {!error && (
         <Handoff ready={!!data} what="your holdings" skeleton={<PageSkeleton />}>
@@ -37,16 +39,16 @@ export function AnalysisPage() {
             ) : (
               <>
                 <Segments label="Show" options={MONEY} value={money} onChange={setMoney} />
-                <div className="halves">
-                  <Chart {...chart} title="Equity, debt and more" parts={data!.kinds} pie>
+                <div className="split">
+                  <Chart {...chart} title="Equity, debt and more" parts={data!.kinds} bars>
                     Deposits, provident funds and bonds count as debt, because they are money lent at interest.
                   </Chart>
+                  <Sizes money={money} parts={data!.sizes} />
+                </div>
+                <div className="thirds">
                   <Chart {...chart} title="What you invested in" parts={data!.instruments} one="investment" />
-                  <Chart {...chart} title="Large, mid and small companies" parts={data!.sizes} one="stock" pie>
-                    “Not classed” is for foreign companies and shares without a known size.
-                  </Chart>
                   <Chart {...chart} title="What your debt is in" parts={data!.debt} one="holding" />
-                  <Chart {...chart} title="Indexes you follow" parts={data!.indexes} one="fund" pie>
+                  <Chart {...chart} title="Indexes you follow" parts={data!.indexes} one="fund">
                     From your index funds and ETFs.
                   </Chart>
                 </div>
@@ -69,26 +71,52 @@ export function AnalysisPage() {
   );
 }
 
-type ChartProps = { title: string; parts: Part[]; money: Money; pie?: boolean; one?: string; children?: ReactNode };
+type ChartProps = { title: string; parts: Part[]; money: Money; bars?: boolean; one?: string; children?: ReactNode };
+
+/** How much of the money is in large, mid-size and small companies. */
+function Sizes({ parts, money }: { parts: Part[]; money: Money }) {
+  const slices = toSlices(parts, money);
+  if (!slices.length) return null;
+  return (
+    <section className="card">
+      <h2>Large, mid and small companies</h2>
+      <dl className="sizes">
+        {slices.map((slice) => (
+          <div key={slice.name}>
+            <dt>{slice.name}</dt>
+            <dd className="hint">
+              {counted(slice.count, "stock")}, {rupees(slice.value)}
+            </dd>
+            <dd>{share(slice.share)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="hint">“Not classed” is for foreign companies and shares without a known size.</p>
+    </section>
+  );
+}
 
 /** Left out when there is nothing of its kind. */
-function Chart({ title, parts, money, pie, one, children }: ChartProps) {
+function Chart({ title, parts, money, bars, one, children }: ChartProps) {
   const slices = toSlices(parts, money);
   if (!slices.length) return null;
   const middle = money === "invested" ? "put in" : "worth now";
   return (
     <section className="card">
       <h2>{title}</h2>
-      <Donut
-        pie={pie}
-        slices={slices}
-        label={title}
-        unit={middle}
-        note={(slice) => {
-          const count = slices.find((item) => item.name === slice.name)?.count;
-          return one && count && `, ${counted(count, one)}`;
-        }}
-      />
+      {bars ? (
+        <ShareBars slices={slices} />
+      ) : (
+        <Donut
+          slices={slices}
+          label={title}
+          unit={middle}
+          note={(slice) => {
+            const count = slices.find((item) => item.name === slice.name)?.count;
+            return one && count && counted(count, one);
+          }}
+        />
+      )}
       {children && <p className="hint">{children}</p>}
     </section>
   );

@@ -1,6 +1,6 @@
-# Portfolio Analyser
+# Kosha
 
-Keeps all of a person's money in one place: bank accounts, cards, cash and spending, and mutual funds, SIPs, NSE and BSE
+Kosha is Hindi for treasury. It keeps all of a person's money in one place: bank accounts, cards, cash and spending, and mutual funds, SIPs, NSE and BSE
 stocks, deposits, provident funds, bonds, gold and other assets, compared with the same money in an index. Expenses can be
 typed or spoken. All figures come from fixed calculations. AI only turns a spoken sentence into a filled-in form.
 

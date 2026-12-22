@@ -71,6 +71,7 @@ export function Search() {
         onClick={openUp}
       >
         <SearchIcon size={18} aria-hidden />
+        <span aria-hidden>Search funds, stocks, ETFs</span>
       </button>
       <div className="search-box" inert={!open}>
         <SearchIcon size={18} aria-hidden />

@@ -14,6 +14,7 @@ UpiId = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[\w.\-]{2,60}@[A-Za-z0-9.]{2,30}$")
 ]
 DayOfMonth = Annotated[int, Field(ge=1, le=31)]
+Color = Annotated[str, StringConstraints(to_upper=True, pattern=r"^#[0-9A-Fa-f]{6}$")]
 Balance = Annotated[Decimal, Field(max_digits=15, decimal_places=2)]
 
 
@@ -24,6 +25,7 @@ class AccountIn(BaseModel):
     name: Name
     bank: Name | None = None
     last4: Annotated[str, StringConstraints(pattern=r"^\d{4}$")] | None = None
+    color: Color | None = None
     upi_ids: list[UpiId] = Field(default=[], max_length=10)
     opening_balance: Balance
     opened_on: date
@@ -53,6 +55,7 @@ class AccountOut(BaseModel):
     name: str
     bank: str | None
     last4: str | None
+    color: str | None  # empty until the user picks one
     upi_ids: list[str]
     opening_balance: Rupees
     opened_on: date

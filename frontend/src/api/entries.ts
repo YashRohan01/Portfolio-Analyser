@@ -36,7 +36,7 @@ export type EntryInput = {
 
 export type EntryFilter = {
   kind?: string;
-  account_id?: number;
+  account_id?: number[];
   category_id?: number;
   uncategorised?: boolean;
   q?: string;
@@ -74,5 +74,5 @@ export const entriesApi = {
   check: (draft: EntryDraft, entry_id?: number) =>
     request<EntryWarning[]>(`/entries/check${toQuery({ entry_id })}`, { method: "POST", body: draft }),
   payees: (q: string) => request<{ payee: string; count: number }[]>(`/entries/payees${toQuery({ q })}`),
-  spending: (period: { since?: string; until?: string }) => request<Spending>(`/entries/spending${toQuery(period)}`),
+  spending: (filter: { since?: string; until?: string; account_id?: number[] }) => request<Spending>(`/entries/spending${toQuery(filter)}`),
 };

@@ -1,3 +1,4 @@
+import { CircleCheck } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { afterPress, isTyped, problemsIn, whyNot } from "../lib/problems";
 import { Button, ErrorNote, Tried } from "./ui";
@@ -6,11 +7,8 @@ import { Button, ErrorNote, Tried } from "./ui";
 export function Progress({ titles, at, onPick }: { titles: string[]; at: number; onPick?: (step: number) => void }) {
   return (
     <nav className="progress" aria-label="Steps">
-      <p>
-        <strong>
-          Step {at + 1} of {titles.length}
-        </strong>{" "}
-        {titles[at]}
+      <p className="progress-count">
+        Step {at + 1} of {titles.length}
       </p>
       <ol>
         {titles.map((title, index) => {
@@ -18,13 +16,13 @@ export function Progress({ titles, at, onPick }: { titles: string[]; at: number;
           return (
             <li key={title} className={state} aria-current={index === at ? "step" : undefined}>
               {onPick ? (
-                <button type="button" onClick={() => onPick(index)}>
-                  {title}
+                <button type="button" className="progress-step" onClick={() => onPick(index)}>
+                  <b>{title}</b>
                 </button>
               ) : (
-                <span className="visually-hidden">
-                  {title}
-                  {state === "done" && ", done"}
+                <span className="progress-step">
+                  <b>{title}</b>
+                  {state === "done" && <CircleCheck size={16} role="img" aria-label="Done" />}
                 </span>
               )}
             </li>

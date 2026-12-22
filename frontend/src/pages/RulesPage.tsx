@@ -25,6 +25,7 @@ export function RulesPage() {
   return (
     <Page
       title="Categories and rules"
+      lead="How your spending is sorted, and the payees that Kosha knows."
       actions={
         <Button kind="primary" onClick={() => setAdding(true)}>
           <Plus size={16} aria-hidden />
@@ -54,13 +55,7 @@ function Rules() {
           <div className="toolbar">
             <Field label="Search rules">
               {(field) => (
-                <input
-                  {...field}
-                  type="search"
-                  placeholder="e.g. swiggy"
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                />
+                <input {...field} type="search" placeholder="e.g. swiggy" value={text} onChange={(event) => setText(event.target.value)} />
               )}
             </Field>
           </div>
@@ -154,12 +149,7 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   );
   return (
     <Dialog title={existing ? "Edit rule" : "Add rule"} onClose={onClose}>
-      <Form
-        submit={existing ? "Save changes" : "Save rule"}
-        onSubmit={() => save.mutate()}
-        busy={save.isPending}
-        error={save.error}
-      >
+      <Form submit={existing ? "Save changes" : "Save rule"} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Segments
           label="For"
           options={KINDS}

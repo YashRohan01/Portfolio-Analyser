@@ -3,13 +3,22 @@ import { percent, rupees, signedRupees, tone } from "../lib/format";
 
 type Figures = Pick<TotalsData, "invested" | "value" | "total_gain" | "gain_ratio" | "yearly_return"> & Partial<TotalsData>;
 
+type Props = {
+  totals: Figures;
+  /** One row inside another card, instead of a card for each figure. */
+  inline?: boolean;
+  /** Something to say below the worth. */
+  note?: string;
+};
+
 /** The main figures of the portfolio or of one holding. */
-export function Totals({ totals }: { totals: Figures }) {
+export function Totals({ totals, inline, note }: Props) {
   return (
-    <dl className="totals">
-      <div className="lead">
+    <dl className={inline ? "totals" : "stats"}>
+      <div>
         <dt>Worth now</dt>
         <dd>{rupees(totals.value)}</dd>
+        {note && <dd>{note}</dd>}
       </div>
       <div>
         <dt>Invested</dt>

@@ -42,6 +42,8 @@ PROVIDERS: dict[str, Callable[[Session, int], list[Position]]] = {
 }
 
 ZERO = Decimal(0)
+YEAR = timedelta(days=365)
+TREND_POINTS = 24
 SOON = timedelta(days=5)  # closer than this, a payment is worth a reminder
 
 
@@ -125,7 +127,8 @@ def holdings_page(
     ascending: bool = False,
 ) -> HoldingPage:
     """What the user holds, searched and sorted. Whatever is fully sold comes last."""
-    everything = holdings(db, user_id, asset_type)
+    owned = positions(db, user_id, asset_type)
+    everything = _listed(owned)
     words = text.lower().split()
     found = [
         item
@@ -135,6 +138,9 @@ def holdings_page(
     found.sort(key=SORT_KEYS[sort], reverse=not ascending)
     found.sort(key=lambda item: not item.is_open)
     page = cut(found, paging)
+    by_key = {(item.asset_type, item.ref): item for item in owned}
+    for item in page.items:
+        item.trend = _trend(by_key[item.asset_type, item.ref])
     return HoldingPage(
         total=page.total,
         items=page.items,
@@ -143,8 +149,21 @@ def holdings_page(
     )
 
 
+def _trend(item: Position) -> list[float]:
+    """The gain of the last year, for a small graph. Money added or taken out doesn't bend it, as it would the value."""
+    if not item.is_open or not item.flows:
+        return []
+    end = today()
+    days = sample_dates(_start(item.flows, end - YEAR), end, max_points=TREND_POINTS)
+    past = [item.snapshot_on(day) for day in days]
+    return [round(float(snapshot.value - snapshot.invested), 2) for snapshot in past]
+
+
 def holdings(db: Session, user_id: int, asset_type: str | None = None) -> list[HoldingOut]:
-    items = positions(db, user_id, asset_type)
+    return _listed(positions(db, user_id, asset_type))
+
+
+def _listed(items: list[Position]) -> list[HoldingOut]:
     total = sum((item.value for item in items), ZERO)
     result = [
         HoldingOut(

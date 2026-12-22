@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { type Account, type AccountType, accountsApi } from "../api/accounts";
-import { ACCOUNT_TYPES } from "../lib/accounts";
+import { ACCOUNT_TYPES, colorOf, freeColor, useAccounts } from "../lib/accounts";
 import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { ColorStep } from "./ColorStep";
 import { Form, type Step } from "./Form";
 import { Dialog, Field } from "./ui";
 
@@ -28,6 +29,9 @@ const startValues = (account?: Account): Values => ({
 export function AccountForm({ existing, onClose }: { existing?: Account; onClose: () => void }) {
   const [type, setType] = useState<AccountType>(existing?.type ?? "SAVINGS");
   const [values, setValues] = useState(() => startValues(existing));
+  const others = useAccounts();
+  const [picked, setPicked] = useState<string | null>(null);
+  const color = picked ?? (existing ? colorOf(existing) : freeColor(others.data ?? []));
   const isCard = type === "CREDIT_CARD";
   const isCash = type === "CASH";
   const save = useSave<void, Account>(
@@ -37,6 +41,7 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
         name: values.name,
         bank: values.bank || null,
         last4: values.last4 || null,
+        color,
         upi_ids: values.upi.split(/[\s,]+/).filter(Boolean),
         opening_balance: values.balance,
         opened_on: values.opened,
@@ -147,38 +152,66 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
       {upi}
     </>
   );
+  const colors = {
+    title: "Colour",
+    content: (
+      <ColorStep
+        color={color}
+        onChange={setPicked}
+        preview={{
+          name: values.name,
+          type,
+          bank: isCash ? null : values.bank || null,
+          last4: isCash ? null : values.last4 || null,
+          balance: String((existing ? Number(existing.balance) : 0) || Number(values.balance) * (isCard ? -1 : 1)),
+        }}
+      />
+    ),
+  };
   const steps: Step[] = isCard
     ? [
-        { title: "Which card it is", content: names },
-        { title: "What you owe", content: amounts },
-        { title: "Bill dates and UPI, all optional", content: bill },
+        { title: "Card and bank", content: names },
+        { title: "Amount owed", content: amounts },
+        { title: "Bill dates", content: bill },
+        colors,
       ]
-    : [
-        {
-          title: "Which account it is",
-          content: (
-            <>
-              {names}
-              {upi}
-            </>
-          ),
-        },
-        { title: "What is in it", content: amounts },
-      ];
+    : isCash
+      ? [
+          {
+            title: "Name and balance",
+            content: (
+              <>
+                {names}
+                {amounts}
+              </>
+            ),
+          },
+          colors,
+        ]
+      : [
+          {
+            title: "Type and bank",
+            content: (
+              <>
+                {names}
+                {upi}
+              </>
+            ),
+          },
+          { title: "Balance", content: amounts },
+          colors,
+        ];
 
   return (
-    <Dialog title={existing ? `Edit ${existing.name}` : "Add account"} onClose={onClose} steady>
+    <Dialog title={existing ? `Edit ${existing.name}` : "Add account"} onClose={onClose} steady form>
       <Form
         submit={existing ? "Save changes" : "Save account"}
         onSubmit={() => save.mutate()}
         busy={save.isPending}
         error={save.error}
-        steps={isCash ? undefined : steps}
+        steps={steps}
         saved={!!existing}
-      >
-        {names}
-        {amounts}
-      </Form>
+      />
     </Dialog>
   );
 }

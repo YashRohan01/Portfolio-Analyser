@@ -82,7 +82,11 @@ def _largest(parts: list[SpendingPart], top: int = 10) -> list[SpendingPart]:
 
 
 def report(
-    db: Session, user_id: int, since: date | None = None, until: date | None = None, account_id: int | None = None
+    db: Session,
+    user_id: int,
+    since: date | None = None,
+    until: date | None = None,
+    account_ids: list[int] | None = None,
 ) -> SpendingOut:
     until = min(until or today(), today())
     since = since or until.replace(day=1)
@@ -101,8 +105,8 @@ def report(
             AccountEntries.entry_date.between(before[0], until),
         )
     )
-    if account_id is not None:
-        query = query.where(AccountEntries.account_id == account_id)
+    if account_ids:
+        query = query.where(AccountEntries.account_id.in_(account_ids))
 
     now: dict[str, dict] = defaultdict(lambda: defaultdict(Decimal))
     then: dict[str, dict] = defaultdict(lambda: defaultdict(Decimal))
