@@ -10,6 +10,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Seconds until the server takes the request again. */
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -47,7 +49,7 @@ async function readError(response: Response): Promise<ApiError> {
   } catch {
     if (response.status === 502 || response.status === 504) message = "The server is not running.";
   }
-  return new ApiError(response.status, message);
+  return new ApiError(response.status, message, Number(response.headers.get("Retry-After")) || undefined);
 }
 
 function describeIssue({ loc, msg }: ValidationIssue): string {
@@ -66,6 +68,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     let body: BodyInit | undefined;
     if (options.form) body = new URLSearchParams(options.form);
+    else if (options.body instanceof FormData) body = options.body;
     else if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(options.body);

@@ -9,7 +9,20 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.scheduler import Scheduler
-from app.routers import admin, auth, investments, mutual_funds, portfolio, sips, stocks, transactions, users
+from app.routers import (
+    accounts,
+    admin,
+    auth,
+    categories,
+    entries,
+    investments,
+    mutual_funds,
+    portfolio,
+    sips,
+    stocks,
+    transactions,
+    users,
+)
 from app.services import daily_service
 
 logging.basicConfig(level=logging.INFO)
@@ -32,12 +45,15 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 
 @app.exception_handler(AppError)
 def handle_app_error(_: Request, error: AppError) -> JSONResponse:
-    return JSONResponse(status_code=error.status_code, content={"detail": error.message})
+    wait = getattr(error, "retry_after", None)
+    headers = {"Retry-After": str(wait)} if wait else None
+    return JSONResponse(status_code=error.status_code, content={"detail": error.message}, headers=headers)
 
 
 @app.get("/health", tags=["Health"])
@@ -45,5 +61,18 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (auth, users, mutual_funds, transactions, sips, stocks, investments, portfolio, admin):
+for module in (
+    auth,
+    users,
+    mutual_funds,
+    transactions,
+    sips,
+    stocks,
+    investments,
+    portfolio,
+    accounts,
+    entries,
+    categories,
+    admin,
+):
     app.include_router(module.router)

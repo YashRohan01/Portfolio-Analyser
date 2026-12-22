@@ -12,8 +12,8 @@ type Props = {
   onText: (text: string) => void;
   options: Option[] | undefined;
   onPick: (key: Option["key"]) => void;
-  /** Shown in the list instead of options. */
-  empty: string;
+  /** Shown in the list instead of options. Left out where any text will do: the list then opens only when it has some. */
+  empty?: string;
   error?: unknown;
 };
 
@@ -25,6 +25,7 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const items = options ?? [];
+  const isShown = open && (empty !== undefined || items.length > 0);
 
   useEffect(() => setActive(-1), [options]);
   useEffect(() => {
@@ -43,10 +44,10 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
       if (!items.length) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
       setActive((current) => (current < 0 && step < 0 ? items.length - 1 : (current + step + items.length) % items.length));
-    } else if (event.key === "Enter" && open) {
+    } else if (event.key === "Enter" && isShown && (empty !== undefined || items[active])) {
       event.preventDefault(); // picks from the list instead of sending the form
       if (items[active]) pick(items[active].key);
-    } else if (event.key === "Escape" && open) {
+    } else if (event.key === "Escape" && isShown) {
       event.preventDefault(); // closes the list, not the dialog around it
       event.stopPropagation();
       setOpen(false);
@@ -67,7 +68,7 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
           id={id}
           type="text"
           role="combobox"
-          aria-expanded={open}
+          aria-expanded={isShown}
           aria-controls={`${id}-list`}
           aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
@@ -94,7 +95,7 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
         >
           <ChevronDown size={18} aria-hidden />
         </button>
-        {open && (
+        {isShown && (
           <div className="combobox-list">
             {!!error && <ErrorNote error={error} />}
             {!error && !items.length && (

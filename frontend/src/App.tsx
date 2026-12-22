@@ -1,15 +1,30 @@
-import { ArrowLeftRight, CalendarSync, ChartCandlestick, Landmark, LayoutDashboard, Settings, Wallet } from "lucide-react";
+import {
+  ArrowLeftRight,
+  CalendarSync,
+  ChartCandlestick,
+  CreditCard,
+  Landmark,
+  LayoutDashboard,
+  ReceiptIndianRupee,
+  Settings,
+  Tags,
+  Wallet,
+} from "lucide-react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
+import { AccountsPage } from "./pages/AccountsPage";
 import { LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
 import { AssetsPage } from "./pages/AssetsPage";
+import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
+import { RulesPage } from "./pages/RulesPage";
 import { SipPage } from "./pages/SipPage";
 import { SipsPage } from "./pages/SipsPage";
+import { SpendingPage } from "./pages/SpendingPage";
 import { FundPage } from "./pages/FundPage";
 import { StockPage } from "./pages/StockPage";
 import { StocksPage } from "./pages/StocksPage";
@@ -17,6 +32,9 @@ import { TransactionsPage } from "./pages/TransactionsPage";
 
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/accounts", label: "Accounts", icon: CreditCard },
+  { to: "/spending", label: "Spending", icon: ReceiptIndianRupee },
+  { to: "/rules", label: "Categories", icon: Tags },
   { to: "/portfolio", label: "My portfolio", icon: Wallet },
   { to: "/sips", label: "SIPs", icon: CalendarSync },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
@@ -47,6 +65,10 @@ export function App() {
       <Route path="/link-google" element={<LinkGooglePage />} />
       <Route element={<LoggedIn />}>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/accounts" element={<AccountsPage />} />
+        <Route path="/accounts/:id" element={<MoneyAccountPage />} />
+        <Route path="/spending" element={<SpendingPage />} />
+        <Route path="/rules" element={<RulesPage />} />
         <Route path="/portfolio" element={<PortfolioPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
         <Route path="/sips" element={<SipsPage />} />

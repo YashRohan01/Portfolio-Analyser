@@ -1,0 +1,57 @@
+import { request, toQuery } from "./client";
+import type { Entry } from "./entries";
+
+export type AccountType = "SAVINGS" | "SALARY" | "CURRENT" | "CREDIT_CARD" | "WALLET" | "CASH";
+
+export type AccountInput = {
+  type: AccountType;
+  name: string;
+  bank: string | null;
+  last4: string | null;
+  upi_ids: string[];
+  /** For a credit card, what was owed. */
+  opening_balance: string;
+  opened_on: string;
+  low_balance: string | null;
+  credit_limit: string | null;
+  statement_day: number | null;
+  due_day: number | null;
+};
+
+export type Account = AccountInput & {
+  id: number;
+  closed_on: string | null;
+  /** Less than zero when it is owed. */
+  balance: string;
+  available: string;
+  next_due: string | null;
+  is_low: boolean;
+  last_used: boolean;
+};
+
+export type StatementLine = {
+  on: string;
+  amount: string;
+  balance: string;
+  label: string;
+  source: string;
+  ref: string;
+  entry: Entry | null;
+};
+
+const at = (id: number) => `/accounts/${id}`;
+
+export const accountsApi = {
+  list: () => request<Account[]>("/accounts"),
+  get: (id: number) => request<Account>(at(id)),
+  save: (id: number | null, body: AccountInput) =>
+    id === null ? request<Account>("/accounts", { method: "POST", body }) : request<Account>(at(id), { method: "PUT", body }),
+  remove: (id: number) => request<void>(at(id), { method: "DELETE" }),
+  statement: (id: number, page: { limit: number; offset: number }) =>
+    request<{ total: number; items: StatementLine[] }>(`${at(id)}/statement${toQuery(page)}`),
+  history: (id: number, period: { since?: string; until?: string }) =>
+    request<{ date: string; balance: number }[]>(`${at(id)}/history${toQuery(period)}`),
+  correct: (id: number, balance: string) => request<Account>(`${at(id)}/correction`, { method: "POST", body: { balance } }),
+  close: (id: number) => request<void>(`${at(id)}/closing`, { method: "PUT" }),
+  reopen: (id: number) => request<void>(`${at(id)}/closing`, { method: "DELETE" }),
+};

@@ -1,0 +1,208 @@
+"""Expenses, income, transfers and corrections: adding, changing, finding and deleting them."""
+
+from collections.abc import Iterable
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased
+
+from app.calculations.payees import plain
+from app.core.errors import InvalidRequest, NotFound
+from app.models import AccountEntries, Accounts, Categories
+from app.schemas.entries import EntryIn, EntryOut, EntryPage, PayeeOut
+from app.services import account_service, category_service
+from app.services.contracts import AccountMovement
+
+SOURCE = "ENTRY"
+
+ToAccounts = aliased(Accounts)
+ROWS = (
+    select(AccountEntries, Accounts.name, ToAccounts.name, Categories.name)
+    .join(Accounts, Accounts.id == AccountEntries.account_id)
+    .outerjoin(ToAccounts, ToAccounts.id == AccountEntries.to_account_id)
+    .outerjoin(Categories, Categories.id == AccountEntries.category_id)
+)
+
+
+def _out(entry: AccountEntries, account: str, to_account: str | None, category: str | None) -> EntryOut:
+    return EntryOut(
+        id=entry.id,
+        kind=entry.kind,
+        account_id=entry.account_id,
+        account_name=account,
+        to_account_id=entry.to_account_id,
+        to_account_name=to_account,
+        entry_date=entry.entry_date,
+        amount=entry.amount,
+        payee=entry.payee,
+        category_id=entry.category_id,
+        category_name=category,
+        note=entry.note,
+        source=entry.source,
+    )
+
+
+def find(db: Session, user_id: int, entry_id: int) -> AccountEntries:
+    entry = db.get(AccountEntries, entry_id)
+    if entry is None or entry.user_id != user_id:
+        raise NotFound("Transaction not found")
+    return entry
+
+
+def get_many(db: Session, user_id: int, ids: Iterable[int]) -> dict[int, EntryOut]:
+    rows = db.execute(ROWS.where(AccountEntries.user_id == user_id, AccountEntries.id.in_(list(ids))))
+    return {row[0].id: _out(*row) for row in rows}
+
+
+def _account(db: Session, user_id: int, account_id: int, before: tuple[int | None, ...]) -> Accounts:
+    """A closed account can't get new transactions, but its old ones can still be corrected."""
+    look = account_service.find if account_id in before else account_service.find_open
+    return look(db, user_id, account_id)
+
+
+def _fill(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) -> None:
+    before = (entry.account_id, entry.to_account_id)
+    _account(db, user_id, details.account_id, before)
+    if details.to_account_id is not None:
+        _account(db, user_id, details.to_account_id, before)
+    category_id = details.category_id
+    if category_id is not None:
+        category_service.find(db, user_id, category_id, details.kind)
+    elif "category_id" not in details.model_fields_set and details.kind != "TRANSFER":
+        category_id = (
+            category_service.suggester(db, user_id).suggest(details.kind, details.payee, details.note).category_id
+        )
+    for name in ("kind", "account_id", "to_account_id", "entry_date", "amount"):
+        setattr(entry, name, getattr(details, name))
+    entry.payee = details.payee or None
+    entry.payee_key = plain(details.payee) or None
+    entry.note = details.note or None
+    entry.category_id = category_id
+
+
+def _save(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) -> EntryOut:
+    _fill(db, user_id, entry, details)
+    db.add(entry)
+    db.flush()
+    if details.remember != "ONCE":
+        if entry.payee_key is None:
+            raise InvalidRequest("Enter a payee with letters or numbers, so it can be remembered")
+        category_service.remember(db, user_id, entry, details.remember)
+    db.commit()
+    return get_many(db, user_id, [entry.id])[entry.id]
+
+
+def add(db: Session, user_id: int, details: EntryIn) -> EntryOut:
+    return _save(db, user_id, AccountEntries(user_id=user_id, source=details.source), details)
+
+
+def change(db: Session, user_id: int, entry_id: int, details: EntryIn) -> EntryOut:
+    entry = find(db, user_id, entry_id)
+    if entry.kind == "CORRECTION":
+        raise InvalidRequest("A correction can't be edited. Delete it and correct the balance again.")
+    return _save(db, user_id, entry, details)
+
+
+def correct(db: Session, user_id: int, account_id: int, on: date, difference: Decimal) -> None:
+    """A visible line that brings the balance in step with the bank."""
+    db.add(AccountEntries(user_id=user_id, account_id=account_id, kind="CORRECTION", entry_date=on, amount=difference))
+    db.commit()
+
+
+def delete(db: Session, user_id: int, entry_id: int) -> None:
+    db.delete(find(db, user_id, entry_id))
+    db.commit()
+
+
+# ---------- Reading ----------
+
+
+def list_page(
+    db: Session,
+    user_id: int,
+    *,
+    kind: str | None = None,
+    account_id: int | None = None,
+    category_id: int | None = None,
+    uncategorised: bool = False,
+    q: str | None = None,
+    since: date | None = None,
+    until: date | None = None,
+    limit: int = 30,
+    offset: int = 0,
+) -> EntryPage:
+    conditions = [AccountEntries.user_id == user_id]
+    if kind is not None:
+        conditions.append(AccountEntries.kind == kind)
+    if account_id is not None:
+        conditions.append(or_(AccountEntries.account_id == account_id, AccountEntries.to_account_id == account_id))
+    if category_id is not None:
+        conditions.append(AccountEntries.category_id == category_id)
+    if uncategorised:
+        conditions += [AccountEntries.category_id.is_(None), AccountEntries.kind.in_(["EXPENSE", "INCOME"])]
+    if q and q.strip():
+        text = q.strip()
+        conditions.append(
+            or_(
+                AccountEntries.payee.icontains(text, autoescape=True),
+                AccountEntries.note.icontains(text, autoescape=True),
+                Categories.name.icontains(text, autoescape=True),
+            )
+        )
+    if since is not None:
+        conditions.append(AccountEntries.entry_date >= since)
+    if until is not None:
+        conditions.append(AccountEntries.entry_date <= until)
+    found = ROWS.where(*conditions)
+    total = db.scalar(select(func.count()).select_from(found.with_only_columns(AccountEntries.id).subquery()))
+    rows = db.execute(
+        found.order_by(AccountEntries.entry_date.desc(), AccountEntries.id.desc()).limit(limit).offset(offset)
+    )
+    return EntryPage(total=total, items=[_out(*row) for row in rows])
+
+
+def payees(db: Session, user_id: int, q: str, limit: int = 8) -> list[PayeeOut]:
+    """Past payees that fit what is being typed, the most used first."""
+    rows = db.execute(
+        select(func.max(AccountEntries.payee), func.count())
+        .where(
+            AccountEntries.user_id == user_id,
+            AccountEntries.payee_key.is_not(None),
+            AccountEntries.payee.icontains(q.strip(), autoescape=True),
+        )
+        .group_by(AccountEntries.payee_key)
+        .order_by(func.count().desc(), func.max(AccountEntries.id).desc())
+        .limit(limit)
+    )
+    return [PayeeOut(payee=payee, count=count) for payee, count in rows]
+
+
+def last_account(db: Session, user_id: int) -> int | None:
+    """The account of the newest transaction."""
+    return db.scalar(
+        select(AccountEntries.account_id)
+        .join(Accounts, Accounts.id == AccountEntries.account_id)
+        .where(AccountEntries.user_id == user_id, AccountEntries.kind != "CORRECTION", Accounts.closed_on.is_(None))
+        .order_by(AccountEntries.id.desc())
+        .limit(1)
+    )
+
+
+def movements(db: Session, user_id: int) -> list[AccountMovement]:
+    """Every entry as money into or out of an account. A transfer is one of each."""
+    result = []
+    for entry, account, to_account, category in db.execute(ROWS.where(AccountEntries.user_id == user_id)):
+
+        def move(account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry) -> None:
+            result.append(AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, str(entry.id), entry.id))
+
+        if entry.kind == "TRANSFER":
+            move(entry.account_id, -entry.amount, f"Transfer to {to_account}")
+            move(entry.to_account_id, entry.amount, f"Transfer from {account}")
+        elif entry.kind == "CORRECTION":
+            move(entry.account_id, entry.amount, "Balance correction")
+        else:
+            label = entry.payee or entry.note or category or entry.kind.capitalize()
+            move(entry.account_id, entry.amount if entry.kind == "INCOME" else -entry.amount, label)
+    return result

@@ -1,0 +1,94 @@
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+
+from app.schemas.entries import EntryOut
+from app.schemas.numbers import Rupees
+from app.schemas.transactions import not_in_future
+
+AccountType = Literal["SAVINGS", "SALARY", "CURRENT", "CREDIT_CARD", "WALLET", "CASH"]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+UpiId = Annotated[
+    str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[\w.\-]{2,60}@[A-Za-z0-9.]{2,30}$")
+]
+DayOfMonth = Annotated[int, Field(ge=1, le=31)]
+Balance = Annotated[Decimal, Field(max_digits=15, decimal_places=2)]
+
+
+class AccountIn(BaseModel):
+    """For a credit card, the opening balance is what was owed on that day."""
+
+    type: AccountType
+    name: Name
+    bank: Name | None = None
+    last4: Annotated[str, StringConstraints(pattern=r"^\d{4}$")] | None = None
+    upi_ids: list[UpiId] = Field(default=[], max_length=10)
+    opening_balance: Balance
+    opened_on: date
+    low_balance: Annotated[Balance, Field(ge=0)] | None = None
+    credit_limit: Annotated[Balance, Field(gt=0)] | None = None
+    statement_day: DayOfMonth | None = None
+    due_day: DayOfMonth | None = None
+
+    _date = field_validator("opened_on")(not_in_future)
+
+    @model_validator(mode="after")
+    def fits_the_type(self):
+        if self.type == "CREDIT_CARD":
+            self.low_balance = None
+        else:
+            self.credit_limit = self.statement_day = self.due_day = None
+        if self.type == "CASH":
+            self.bank = self.last4 = None
+            self.upi_ids = []
+        self.upi_ids = list(dict.fromkeys(self.upi_ids))
+        return self
+
+
+class AccountOut(BaseModel):
+    id: int
+    type: AccountType
+    name: str
+    bank: str | None
+    last4: str | None
+    upi_ids: list[str]
+    opening_balance: Rupees
+    opened_on: date
+    low_balance: Rupees | None
+    credit_limit: Rupees | None
+    statement_day: int | None
+    due_day: int | None
+    closed_on: date | None
+    balance: Rupees  # less than zero when it is owed
+    available: Rupees  # what can still be spent
+    next_due: date | None  # when the credit card bill is due next
+    is_low: bool
+    last_used: bool  # the account of the newest transaction, which forms start on
+
+
+class BalanceIn(BaseModel):
+    """What the bank says. For a credit card, what is owed."""
+
+    balance: Balance
+
+
+class StatementLine(BaseModel):
+    on: date
+    amount: Rupees  # into the account, or out of it when less than zero
+    balance: Rupees
+    label: str
+    source: str
+    ref: str
+    entry: EntryOut | None = None
+
+
+class StatementPage(BaseModel):
+    total: int
+    items: list[StatementLine]
+
+
+class BalancePoint(BaseModel):
+    date: date
+    balance: float

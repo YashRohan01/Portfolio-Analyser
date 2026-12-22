@@ -1,8 +1,14 @@
-"""Slows down password guessing. Counts live in memory, which suits a single server process."""
+"""Slows down password guessing, and spaces out what one user can add.
 
+Counts live in memory, which suits a single server process.
+"""
+
+import math
 import threading
 import time
 from collections import defaultdict, deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from app.core.errors import TooManyAttempts
 
@@ -39,4 +45,48 @@ class RateLimiter:
                 self._failures.pop(key, None)
 
 
+class Throttle:
+    """One action per user every few seconds."""
+
+    def __init__(self, seconds: float, what: str):
+        self.seconds = seconds
+        self.what = what
+        self._last: dict[int, float] = {}
+        self._lock = threading.Lock()
+
+    def take(self, user_id: int) -> float:
+        """Use the user's turn, or refuse and say how long to wait."""
+        with self._lock:
+            now = time.monotonic()
+            left = self._last.get(user_id, -math.inf) + self.seconds - now
+            if left > 0:
+                wait = math.ceil(left)
+                raise TooManyAttempts(
+                    f"You can {self.what} once every {self.seconds:g} seconds. "
+                    f"Ready in {wait} {'second' if wait == 1 else 'seconds'}.",
+                    retry_after=wait,
+                )
+            self._last[user_id] = now
+            return now
+
+    @contextmanager
+    def turn(self, user_id: int) -> Iterator[None]:
+        """Like take, but the turn is given back if nothing was saved, so a mistake can be fixed at once."""
+        taken = self.take(user_id)
+        try:
+            yield
+        except Exception:
+            with self._lock:
+                if self._last.get(user_id) == taken:
+                    del self._last[user_id]
+            raise
+
+    def reset(self) -> None:
+        with self._lock:
+            self._last.clear()
+
+
+ENTRY_SECONDS = 5
+
+entry_throttle = Throttle(ENTRY_SECONDS, "add a transaction")
 login_limiter = RateLimiter(max_failures=5, window_seconds=15 * 60)

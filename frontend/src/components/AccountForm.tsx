@@ -1,0 +1,161 @@
+import { useState } from "react";
+import { type Account, type AccountType, accountsApi } from "../api/accounts";
+import { ACCOUNT_TYPES } from "../lib/accounts";
+import { today } from "../lib/format";
+import { useSave } from "../lib/useSave";
+import { Button, Dialog, ErrorNote, Field } from "./ui";
+
+type Values = Record<"name" | "bank" | "last4" | "upi" | "balance" | "opened" | "low" | "limit" | "statement" | "due", string>;
+
+const plain = (value: string | number | null | undefined) => (value === null || value === undefined ? "" : String(Number(value)));
+
+const startValues = (account?: Account): Values => ({
+  name: account?.name ?? "",
+  bank: account?.bank ?? "",
+  last4: account?.last4 ?? "",
+  upi: account?.upi_ids.join(", ") ?? "",
+  balance: plain(account?.opening_balance),
+  opened: account?.opened_on ?? today(),
+  low: plain(account?.low_balance),
+  limit: plain(account?.credit_limit),
+  statement: plain(account?.statement_day),
+  due: plain(account?.due_day),
+});
+
+export function AccountForm({ existing, onClose }: { existing?: Account; onClose: () => void }) {
+  const [type, setType] = useState<AccountType>(existing?.type ?? "SAVINGS");
+  const [values, setValues] = useState(() => startValues(existing));
+  const isCard = type === "CREDIT_CARD";
+  const isCash = type === "CASH";
+  const save = useSave<void, Account>(
+    () =>
+      accountsApi.save(existing?.id ?? null, {
+        type,
+        name: values.name,
+        bank: values.bank || null,
+        last4: values.last4 || null,
+        upi_ids: values.upi.split(/[\s,]+/).filter(Boolean),
+        opening_balance: values.balance,
+        opened_on: values.opened,
+        low_balance: values.low || null,
+        credit_limit: values.limit || null,
+        statement_day: Number(values.statement) || null,
+        due_day: Number(values.due) || null,
+      }),
+    onClose,
+    existing ? "Account changed" : "Account added",
+  );
+  const types = ACCOUNT_TYPES.filter((item) => !existing || (existing.type === "CREDIT_CARD") === (item.value === "CREDIT_CARD"));
+
+  const input = (name: keyof Values, label: string, hint?: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <Field label={label} hint={hint}>
+      {(field) => (
+        <input
+          {...field}
+          type="text"
+          maxLength={60}
+          {...props}
+          value={values[name]}
+          onChange={(event) => setValues({ ...values, [name]: event.target.value })}
+        />
+      )}
+    </Field>
+  );
+  const money = { type: "number", inputMode: "decimal", step: "0.01" } as const;
+  const day = { type: "number", inputMode: "numeric", min: 1, max: 31 } as const;
+
+  return (
+    <Dialog title={existing ? `Edit ${existing.name}` : "Add account"} onClose={onClose} steady>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <div className="field-row">
+          <Field label="Type">
+            {(field) => (
+              <select {...field} value={type} onChange={(event) => setType(event.target.value as AccountType)}>
+                {types.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {input("name", "Name", "What you call it, such as HDFC", { required: true })}
+        </div>
+        {!isCash && (
+          <>
+            <div className="field-row">
+              {input("bank", type === "WALLET" ? "App (optional)" : "Bank (optional)")}
+              {input("last4", "Last 4 digits (optional)", undefined, { inputMode: "numeric", pattern: "\\d{4}", maxLength: 4, title: "Four digits" })}
+            </div>
+            {input("upi", "UPI IDs (optional)", "Such as name@okhdfcbank. Separate several with commas", { maxLength: 500 })}
+          </>
+        )}
+        <div className="field-row">
+          {input("balance", isCard ? "Amount owed (₹)" : "Balance (₹)", isCard ? "On the starting date. 0 if nothing" : "At the start of the starting date", {
+            ...money,
+            required: true,
+          })}
+          {input("opened", "Starting date", "Later transactions change the balance, earlier ones don't", { type: "date", max: today(), required: true })}
+        </div>
+        {isCard ? (
+          <>
+            {input("limit", "Credit limit (₹, optional)", "Used to warn you before you go over it", { ...money, min: "0.01" })}
+            <div className="field-row">
+              {input("statement", "Statement day (optional)", "Day of the month", day)}
+              {input("due", "Due day (optional)", "Day of the month the bill is due", day)}
+            </div>
+          </>
+        ) : (
+          input("low", "Warn below (₹, optional)", "You see a note when the balance is under this", { ...money, min: "0" })
+        )}
+        <ErrorNote error={save.error} />
+        <Button type="submit" kind="primary" disabled={save.isPending}>
+          {existing ? "Save changes" : "Save account"}
+        </Button>
+      </form>
+    </Dialog>
+  );
+}
+
+/** The user types what the bank shows, and the difference is added as a visible correction. */
+export function BalanceForm({ account, onClose }: { account: Account; onClose: () => void }) {
+  const isCard = account.type === "CREDIT_CARD";
+  const [balance, setBalance] = useState("");
+  const save = useSave<void, Account>(() => accountsApi.correct(account.id, balance), onClose, "Balance corrected");
+  return (
+    <Dialog title={`Correct ${account.name}`} onClose={onClose} narrow>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <Field
+          label={isCard ? "Amount owed today (₹)" : "Balance today (₹)"}
+          hint="As your bank shows it. The difference is added as a correction that you can see and delete"
+        >
+          {(field) => (
+            <input
+              {...field}
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              required
+              value={balance}
+              onChange={(event) => setBalance(event.target.value)}
+            />
+          )}
+        </Field>
+        <ErrorNote error={save.error} />
+        <Button type="submit" kind="primary" disabled={save.isPending}>
+          Correct balance
+        </Button>
+      </form>
+    </Dialog>
+  );
+}

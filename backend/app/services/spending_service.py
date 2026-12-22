@@ -1,0 +1,155 @@
+"""Where the money went in a period, next to the period before it. Transfers and investments are not spending."""
+
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import Decimal
+
+from dateutil.relativedelta import relativedelta
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import InvalidRequest
+from app.models import AccountEntries, Accounts, Categories
+from app.schemas.entries import SpendingOut, SpendingPart, SpendingPoint
+from app.utils.dates import today
+
+ZERO = Decimal(0)
+DAY = timedelta(days=1)
+
+
+def _before(since: date, until: date) -> tuple[date, date]:
+    """A period that starts on the first of a month is compared with the same days of the months before."""
+    if since.day == 1:
+        months = (until.year - since.year) * 12 + until.month - since.month + 1
+        is_whole = (until + DAY).day == 1
+        end = since - DAY if is_whole else min(until - relativedelta(months=months), since - DAY)
+        return since - relativedelta(months=months), end
+    length = until - since + DAY
+    return since - length, since - DAY
+
+
+def _step(since: date, until: date) -> str:
+    days = (until - since).days
+    return "DAY" if days <= 45 else "WEEK" if days <= 200 else "MONTH"
+
+
+def _bar(day: date, step: str, since: date) -> date:
+    """The first day of the bar a day belongs to."""
+    if step == "WEEK":
+        day -= timedelta(days=day.weekday())
+    elif step == "MONTH":
+        day = day.replace(day=1)
+    return max(day, since)
+
+
+def _points(spent: dict[date, Decimal], since: date, until: date, step: str) -> list[SpendingPoint]:
+    bars: dict[date, Decimal] = {}
+    day = since
+    while day <= until:
+        bar = _bar(day, step, since)
+        bars[bar] = bars.get(bar, ZERO) + spent.get(day, ZERO)
+        day += DAY
+    return [SpendingPoint(date=bar, amount=float(amount)) for bar, amount in bars.items()]
+
+
+def _parts(now: dict, then: dict, names: dict, total: Decimal) -> list[SpendingPart]:
+    parts = [
+        SpendingPart(
+            ref=key if isinstance(key, int) else None,
+            name=names[key],
+            amount=now.get(key, ZERO),
+            share=float(now.get(key, ZERO) / total) if total else 0,
+            previous=then.get(key, ZERO),
+        )
+        for key in {**now, **then}
+    ]
+    return sorted(parts, key=lambda part: (-part.amount, -part.previous, part.name))
+
+
+def _largest(parts: list[SpendingPart], top: int = 10) -> list[SpendingPart]:
+    """The largest parts, and the rest as one."""
+    if len(parts) <= top + 1:
+        return parts
+    rest = parts[top:]
+    other = SpendingPart(
+        ref=None,
+        name=f"{len(rest)} others",
+        amount=sum((part.amount for part in rest), ZERO),
+        share=sum(part.share for part in rest),
+        previous=sum((part.previous for part in rest), ZERO),
+    )
+    return [*parts[:top], other]
+
+
+def report(
+    db: Session, user_id: int, since: date | None = None, until: date | None = None, account_id: int | None = None
+) -> SpendingOut:
+    until = min(until or today(), today())
+    since = since or until.replace(day=1)
+    if since > until:
+        raise InvalidRequest("The first day of the period is after the last one")
+    if (until - since).days > 366 * 30:
+        raise InvalidRequest("Pick a shorter period")
+    before = _before(since, until)
+    query = (
+        select(AccountEntries, Accounts.name, Categories.name)
+        .join(Accounts, Accounts.id == AccountEntries.account_id)
+        .outerjoin(Categories, Categories.id == AccountEntries.category_id)
+        .where(
+            AccountEntries.user_id == user_id,
+            AccountEntries.kind == "EXPENSE",
+            AccountEntries.entry_date.between(before[0], until),
+        )
+    )
+    if account_id is not None:
+        query = query.where(AccountEntries.account_id == account_id)
+
+    now: dict[str, dict] = defaultdict(lambda: defaultdict(Decimal))
+    then: dict[str, dict] = defaultdict(lambda: defaultdict(Decimal))
+    names: dict = {None: "Without a category", "": "No payee"}
+    accounts: dict[int, str] = {}
+    count = 0
+    for entry, account, category in db.execute(query):
+        if entry.entry_date >= since:
+            side, count = now, count + 1
+        elif entry.entry_date <= before[1]:
+            side = then
+        else:
+            continue
+        payee = entry.payee_key or ""
+        names[entry.category_id] = category or names[None]
+        names[payee] = entry.payee or names[""]
+        accounts[entry.account_id] = account
+        for group, key in (
+            ("day", entry.entry_date),
+            ("category", entry.category_id),
+            ("payee", payee),
+            ("account", entry.account_id),
+        ):
+            side[group][key] += entry.amount
+    total, previous = sum(now["day"].values(), ZERO), sum(then["day"].values(), ZERO)
+    step = _step(since, until)
+    return SpendingOut(
+        since=since,
+        until=until,
+        previous_since=before[0],
+        previous_until=before[1],
+        total=total,
+        previous=previous,
+        count=count,
+        step=step,
+        points=_points(now["day"], since, until, step),
+        by_category=_parts(now["category"], then["category"], names, total),
+        by_payee=_largest(_parts(now["payee"], then["payee"], names, total)),
+        by_account=_parts(now["account"], then["account"], accounts, total),
+    )
+
+
+def total(db: Session, user_id: int, kind: str, since: date, until: date) -> Decimal:
+    """All expenses or all income of a period."""
+    query = select(func.sum(AccountEntries.amount)).where(
+        AccountEntries.user_id == user_id,
+        AccountEntries.kind == kind,
+        AccountEntries.entry_date.between(since, until),
+    )
+    return db.scalar(query) or ZERO

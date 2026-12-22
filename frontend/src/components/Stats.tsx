@@ -35,7 +35,7 @@ export function Stats({ summary }: { summary: Summary }) {
 
 type StatProps = { icon: LucideIcon; name: string; value: string; color?: string; children: ReactNode };
 
-function Stat({ icon: Icon, name, value, color = "", children }: StatProps) {
+export function Stat({ icon: Icon, name, value, color = "", children }: StatProps) {
   return (
     <div className="card stat">
       <span className="stat-icon">

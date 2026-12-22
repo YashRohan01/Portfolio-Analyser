@@ -31,6 +31,10 @@ class Conflict(AppError):
 class TooManyAttempts(AppError):
     status_code = 429
 
+    def __init__(self, message: str, retry_after: int | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after  # seconds
+
 
 class SourceUnavailable(AppError):
     """An outside service, such as mfapi.in, did not answer."""
