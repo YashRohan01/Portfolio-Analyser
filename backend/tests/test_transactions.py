@@ -161,3 +161,29 @@ def test_two_sales_at_the_same_moment_cannot_spend_the_same_units(api, db):
         statuses = list(pool.map(lambda _: api.post("/transactions", json=sale).status_code, range(4)))
     assert sorted(statuses) == [201, 409, 409, 409]
     assert holding(db)[0] == 40
+
+
+# ---------- A price of your own ----------
+
+
+def test_a_custom_price_replaces_the_nav(api, db):
+    added = api.post("/transactions", json={**body(), "nav": "12.5"}).json()
+    assert (added["nav"], added["units"], added["nav_is_custom"]) == ("12.500000", "80.000000", True)
+    assert holding(db) == (D(80), D(1000), D("12.5"))
+
+
+def test_a_custom_price_works_where_no_nav_exists(api):
+    assert api.post("/transactions", json=body(on="2018-01-01")).status_code == 422
+    added = api.post("/transactions", json={**body(on="2018-01-01"), "nav": "8"}).json()
+    assert (added["nav_date"], added["units"]) == ("2018-01-01", "125.000000")
+
+
+def test_leaving_the_price_out_later_goes_back_to_the_nav(api):
+    added = api.post("/transactions", json={**body(), "nav": "12.5"}).json()
+    changed = api.put(f"/transactions/{added['id']}", json=body()).json()
+    assert (changed["nav"], changed["units"], changed["nav_is_custom"]) == ("10.000000", "100.000000", False)
+
+
+@pytest.mark.parametrize("nav", ["0", "-5"])
+def test_a_price_must_be_positive(api, nav):
+    assert api.post("/transactions", json={**body(), "nav": nav}).status_code == 422

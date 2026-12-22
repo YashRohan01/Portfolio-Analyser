@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import type { Holding } from "../api/portfolio";
@@ -50,9 +50,9 @@ test("filters by name and by category", async () => {
   await userEvent.selectOptions(screen.getByLabelText("Category"), "Mid Cap Fund");
   expect(names()).toEqual(["Alpha", "Gamma"]);
   await userEvent.type(screen.getByLabelText("Filter by name"), "gam");
-  expect(names()).toEqual(["Gamma"]);
+  await waitFor(() => expect(names()).toEqual(["Gamma"]));
   await userEvent.type(screen.getByLabelText("Filter by name"), "zzz");
-  expect(screen.getByText("Nothing matches that filter.")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing matches that filter.")).toBeInTheDocument();
 });
 
 test("puts a holding on the graph", async () => {

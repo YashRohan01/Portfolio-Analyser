@@ -60,3 +60,33 @@ def test_wording():
 def test_unknown_unit():
     with pytest.raises(ValueError):
         occurrence(date(2024, 1, 1), 1, "FORTNIGHT", 1)
+
+
+def on_weekday(start, repeat_on, until, count=1):
+    pairs = occurrences(date.fromisoformat(start), count, "MONTH", date.fromisoformat(until), repeat_on=repeat_on)
+    return [day.isoformat() for _, day in pairs]
+
+
+def test_every_fourth_friday():
+    days = on_weekday("2024-01-26", "SAME_WEEKDAY", "2024-05-31")
+    assert days == ["2024-01-26", "2024-02-23", "2024-03-22", "2024-04-26", "2024-05-24"]
+
+
+def test_every_last_friday_differs_from_the_fourth():
+    days = on_weekday("2024-01-26", "LAST_WEEKDAY", "2024-05-31")
+    assert days == ["2024-01-26", "2024-02-23", "2024-03-29", "2024-04-26", "2024-05-31"]
+
+
+def test_a_fifth_weekday_becomes_the_last_one():
+    assert on_weekday("2024-01-31", "SAME_WEEKDAY", "2024-03-31") == ["2024-01-31", "2024-02-28", "2024-03-27"]
+
+
+def test_first_weekday_every_two_months_over_a_new_year():
+    assert on_weekday("2023-11-06", "SAME_WEEKDAY", "2024-03-31", count=2) == ["2023-11-06", "2024-01-01", "2024-03-04"]
+
+
+def test_weekday_rules_in_words():
+    friday = date(2024, 1, 26)
+    assert describe(1, "MONTH", friday, "SAME_WEEKDAY") == "Every month on the fourth Friday"
+    assert describe(2, "MONTH", friday, "LAST_WEEKDAY") == "Every 2 months on the last Friday"
+    assert describe(1, "MONTH", friday) == "Every month"

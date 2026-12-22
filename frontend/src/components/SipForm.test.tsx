@@ -47,31 +47,59 @@ async function reachDates(answers = {}) {
   await userEvent.click(await screen.findByText("Alpha Fund"));
   await userEvent.type(screen.getByLabelText("Amount each time (₹)"), "1000");
   fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2021-01-05" } });
-  await userEvent.selectOptions(screen.getByLabelText("Number"), "2");
-  await userEvent.selectOptions(screen.getByLabelText("Period"), "weeks");
+  await userEvent.click(screen.getByLabelText("Recurrence"));
+  await userEvent.selectOptions(screen.getByLabelText("Repeat"), "Repeat weekly");
+  fireEvent.change(screen.getByLabelText("Number of weeks"), { target: { value: "2" } });
+  await userEvent.click(screen.getByRole("button", { name: "OK" }));
+  expect(screen.getByLabelText("Recurrence")).toHaveTextContent("Every 2 weeks, forever");
   await userEvent.click(screen.getByRole("button", { name: "Show purchase dates" }));
   return { sent, closed };
 }
 
-test("frequency is a number and a period, with no bi-weekly choice", () => {
-  fakeApi({});
-  show(<SipForm onClose={vi.fn()} />);
-  const options = within(screen.getByLabelText("Period")).getAllByRole("option");
-  expect(options.map((option) => option.textContent)).toEqual(["day", "week", "month", "year"]);
+test("the recurrence offers the weekday of the first purchase, and has no bi-weekly choice", async () => {
+  const sent = fakeApi({ "POST /sips/preview": PREVIEW });
+  show(<SipForm start={{ fund: FUND, amount: "500", date: "2025-02-28", nav: null, units: null }} onClose={vi.fn()} />);
+  await userEvent.click(screen.getByLabelText("Recurrence"));
+  const options = within(screen.getByLabelText("Repeat")).getAllByRole("option");
+  expect(options.map((option) => option.textContent)).toEqual(["Repeat daily", "Repeat weekly", "Repeat monthly", "Repeat yearly"]);
+  expect(screen.getByLabelText("on the same day each month")).toBeChecked();
+  expect(screen.getByLabelText("on every last Friday")).toBeInTheDocument();
+  await userEvent.click(screen.getByLabelText("on every fourth Friday"));
+  await userEvent.selectOptions(screen.getByLabelText("Ends"), "For a number of times");
+  await userEvent.click(screen.getByRole("button", { name: "OK" }));
+  await userEvent.click(screen.getByRole("button", { name: "Show purchase dates" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /sips/preview")?.body).toMatchObject({
+      interval_unit: "MONTH",
+      interval_count: 1,
+      repeat_on: "SAME_WEEKDAY",
+      installment_count: 12,
+    }),
+  );
 });
 
-test("shows every date, lets each be switched off or moved, and only then creates the SIP", async () => {
+test("cancelling the recurrence keeps the old one", async () => {
+  fakeApi({});
+  show(<SipForm onClose={vi.fn()} />);
+  await userEvent.click(screen.getByLabelText("Recurrence"));
+  await userEvent.selectOptions(screen.getByLabelText("Repeat"), "Repeat daily");
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByLabelText("Recurrence")).toHaveTextContent("Every month, forever");
+});
+
+test("shows every date, lets each be skipped or moved, and only then creates the SIP", async () => {
   const { sent, closed } = await reachDates();
-  expect(await screen.findByText("3 of 3 dates selected.")).toBeInTheDocument();
+  expect(await screen.findByText("3 of 3 purchases included.")).toBeInTheDocument();
   expect(sent.find((item) => item.call === "POST /sips/preview")?.body).toMatchObject({
     interval_count: 2,
     interval_unit: "WEEK",
+    repeat_on: "SAME_DAY",
     end_date: null,
   });
   expect(sent.some((item) => item.call === "POST /sips")).toBe(false);
 
-  await userEvent.click(screen.getByLabelText("Buy on 19 Jan 2021"));
-  expect(screen.getByText("2 of 3 dates selected.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Skip 19 Jan 2021" }));
+  expect(screen.getByText("2 of 3 purchases included.")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Date of purchase 3"), { target: { value: "2021-02-06" } });
   expect(await screen.findByText("NAV of 8 Feb 2021")).toBeInTheDocument();
 
@@ -84,11 +112,60 @@ test("shows every date, lets each be switched off or moved, and only then create
   ]);
 });
 
-test("warns about a repeated date and needs at least one date", async () => {
+test("amount, price and units of one purchase can be typed", async () => {
+  const { sent } = await reachDates();
+  const type = async (label: string, value: string) => {
+    const box = await screen.findByLabelText(label);
+    await userEvent.clear(box);
+    await userEvent.type(box, `${value}{Enter}`);
+  };
+  await type("Amount of purchase 1", "2000");
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(200);
+  await type("Price of purchase 1", "8");
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(250);
+  expect(screen.getByText("Your own price")).toBeInTheDocument();
+  await type("Units of purchase 2", "99.5");
+  expect(sent.some((item) => item.call === "POST /sips")).toBe(false); // Enter in a box doesn't send the form
+
+  await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /sips")?.body.dates).toEqual([
+      { sequence: 0, date: "2021-01-05", selected: true, amount: "2000", nav: "8" },
+      { sequence: 1, date: "2021-01-19", selected: true, units: "99.5" },
+      { sequence: 2, date: "2021-02-02", selected: true },
+    ]),
+  );
+});
+
+test("several purchases change together", async () => {
+  const { sent } = await reachDates();
+  expect(await screen.findByLabelText("New amount for selected")).toBeDisabled();
+  await userEvent.click(screen.getByLabelText("Select 5 Jan 2021"));
+  const shift = userEvent.setup();
+  await shift.keyboard("{Shift>}");
+  await shift.click(screen.getByLabelText("Select 2 Feb 2021"));
+  await shift.keyboard("{/Shift}");
+  expect(screen.getByText("3 selected")).toBeInTheDocument();
+  await userEvent.click(screen.getByLabelText("Select 19 Jan 2021"));
+  await userEvent.type(screen.getByLabelText("New amount for selected"), "750{Enter}");
+  await userEvent.type(screen.getByLabelText("New price for selected"), "12.5");
+  await userEvent.click(screen.getByRole("button", { name: "Set price" }));
+  await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /sips")?.body.dates).toEqual([
+      { sequence: 0, date: "2021-01-05", selected: true, amount: "750", nav: "12.5" },
+      { sequence: 1, date: "2021-01-19", selected: true },
+      { sequence: 2, date: "2021-02-02", selected: true, amount: "750", nav: "12.5" },
+    ]),
+  );
+});
+
+test("warns about a repeated date and needs at least one purchase", async () => {
   await reachDates();
   fireEvent.change(await screen.findByLabelText("Date of purchase 3"), { target: { value: "2021-01-19" } });
   expect(screen.getAllByText("Same date twice. Change one of them.")).toHaveLength(2);
-  await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  await userEvent.click(screen.getByLabelText("Select all"));
+  await userEvent.click(screen.getByRole("button", { name: "Skip" }));
   expect(screen.getByRole("button", { name: "Create SIP" })).toBeDisabled();
 });
 
@@ -96,9 +173,9 @@ test("a refused SIP keeps the edited dates on screen", async () => {
   const { closed } = await reachDates({
     "POST /sips": () => new Response(JSON.stringify({ detail: "Two purchases share a date" }), { status: 422 }),
   });
-  await userEvent.click(await screen.findByLabelText("Buy on 19 Jan 2021"));
+  await userEvent.click(await screen.findByRole("button", { name: "Skip 19 Jan 2021" }));
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   expect(await screen.findByText("Two purchases share a date")).toBeInTheDocument();
-  expect(screen.getByText("2 of 3 dates selected.")).toBeInTheDocument();
+  expect(screen.getByText("2 of 3 purchases included.")).toBeInTheDocument();
   expect(closed).not.toHaveBeenCalled();
 });

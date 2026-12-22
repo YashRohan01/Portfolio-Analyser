@@ -69,7 +69,7 @@ test("narrows the types, fills in the official rate and saves the answers", asyn
   const closed = vi.fn();
   show(<AssetForm onClose={closed} />);
   await userEvent.type(await screen.findByLabelText("What do you own?"), "savings");
-  expect(screen.queryByText("Gold coin or bar")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Gold coin or bar")).not.toBeInTheDocument());
   await userEvent.click(screen.getByRole("button", { name: /National Savings/ }));
 
   await userEvent.type(screen.getByLabelText("Amount deposited (₹)"), "10000");

@@ -6,6 +6,7 @@ Fund 200: 20 units bought at 50, worth 40 today.
 
 import pytest
 
+from app.services import insight_service
 from app.services.benchmark_service import BENCHMARKS
 from tests.helpers import write_navs
 
@@ -163,7 +164,7 @@ def test_empty_portfolio(api):
     assert get(api, "summary")["total"]["yearly_return"] is None
     assert get(api, "holdings") == []
     assert get(api, "allocation") == {"slices": []}
-    assert get(api, "timeline", benchmark="NIFTY50") == {"points": [], "benchmarks": []}
+    assert get(api, "timeline", benchmark="NIFTY50") == {"points": [], "benchmarks": [], "period": None}
     assert get(api, "timeline/by-holding") == []
 
 
@@ -195,3 +196,43 @@ def test_unknown_names_are_refused(api, two_funds):
 
 def test_benchmark_list(api):
     assert [item["key"] for item in get(api, "benchmarks")] == list(BENCHMARKS)
+
+
+# ---------- One period of the graph ----------
+
+
+def test_a_period_separates_the_gain_from_the_money_added(api, two_funds):
+    whole = get(api, "timeline")["period"]
+    assert (whole["start_value"], whole["added"], whole["gain"]) == ("0.00", "1200.00", "1400.00")
+    # Alpha goes from 60 x 20 to 60 x 30 with nothing added; Beta falls from 1000 to 800.
+    later = get(api, "timeline", since="2021-06-01")["period"]
+    assert (later["start_value"], later["added"], later["end_value"]) == ("2200.00", "0.00", "2600.00")
+    assert (later["gain"], later["gain_ratio"]) == ("400.00", "0.181818")
+
+
+def test_a_period_can_end_in_the_past(api, two_funds):
+    result = get(api, "timeline", since="2019-02-01", until="2020-12-31")
+    assert (result["points"][0]["date"], result["points"][-1]["date"]) == ("2019-02-01", "2020-12-31")
+    assert result["period"]["end_value"] == "2000.00"  # before the sale and before today's prices
+    lines = get(api, "timeline/by-holding", until="2020-12-31")
+    assert lines[0]["points"][-1]["date"] == "2020-12-31"
+
+
+def test_periods_without_data_or_the_wrong_way_round(api, two_funds):
+    assert get(api, "timeline", until="2018-01-01")["points"] == []
+    response = api.get("/portfolio/timeline", params={"since": "2023-01-01", "until": "2022-01-01"})
+    assert response.status_code == 422
+
+
+def test_the_index_is_compared_on_the_last_day_of_the_period(api, two_funds, make_fund):
+    code = BENCHMARKS["NIFTY50"].scheme_codes[0]
+    write_navs(code, {"2019-01-31": "10", "2020-12-31": "20", "2024-01-31": "100"})
+    [index] = get(api, "timeline", benchmark="NIFTY50", until="2020-12-31")["benchmarks"]
+    assert index["value"] == "4000.00"
+
+
+def test_only_active_equity_funds_are_held_against_an_index():
+    assert insight_service._index_for("Equity Scheme - Small Cap Fund") == "SMALLCAP250"
+    assert insight_service._index_for("Equity Scheme - Flexi Cap Fund") == "NIFTY500"
+    assert insight_service._index_for("Other Scheme - Index Funds") is None
+    assert insight_service._index_for("Debt Scheme - Liquid Fund") is None

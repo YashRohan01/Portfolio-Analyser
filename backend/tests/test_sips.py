@@ -430,7 +430,7 @@ def test_graphs_of_all_sips_together(api):
 
 def test_sip_graph_without_purchases(api):
     sip = create(api, start_date="2024-02-10")
-    empty = {"points": [], "benchmarks": []}
+    empty = {"points": [], "benchmarks": [], "period": None}
     assert api.get("/portfolio/sips/timeline", params={"sip_id": sip["id"]}).json() == empty
 
 
@@ -449,3 +449,140 @@ def test_users_never_see_or_touch_each_others_sips(api, other_api):
         other_api.patch(f"/sips/{mine['id']}/installments/{sip['installments'][0]['id']}", json={}).status_code == 404
     )
     assert [row["id"] for row in api.get("/sips").json()] == [sip["id"]]
+
+
+# ---------- Own figures, many at once, and weekdays ----------
+
+
+def change_many(api, sip, days, expected=200, **body):
+    ids = [item["id"] for item in sip["installments"] if item["date"] in days]
+    response = api.patch(f"/sips/{sip['id']}/installments", json={"ids": ids, **body})
+    assert response.status_code == expected, response.text
+    return response.json()
+
+
+def row(sip, day):
+    [item] = [item for item in sip["installments"] if item["date"] == day]
+    return item
+
+
+def test_every_field_of_a_date_can_be_set_before_creating(api, db):
+    def edit(dates):
+        dates[0].update(amount="2000", nav="8")
+        dates[1].update(units="99.5")
+        dates[4].update(amount="1500", nav="11")  # still to come
+
+    sip = create(api, edit)
+    first, second, upcoming = (row(sip, day) for day in ("2023-11-10", "2023-12-10", "2024-03-10"))
+    assert (first["amount"], first["nav"], first["units"], first["nav_is_custom"]) == (
+        "2000.00",
+        "8.000000",
+        "250.000000",
+        True,
+    )
+    assert (second["nav"], second["units"], second["units_are_custom"]) == ("10.000000", "99.500000", True)
+    assert (upcoming["amount"], upcoming["nav"], upcoming["status"]) == ("1500.00", "11.000000", "SCHEDULED")
+
+
+def test_an_upcoming_custom_price_is_used_on_its_day(api, db, set_today):
+    sip = create(api, lambda dates: dates[3].update(nav="12.5"))
+    set_today(date(2024, 2, 12))
+    sip_service.run_all(db)
+    bought = row(api.get(f"/sips/{sip['id']}").json(), "2024-02-10")
+    assert (bought["status"], bought["nav"], bought["units"]) == ("POSTED", "12.500000", "80.000000")
+
+
+def test_a_custom_price_allows_a_date_before_the_first_nav(api):
+    def edit(dates):
+        dates[0].update(date="2022-06-01", nav="5")
+
+    assert row(create(api, edit), "2022-06-01")["units"] == "200.000000"
+
+
+def test_many_amounts_change_in_one_go(api, db):
+    sip = create(api)
+    changed = change_many(api, sip, ["2023-11-10", "2023-12-10", "2024-03-10"], amount="2500")
+    assert [item["amount"] for item in changed["installments"]] == [
+        "2500.00",
+        "2500.00",
+        "1000.00",
+        "1000.00",
+        "2500.00",
+        "1000.00",
+    ]
+    assert units_held(db) == 600
+    assert db.scalar(select(func.count(Transactions.id))) == 3
+
+
+def test_many_can_be_skipped_and_repriced(api, db):
+    sip = create(api)
+    past = ["2023-11-10", "2023-12-10"]
+    assert units_held(db) == 300
+    change_many(api, sip, past, nav="20")
+    assert units_held(db) == 200
+    change_many(api, sip, past, nav=None)
+    assert units_held(db) == 300
+    change_many(api, sip, past, skipped=True)
+    assert units_held(db) == 100
+
+
+def test_a_bulk_change_that_fails_changes_nothing(api, db):
+    sip = create(api)
+    sale = {"scheme_code": 100, "txn_type": "SELL", "txn_date": "2024-01-15", "units": "300"}
+    assert api.post("/transactions", json=sale).status_code == 201
+    change_many(api, sip, ["2023-11-10", "2023-12-10"], expected=409, amount="500")
+    assert row(api.get(f"/sips/{sip['id']}").json(), "2023-11-10")["amount"] == "1000.00"
+
+
+def test_bulk_changes_stay_within_one_sip_and_one_user(api, other_api):
+    first, second = create(api), create(api)
+    foreign = [first["installments"][0]["id"], second["installments"][0]["id"]]
+    assert api.patch(f"/sips/{first['id']}/installments", json={"ids": foreign, "amount": "5"}).status_code == 404
+    ids = foreign[:1]
+    assert other_api.patch(f"/sips/{first['id']}/installments", json={"ids": ids, "amount": "5"}).status_code == 404
+
+
+def test_repricing_a_past_purchase_keeps_its_old_amount(api):
+    sip = create(api)
+    patch(api, sip, amount="3000")
+    changed = change_many(api, sip, ["2023-11-10"], nav="20")
+    assert (row(changed, "2023-11-10")["amount"], row(changed, "2023-11-10")["units"]) == ("1000.00", "50.000000")
+
+
+def test_an_edit_on_the_transactions_page_survives_a_later_change(api):
+    sip = create(api)
+    txn = row(sip, "2023-11-10")["transaction_id"]
+    edit = {"scheme_code": 100, "txn_type": "BUY", "txn_date": "2023-11-14", "amount": "1200", "nav": "12"}
+    assert api.put(f"/transactions/{txn}", json=edit).status_code == 200
+    changed = change_many(api, api.get(f"/sips/{sip['id']}").json(), ["2023-11-14"], amount="2400")
+    moved = row(changed, "2023-11-14")
+    assert (moved["nav"], moved["units"]) == ("12.000000", "200.000000")
+
+
+def test_a_stopped_sip_still_lets_its_purchases_be_corrected(api):
+    sip = create(api)
+    stopped = patch(api, sip, status="STOPPED")
+    assert row(change_many(api, stopped, ["2023-11-10"], amount="1100"), "2023-11-10")["units"] == "110.000000"
+    change_many(api, stopped, ["2024-03-10"], expected=409, amount="1100")
+
+
+def test_a_sip_on_every_fourth_friday(api, db, set_today):
+    sip = create(api, start_date="2023-11-24", end_date=None, repeat_on="SAME_WEEKDAY")
+    assert (sip["frequency"], sip["repeat_on"]) == ("Every month on the fourth Friday", "SAME_WEEKDAY")
+    assert [item["date"] for item in sip["installments"]][:4] == [
+        "2023-11-24",
+        "2023-12-22",
+        "2024-01-26",
+        "2024-02-23",
+    ]
+    set_today(date(2024, 6, 30))
+    sip_service.run_all(db)  # the schedule grows by the same rule
+    later = [item["date"] for item in api.get(f"/sips/{sip['id']}").json()["installments"]]
+    assert later[-1] == "2025-06-27"
+
+
+def test_the_last_weekday_rule_needs_a_last_weekday(api):
+    body = plan(start_date="2023-11-10", repeat_on="LAST_WEEKDAY")
+    assert api.post("/sips/preview", json=body).status_code == 422
+    weekly = plan(interval_unit="WEEK", repeat_on="SAME_WEEKDAY")  # weeks always keep their weekday
+    assert api.post("/sips/preview", json=weekly).json()["frequency"] == "Every week"

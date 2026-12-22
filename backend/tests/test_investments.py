@@ -350,11 +350,15 @@ def test_sovereign_gold_bond_has_gold_price_and_interest(api, gold_price):
 
 def test_world_prices_are_fetched_once_and_then_refreshed_daily(api, db, gold_price, set_today):
     add(api, "GOLD_COIN", GOLD)
-    calls = len(gold_price.calls)
+
+    def fetched() -> int:
+        return sum("yahoo" in call.request.url for call in gold_price.calls)
+
+    calls = fetched()
     add(api, "DIGITAL_GOLD", {key: value for key, value in GOLD.items() if key != "purity"})  # already known
-    assert len(gold_price.calls) == calls
+    assert fetched() == calls
     daily_service.run()
-    assert len(gold_price.calls) == calls + 2
+    assert fetched() == calls + 2
     assert db.scalar(select(func.count()).select_from(WorldPrices)) == 4
 
 
