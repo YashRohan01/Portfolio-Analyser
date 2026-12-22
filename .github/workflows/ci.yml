@@ -39,8 +39,8 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - run: ruff check app tests
-      - run: pytest -q
+      - run: ruff check .
+      - run: pytest --cov=app --cov-report=term-missing:skip-covered
 
   frontend:
     runs-on: ubuntu-latest
