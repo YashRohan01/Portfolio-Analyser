@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { type Paged, type PageFilter, request, toQuery } from "./client";
 import type { OpenLot, Sale } from "./portfolio";
 
 /** Everything that is not a fund, stock or ETF: deposits, bonds, metals, accounts, property and more. */
@@ -17,6 +17,7 @@ export type AssetField = {
   default: string | null;
   /** Asked only when adding. */
   opening: boolean;
+  /** Rarely changed, so it is kept under "More details". */
 };
 
 export type AssetKind = {
@@ -76,28 +77,36 @@ export type Asset = {
   price: string | null;
   price_date: string | null;
   price_is_estimate: boolean;
-  payouts: { on: string; amount: string }[];
-  credited: { on: string; amount: string }[];
-  entries: Entry[];
-  open_lots: OpenLot[];
-  sales: Sale[];
 };
 
-export type AssetEvent = {
-  investment_id: number;
-  name: string;
-  type_name: string;
-  what: "MATURITY" | "INSTALMENT" | "INTEREST";
+export type Payment = { on: string; amount: string };
+
+/** What a deposit comes to, by the general rule and beside the user's own figures. */
+export type Estimate = {
   on: string;
-  amount: string | null;
+  current_amount: string;
+  maturity_amount: string;
+  calculated_current: string;
+  calculated_maturity: string;
+  current_differs: boolean;
+  maturity_differs: boolean;
+  rules: string;
 };
+
+export type InterestStep = { begin: string; end: string; days: number; opening: string; added: string; interest: string; closing: string };
 
 const at = (id: number) => `/investments/${id}`;
 
 export const assetsApi = {
   types: () => request<AssetKind[]>("/investments/types"),
-  upcoming: () => request<AssetEvent[]>("/investments/upcoming"),
   get: (id: number) => request<Asset>(at(id)),
+  entries: (id: number, page: PageFilter) => request<Paged<Entry>>(`${at(id)}/entries${toQuery(page)}`),
+  payouts: (id: number, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/payouts${toQuery(page)}`),
+  credited: (id: number, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/credited${toQuery(page)}`),
+  lots: (id: number, page: PageFilter) => request<Paged<OpenLot>>(`${at(id)}/lots${toQuery(page)}`),
+  sales: (id: number, page: PageFilter) => request<Paged<Sale>>(`${at(id)}/sales${toQuery(page)}`),
+  interest: (id: number, page: PageFilter) => request<Paged<InterestStep> & { rules: string }>(`${at(id)}/interest${toQuery(page)}`),
+  estimate: (type: string, values: Values) => request<Estimate>("/investments/estimate", { method: "POST", body: { type, values } }),
   add: (type: string, values: Values) => request<{ id: number }>("/investments", { method: "POST", body: { type, values } }),
   change: (id: number, values: Values) => request<void>(at(id), { method: "PUT", body: { values } }),
   remove: (id: number) => request<void>(at(id), { method: "DELETE" }),

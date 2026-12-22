@@ -1,4 +1,4 @@
-import { request, toQuery } from "./client";
+import { type Paged, type PageFilter, request, toQuery } from "./client";
 
 export type AssetType = string;
 
@@ -98,8 +98,20 @@ export type FundHolding = {
   value: string;
   unrealised_gain: string;
   realised_gain: string;
-  open_lots: OpenLot[];
-  sales: Sale[];
+};
+
+export type HoldingSort = "name" | "invested" | "value" | "total_gain" | "yearly_return" | "share";
+export type HoldingFilter = PageFilter & { asset_type?: AssetType; q?: string; category?: string; sort?: HoldingSort; ascending?: boolean };
+export type HoldingPage = Paged<Holding> & { held: number; categories: string[] };
+
+export type UpcomingEvent = {
+  what: "SIP" | "INSTALMENT" | "INTEREST" | "MATURITY";
+  /** The SIP or the investment. */
+  ref: string;
+  name: string;
+  detail: string;
+  on: string;
+  amount: string | null;
 };
 
 export type Slice = { name: string; value: string; share: string };
@@ -127,8 +139,11 @@ export type Insights = {
 export const portfolioApi = {
   insights: () => request<Insights>("/portfolio/insights"),
   summary: (asset_type?: AssetType) => request<Summary>(`/portfolio/summary${toQuery({ asset_type })}`),
-  holdings: (asset_type?: AssetType) => request<Holding[]>(`/portfolio/holdings${toQuery({ asset_type })}`),
+  holdings: (filter: HoldingFilter) => request<HoldingPage>(`/portfolio/holdings${toQuery(filter)}`),
+  upcoming: (page: PageFilter) => request<Paged<UpcomingEvent> & { soon: number; overdue: number }>(`/portfolio/upcoming${toQuery(page)}`),
   fund: (scheme: string) => request<FundHolding>(`/portfolio/mutual-funds/${scheme}`),
+  fundLots: (scheme: string, page: PageFilter) => request<Paged<OpenLot>>(`/portfolio/mutual-funds/${scheme}/lots${toQuery(page)}`),
+  fundSales: (scheme: string, page: PageFilter) => request<Paged<Sale>>(`/portfolio/mutual-funds/${scheme}/sales${toQuery(page)}`),
   allocation: (group: AllocationGroup) => request<{ slices: Slice[] }>(`/portfolio/allocation${toQuery({ group })}`),
   timeline: (filter: TimelineFilter) => request<Timeline>(`/portfolio/timeline${toQuery(filter)}`),
   byHolding: (filter: { asset_type?: AssetType; since?: string; until?: string }) =>

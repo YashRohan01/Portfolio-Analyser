@@ -7,8 +7,8 @@ import { Segments } from "./Segments";
 type Dates = { from: string; to: string };
 
 /** The period of a graph: one of the usual ones, or any two dates. */
-export function useRange() {
-  const [key, setKey] = useState<RangeKey>("ALL");
+export function useRange(start: RangeKey = "ALL") {
+  const [key, setKey] = useState<RangeKey>(start);
   const [dates, setDates] = useState<Dates>({ from: "", to: "" });
   const settled = useDebounced(dates); // a year is typed one digit at a time
   const isOwn = key === "CUSTOM";

@@ -1,19 +1,19 @@
 import { useMutation } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useState } from "react";
-import { type PlannedDate, type SipDetail, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
+import { type Sip, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
 import { today } from "../lib/format";
 import { MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { useSave } from "../lib/useSave";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { RecurrenceDialog } from "./RecurrenceDialog";
-import { SipDates, toChosenDate } from "./SipDates";
+import { countSelected, NO_EDITS, SipDates, toRequest } from "./SipDates";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
 
 /** What is already known when a SIP starts from a transaction. */
 export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null };
 
-type Props = { start?: SipStart; onClose: () => void; onCreated?: (sip: SipDetail) => void };
+type Props = { start?: SipStart; onClose: () => void; onCreated?: (sip: Sip) => void };
 
 /** Two steps: describe the plan, then check the full list of purchase dates before anything is saved. */
 export function SipForm({ start: given, onClose, onCreated }: Props) {
@@ -23,7 +23,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
   const [recurrence, setRecurrence] = useState(MONTHLY);
   const [choosing, setChoosing] = useState(false);
   const [preview, setPreview] = useState<SipPreview | null>(null);
-  const [dates, setDates] = useState<PlannedDate[]>([]);
+  const [edits, setEdits] = useState(NO_EDITS);
 
   const plan = (): SipPlan => ({
     scheme_code: fund!.scheme_code,
@@ -41,15 +41,13 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
     onSuccess: (result) => {
       const own = given?.date === start && given.fund.scheme_code === fund?.scheme_code ? given : null;
       setPreview(result);
-      setDates(
-        result.dates.map((item, index) =>
-          index === 0 && own ? { ...item, own_nav: own.nav, own_units: own.amount === amount ? own.units : null } : item,
-        ),
-      );
+      const [planned] = result.items;
+      const row = own && { ...planned, own_nav: own.nav, own_units: own.amount === amount ? own.units : null };
+      setEdits(row && (row.own_nav || row.own_units) ? { ...NO_EDITS, changed: { 0: { planned, row } } } : NO_EDITS);
     },
   });
   const save = useSave(
-    () => sipsApi.create({ ...plan(), dates: dates.map(toChosenDate) }),
+    () => sipsApi.create({ ...plan(), ...toRequest(edits) }),
     (sip) => {
       onClose();
       onCreated?.(sip);
@@ -66,11 +64,11 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
             save.mutate(undefined);
           }}
         >
-          <SipDates fund={fund!} amount={amount} preview={preview} dates={dates} onChange={setDates} />
+          <SipDates fund={fund!} plan={plan()} preview={preview} edits={edits} onChange={setEdits} />
           <ErrorNote error={save.error} />
           <div className="actions dialog-foot">
             <Button onClick={() => setPreview(null)}>Back</Button>
-            <Button type="submit" kind="primary" disabled={save.isPending || !dates.some((item) => item.selected)}>
+            <Button type="submit" kind="primary" disabled={save.isPending || !countSelected(edits, preview, amount).included}>
               {save.isPending ? "Creating…" : "Create SIP"}
             </Button>
           </div>

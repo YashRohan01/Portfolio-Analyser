@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.schemas.holdings import OpenLotOut, SaleOut
 from app.schemas.numbers import Price, Ratio, Rupees, Units
+from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
 
 Kind = Literal["DEPOSIT", "WITHDRAW", "BUY", "SELL", "VALUE", "RATE", "INCOME"]
@@ -58,6 +59,37 @@ class InvestmentChange(BaseModel):
 
 class InvestmentCreated(BaseModel):
     id: int
+
+
+class EstimateOut(BaseModel):
+    """What a deposit comes to before it is saved, by the general rule and next to the user's own figures."""
+
+    on: date  # the day of the current amount
+    current_amount: Rupees  # fits a maturity amount the user gave
+    maturity_amount: Rupees  # fits a current amount the user gave
+    calculated_current: Rupees  # by the rule alone
+    calculated_maturity: Rupees
+    current_differs: bool  # the user's own figure is so different that it may be a mistake
+    maturity_differs: bool
+    rules: str
+
+
+class InterestStep(BaseModel):
+    """One quarter of a deposit, or the days left after the last one."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    begin: date
+    end: date
+    days: int
+    opening: Rupees
+    added: Rupees
+    interest: Rupees
+    closing: Rupees
+
+
+class InterestPage(Page[InterestStep]):
+    rules: str
 
 
 class ClosingIn(BaseModel):
@@ -121,7 +153,7 @@ class PayoutOut(BaseModel):
     amount: Rupees
 
 
-class InvestmentOut(BaseModel):
+class InvestmentTotals(BaseModel):
     id: int
     type: str
     type_name: str
@@ -150,17 +182,13 @@ class InvestmentOut(BaseModel):
     price: Price | None
     price_date: date | None
     price_is_estimate: bool
+
+
+class InvestmentOut(InvestmentTotals):
+    """With every row behind the totals. These are only sent in pages."""
+
     payouts: list[PayoutOut]
     credited: list[PayoutOut]
     entries: list[EntryOut]
     open_lots: list[OpenLotOut]
     sales: list[SaleOut]
-
-
-class UpcomingOut(BaseModel):
-    investment_id: int
-    name: str
-    type_name: str
-    what: Literal["MATURITY", "INSTALMENT", "INTEREST"]
-    on: date
-    amount: Rupees | None

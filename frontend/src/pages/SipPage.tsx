@@ -2,17 +2,30 @@ import { useQuery } from "@tanstack/react-query";
 import { Pencil, SkipForward, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { type Installment, type InstallmentChange, type InstallmentValues, type SipChange, type SipDetail, sipsApi } from "../api/sips";
+import type { PageFilter } from "../api/client";
+import {
+  type AddedDate,
+  type Installment,
+  type InstallmentPage,
+  type InstallmentChange,
+  type InstallmentValues,
+  type SipChange,
+  type Sip,
+  sipsApi,
+} from "../api/sips";
+import { AddPurchase, InsertButton } from "../components/AddPurchase";
 import { BulkBar } from "../components/BulkBar";
 import { DueDate } from "../components/DueDate";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
+import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
-import { PageSkeleton } from "../components/Skeleton";
+import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Dialog, ErrorNote, Field } from "../components/ui";
 import { lowerFirst, longDate, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
+import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
 import { SIP_CHIP, SIP_STATUS } from "./SipsPage";
@@ -121,7 +134,7 @@ export function SipPage() {
   );
 }
 
-function EditSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
+function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   const [amount, setAmount] = useState(sip.amount);
   const [end, setEnd] = useState(sip.end_date ?? "");
   const save = useSave(
@@ -158,7 +171,7 @@ function EditSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
   );
 }
 
-function DeleteSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
+function DeleteSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   const [withPurchases, setWithPurchases] = useState(false);
   const navigate = useNavigate();
   const remove = useSave(
@@ -191,19 +204,16 @@ function DeleteSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
   );
 }
 
-const SHOWN = 24;
-const UPCOMING = 12;
-
-function Installments({ sip }: { sip: SipDetail }) {
-  const [all, setAll] = useState(false);
+function Installments({ sip }: { sip: Sip }) {
+  const load = (upcoming: boolean) => (page: PageFilter) => sipsApi.installments(sip.id, { upcoming, ...page });
+  const upcoming = usePages(["installments", sip.id, true], load(true));
+  const past = usePages(["installments", sip.id, false], load(false));
   const [editing, setEditing] = useState<Installment | null>(null);
+  const [adding, setAdding] = useState<Gap | null>(null);
   const fixed = sip.status === "STOPPED"; // only purchases that were made can still be corrected
-  const upcoming = sip.installments.filter((item) => item.date > today());
-  const past = sip.installments.filter((item) => item.date <= today()).reverse();
-  const shownUpcoming = all ? upcoming : upcoming.slice(0, UPCOMING);
-  const shownPast = all ? past : past.slice(0, SHOWN);
   const canChange = (item: Installment) => !fixed || item.status === "POSTED";
-  const selection = useSelection([...shownUpcoming, ...shownPast].filter(canChange).map((item) => item.id));
+  const shown = [...(upcoming.data?.items ?? []), ...(past.data?.items ?? [])];
+  const selection = useSelection(shown.filter(canChange).map((item) => item.id));
   const change = useSave(
     (body: InstallmentValues & { ids: number[] }) => sipsApi.changeInstallments(sip.id, body),
     selection.clear,
@@ -211,11 +221,38 @@ function Installments({ sip }: { sip: SipDetail }) {
       `${ids.length} ${ids.length === 1 ? "purchase" : "purchases"} ${skipped === undefined ? "changed" : skipped ? "skipped" : "included"}`,
   );
   const changeSelected = (body: InstallmentValues) => change.mutate({ ids: selection.selected, ...body });
+  const add = useSave(
+    ({ purchase }: { purchase: AddedDate; place: "here" | "first" | "last" }) => sipsApi.addInstallment(sip.id, purchase),
+    () => setAdding(null),
+    ({ place }) => (place === "first" ? "Added as the first purchase" : place === "last" ? "Added at the end" : "Purchase added"),
+  );
 
-  const table = (rows: Installment[]) => (
+  /** Upcoming purchases run forwards and past ones backwards, so "above" is not always the earlier one. */
+  const between = (page: InstallmentPage, forwards: boolean) => (above: Installment | undefined, below: Installment | undefined) => {
+    const [earlier, later] = forwards ? [above, below] : [below, above];
+    const gap = {
+      after: earlier?.date ?? page.before,
+      before: later?.date ?? page.after,
+      first: page.first,
+      last: page.last,
+    };
+    if (fixed && gap.after && gap.after >= today()) return null;
+    return (
+      <InsertButton
+        gap={gap}
+        onClick={() => {
+          add.reset();
+          setAdding(gap);
+        }}
+      />
+    );
+  };
+
+  const table = (page: InstallmentPage, forwards: boolean) => (
     <Table
       size="small"
-      rows={rows}
+      rows={page.items}
+      between={between(page, forwards)}
       rowKey={(item) => item.id}
       rowClass={(item) => [item.status === "SKIPPED" ? "off" : "", selection.has(item.id) ? "chosen" : ""].join(" ")}
       columns={[
@@ -274,7 +311,10 @@ function Installments({ sip }: { sip: SipDetail }) {
       ]}
     />
   );
-  if (!upcoming.length && !past.length) return null;
+  const failed = upcoming.error ?? past.error;
+  if (failed) return <ErrorNote error={failed} />;
+  if (!upcoming.data || !past.data) return <CardSkeleton />;
+  if (!upcoming.data.total && !past.data.total) return null;
   return (
     <>
       <section className="card">
@@ -294,22 +334,37 @@ function Installments({ sip }: { sip: SipDetail }) {
           onInclude={() => changeSelected({ skipped: false })}
         />
         <ErrorNote error={change.error} />
-        {upcoming.length > 0 && <h3>Upcoming</h3>}
-        {upcoming.length > 0 && table(shownUpcoming)}
-        {past.length > 0 && <h3>Past</h3>}
-        {past.length > 0 && table(shownPast)}
-        {(upcoming.length > UPCOMING || past.length > SHOWN) && !all && (
-          <div>
-            <Button onClick={() => setAll(true)}>Show all {upcoming.length + past.length}</Button>
-          </div>
+        {upcoming.data.total > 0 && (
+          <>
+            <h3>Upcoming</h3>
+            {table(upcoming.data, true)}
+            {upcoming.pager}
+          </>
+        )}
+        {past.data.total > 0 && (
+          <>
+            <h3>Past</h3>
+            {table(past.data, false)}
+            {past.pager}
+          </>
         )}
       </section>
+      {adding && (
+        <AddPurchase
+          gap={adding}
+          amount={sip.amount}
+          error={add.error}
+          busy={add.isPending}
+          onAdd={(purchase, place) => add.mutate({ purchase, place })}
+          onClose={() => setAdding(null)}
+        />
+      )}
       {editing && <EditInstallment sip={sip} item={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function EditInstallment({ sip, item, onClose }: { sip: SipDetail; item: Installment; onClose: () => void }) {
+function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; onClose: () => void }) {
   const given = {
     date: item.date,
     amount: item.amount,

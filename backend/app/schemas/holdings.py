@@ -35,6 +35,8 @@ class SalePartOut(BaseModel):
 
 
 class SaleOut(BaseModel):
+    """On a page of sales, `parts` holds only the rows of that page."""
+
     transaction_id: int
     sold_on: date
     units: Units
@@ -43,7 +45,7 @@ class SaleOut(BaseModel):
     parts: list[SalePartOut]
 
 
-class FundHoldingOut(BaseModel):
+class FundHoldingTotals(BaseModel):
     scheme_code: int
     scheme_name: str | None
     units: Units
@@ -54,5 +56,10 @@ class FundHoldingOut(BaseModel):
     value: Rupees
     unrealised_gain: Rupees
     realised_gain: Rupees
+
+
+class FundHoldingOut(FundHoldingTotals):
+    """With every purchase and sale. These are only sent in pages."""
+
     open_lots: list[OpenLotOut]
     sales: list[SaleOut]

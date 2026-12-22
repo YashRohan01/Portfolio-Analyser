@@ -229,10 +229,36 @@ samp {
 /* ---------- Frame ---------- */
 
 .shell {
+  --side-width: 16rem;
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
   min-height: 100svh;
-  background: linear-gradient(90deg, var(--side) 15rem, transparent 15rem);
+  background: linear-gradient(90deg, var(--side) var(--side-width), transparent var(--side-width));
+}
+.shell.folded {
+  --side-width: 4.25rem;
+}
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-height: 4rem;
+}
+.side-head .brand {
+  padding-inline: 0.4rem 0;
+}
+.folded .side-head {
+  justify-content: center;
+}
+.folded .side-head .brand,
+.folded .side-text {
+  display: none;
+}
+.folded .side-link,
+.folded .person {
+  justify-content: center;
+  padding-inline: 0;
 }
 
 .side {
@@ -382,8 +408,6 @@ samp {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   align-content: start;
-  max-width: 90rem;
-  margin-inline: auto;
   padding: 1.5rem;
 }
 
@@ -814,6 +838,31 @@ th[aria-sort] .sort {
 .row-actions .button-quiet:hover {
   background: var(--raised-2);
 }
+.between td,
+tbody tr.between:hover td {
+  padding-block: 0;
+  background: none;
+}
+.insert {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.insert:hover,
+.insert:focus-visible {
+  background: var(--primary-wash);
+  color: var(--on-primary-wash);
+}
+.insert:focus-visible {
+  outline-offset: -2px;
+}
 .off td {
   color: var(--ink-soft);
 }
@@ -849,6 +898,13 @@ th[aria-sort] .sort {
     & tr {
       padding: 0.6rem 0.75rem;
       border-radius: 8px;
+    }
+    & tr.between {
+      padding-block: 0;
+      background: none;
+    }
+    & tr.between td > .insert {
+      flex: 1;
     }
     & tr:hover {
       background: var(--raised);
@@ -906,6 +962,13 @@ th[aria-sort] .sort {
       padding: 0.6rem 0.75rem;
       border-radius: 8px;
     }
+    & tr.between {
+      padding-block: 0;
+      background: none;
+    }
+    & tr.between td > .insert {
+      flex: 1;
+    }
     & tr:hover {
       background: var(--raised);
     }
@@ -961,6 +1024,13 @@ th[aria-sort] .sort {
     & tr {
       padding: 0.6rem 0.75rem;
       border-radius: 8px;
+    }
+    & tr.between {
+      padding-block: 0;
+      background: none;
+    }
+    & tr.between td > .insert {
+      flex: 1;
     }
     & tr:hover {
       background: var(--raised);
@@ -1256,7 +1326,7 @@ th[aria-sort] .sort {
   z-index: 1;
   display: flex;
   align-items: center;
-  width: min(27rem, calc(100vw - 2rem));
+  width: min(27rem, var(--room, 100vw - 2rem));
   border-radius: 8px;
   background: var(--raised);
   color: var(--ink-soft);
@@ -1287,7 +1357,7 @@ th[aria-sort] .sort {
   top: calc(100% + 0.75rem);
   right: 0;
   z-index: 1;
-  width: min(27rem, calc(100vw - 2rem));
+  width: min(27rem, var(--room, 100vw - 2rem));
   max-height: min(26rem, 70svh);
   overflow: hidden auto;
   padding: 0.35rem;
@@ -1309,8 +1379,20 @@ th[aria-sort] .sort {
 .search-results a:focus-visible {
   outline-offset: -2px;
 }
+.search-results h3 {
+  padding: 0.6rem 0.75rem 0.2rem;
+  color: var(--ink-soft);
+  font-size: var(--smallest);
+}
 .search-results .hint {
   padding: 0.5rem 0.75rem;
+}
+.search-results .hint:empty {
+  display: none;
+}
+.search-results .see-all {
+  color: var(--accent);
+  font-weight: 500;
 }
 
 /* ---------- Dashboard ---------- */
@@ -1360,6 +1442,12 @@ th[aria-sort] .sort {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 1.5rem;
   scroll-margin-top: 5.5rem;
+}
+.column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-content: start;
 }
 .halves {
   display: grid;
@@ -1939,6 +2027,22 @@ summary:hover {
   .shell {
     display: block;
     background: none;
+  }
+  .side-head {
+    min-height: 3rem;
+  }
+  .folded .side-head {
+    justify-content: space-between;
+  }
+  .folded .side-head .brand {
+    display: flex;
+  }
+  .folded .side nav,
+  .folded .holder {
+    display: none;
+  }
+  .folded .side-text {
+    display: revert;
   }
   .side {
     position: static;

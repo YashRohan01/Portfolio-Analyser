@@ -31,6 +31,17 @@ BENCHMARKS = {
     )
 }
 
+# The index a fund is measured against, by words in its category. Later ones are the fallback.
+INDEX_FOR = (("large & mid", "NIFTY500"), ("small", "SMALLCAP250"), ("mid cap", "MIDCAP150"), ("large cap", "NIFTY50"))
+
+
+def index_for(category: str) -> str | None:
+    """Actively run equity funds only. An index fund follows its index, so being a little behind says nothing."""
+    text = category.lower()
+    if "equity" not in text and "elss" not in text:
+        return None
+    return next((key for words, key in INDEX_FOR if words in text), "NIFTY500")
+
 
 class IndexCopy:
     """What the cash flows would have become in the index."""

@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     FUND_DATA_URL: str = "https://raw.githubusercontent.com/jagadeeshkmanne/capital-friends-india-mf-data/main/docs/v1"
     # Funds nobody holds are filled in this many schemes at a time, each time the daily job runs
     FUND_DATA_PER_RUN: int = 150
+    # Fund size, smallest amount and launch date of every plan (MIT licence)
+    FUND_FACTS_URL: str = "https://raw.githubusercontent.com/InertExpert2911/Mutual_Fund_Data/main/mutual_fund_data.csv"
+    # Expense ratios that fund houses report to AMFI (MIT licence)
+    EXPENSE_RATIO_URL: str = "https://raw.githubusercontent.com/captn3m0/india-mutual-fund-ter-tracker/main/data.csv"
     # The folder scripts/update_nav_history.py writes to: one {scheme_code}.csv per fund
     NAV_HISTORY_DIR: Path = BASE_DIR / "data" / "nav_history"
 

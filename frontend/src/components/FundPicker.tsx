@@ -22,6 +22,7 @@ export function FundPicker({ value, onChange }: Props) {
   const funds = useQuery({
     queryKey: ["funds", query],
     queryFn: () => fundsApi.search(query),
+    select: (page) => page.items,
     enabled,
     placeholderData: keepPreviousData, // the list stays until the new one is there
     staleTime: 600_000,

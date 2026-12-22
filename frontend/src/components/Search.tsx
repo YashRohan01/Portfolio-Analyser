@@ -1,15 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
 import { Search as SearchIcon, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { fundsApi } from "../api/funds";
-import { portfolioApi } from "../api/portfolio";
-import { ASSET_NAMES, holdingLink } from "../lib/assets";
+import { Link, useNavigate } from "react-router-dom";
 import { useDebounced } from "../lib/useDebounced";
+import { resultsLink, useFound } from "../lib/useFound";
+import { ErrorNote } from "./ui";
 
-type Found = { key: string; to: string; title: string; sub: string };
+const FEW = 5;
 
-/** A search button that opens out into a box. It finds what you hold first, then any fund. */
+/** A search button that opens out into a box. It finds what you hold, any fund, and any stock or ETF. */
 export function Search() {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -17,14 +15,9 @@ export function Search() {
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
   const isSearching = open && query.length > 1;
-  const holdings = useQuery({ queryKey: ["holdings"], queryFn: () => portfolioApi.holdings(), enabled: open });
-  const funds = useQuery({
-    queryKey: ["funds", query],
-    queryFn: () => fundsApi.search(query),
-    enabled: isSearching,
-    staleTime: 600_000,
-  });
+  const { groups, searching, error } = useFound(query, FEW, isSearching);
 
   useEffect(() => {
     if (!open) return;
@@ -40,30 +33,19 @@ export function Search() {
     if (backToButton) button.current?.focus({ preventScroll: true });
   };
 
-  const words = query.toLowerCase().split(/\s+/);
-  const mine: Found[] = (holdings.data ?? [])
-    .map((item) => ({
-      key: `${item.asset_type}:${item.ref}`,
-      to: holdingLink(item.asset_type, item.ref) ?? "",
-      title: item.name,
-      sub: `You hold this. ${ASSET_NAMES[item.asset_type] ?? item.asset_type}`,
-    }))
-    .filter((item) => item.to && words.every((word) => item.title.toLowerCase().includes(word)))
-    .slice(0, 5);
-  const known = new Set(mine.map((item) => item.to));
-  const others: Found[] = (funds.data ?? [])
-    .map((fund) => ({
-      key: String(fund.scheme_code),
-      to: `/funds/${fund.scheme_code}`,
-      title: fund.scheme_name ?? "",
-      sub: "Mutual fund",
-    }))
-    .filter((item) => !known.has(item.to))
-    .slice(0, 12);
-  const found = isSearching ? [...mine, ...others] : [];
+  const openUp = () => {
+    // The box grows to the left from the button, so it may be as wide as the room there
+    const left = root.current!.closest(".topbar")?.getBoundingClientRect().left ?? 0;
+    root.current!.style.setProperty("--room", `${root.current!.getBoundingClientRect().right - left - 16}px`);
+    setOpen(true);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") return close(true);
+    if (event.key === "Enter" && event.target === input.current && text.trim().length > 1) {
+      navigate(resultsLink(text.trim()));
+      return close();
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     const stops = [input.current!, ...(root.current?.querySelectorAll<HTMLElement>(".search-results a") ?? [])];
@@ -86,7 +68,7 @@ export function Search() {
         aria-label="Search"
         aria-expanded={open}
         tabIndex={open ? -1 : undefined}
-        onClick={() => setOpen(true)}
+        onClick={openUp}
       >
         <SearchIcon size={18} aria-hidden />
       </button>
@@ -95,8 +77,8 @@ export function Search() {
         <input
           ref={input}
           type="text"
-          aria-label="Search your holdings and all funds"
-          placeholder="Search your holdings and all funds"
+          aria-label="Search funds, stocks and ETFs"
+          placeholder="Search funds, stocks and ETFs"
           autoComplete="off"
           spellCheck={false}
           value={text}
@@ -108,16 +90,25 @@ export function Search() {
       </div>
       {isSearching && (
         <div className="search-results">
-          {found.map((item) => (
-            <Link key={item.key} to={item.to} onClick={() => close()}>
-              <span className="option-title">{item.title}</span>
-              <span className="sub">{item.sub}</span>
-            </Link>
+          {groups.map((group) => (
+            <section key={group.name}>
+              <h3>{group.name}</h3>
+              {group.items.map((item) => (
+                <Link key={item.to} to={item.to} onClick={() => close()}>
+                  <span className="option-title">{item.title}</span>
+                  <span className="sub">{item.sub}</span>
+                </Link>
+              ))}
+            </section>
           ))}
-          {!found.length && (
-            <p className="hint" role="status">
-              {funds.isFetching ? "Searching…" : "Nothing matches those words."}
-            </p>
+          <p className="hint" role="status">
+            {searching ? "Searching…" : !groups.length && !error && "Nothing matches those words."}
+          </p>
+          <ErrorNote error={error} />
+          {groups.length > 0 && (
+            <Link className="see-all" to={resultsLink(query)} onClick={() => close()}>
+              See all results
+            </Link>
           )}
         </div>
       )}

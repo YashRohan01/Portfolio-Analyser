@@ -2,6 +2,7 @@
 
 import logging
 import time
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -15,11 +16,13 @@ from app.core.config import settings
 from app.core.errors import NotFound, SourceUnavailable
 from app.db.session import SessionLocal
 from app.models import SIPS, FundHoldings, FundPortfolioLinks, FundPortfolios, Mutual_Funds, Transactions
-from app.schemas.mutual_funds import FundHoldingRow, FundPortfolioOut
+from app.schemas.mutual_funds import FundHoldingRow, FundPortfolioOut, Weight
+from app.schemas.pages import PAGE_SIZE, Page, PageRequest, cut
 from app.services import fund_service
 
 log = logging.getLogger(__name__)
 
+SHARES = ("Equity", "Foreign Equity")
 PAUSE_SECONDS = 0.3  # between two files, to go easy on a free service
 GIVE_UP_AFTER = 3  # failures in a row
 
@@ -164,7 +167,7 @@ def stored(db: Session, scheme_codes: list[int]) -> dict[int, StoredPortfolio]:
     return {code: StoredPortfolio(details, by_portfolio[details.id]) for code, details in rows}
 
 
-def get(db: Session, scheme_code: int) -> FundPortfolioOut:
+def _one(db: Session, scheme_code: int) -> StoredPortfolio:
     """What one fund holds, fetched right away if nobody has asked for this fund before."""
     fund_service.get(db, scheme_code)
     found = stored(db, [scheme_code]).get(scheme_code)
@@ -172,6 +175,18 @@ def get(db: Session, scheme_code: int) -> FundPortfolioOut:
         found = stored(db, [scheme_code]).get(scheme_code)
     if found is None:
         raise NotFound("No list of holdings is published for this fund")
+    return found
+
+
+def get(db: Session, scheme_code: int) -> FundPortfolioOut:
+    """How a fund is spread, without the list of everything in it."""
+    found = _one(db, scheme_code)
+    weights = [float(item.weight) for item in found.holdings]
+    industries: dict[str, float] = defaultdict(float)
+    for item in found.holdings:
+        if item.asset in SHARES and item.weight > 0:
+            industries[item.industry or "Not known"] += float(item.weight)
+    largest = sorted(industries.items(), key=lambda pair: -pair[1])
     return FundPortfolioOut(
         month=found.details.month,
         assets=found.details.assets,
@@ -179,8 +194,17 @@ def get(db: Session, scheme_code: int) -> FundPortfolioOut:
         source_url=found.details.source_url,
         credit=CREDIT,
         credit_url=CREDIT_URL,
-        holdings=[FundHoldingRow.model_validate(item) for item in found.holdings],
+        holding_count=len(weights),
+        top_5=round(sum(weights[:5]), 2),
+        top_20=round(sum(weights[:20]), 2),
+        industries=[Weight(name=name, weight=round(weight, 2)) for name, weight in largest[:PAGE_SIZE]],
     )
+
+
+def holdings(db: Session, scheme_code: int, paging: PageRequest) -> Page[FundHoldingRow]:
+    """The shares, bonds and other things in a fund, largest first."""
+    page = cut(_one(db, scheme_code).holdings, paging)
+    return Page(total=page.total, items=[FundHoldingRow.model_validate(item) for item in page.items])
 
 
 def progress(db: Session) -> int:

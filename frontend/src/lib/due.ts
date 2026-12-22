@@ -19,8 +19,9 @@ export function dueText(iso: string, verb = "Due"): string | null {
   return days === 1 ? `${verb} tomorrow` : `${verb} in ${days} days`;
 }
 
-export function soonSummary(dates: (string | null)[]): string | null {
-  const count = dates.filter(isSoon).length;
-  if (!count) return null;
-  return count === 1 ? "1 payment or maturity is less than 5 days away" : `${count} payments or maturities are less than 5 days away`;
+/** What needs the user's attention, from the counts that come with the upcoming events. */
+export function notices({ soon, overdue }: { soon: number; overdue: number }): string[] {
+  const late = overdue === 1 ? "1 investment has matured" : `${overdue} investments have matured`;
+  const near = soon === 1 ? "1 payment or maturity is" : `${soon} payments or maturities are`;
+  return [overdue > 0 && `${late}. Record what you received`, soon > 0 && `${near} less than 5 days away`].filter((text) => text !== false);
 }

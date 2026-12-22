@@ -1,18 +1,30 @@
+import type { Paged, PageFilter } from "../api/client";
 import type { OpenLot, Sale } from "../api/portfolio";
 import { duration, longDate, percent, price, rupees, rupeesExact, share, signedRupees, tone, units } from "../lib/format";
+import { usePages } from "./Pager";
 import { Table } from "./Table";
+import { ErrorNote } from "./ui";
 
 const plural = (unit: string) => `${unit[0].toUpperCase()}${unit.slice(1)}s`;
 
+type Props<Row> = {
+  /** Tells this holding apart from the others. */
+  of: string;
+  load: (page: PageFilter) => Promise<Paged<Row>>;
+  unit?: string;
+};
+
 /** Every purchase that is still held, and what each unit of it has earned. */
-export function OpenLots({ lots, unit = "unit" }: { lots: OpenLot[]; unit?: string }) {
-  if (!lots.length) return null;
+export function OpenLots({ of, load, unit = "unit" }: Props<OpenLot>) {
+  const lots = usePages(["lots", of], load);
+  if (lots.error) return <ErrorNote error={lots.error} />;
+  if (!lots.data?.total) return null;
   return (
     <section className="card">
       <h2>What each purchase is contributing</h2>
       <Table
         size="large"
-        rows={lots}
+        rows={lots.data.items}
         rowKey={(lot) => lot.transaction_id}
         columns={[
           {
@@ -48,13 +60,16 @@ export function OpenLots({ lots, unit = "unit" }: { lots: OpenLot[]; unit?: stri
           { label: "Yearly", cell: (lot) => percent(lot.yearly_return), kind: "number" },
         ]}
       />
+      {lots.pager}
     </section>
   );
 }
 
 /** Each sale, matched to the purchases its units came from. */
-export function Sales({ sales, unit = "unit" }: { sales: Sale[]; unit?: string }) {
-  if (!sales.length) return null;
+export function Sales({ of, load, unit = "unit" }: Props<Sale>) {
+  const sales = usePages(["sales", of], load);
+  if (sales.error) return <ErrorNote error={sales.error} />;
+  if (!sales.data?.total) return null;
   return (
     <section className="card">
       <h2>Sales, traced to their purchases</h2>
@@ -62,7 +77,7 @@ export function Sales({ sales, unit = "unit" }: { sales: Sale[]; unit?: string }
         The oldest {unit}s are matched first. The gain in each heading uses average cost, so it can differ from the sum of the rows below
         it.
       </p>
-      {sales.map((sale) => (
+      {sales.data.items.map((sale) => (
         <div key={sale.transaction_id} className="sale">
           <h3>
             {units(sale.units)} {unit}s sold on {longDate(sale.sold_on)} for {rupees(sale.amount)}{" "}
@@ -98,6 +113,7 @@ export function Sales({ sales, unit = "unit" }: { sales: Sale[]; unit?: string }
           />
         </div>
       ))}
+      {sales.pager}
     </section>
   );
 }

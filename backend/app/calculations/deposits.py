@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from functools import cached_property
+from typing import Protocol
 
 from app.calculations.rates import RateHistory
 from app.calculations.schedule import occurrence, occurrences
@@ -183,7 +184,18 @@ class Balance:
     payouts: list[Payout] = field(default_factory=list)
 
 
-def balance(deposit: FixedDeposit | RecurringDeposit, day: date) -> Balance:
+class Deposit(Protocol):
+    """What every kind of deposit can answer, however its interest is worked out."""
+
+    closing: Closing | None
+
+    @property
+    def cash_in(self) -> list[tuple[date, Decimal]]: ...
+    def value_on(self, day: date) -> Decimal: ...
+    def payouts(self, until: date) -> list[Payout]: ...
+
+
+def balance(deposit: Deposit, day: date) -> Balance:
     paid = sum((amount for on, amount in deposit.cash_in if on <= day), ZERO)
     closed = deposit.closing is not None and deposit.closing.on <= day
     return Balance(

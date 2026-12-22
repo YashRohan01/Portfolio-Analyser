@@ -13,27 +13,27 @@ import { STOCK } from "../lib/assets";
 
 export function StocksPage() {
   const summary = useQuery({ queryKey: ["summary", STOCK], queryFn: () => portfolioApi.summary(STOCK) });
-  const holdings = useQuery({ queryKey: ["holdings", STOCK], queryFn: () => portfolioApi.holdings(STOCK) });
-  const failed = summary.error ?? holdings.error;
+  const failed = summary.error;
+  const any = !!summary.data?.by_asset_type[STOCK];
   return (
     <Page title="Stocks and ETFs" actions={<AddTransaction start="stock" />}>
       <ErrorNote error={failed} />
       {!failed && (
-        <Handoff ready={!!summary.data && !!holdings.data} what="your stocks" skeleton={<PageSkeleton />}>
+        <Handoff ready={!!summary.data} what="your stocks" skeleton={<PageSkeleton />}>
           {() => (
             <>
-              {summary.data && !!holdings.data?.length && (
+              {summary.data && any && (
                 <>
                   <Performance title="All stocks and ETFs" valueName="Your stocks" assetType={STOCK}>
                     <Totals totals={summary.data.total} />
                   </Performance>
                   <section className="card">
-                    <HoldingsTable holdings={holdings.data} detailed />
+                    <HoldingsTable assetType={STOCK} detailed />
                   </section>
                   <HoldingLines title="Value of each stock" assetType={STOCK} />
                 </>
               )}
-              {holdings.data && <StockTransactions />}
+              <StockTransactions />
             </>
           )}
         </Handoff>

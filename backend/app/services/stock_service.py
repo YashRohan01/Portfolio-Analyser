@@ -13,9 +13,9 @@ from app.calculations.ledger import Ledger, NotEnoughUnits, Trade, replay
 from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import Stocks, StockTransactions
+from app.schemas.pages import PageRequest
 from app.schemas.stocks import (
     DividendOut,
-    SplitOut,
     StockHoldingOut,
     StockQuote,
     StockTransactionIn,
@@ -131,7 +131,6 @@ def detail(db: Session, user_id: int, symbol: str) -> StockHoldingOut:
     market = stock_price_service.load(db, [stock.id])[stock.id]
     holding = _holding(transactions, market)
     ledger, (price_date, price) = holding.ledger, holding.price
-    first = min(t.trade_date for t in transactions)
     return StockHoldingOut(
         symbol=stock.symbol,
         name=stock.name,
@@ -150,7 +149,6 @@ def detail(db: Session, user_id: int, symbol: str) -> StockHoldingOut:
             DividendOut(on=item.on, per_share=item.per_share, shares=item.shares, amount=item.amount)
             for item in reversed(holding.dividends)
         ],
-        splits=[SplitOut(on=day, ratio=ratio) for day, ratio in sorted(market.splits.items()) if day > first],
         open_lots=open_lots(ledger, price),
         sales=sales(ledger),
     )
@@ -246,15 +244,15 @@ def delete(db: Session, user_id: int, transaction_id: int) -> None:
     db.commit()
 
 
-def list_page(
-    db: Session, user_id: int, symbol: str | None = None, limit: int = 100, offset: int = 0
-) -> StockTransactionPage:
+def list_page(db: Session, user_id: int, paging: PageRequest, symbol: str | None = None) -> StockTransactionPage:
     conditions = [StockTransactions.user_id == user_id]
     if symbol is not None:
         conditions.append(Stocks.symbol == symbol)
     joined = select(StockTransactions, Stocks).join(Stocks, Stocks.id == StockTransactions.stock_id).where(*conditions)
     total = db.scalar(select(func.count()).select_from(joined.subquery()))
     rows = db.execute(
-        joined.order_by(StockTransactions.trade_date.desc(), StockTransactions.id.desc()).limit(limit).offset(offset)
+        joined.order_by(StockTransactions.trade_date.desc(), StockTransactions.id.desc())
+        .limit(paging.limit)
+        .offset(paging.offset)
     )
     return StockTransactionPage(total=total, items=[_out(txn, stock) for txn, stock in rows])

@@ -1,17 +1,51 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { PAGE, type Paged, type PageFilter } from "../api/client";
 import { Button } from "./ui";
 
-type Props = { offset: number; size: number; total: number; onChange: (offset: number) => void };
+type Props = { offset: number; size?: number; total: number; onChange: (offset: number) => void };
 
-export function Pager({ offset, size, total, onChange }: Props) {
+export function Pager({ offset, size = PAGE, total, onChange }: Props) {
   if (total <= size) return null;
   return (
-    <div className="actions">
+    <nav className="actions pager" aria-label="Pages">
       <Button disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - size))}>
-        Newer
+        Previous
       </Button>
       <Button disabled={offset + size >= total} onClick={() => onChange(offset + size)}>
-        Older
+        Next
       </Button>
-    </div>
+      <span className="hint" aria-live="polite">
+        {offset + 1} to {Math.min(offset + size, total)} of {total}
+      </span>
+    </nav>
   );
+}
+
+type Options = { enabled?: boolean; staleTime?: number; retry?: boolean };
+
+/** A list that is fetched page by page. A new key, such as another filter, starts at the first page again. */
+export function usePages<Data extends Paged<unknown>>(key: unknown[], load: (page: PageFilter) => Promise<Data>, options: Options = {}) {
+  const id = JSON.stringify(key);
+  const [place, setPlace] = useState({ id, offset: 0 });
+  const offset = place.id === id ? place.offset : 0;
+  const { data, error, isPending, isFetching } = useQuery({
+    queryKey: [...key, "page", offset],
+    queryFn: () => load({ limit: PAGE, offset }),
+    placeholderData: keepPreviousData,
+    ...options,
+  });
+  const total = data?.total;
+  useEffect(() => {
+    // The last row of the last page was deleted
+    if (total !== undefined && offset > 0 && offset >= total) setPlace({ id, offset: Math.max(0, Math.ceil(total / PAGE) - 1) * PAGE });
+  }, [id, offset, total]);
+  return {
+    data,
+    error,
+    isPending,
+    isFetching,
+    offset,
+    pager: <Pager offset={offset} total={total ?? 0} onChange={(next) => setPlace({ id, offset: next })} />,
+  };
 }

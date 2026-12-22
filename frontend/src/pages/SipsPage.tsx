@@ -1,9 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { type Sip, sipsApi } from "../api/sips";
 import { DueDate } from "../components/DueDate";
 import { HoldingLines } from "../components/HoldingLines";
 import { Page } from "../components/Layout";
+import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
 import { AddSip } from "../components/AddSip";
 import { Handoff, PageSkeleton } from "../components/Skeleton";
@@ -28,8 +28,8 @@ export const SIP_CHIP: Record<Sip["status"], string> = {
 const gainOf = (sip: Sip) => Number(sip.value) - Number(sip.invested);
 
 export function SipsPage() {
-  const sips = useQuery({ queryKey: ["sips"], queryFn: sipsApi.list });
-  const started = sips.data?.some((sip) => sip.posted_count > 0);
+  const sips = usePages(["sips"], sipsApi.list);
+  const started = sips.data?.any_bought;
   return (
     <Page title="SIPs" actions={<AddSip />}>
       <ErrorNote error={sips.error} />
@@ -37,16 +37,16 @@ export function SipsPage() {
         <Handoff ready={!!sips.data} what="your SIPs" skeleton={<PageSkeleton />}>
           {() => (
             <>
-              {sips.data?.length === 0 && (
+              {sips.data?.total === 0 && (
                 <Empty title="No SIPs yet">
                   <p>Pick a fund, an amount and how often. You can check and change every purchase date before the SIP is created.</p>
                 </Empty>
               )}
-              {!!sips.data?.length && (
+              {!!sips.data?.total && (
                 <section className="card">
                   <h2>Your SIPs</h2>
                   <Table
-                    rows={sips.data}
+                    rows={sips.data.items}
                     rowKey={(sip) => sip.id}
                     columns={[
                       {
@@ -79,6 +79,7 @@ export function SipsPage() {
                       { label: "Gain", cell: (sip) => signedRupees(gainOf(sip)), kind: "number", tone: (sip) => tone(gainOf(sip)) },
                     ]}
                   />
+                  {sips.pager}
                 </section>
               )}
               {started && <SipPerformance title="All SIPs together" valueName="Your SIPs" />}

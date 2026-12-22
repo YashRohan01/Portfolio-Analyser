@@ -29,6 +29,13 @@ export const percent = (value: Num) =>
 
 export const share = (value: Num) => format(value, { style: "percent", maximumFractionDigits: 1 });
 
+/** Ratios such as beta. */
+export const decimal = (value: Num) => format(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Sizes of funds and companies, given in crore. */
+export const crore = (value: Num) =>
+  format(value, { style: "currency", currency: "INR", maximumFractionDigits: 0 }) + (toNumber(value) === null ? "" : " Cr");
+
 /** Short axis labels: 45K, 1.2L, 3.4Cr. */
 export function compactRupees(value: number): string {
   const size = Math.abs(value);

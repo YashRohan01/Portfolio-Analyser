@@ -62,6 +62,7 @@ class InvestmentType:
     labels: tuple[str, ...] = ()  # kinds of contribution
     multiple: Decimal | None = None
     pays_back_face: bool = False
+    by_days: bool = False  # interest for the actual days of every quarter, see bank_deposits.py
     world: str | None = None  # Yahoo's symbol for the world price in dollars
 
 
@@ -112,6 +113,13 @@ RENEWS = _choice("auto_renewal", "Renews on its own", YES_NO)
 PENALTY = Field("penalty", "Penalty for closing early (%)", "percent")
 TAX_CUT = _choice("tds", "Is TDS deducted?", YES_NO)
 
+# Worked out for the user, who can put in what the receipt says instead
+RECEIPT = (
+    Field("current_amount", "Amount so far (₹)", "money"),
+    Field("current_on", "Amount so far is of", "past_date"),
+    Field("maturity_amount", "Maturity amount (₹)", "money"),
+)
+
 # An account that already has money in it
 BALANCE = Field("balance", "Balance so far (₹)", "money", hint="From your passbook. Leave empty for a new account")
 BALANCE_ON = Field("balance_on", "Balance as on", "past_date", hint="Counted as money invested on this date")
@@ -147,12 +155,14 @@ def _bank_deposit(key: str, name: str, about: str, *more: Field, group: str = "B
             RATE,
             _choice("compounding", "Interest is compounded", COMPOUNDING),
             _choice("payout", "Interest is paid", PAYOUT),
+            *RECEIPT,
             *more,
             NICKNAME,
             NUMBER,
             NOMINEE,
             NOTES,
         ),
+        by_days=True,
         **values,
     )
 
@@ -332,6 +342,7 @@ _ALL = (
             MATURES,
             RATE,
             _choice("compounding", "Interest is compounded", COMPOUNDING),
+            *RECEIPT,
             SENIOR,
             PENALTY,
             TAX_CUT,
@@ -340,6 +351,7 @@ _ALL = (
             NOMINEE,
             NOTES,
         ),
+        by_days=True,
     ),
     _bank_deposit(
         "CORPORATE_FD",

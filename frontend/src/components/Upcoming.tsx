@@ -1,62 +1,23 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { AssetEvent } from "../api/assets";
-import type { Sip } from "../api/sips";
+import type { UpcomingEvent } from "../api/portfolio";
 import { daysUntil } from "../lib/due";
 import { lowerFirst, rupees } from "../lib/format";
 import { DueDate } from "./DueDate";
 import { Table } from "./Table";
 import { Empty } from "./ui";
 
-export type UpcomingEvent = {
-  key: string;
-  link: string;
-  name: string;
-  detail: string;
-  date: string;
-  amount: string | null;
-  verb: "Due" | "Matures" | "Paid";
-};
-
-const ASSET_EVENTS = {
-  MATURITY: { what: "Matures", verb: "Matures" },
-  INSTALMENT: { what: "Instalment", verb: "Due" },
-  INTEREST: { what: "Interest you receive", verb: "Paid" },
+const KINDS = {
+  SIP: { what: "SIP", verb: "Due", page: "/sips" },
+  INSTALMENT: { what: "Instalment", verb: "Due", page: "/assets" },
+  INTEREST: { what: "Interest you receive", verb: "Paid", page: "/assets" },
+  MATURITY: { what: "Matures", verb: "Matures", page: "/assets" },
 } as const;
 
+const isLate = (item: UpcomingEvent) => item.what === "MATURITY" && daysUntil(item.on) < 0;
+
 /** SIP purchases, instalments, interest and maturities in one list, nearest first. */
-export function upcomingEvents(sips: Sip[], assets: AssetEvent[]): UpcomingEvent[] {
-  const purchases = sips
-    .filter((sip) => sip.status === "ACTIVE" && sip.next_date)
-    .map((sip) => ({
-      key: `sip-${sip.id}`,
-      link: `/sips/${sip.id}`,
-      name: sip.scheme_name ?? "SIP",
-      detail: `SIP, ${lowerFirst(sip.frequency)}`,
-      date: sip.next_date!,
-      amount: sip.amount,
-      verb: "Due" as const,
-    }));
-  const others = assets.map((item) => ({
-    key: `asset-${item.investment_id}-${item.what}`,
-    link: `/assets/${item.investment_id}`,
-    name: item.name,
-    detail: ASSET_EVENTS[item.what].what,
-    date: item.on,
-    amount: item.amount,
-    verb: ASSET_EVENTS[item.what].verb,
-  }));
-  return [...purchases, ...others].sort((a, b) => a.date.localeCompare(b.date));
-}
-
-const isLate = (item: UpcomingEvent) => item.verb === "Matures" && daysUntil(item.date) < 0;
-
-export function matured(events: UpcomingEvent[]): string | null {
-  const count = events.filter(isLate).length;
-  if (!count) return null;
-  return count === 1 ? "1 investment has matured. Record what you received" : `${count} investments have matured. Record what you received`;
-}
-
-export function Upcoming({ events }: { events: UpcomingEvent[] }) {
+export function Upcoming({ events, pager }: { events: UpcomingEvent[]; pager?: ReactNode }) {
   if (!events.length) {
     return (
       <Empty title="Nothing coming up">
@@ -70,14 +31,14 @@ export function Upcoming({ events }: { events: UpcomingEvent[] }) {
       <Table
         size="small"
         rows={events}
-        rowKey={(item) => item.key}
+        rowKey={(item) => `${item.what}-${item.ref}`}
         columns={[
           {
             label: "Investment",
             cell: (item) => (
               <>
-                <Link to={item.link}>{item.name}</Link>
-                <span className="sub">{item.detail}</span>
+                <Link to={`${KINDS[item.what].page}/${item.ref}`}>{item.name}</Link>
+                <span className="sub">{item.what === "SIP" ? `SIP, ${lowerFirst(item.detail)}` : KINDS[item.what].what}</span>
               </>
             ),
             bare: true,
@@ -86,7 +47,7 @@ export function Upcoming({ events }: { events: UpcomingEvent[] }) {
             label: "Date",
             cell: (item) => (
               <>
-                <DueDate date={item.date} verb={item.verb} />
+                <DueDate date={item.on} verb={KINDS[item.what].verb} />
                 {isLate(item) && <span className="chip chip-bad">Already matured</span>}
               </>
             ),
@@ -94,6 +55,7 @@ export function Upcoming({ events }: { events: UpcomingEvent[] }) {
           { label: "Amount", cell: (item) => rupees(item.amount), kind: "number" },
         ]}
       />
+      {pager}
     </section>
   );
 }

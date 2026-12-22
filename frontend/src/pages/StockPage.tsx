@@ -1,96 +1,323 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
-import { stocksApi, type StockHolding } from "../api/stocks";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { type StockDetail, type StockHolding, stocksApi } from "../api/stocks";
 import { AddTransaction } from "../components/AddTransaction";
+import { monthName } from "../components/FundHoldings";
+import { Credit } from "../components/Insights";
 import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
+import { Facts, Returns, Risk } from "../components/MarketFigures";
+import { usePages } from "../components/Pager";
 import { Performance } from "../components/Performance";
+import { PriceGraph } from "../components/PriceGraph";
+import { ReturnCalculator } from "../components/ReturnCalculator";
+import { Segments } from "../components/Segments";
+import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { StockTransactions } from "../components/StockTransactions";
-import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { ErrorNote } from "../components/ui";
 import { STOCK } from "../lib/assets";
-import { longDate, price, rupees, rupeesExact, signedRupees, tone, units } from "../lib/format";
+import { crore, decimal, longDate, percent, price, rupees, rupeesExact, share, signedRupees, tone, units } from "../lib/format";
 
+type Tab = "overview" | "results" | "funds" | "mine";
+const CRORE = 1e7;
+
+/** Any stock or ETF, held or not. */
 export function StockPage() {
   const { symbol = "" } = useParams();
-  const stock = useQuery({ queryKey: ["stock", symbol], queryFn: () => stocksApi.holding(symbol) });
-  if (!stock.data) {
-    return (
-      <Page title={symbol} parent={{ to: "/stocks", label: "Stocks and ETFs" }}>
-        {stock.error ? <ErrorNote error={stock.error} /> : <PageSkeleton />}
-      </Page>
-    );
-  }
-  const data = stock.data;
+  return <Stock key={symbol} symbol={symbol} />;
+}
+
+function Stock({ symbol }: { symbol: string }) {
+  const [tab, setTab] = useState<Tab>("overview");
+  // Fails with "not found" when it isn't held, which is fine
+  const mine = useQuery({ queryKey: ["stock", symbol], queryFn: () => stocksApi.holding(symbol), retry: false });
+  const details = useQuery({
+    queryKey: ["stock-details", symbol],
+    queryFn: () => stocksApi.details(symbol),
+    staleTime: 600_000,
+    retry: false,
+  });
+  const stock = details.data?.stock ?? mine.data;
+  const parent = mine.data ? { to: "/stocks", label: "Stocks and ETFs" } : undefined;
+  if (!stock || mine.isPending)
+    return <Page title={symbol}>{details.error && !mine.isPending ? <ErrorNote error={details.error} /> : <PageSkeleton />}</Page>;
+  const isEtf = stock.kind === "ETF";
+  const tabs = [
+    { value: "overview", label: "Overview" },
+    ...(isEtf
+      ? []
+      : [
+          { value: "results", label: "Company results" },
+          { value: "funds", label: "Funds that own it" },
+        ]),
+    ...(mine.data ? [{ value: "mine", label: "Your investment" }] : []),
+  ] as { value: Tab; label: string }[];
   return (
-    <Page title={data.name} parent={{ to: "/stocks", label: "Stocks and ETFs" }} actions={<AddTransaction stock={data} />}>
-      <section className="card">
-        <dl className="totals">
-          <div>
-            <dt>Invested</dt>
-            <dd>{rupees(data.invested)}</dd>
-          </div>
-          <div>
-            <dt>Worth</dt>
-            <dd>{rupees(data.value)}</dd>
-          </div>
-          <div>
-            <dt>Gain on what you hold</dt>
-            <dd className={tone(data.unrealised_gain)}>{signedRupees(data.unrealised_gain)}</dd>
-          </div>
-          <div>
-            <dt>Gain from sales</dt>
-            <dd className={tone(data.realised_gain)}>{signedRupees(data.realised_gain)}</dd>
-          </div>
-          <div>
-            <dt>Dividends</dt>
-            <dd className={tone(data.dividend_total)}>{signedRupees(data.dividend_total)}</dd>
-          </div>
-        </dl>
-        <p className="hint">
-          {data.symbol} on {data.exchange}. {units(data.units)} shares at an average cost of {price(data.average_cost)}. It closed at{" "}
-          {price(data.price)} on {longDate(data.price_date)}.
-        </p>
-      </section>
-      <Performance
-        title={data.kind === "ETF" ? "Growth of this ETF" : "Growth of this stock"}
-        valueName="Your shares"
-        assetType={STOCK}
-        refId={data.symbol}
-      />
-      <OpenLots lots={data.open_lots} unit="share" />
-      <Sales sales={data.sales} unit="share" />
-      <Dividends data={data} />
-      <StockTransactions symbol={data.symbol} />
+    <Page title={stock.name} parent={parent} actions={<AddTransaction stock={stock} />}>
+      {mine.data && <Position data={mine.data} />}
+      {tabs.length > 1 && <Segments tabs label="Stock" options={tabs} value={tab} onChange={setTab} />}
+      {tab === "overview" && (
+        <>
+          <ErrorNote error={details.error} />
+          {!details.data && !details.error && <PageSkeleton />}
+          {details.data && <Overview data={details.data} />}
+        </>
+      )}
+      {tab === "results" && <Results symbol={symbol} />}
+      {tab === "funds" && <Funds symbol={symbol} />}
+      {tab === "mine" && mine.data && <Mine data={mine.data} />}
     </Page>
   );
 }
 
-function Dividends({ data }: { data: StockHolding }) {
+function Position({ data }: { data: StockHolding }) {
+  return (
+    <section className="card">
+      <dl className="totals">
+        <div className="lead">
+          <dt>Your shares are worth</dt>
+          <dd>{rupees(data.value)}</dd>
+        </div>
+        <div>
+          <dt>Invested</dt>
+          <dd>{rupees(data.invested)}</dd>
+        </div>
+        <div>
+          <dt>Gain on what you hold</dt>
+          <dd className={tone(data.unrealised_gain)}>{signedRupees(data.unrealised_gain)}</dd>
+        </div>
+        <div>
+          <dt>Gain from sales</dt>
+          <dd className={tone(data.realised_gain)}>{signedRupees(data.realised_gain)}</dd>
+        </div>
+        <div>
+          <dt>Dividends</dt>
+          <dd className={tone(data.dividend_total)}>{signedRupees(data.dividend_total)}</dd>
+        </div>
+        <div>
+          <dt>Shares</dt>
+          <dd>{units(data.units)}</dd>
+        </div>
+        <div>
+          <dt>Average cost</dt>
+          <dd>{price(data.average_cost)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function Overview({ data }: { data: StockDetail }) {
+  const { stock } = data;
+  const day = data.changes.find((item) => item.period === "1D");
+  return (
+    <>
+      <div className="split">
+        <PriceGraph
+          title="Price history"
+          name="Closing price"
+          of={`stock-${stock.symbol}`}
+          load={(period) => stocksApi.prices(stock.symbol, period)}
+        />
+        <section className="card">
+          <h2>Key facts</h2>
+          <Facts
+            items={[
+              {
+                name: "Latest price",
+                value: (
+                  <>
+                    {rupeesExact(data.price)} {day && <span className={tone(day.ratio)}>{percent(day.ratio)}</span>}
+                  </>
+                ),
+                note: `Close of ${longDate(data.price_date)}`,
+              },
+              data.year_high !== null && {
+                name: "Range in the last year",
+                value: `${rupeesExact(data.year_low)} to ${rupeesExact(data.year_high)}`,
+              },
+              data.dividend_yield !== null && {
+                name: "Dividend yield",
+                value: share(data.dividend_yield),
+                note: "Dividends of the last year at today's price",
+              },
+              stock.sector !== null && { name: "Industry", value: stock.sector },
+              { name: "Symbol", value: <span className="code">{stock.symbol}</span>, note: stock.exchange },
+            ]}
+          />
+          <Fundamentals symbol={stock.symbol} hidden={stock.kind === "ETF"} />
+        </section>
+      </div>
+      <div className="halves">
+        <Returns data={data} name={stock.kind === "ETF" ? "This ETF" : "This stock"} />
+        <Risk data={data} />
+      </div>
+      <ReturnCalculator of={`stock-${stock.symbol}`} load={(input) => stocksApi.whatIf(stock.symbol, input)} />
+      <Events data={data} />
+    </>
+  );
+}
+
+const useFundamentals = (symbol: string, enabled = true) =>
+  useQuery({
+    queryKey: ["fundamentals", symbol],
+    queryFn: () => stocksApi.fundamentals(symbol),
+    enabled,
+    staleTime: 3_600_000,
+    retry: false,
+  });
+
+function Fundamentals({ symbol, hidden }: { symbol: string; hidden: boolean }) {
+  const { data } = useFundamentals(symbol, !hidden);
+  if (!data) return null;
+  return (
+    <Facts
+      items={[
+        data.market_cap !== null && { name: "Company value", value: crore(data.market_cap / CRORE), note: "Market capitalisation" },
+        data.price_to_earnings !== null && { name: "Price to earnings", value: decimal(data.price_to_earnings) },
+        data.price_to_book !== null && { name: "Price to book", value: decimal(data.price_to_book) },
+        data.earnings_per_share !== null && { name: "Earnings per share", value: `₹${decimal(data.earnings_per_share)}` },
+        data.return_on_equity !== null && { name: "Return on equity", value: share(data.return_on_equity) },
+        data.debt_to_equity !== null && { name: "Debt to equity", value: decimal(data.debt_to_equity) },
+      ]}
+    />
+  );
+}
+
+function Results({ symbol }: { symbol: string }) {
+  const results = useFundamentals(symbol);
+  if (results.isPending) return <CardSkeleton />;
+  if (!results.data) return <ErrorNote error={results.error} />;
+  const inCrore = (value: number | null) => crore(value === null ? null : value / CRORE);
+  return (
+    <section className="card">
+      <h2>Results of the last years</h2>
+      {!results.data.years.length && <p className="hint">No results are published for this company.</p>}
+      {results.data.years.length > 0 && (
+        <Table
+          size="medium"
+          rows={results.data.years}
+          rowKey={(year) => year.ends}
+          columns={[
+            { label: "Year until", cell: (year) => longDate(year.ends), bare: true },
+            { label: "Revenue", cell: (year) => inCrore(year.revenue), kind: "number" },
+            {
+              label: "Profit",
+              cell: (year) => inCrore(year.profit),
+              kind: "number",
+              tone: (year) => ((year.profit ?? 0) < 0 ? "down" : ""),
+            },
+            {
+              label: "Profit margin",
+              cell: (year) => (year.revenue && year.profit !== null ? share(year.profit / year.revenue) : "–"),
+              kind: "number",
+            },
+            { label: "Owners' money", cell: (year) => inCrore(year.equity), kind: "number" },
+            { label: "Debt", cell: (year) => inCrore(year.debt), kind: "number" },
+          ]}
+        />
+      )}
+    </section>
+  );
+}
+
+function Funds({ symbol }: { symbol: string }) {
+  const funds = usePages(["funds-with", symbol], (page) => stocksApi.funds(symbol, page), { staleTime: 600_000, retry: false });
+  if (funds.isPending) return <CardSkeleton />;
+  if (!funds.data) return <ErrorNote error={funds.error} />;
+  const { total, items, funds_checked: checked, credit, credit_url } = funds.data;
+  return (
+    <section className="card">
+      <div className="section-head">
+        <h2>Mutual funds that own it</h2>
+        <span className="hint">
+          {total} of the {checked} funds whose holdings are known
+        </span>
+      </div>
+      {total === 0 && <p className="hint">None of them does. More funds are added in the daily update.</p>}
+      {total > 0 && (
+        <Table
+          size="small"
+          rows={items}
+          rowKey={(item) => item.scheme_code}
+          columns={[
+            {
+              label: "Fund",
+              cell: (item) => (
+                <>
+                  <Link to={`/funds/${item.scheme_code}`}>{item.name}</Link>
+                  <span className="sub">{monthName(item.month)}</span>
+                </>
+              ),
+              bare: true,
+            },
+            { label: "Share of the fund", cell: (item) => `${units(item.weight)}%`, kind: "number" },
+          ]}
+        />
+      )}
+      {funds.pager}
+      <p className="hint">
+        <Credit name={credit.replace(/^Data: /, "")} url={credit_url} />
+      </p>
+    </section>
+  );
+}
+
+function Events({ data }: { data: StockDetail }) {
   if (!data.dividends.length && !data.splits.length) return null;
   return (
     <section className="card">
       <h2>Dividends, splits and bonuses</h2>
       {data.splits.map((split) => (
         <p key={split.on}>
-          On {longDate(split.on)} each share became {units(split.ratio)}. Counts and prices above are in today's shares.
+          On {longDate(split.on)} each share became {units(split.ratio)}. All prices here are in today's shares.
         </p>
       ))}
       {data.dividends.length > 0 && (
         <Table
           size="small"
           rows={data.dividends}
-          rowKey={(item) => item.on}
+          rowKey={(item) => item.date}
           columns={[
-            { label: "Ex-dividend date", cell: (item) => longDate(item.on), bare: true },
-            { label: "Per share", cell: (item) => price(item.per_share), kind: "code" },
-            { label: "Shares", cell: (item) => units(item.shares), kind: "code" },
-            { label: "Dividend", cell: (item) => rupeesExact(item.amount), kind: "number" },
+            { label: "Ex-dividend date", cell: (item) => longDate(item.date), bare: true },
+            { label: "Per share", cell: (item) => rupeesExact(item.price), kind: "code" },
           ]}
         />
       )}
-      {data.dividends.length > 0 && <p className="hint">Worked out before tax from the shares you held on each date.</p>}
     </section>
+  );
+}
+
+function Mine({ data }: { data: StockHolding }) {
+  const { symbol } = data;
+  const dividends = usePages(["dividends", symbol], (page) => stocksApi.dividends(symbol, page));
+  return (
+    <>
+      <Performance title="Growth of your investment" valueName="Your shares" assetType={STOCK} refId={symbol} />
+      <OpenLots of={`stock-${symbol}`} load={(page) => stocksApi.lots(symbol, page)} unit="share" />
+      <Sales of={`stock-${symbol}`} load={(page) => stocksApi.sales(symbol, page)} unit="share" />
+      <ErrorNote error={dividends.error} />
+      {!!dividends.data?.total && (
+        <section className="card">
+          <h2>Dividends you received</h2>
+          <Table
+            size="small"
+            rows={dividends.data.items}
+            rowKey={(item) => item.on}
+            columns={[
+              { label: "Ex-dividend date", cell: (item) => longDate(item.on), bare: true },
+              { label: "Per share", cell: (item) => price(item.per_share), kind: "code" },
+              { label: "Shares", cell: (item) => units(item.shares), kind: "code" },
+              { label: "Dividend", cell: (item) => rupeesExact(item.amount), kind: "number" },
+            ]}
+          />
+          {dividends.pager}
+          <p className="hint">Worked out before tax from the shares you held on each date.</p>
+        </section>
+      )}
+      <StockTransactions symbol={symbol} />
+    </>
   );
 }

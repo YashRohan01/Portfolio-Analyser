@@ -5,6 +5,16 @@ from fastapi import APIRouter, Query
 
 from app.clients import yahoo_client
 from app.dependencies import CurrentUser, DbSession
+from app.schemas.market import (
+    HoldingFunds,
+    PriceHistory,
+    StockDetail,
+    StockFundamentals,
+    WhatIfAmount,
+    WhatIfOut,
+    WhatIfYears,
+)
+from app.schemas.pages import Paging
 from app.schemas.stocks import (
     StockOut,
     StockQuote,
@@ -13,7 +23,7 @@ from app.schemas.stocks import (
     StockTransactionPage,
     Symbol,
 )
-from app.services import stock_service
+from app.services import stock_detail_service, stock_service
 
 router = APIRouter(prefix="/stocks", tags=["Stocks and ETFs"])
 
@@ -34,11 +44,10 @@ def get_quote(user: CurrentUser, db: DbSession, symbol: Annotated[Symbol, Query(
 def list_transactions(
     user: CurrentUser,
     db: DbSession,
+    paging: Paging,
     symbol: Annotated[Symbol | None, Query()] = None,
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    return stock_service.list_page(db, user.id, symbol, limit, offset)
+    return stock_service.list_page(db, user.id, paging, symbol)
 
 
 @router.post("/transactions", response_model=StockTransactionOut, status_code=201)
@@ -54,3 +63,44 @@ def change_transaction(transaction_id: int, details: StockTransactionIn, user: C
 @router.delete("/transactions/{transaction_id}", status_code=204)
 def delete_transaction(transaction_id: int, user: CurrentUser, db: DbSession):
     stock_service.delete(db, user.id, transaction_id)
+
+
+# These come last: a symbol would also match the fixed names above
+
+
+@router.get("/{symbol}/details", response_model=StockDetail)
+def get_stock_details(symbol: Symbol, user: CurrentUser, db: DbSession):
+    """The latest price, returns over the usual periods, risk, dividends and splits."""
+    return stock_detail_service.detail(db, symbol)
+
+
+@router.get("/{symbol}/prices", response_model=PriceHistory)
+def get_stock_prices(
+    symbol: Symbol, user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None
+):
+    """Closing prices for a graph."""
+    return stock_detail_service.prices(db, symbol, since, until)
+
+
+@router.get("/{symbol}/what-if", response_model=WhatIfOut)
+def get_stock_what_if(
+    symbol: Symbol,
+    user: CurrentUser,
+    db: DbSession,
+    amount: WhatIfAmount,
+    years: WhatIfYears = 3,
+    monthly: bool = True,
+):
+    return stock_detail_service.what_if(db, symbol, amount, years, monthly)
+
+
+@router.get("/{symbol}/fundamentals", response_model=StockFundamentals)
+def get_stock_fundamentals(symbol: Symbol, user: CurrentUser, db: DbSession):
+    """Size, valuation and the results of the last few years."""
+    return stock_detail_service.fundamentals(db, symbol)
+
+
+@router.get("/{symbol}/funds", response_model=HoldingFunds)
+def list_funds_with_stock(symbol: Symbol, user: CurrentUser, db: DbSession, paging: Paging):
+    """Mutual funds that own this stock."""
+    return stock_detail_service.funds(db, symbol, paging)

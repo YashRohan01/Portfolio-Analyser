@@ -4,12 +4,22 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 
 from app.dependencies import CurrentUser, DbSession
-from app.schemas.holdings import FundHoldingOut
+from app.schemas.holdings import FundHoldingTotals, OpenLotOut, SaleOut
 from app.schemas.insights import InsightsOut
-from app.schemas.portfolio import AllocationOut, BenchmarkInfo, HoldingLine, HoldingOut, SummaryOut, TimelineOut
-from app.schemas.stocks import StockHoldingOut, Symbol
+from app.schemas.pages import Page, Paging, cut
+from app.schemas.portfolio import (
+    AllocationOut,
+    BenchmarkInfo,
+    HoldingLine,
+    HoldingPage,
+    SummaryOut,
+    TimelineOut,
+    UpcomingPage,
+)
+from app.schemas.stocks import DividendOut, StockHoldingTotals, Symbol
 from app.services import holding_service, insight_service, portfolio_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
+from app.services.lots import sales_page
 
 router = APIRouter(prefix="/portfolio", tags=["Portfolio"])
 
@@ -19,21 +29,62 @@ def get_summary(user: CurrentUser, db: DbSession, asset_type: str | None = None)
     return portfolio_service.summary(db, user.id, asset_type)
 
 
-@router.get("/holdings", response_model=list[HoldingOut])
-def get_holdings(user: CurrentUser, db: DbSession, asset_type: str | None = None):
-    return portfolio_service.holdings(db, user.id, asset_type)
+@router.get("/holdings", response_model=HoldingPage)
+def list_holdings(
+    user: CurrentUser,
+    db: DbSession,
+    paging: Paging,
+    asset_type: str | None = None,
+    q: Annotated[str, Query(max_length=100)] = "",
+    category: str | None = None,
+    sort: Literal["name", "invested", "value", "total_gain", "yearly_return", "share"] = "value",
+    ascending: bool = False,
+):
+    return portfolio_service.holdings_page(db, user.id, paging, asset_type, q, category, sort, ascending)
 
 
-@router.get("/mutual-funds/{scheme_code}", response_model=FundHoldingOut)
+@router.get("/upcoming", response_model=UpcomingPage)
+def list_upcoming(user: CurrentUser, db: DbSession, paging: Paging):
+    """SIP purchases, instalments, interest and maturities, nearest first."""
+    return portfolio_service.upcoming(db, user.id, paging)
+
+
+@router.get("/mutual-funds/{scheme_code}", response_model=FundHoldingTotals)
 def get_fund_holding(scheme_code: int, user: CurrentUser, db: DbSession):
-    """Every purchase still held, and every sale matched to the purchases it came from."""
     return holding_service.detail(db, user.id, scheme_code)
 
 
-@router.get("/stocks/{symbol}", response_model=StockHoldingOut)
+@router.get("/mutual-funds/{scheme_code}/lots", response_model=Page[OpenLotOut])
+def list_fund_lots(scheme_code: int, user: CurrentUser, db: DbSession, paging: Paging):
+    """Every purchase that is still held."""
+    return cut(holding_service.detail(db, user.id, scheme_code).open_lots, paging)
+
+
+@router.get("/mutual-funds/{scheme_code}/sales", response_model=Page[SaleOut])
+def list_fund_sales(scheme_code: int, user: CurrentUser, db: DbSession, paging: Paging):
+    """Every sale, matched to the purchases it came from."""
+    return sales_page(holding_service.detail(db, user.id, scheme_code).sales, paging)
+
+
+@router.get("/stocks/{symbol}", response_model=StockHoldingTotals)
 def get_stock_holding(symbol: Symbol, user: CurrentUser, db: DbSession):
-    """The same detail for a stock or ETF, plus its dividends and splits."""
     return stock_service.detail(db, user.id, symbol)
+
+
+@router.get("/stocks/{symbol}/lots", response_model=Page[OpenLotOut])
+def list_stock_lots(symbol: Symbol, user: CurrentUser, db: DbSession, paging: Paging):
+    return cut(stock_service.detail(db, user.id, symbol).open_lots, paging)
+
+
+@router.get("/stocks/{symbol}/sales", response_model=Page[SaleOut])
+def list_stock_sales(symbol: Symbol, user: CurrentUser, db: DbSession, paging: Paging):
+    return sales_page(stock_service.detail(db, user.id, symbol).sales, paging)
+
+
+@router.get("/stocks/{symbol}/dividends", response_model=Page[DividendOut])
+def list_stock_dividends(symbol: Symbol, user: CurrentUser, db: DbSession, paging: Paging):
+    """Dividends on the shares that were held, before tax."""
+    return cut(stock_service.detail(db, user.id, symbol).dividends, paging)
 
 
 @router.get("/allocation", response_model=AllocationOut)

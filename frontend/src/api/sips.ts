@@ -1,4 +1,4 @@
-import { request, toQuery } from "./client";
+import { type Paged, type PageFilter, request, toQuery } from "./client";
 import type { HoldingLine, Timeline } from "./portfolio";
 
 export type IntervalUnit = "DAY" | "WEEK" | "MONTH" | "YEAR";
@@ -31,9 +31,22 @@ export type PlannedDate = {
   own_units?: string | null;
 };
 
-export type ChosenDate = { sequence: number; date: string; selected: boolean; amount?: string; nav?: string; units?: string };
+/** A purchase outside the schedule. */
+export type AddedDate = { date: string; amount?: string; nav?: string; units?: string };
+export type ChangedDate = AddedDate & { sequence: number; selected: boolean };
 
-export type SipPreview = { frequency: string; dates: PlannedDate[]; first_nav_date: string | null; warning: string | null };
+/** One page of the planned purchases. The counts are for all of them. */
+export type SipPreview = Paged<PlannedDate> & {
+  frequency: string;
+  selected: number;
+  selected_past: number;
+  last_date: string;
+  /** The planned dates next to this page. */
+  before: string | null;
+  after: string | null;
+  first_nav_date: string | null;
+  warning: string | null;
+};
 
 export type Sip = {
   id: number;
@@ -70,7 +83,13 @@ export type Installment = {
   units: string | null;
 };
 
-export type SipDetail = Sip & { installments: Installment[] };
+/** `before` and `after` are the dates next to this page, `first` and `last` those of the whole SIP. */
+export type InstallmentPage = Paged<Installment> & {
+  before: string | null;
+  after: string | null;
+  first: string | null;
+  last: string | null;
+};
 export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED" };
 /** A null NAV or units goes back to the published figures. */
 export type InstallmentValues = { amount?: string; nav?: string | null; units?: string | null; skipped?: boolean };
@@ -79,15 +98,18 @@ export type InstallmentChange = InstallmentValues & { date?: string };
 type SipFilter = { sip_id?: number; benchmark?: string[]; since?: string; until?: string };
 
 export const sipsApi = {
-  preview: (plan: SipPlan) => request<SipPreview>("/sips/preview", { method: "POST", body: plan }),
-  create: (plan: SipPlan & { dates: ChosenDate[] }) => request<SipDetail>("/sips", { method: "POST", body: plan }),
-  list: () => request<Sip[]>("/sips"),
-  get: (id: string) => request<SipDetail>(`/sips/${id}`),
-  change: (id: number, body: SipChange) => request<SipDetail>(`/sips/${id}`, { method: "PATCH", body }),
+  preview: (plan: SipPlan, offset = 0) => request<SipPreview>(`/sips/preview${toQuery({ offset })}`, { method: "POST", body: plan }),
+  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[] }) => request<Sip>("/sips", { method: "POST", body: plan }),
+  list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
+  get: (id: string) => request<Sip>(`/sips/${id}`),
+  change: (id: number, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),
+  installments: (id: number, filter: PageFilter & { upcoming: boolean }) =>
+    request<InstallmentPage>(`/sips/${id}/installments${toQuery(filter)}`),
+  addInstallment: (id: number, body: AddedDate) => request<Sip>(`/sips/${id}/installments`, { method: "POST", body }),
   changeInstallment: (id: number, installment: number, body: InstallmentChange) =>
-    request<SipDetail>(`/sips/${id}/installments/${installment}`, { method: "PATCH", body }),
+    request<Sip>(`/sips/${id}/installments/${installment}`, { method: "PATCH", body }),
   changeInstallments: (id: number, body: InstallmentValues & { ids: number[] }) =>
-    request<SipDetail>(`/sips/${id}/installments`, { method: "PATCH", body }),
+    request<Sip>(`/sips/${id}/installments`, { method: "PATCH", body }),
   remove: (id: number, with_transactions: boolean) => request<void>(`/sips/${id}${toQuery({ with_transactions })}`, { method: "DELETE" }),
   timeline: (filter: SipFilter) => request<Timeline>(`/portfolio/sips/timeline${toQuery(filter)}`),
   lines: (filter: { since?: string; until?: string }) => request<HoldingLine[]>(`/portfolio/sips/timeline/by-holding${toQuery(filter)}`),
