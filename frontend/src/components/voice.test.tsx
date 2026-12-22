@@ -29,7 +29,7 @@ const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
 });
 
 const answers = (more: Record<string, unknown> = {}) => ({
-  "GET /voice": { enabled: true, max_seconds: 30 },
+  "GET /voice": { enabled: true, max_seconds: 30, sent_to: ["NVIDIA", "Groq"] },
   "GET /accounts": [account(1, "HDFC"), account(2, "ICICI", { last_used: true })],
   "GET /categories": [{ id: 1, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false }],
   "GET /entries/payees": [],
@@ -186,7 +186,7 @@ test.each([
   ["the browser can't record", true, false],
 ])("hides the microphones when %s", async (_, enabled, canRecord) => {
   recorder.canRecord.mockReturnValue(canRecord);
-  const sent = fakeApi(answers({ "GET /voice": { enabled, max_seconds: 30 } }));
+  const sent = fakeApi(answers({ "GET /voice": { enabled, max_seconds: 30, sent_to: ["NVIDIA", "Groq"] } }));
   show(<AddMoney />);
   await waitFor(() => expect(sent).toHaveLength(1));
   await act(async () => {});

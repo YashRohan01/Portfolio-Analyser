@@ -22,6 +22,7 @@ os.environ.update(
     FRONTEND_URL="http://frontend.test",
     COOKIE_SAMESITE="lax",
     NVIDIA_API_KEY="test-nvidia-key",
+    GROQ_API_KEY="",
     YAHOO_BASE_URL="https://query1.finance.yahoo.com",
 )
 
@@ -37,8 +38,14 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Mutual_Funds, Users  # noqa: E402
-from app.services import fund_facts_service, fund_portfolio_service, nav_service, stock_detail_service  # noqa: E402
-from app.services.rate_limiter import entry_throttle, login_limiter, provider_limit, voice_throttle  # noqa: E402
+from app.services import (  # noqa: E402
+    fund_facts_service,
+    fund_portfolio_service,
+    nav_service,
+    stock_detail_service,
+    voice_models,
+)
+from app.services.rate_limiter import entry_throttle, login_limiter, voice_throttle  # noqa: E402
 from tests.helpers import TODAY  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -62,7 +69,7 @@ def clean_state(schema):
     login_limiter.reset()
     entry_throttle.reset()
     voice_throttle.reset()
-    provider_limit.reset()
+    voice_models.reset()
 
 
 # Every module that asks for today's date. Fixing it keeps results the same on any day.

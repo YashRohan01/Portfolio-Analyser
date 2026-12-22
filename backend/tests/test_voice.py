@@ -21,7 +21,7 @@ from app.clients import nvidia_client
 from app.core.config import settings
 from app.models import AccountEntries, VoiceRequests
 from app.schemas.voice import Heard
-from app.services import rate_limiter, voice_checks, voice_workflow
+from app.services import rate_limiter, voice_checks, voice_models, voice_workflow
 from app.services.rate_limiter import entry_throttle, voice_throttle
 from app.services.voice_checks import Situation, SpokenAccount, was_said
 from app.utils.dates import INDIA
@@ -72,6 +72,15 @@ def speak(client, kind="EXPENSE", audio=None, **more):
 
 def called(network) -> list[str]:
     return [call.request.url for call in network.calls]
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch) -> list[float]:
+    """The waits between tries, written down instead of slept through."""
+    taken = []
+    monkeypatch.setattr(voice_models.time, "sleep", taken.append)
+    monkeypatch.setattr(voice_models.random, "uniform", lambda low, high: low)
+    return taken
 
 
 def notes(draft: dict) -> dict[str, str]:
@@ -501,7 +510,7 @@ def test_thirty_seconds_is_fine(api, add_account, nvidia):
 
 def test_without_a_key_voice_is_off(api, add_account, network, monkeypatch):
     add_account()
-    assert api.get("/voice").json() == {"enabled": True, "max_seconds": 30}
+    assert api.get("/voice").json() == {"enabled": True, "max_seconds": 30, "sent_to": ["NVIDIA"]}
     monkeypatch.setattr(settings, "NVIDIA_API_KEY", type(settings.NVIDIA_API_KEY)(""))
     assert api.get("/voice").json()["enabled"] is False
     assert speak(api).status_code == 503
@@ -570,7 +579,8 @@ def test_a_chat_model_that_fails(api, add_account, network, db, answer):
     response = speak(api)
     assert response.status_code == 503
     assert "type it instead" in response.json()["detail"]
-    assert called(network) == [SPEECH, CHAT]  # not tried again in other ways
+    assert set(called(network)) == {SPEECH, CHAT}
+    assert called(network).count(SPEECH) == 1
     assert db.scalars(select(VoiceRequests.status)).all() == ["FAILED"]
 
 
@@ -598,5 +608,6 @@ def test_the_steps_are_fixed():
 
 
 def test_the_library_sends_no_use_reports():
-    chat = nvidia_client._extractor().first.bound
+    chat = nvidia_client._extractor(timeout=7).first.bound
     assert chat.usage_telemetry_enabled is False
+    assert chat._client.timeout == 7

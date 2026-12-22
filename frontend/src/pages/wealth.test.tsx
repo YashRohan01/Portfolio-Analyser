@@ -63,7 +63,7 @@ const API = {
   "GET /wealth/timeline": [{ date: "2024-03-01", accounts: 1, investments: 2, owed: 0, total: 3 }],
   "GET /entries/spending": SPENDING,
   "GET /loans": [LOAN],
-  "GET /voice": { enabled: false, max_seconds: 30 },
+  "GET /voice": { enabled: false, max_seconds: 30, sent_to: ["NVIDIA", "Groq"] },
 };
 
 test("parts are added up by type, or one by one", () => {
