@@ -211,6 +211,8 @@ def test_the_name_of_the_payee(payee, words, expected):
         ("TRANSFER", "Paid 300 to Zomato from HDFC", {"kind": "EXPENSE", "account": "HDFC"}, "EXPENSE"),
         ("EXPENSE", "Received 900 from Neha", {"kind": "INCOME"}, "INCOME"),
         ("EXPENSE", "450", {"kind": None}, None),
+        ("INCOME", "Cashback of 120 from Amazon", {"kind": "EXPENSE"}, None),
+        ("INCOME", "Paid 120 to Amazon", {"kind": "EXPENSE"}, "EXPENSE"),
     ],
 )
 def test_when_the_words_win_over_the_button(button, words, found, expected):
