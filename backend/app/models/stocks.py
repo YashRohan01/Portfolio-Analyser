@@ -14,7 +14,7 @@ class Stocks(Base):
     )
 
     id = Column(Integer, primary_key=True)
-    symbol = Column(String, nullable=False, unique=True)  # as Yahoo writes it: RELIANCE.NS, 500325.BO
+    symbol = Column(String, nullable=False, unique=True)  # as Yahoo writes it: RELIANCE.NS, RELIANCE.BO
     name = Column(String, nullable=False)
     exchange = Column(String, nullable=False)
     kind = Column(String, nullable=False)

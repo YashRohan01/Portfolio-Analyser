@@ -8,7 +8,7 @@ from app.schemas.holdings import OpenLotOut, SaleOut
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.transactions import not_in_future
 
-# As Yahoo writes them: RELIANCE.NS, M&M.NS, BAJAJ-AUTO.NS, 500325.BO
+# As Yahoo writes them: RELIANCE.NS, M&M.NS, BAJAJ-AUTO.NS, RELIANCE.BO
 Symbol = Annotated[
     str,
     StringConstraints(strip_whitespace=True, to_upper=True, max_length=40, pattern=r"^[A-Za-z0-9&_-]+\.(?i:NS|BO)$"),

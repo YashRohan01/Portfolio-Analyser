@@ -3,6 +3,7 @@
 Yahoo has no official API, so everything that depends on its format stays in this file.
 """
 
+import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -17,6 +18,7 @@ from app.utils.dates import INDIA
 
 EXCHANGES = {"NSI": "NSE", "BSE": "BSE"}
 KINDS = {"EQUITY": "STOCK", "ETF": "ETF"}
+ETF_NAME = re.compile(r"\b(?:ETF|BeES)$|\bETF\b", re.IGNORECASE)
 MARKET_CLOSED_HOUR = 16  # trading ends at 15:30, leave time for the closing price to settle
 EARLIEST = date(1995, 1, 1)
 
@@ -55,6 +57,12 @@ def _get(path: str, params: dict) -> dict | None:
         raise SourceUnavailable("Yahoo Finance is not answering. Try again in a few minutes.") from exc
 
 
+def _kind(quote_type: str | None, name: str) -> str | None:
+    """Yahoo calls most Indian ETFs an EQUITY, so their name decides."""
+    kind = KINDS.get(quote_type)
+    return "ETF" if kind and ETF_NAME.search(name) else kind
+
+
 def search(text: str) -> list[Listing]:
     """Shares and ETFs on NSE and BSE whose name or symbol matches."""
     answer = _get("/v1/finance/search", {"q": text, "quotesCount": 20, "newsCount": 0, "region": "IN"}) or {}
@@ -63,7 +71,7 @@ def search(text: str) -> list[Listing]:
             symbol=item["symbol"],
             name=item.get("longname") or item.get("shortname") or item["symbol"],
             exchange=EXCHANGES[item["exchange"]],
-            kind=KINDS[item["quoteType"]],
+            kind=_kind(item["quoteType"], item.get("longname") or item.get("shortname") or ""),
             sector=item.get("sectorDisp") or item.get("sector"),
         )
         for item in answer.get("quotes", [])
@@ -82,12 +90,13 @@ def history(symbol: str, since: date | None = None) -> History | None:
     if result is None:
         return None
     meta = result.get("meta") or {}
-    exchange, kind = EXCHANGES.get(meta.get("exchangeName")), KINDS.get(meta.get("instrumentType"))
+    name = meta.get("longName") or meta.get("shortName") or symbol
+    exchange, kind = EXCHANGES.get(meta.get("exchangeName")), _kind(meta.get("instrumentType"), name)
     if exchange is None or kind is None or meta.get("currency") != "INR":
         return None
     events = result.get("events") or {}
     return History(
-        listing=Listing(symbol, meta.get("longName") or meta.get("shortName") or symbol, exchange, kind),
+        listing=Listing(symbol, name, exchange, kind),
         closes=_closes(result),
         splits={
             _day_of(item["date"]): Decimal(str(item["numerator"])) / Decimal(str(item["denominator"]))
