@@ -14,6 +14,7 @@ from pathlib import Path
 
 from app.clients import nvidia_client
 from app.core.config import BASE_DIR, settings
+from app.core.errors import SourceUnavailable
 from app.services import voice_checks, voice_workflow
 from app.services.voice_checks import Situation, SpokenAccount
 
@@ -43,12 +44,18 @@ def expected(item: dict) -> dict:
 def main(recordings: Path | None) -> int:
     sentences = json.loads((BASE_DIR / "tests" / "voice_sentences.json").read_text(encoding="utf-8"))
     pause = 60 * (2 if recordings else 1) / settings.NVIDIA_REQUESTS_PER_MINUTE
-    wrong = 0
+    wrong = unanswered = 0
     for number, item in enumerate(sentences, 1):
         started = time.monotonic()
-        words = nvidia_client.transcribe((recordings / f"{number}.wav").read_bytes()) if recordings else item["say"]
         now = Situation(item["button"], ACCOUNTS, None, LAST_USED, TODAY)
-        draft = voice_checks.check(nvidia_client.extract(voice_workflow.instructions(now), words), words, now)
+        try:
+            words = nvidia_client.transcribe((recordings / f"{number}.wav").read_bytes()) if recordings else item["say"]
+            draft = voice_checks.check(nvidia_client.extract(voice_workflow.instructions(now), words), words, now)
+        except SourceUnavailable:
+            unanswered += 1
+            print(f"{number:2} no answer {time.monotonic() - started:4.1f}s  {item['say']}")
+            time.sleep(max(0, pause - (time.monotonic() - started)))
+            continue
         kind = draft.kind_said or draft.kind
         found = {
             "kind": kind,
@@ -68,8 +75,8 @@ def main(recordings: Path | None) -> int:
         for name, (got, wanted) in unlike.items():
             print(f"     {name}: {got} instead of {wanted}")
         time.sleep(max(0, pause - (time.monotonic() - started)))
-    print(f"{len(sentences) - wrong} of {len(sentences)} right")
-    return 1 if wrong else 0
+    print(f"{len(sentences) - wrong - unanswered} of {len(sentences)} right, {unanswered} without an answer")
+    return 1 if wrong or unanswered else 0
 
 
 if __name__ == "__main__":
