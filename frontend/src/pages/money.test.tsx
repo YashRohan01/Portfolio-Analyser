@@ -11,6 +11,7 @@ import { AccountsPage } from "./AccountsPage";
 import { MoneyAccountPage } from "./MoneyAccountPage";
 import { RulesPage } from "./RulesPage";
 import { SpendingPage } from "./SpendingPage";
+import { choose } from "../test/choose";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,7 +40,7 @@ test("a new user is asked to add an account first", async () => {
 test("a credit card is added with what is owed and its own questions", async () => {
   const sent = fakeApi({ "POST /accounts": CARD });
   show(<AccountForm onClose={vi.fn()} />);
-  await userEvent.selectOptions(screen.getByLabelText("Type"), "Credit card");
+  await choose(screen.getByLabelText("Type"), "Credit card");
   await userEvent.type(screen.getByLabelText("Name"), "Regalia");
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getByText("Step 2 of 4")).toBeInTheDocument();
@@ -81,7 +82,7 @@ test("a wrong UPI ID or ending is explained when the box is left", async () => {
 test("cash is asked about in one step, and the colour in the next", async () => {
   fakeApi({});
   show(<AccountForm onClose={vi.fn()} />);
-  await userEvent.selectOptions(screen.getByLabelText("Type"), "Cash");
+  await choose(screen.getByLabelText("Type"), "Cash");
   expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Continue" })).toHaveAccessibleDescription("Still needed: name and balance");
 });
@@ -167,7 +168,7 @@ test("rules are listed with their category, and a new one can change past transa
   await userEvent.click(screen.getByRole("button", { name: "Add rule" }));
   const dialog = within(screen.getByRole("dialog"));
   await userEvent.type(dialog.getByLabelText("Word"), "maid");
-  await userEvent.selectOptions(dialog.getByLabelText("Category"), "Home");
+  await choose(dialog.getByLabelText("Category"), "Home");
   await userEvent.click(dialog.getByRole("button", { name: "All of them" }));
   await userEvent.click(dialog.getByRole("button", { name: "Save rule" }));
   await waitFor(() =>

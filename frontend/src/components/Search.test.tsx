@@ -1,6 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
+import { SearchPage } from "../pages/SearchPage";
 import { fakeApi, show } from "../test/render";
 import { Page } from "./Layout";
 import { Search } from "./Search";
@@ -14,6 +17,7 @@ const stock = (symbol: string, name: string, kind = "STOCK") => ({ symbol, name,
 function open(answers = {}) {
   fakeApi({
     "GET /portfolio/holdings": { total: 1, items: [HELD], held: 1, categories: [] },
+    "GET /mf/houses": [],
     "GET /mf/search": { total: 1, items: [FUND] },
     "GET /stocks/search": [stock("TATA.NS", "Tata Steel"), stock("TATAPOWER.NS", "Tata Power"), stock("TGOLD.NS", "Tata Gold", "ETF")],
     ...answers,
@@ -50,4 +54,31 @@ test("the search comes before the page's own buttons", () => {
   const search = screen.getByRole("button", { name: "Search" });
   const add = screen.getByRole("button", { name: "Add transaction" });
   expect(search.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the name of a fund house suggests the whole house first", async () => {
+  open({ "GET /mf/houses": [{ name: "Tata Mutual Fund", count: 120 }] });
+  await userEvent.click(screen.getByRole("button", { name: "Search" }));
+  await userEvent.type(screen.getByLabelText("Search funds, stocks and ETFs"), "tata");
+  const house = await screen.findByRole("link", { name: /Tata AMC/ });
+  expect(house).toHaveAttribute("href", "/search?house=Tata%20Mutual%20Fund");
+  expect(house).toHaveTextContent("All 120 funds");
+  await screen.findByRole("link", { name: /Tata Power/ });
+  expect(screen.getAllByRole("link")[0]).toBe(house);
+});
+
+test("a fund house has a page with all of its funds, narrowed by words", async () => {
+  const sent = fakeApi({ "GET /mf/search": { total: 1, items: [FUND] } });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/search?house=Tata%20Mutual%20Fund"]}>
+        <SearchPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("link", { name: "Tata Small Cap Fund" })).toHaveAttribute("href", "/funds/5");
+  expect(screen.getByRole("heading", { name: "Tata AMC" })).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText("Search in these funds"), "small");
+  await waitFor(() => expect(new URL(sent.at(-1)!.url, "http://x").searchParams.get("q")).toBe("small"));
+  expect(new URL(sent.at(-1)!.url, "http://x").searchParams.get("house")).toBe("Tata Mutual Fund");
 });

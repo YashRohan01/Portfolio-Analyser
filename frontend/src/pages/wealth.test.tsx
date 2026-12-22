@@ -81,7 +81,7 @@ test("parts are added up by type, or one by one", () => {
   expect(toSlices(owned, "name").map((item) => item.name)).toEqual(["HDFC", "Alpha Fund", "Beta Fund"]);
 });
 
-test("the first page shows the total, this month and what is owed", async () => {
+test("the page shows the total, this month and what is owed", async () => {
   fakeApi(API);
   show(<WealthPage />);
   expect(await screen.findByText("−₹1,32,000")).toBeInTheDocument();
