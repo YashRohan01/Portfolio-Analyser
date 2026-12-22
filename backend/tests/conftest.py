@@ -68,6 +68,7 @@ def clean_state(schema):
 # Every module that asks for today's date. Fixing it keeps results the same on any day.
 USES_TODAY = [
     "app.schemas.transactions",
+    "app.services.account_service",
     "app.services.balance_service",
     "app.services.entry_check_service",
     "app.services.holding_service",
@@ -82,6 +83,8 @@ USES_TODAY = [
     "app.services.daily_service",
     "app.services.voice_request_service",
     "app.services.voice_service",
+    "app.services.loan_service",
+    "app.services.wealth_service",
 ]
 
 

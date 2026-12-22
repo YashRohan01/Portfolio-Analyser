@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { AccountForm } from "../components/AccountForm";
 import { periodDates } from "../components/PeriodPicker";
+import { ACCOUNT } from "../test/accounts";
 import { fakeApi, show } from "../test/render";
 import { AccountsPage } from "./AccountsPage";
 import { RulesPage } from "./RulesPage";
@@ -10,26 +11,6 @@ import { SpendingPage } from "./SpendingPage";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const ACCOUNT = {
-  id: 1,
-  type: "SAVINGS",
-  name: "HDFC",
-  bank: "HDFC Bank",
-  last4: "4821",
-  upi_ids: [],
-  opening_balance: "0",
-  opened_on: "2024-01-01",
-  low_balance: null,
-  credit_limit: null,
-  statement_day: null,
-  due_day: null,
-  closed_on: null,
-  balance: "125000.00",
-  available: "125000.00",
-  next_due: null,
-  is_low: false,
-  last_used: true,
-};
 const CARD = { ...ACCOUNT, id: 2, type: "CREDIT_CARD", name: "Regalia", balance: "-2500.00", available: "47500.00", credit_limit: "50000" };
 
 test("accounts show what is there and what is owed separately", async () => {

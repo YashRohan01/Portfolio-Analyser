@@ -58,7 +58,7 @@ async function reachDates(answers = {}) {
 
 test("the recurrence offers the weekday of the first purchase, and has no bi-weekly choice", async () => {
   const sent = fakeApi({ "POST /sips/preview": PREVIEW });
-  show(<SipForm start={{ fund: FUND, amount: "500", date: "2025-02-28", nav: null, units: null }} onClose={vi.fn()} />);
+  show(<SipForm start={{ fund: FUND, amount: "500", date: "2025-02-28", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
   await userEvent.click(screen.getByLabelText("Recurrence"));
   const options = within(screen.getByLabelText("Repeat")).getAllByRole("option");
   expect(options.map((option) => option.textContent)).toEqual(["Repeat daily", "Repeat weekly", "Repeat monthly", "Repeat yearly"]);
