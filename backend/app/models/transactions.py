@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, func, text
 
 from app.db.base import Base
 from app.models.types import MONEY, PRICE, UNITS
@@ -23,5 +23,6 @@ class Transactions(Base):
     nav_date = Column(Date)  # the date whose NAV applied (later than txn_date after a holiday)
     amount = Column(MONEY, nullable=False)
     nav = Column(PRICE, nullable=False)
+    nav_is_custom = Column(Boolean, nullable=False, server_default=text("false"), default=False)  # typed by the user
     units = Column(UNITS, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

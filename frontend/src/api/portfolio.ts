@@ -36,6 +36,15 @@ export type Holding = {
 
 export type Timeline = {
   points: { date: string; invested: number; value: number; benchmarks: Record<string, number> }[];
+  period: {
+    start: string;
+    end: string;
+    start_value: string;
+    end_value: string;
+    added: string;
+    gain: string;
+    gain_ratio: string | null;
+  } | null;
   benchmarks: { key: string; name: string; available: boolean; value: string | null; yearly_return: number | null }[];
 };
 
@@ -95,14 +104,33 @@ export type FundHolding = {
 
 export type Slice = { name: string; value: string; share: string };
 export type AllocationGroup = "asset_type" | "category" | "issuer" | "holding";
-export type TimelineFilter = { asset_type?: AssetType; ref?: string; benchmark?: string[]; since?: string };
+export type TimelineFilter = { asset_type?: AssetType; ref?: string; benchmark?: string[]; since?: string; until?: string };
+
+export type MarketCap = { large: number; mid: number; small: number; other: number };
+
+export type Insights = {
+  funds: number;
+  funds_known: number;
+  month: string | null;
+  company_count: number;
+  effective_companies: number | null;
+  companies: Slice[];
+  sectors: Slice[];
+  market_cap: MarketCap | null;
+  overlap: { first: string; second: string; share: number } | null;
+  risk: { volatility: number; deepest_fall: number; level: "LOW" | "MODERATE" | "HIGH" | "VERY_HIGH" } | null;
+  compared_funds: number;
+  lagging: { ref: string; name: string; yearly_return: number; benchmark: string; benchmark_return: number }[];
+  health: { score: number; parts: { name: string; score: number; detail: string }[] } | null;
+};
 
 export const portfolioApi = {
+  insights: () => request<Insights>("/portfolio/insights"),
   summary: (asset_type?: AssetType) => request<Summary>(`/portfolio/summary${toQuery({ asset_type })}`),
   holdings: (asset_type?: AssetType) => request<Holding[]>(`/portfolio/holdings${toQuery({ asset_type })}`),
   fund: (scheme: string) => request<FundHolding>(`/portfolio/mutual-funds/${scheme}`),
   allocation: (group: AllocationGroup) => request<{ slices: Slice[] }>(`/portfolio/allocation${toQuery({ group })}`),
   timeline: (filter: TimelineFilter) => request<Timeline>(`/portfolio/timeline${toQuery(filter)}`),
-  byHolding: (filter: { asset_type?: AssetType; since?: string }) =>
+  byHolding: (filter: { asset_type?: AssetType; since?: string; until?: string }) =>
     request<HoldingLine[]>(`/portfolio/timeline/by-holding${toQuery(filter)}`),
 };

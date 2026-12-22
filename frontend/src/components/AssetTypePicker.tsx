@@ -1,11 +1,12 @@
 import { useState } from "react";
 import type { AssetKind } from "../api/assets";
+import { useDebounced } from "../lib/useDebounced";
 import { Field } from "./ui";
 
 /** Every type under its group. Typing narrows the list. */
 export function AssetTypePicker({ types, onPick }: { types: AssetKind[]; onPick: (key: string) => void }) {
   const [text, setText] = useState("");
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = useDebounced(text, 250).toLowerCase().split(/\s+/).filter(Boolean);
   const shown = types.filter((item) => words.every((word) => `${item.name} ${item.about} ${item.group}`.toLowerCase().includes(word)));
   const groups = [...new Set(shown.map((item) => item.group))];
   return (

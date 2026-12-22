@@ -17,7 +17,7 @@ const PAGE = 50;
 export function StockTransactions({ symbol }: { symbol?: string }) {
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<StockTransaction | null>(null);
-  const remove = useSave(stocksApi.remove);
+  const remove = useSave(stocksApi.remove, undefined, "Transaction deleted");
   const page = useQuery({
     queryKey: ["stock-transactions", symbol, offset],
     queryFn: () => stocksApi.transactions({ symbol, limit: PAGE, offset }),
@@ -70,7 +70,14 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
           {
             label: "Actions",
             kind: "actions",
-            cell: (item) => <RowActions onEdit={() => setEditing(item)} onDelete={() => remove.mutate(item.id)} busy={remove.isPending} />,
+            cell: (item) => (
+              <RowActions
+                of={`the trade of ${longDate(item.trade_date)}`}
+                onEdit={() => setEditing(item)}
+                onDelete={() => remove.mutate(item.id)}
+                busy={remove.isPending}
+              />
+            ),
           },
         ]}
       />

@@ -28,6 +28,10 @@ and `GOOGLE_CLIENT_SECRET`. The client's redirect address must be `http://localh
 **NAV history:** the CSV files in `backend/data/nav_history/` are used when they are there. Other funds are fetched
 from mfapi.in the first time they are needed.
 
+**What each fund holds:** the daily job stores the newest monthly list of holdings, first for funds that somebody owns or
+has a SIP in, then for up to 150 other schemes a day (`FUND_DATA_PER_RUN`). The data comes from
+[Capital Friends](https://capitalfriends.in) under CC BY 4.0, so keep the credit wherever the app shows it.
+
 ## Work on it
 
 ```
@@ -49,9 +53,10 @@ name ends in `_test`, given as `TEST_DATABASE_URL`. They refuse to run on any ot
 | Folder | What is in it |
 | --- | --- |
 | `backend/app/calculations` | The maths: cost, returns, SIP dates, splits, interest. No database or network. |
-| `backend/app/clients` | One file per outside source: mfapi.in, Yahoo Finance, Google. |
+| `backend/app/clients` | One file per outside source: mfapi.in, AMFI, Capital Friends, Yahoo Finance, Google. |
 | `backend/app/services` | One file per kind of investment. Each reports its holdings in the same shape. |
 | `backend/app/services/portfolio_service.py` | The only file that merges them into one portfolio. |
+| `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
 | `frontend/src` | The React app: `api`, `components`, `pages`. |

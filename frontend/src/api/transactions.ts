@@ -10,6 +10,7 @@ export type Transaction = {
   nav_date: string | null;
   amount: string;
   nav: string;
+  nav_is_custom: boolean;
   units: string;
 };
 
@@ -19,6 +20,8 @@ export type TransactionInput = {
   txn_date: string;
   amount: string | null;
   units: string | null;
+  /** A price of your own instead of the published NAV. */
+  nav: string | null;
 };
 
 export const transactionsApi = {

@@ -23,7 +23,7 @@ export function AssetForm({ existing, onClose, top }: Props) {
   const [key, setKey] = useState(existing?.type ?? "");
   const kind = types.data?.find((item) => item.key === key);
   return (
-    <Dialog title={existing ? `Edit ${existing.name}` : "Add transaction"} onClose={onClose}>
+    <Dialog title={existing ? `Edit ${existing.name}` : "Add transaction"} onClose={onClose} steady>
       <div className="stack">
         {top}
         <ErrorNote error={types.error} />
@@ -41,7 +41,11 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
     Object.fromEntries(fields.map((field) => [field.name, existing ? (existing.values[field.name] ?? null) : field.default])),
   );
   const [ownRate, setOwnRate] = useState(!!existing);
-  const save = useSave<void, unknown>(() => (existing ? assetsApi.change(existing.id, values) : assetsApi.add(kind.key, values)), onClose);
+  const save = useSave<void, unknown>(
+    () => (existing ? assetsApi.change(existing.id, values) : assetsApi.add(kind.key, values)),
+    onClose,
+    existing ? "Changes saved" : `${kind.name} added`,
+  );
 
   function answer(name: string, value: string) {
     if (name === "rate") setOwnRate(true);

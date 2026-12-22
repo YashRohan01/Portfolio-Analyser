@@ -1,6 +1,7 @@
 import { ChartNoAxesColumn, ChevronRight, LogOut, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
+import { Search } from "./Search";
 import { useAuth } from "../auth/AuthContext";
 
 export type NavItem = { to: string; label: string; icon: LucideIcon };
@@ -71,7 +72,7 @@ export function Page({ title, parent, actions, children }: PageProps) {
   return (
     <>
       <header className="topbar">
-        <div>
+        <div className="topbar-title">
           {parent && (
             <nav className="crumbs" aria-label="Breadcrumb">
               <Link to={parent.to}>{parent.label}</Link>
@@ -81,6 +82,7 @@ export function Page({ title, parent, actions, children }: PageProps) {
           <h1>{title}</h1>
         </div>
         {actions && <div className="actions">{actions}</div>}
+        <Search />
       </header>
       <div className="page-body">{children}</div>
     </>

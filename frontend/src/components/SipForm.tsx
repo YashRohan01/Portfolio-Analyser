@@ -1,58 +1,60 @@
 import { useMutation } from "@tanstack/react-query";
+import { Repeat } from "lucide-react";
 import { useState } from "react";
-import { type IntervalUnit, type PlannedDate, type SipDetail, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
+import { type PlannedDate, type SipDetail, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
 import { today } from "../lib/format";
+import { MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { useSave } from "../lib/useSave";
 import { FundPicker, type PickedFund } from "./FundPicker";
-import { SipDates } from "./SipDates";
+import { RecurrenceDialog } from "./RecurrenceDialog";
+import { SipDates, toChosenDate } from "./SipDates";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
 
-const UNITS: { value: IntervalUnit; one: string; many: string; max: number }[] = [
-  { value: "DAY", one: "day", many: "days", max: 31 },
-  { value: "WEEK", one: "week", many: "weeks", max: 26 },
-  { value: "MONTH", one: "month", many: "months", max: 24 },
-  { value: "YEAR", one: "year", many: "years", max: 10 },
-];
+/** What is already known when a SIP starts from a transaction. */
+export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null };
 
-type End = "never" | "date" | "count";
-type Props = { onClose: () => void; onCreated?: (sip: SipDetail) => void };
+type Props = { start?: SipStart; onClose: () => void; onCreated?: (sip: SipDetail) => void };
 
 /** Two steps: describe the plan, then check the full list of purchase dates before anything is saved. */
-export function SipForm({ onClose, onCreated }: Props) {
-  const [fund, setFund] = useState<PickedFund | null>(null);
-  const [amount, setAmount] = useState("");
-  const [count, setCount] = useState(1);
-  const [unit, setUnit] = useState<IntervalUnit>("MONTH");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState<End>("never");
-  const [endDate, setEndDate] = useState("");
-  const [installments, setInstallments] = useState("12");
+export function SipForm({ start: given, onClose, onCreated }: Props) {
+  const [fund, setFund] = useState<PickedFund | null>(given?.fund ?? null);
+  const [amount, setAmount] = useState(given?.amount ?? "");
+  const [start, setStart] = useState(given?.date ?? "");
+  const [recurrence, setRecurrence] = useState(MONTHLY);
+  const [choosing, setChoosing] = useState(false);
   const [preview, setPreview] = useState<SipPreview | null>(null);
   const [dates, setDates] = useState<PlannedDate[]>([]);
 
   const plan = (): SipPlan => ({
     scheme_code: fund!.scheme_code,
     amount,
-    interval_count: count,
-    interval_unit: unit,
+    interval_count: recurrence.count,
+    interval_unit: recurrence.unit,
+    repeat_on: repeatOnFor(recurrence, start),
     start_date: start,
-    end_date: end === "date" ? endDate : null,
-    installment_count: end === "count" ? Number(installments) : null,
+    end_date: recurrence.end === "date" ? recurrence.endDate : null,
+    installment_count: recurrence.end === "count" ? recurrence.times : null,
   });
 
   const load = useMutation({
     mutationFn: () => sipsApi.preview(plan()),
     onSuccess: (result) => {
+      const own = given?.date === start && given.fund.scheme_code === fund?.scheme_code ? given : null;
       setPreview(result);
-      setDates(result.dates);
+      setDates(
+        result.dates.map((item, index) =>
+          index === 0 && own ? { ...item, own_nav: own.nav, own_units: own.amount === amount ? own.units : null } : item,
+        ),
+      );
     },
   });
   const save = useSave(
-    () => sipsApi.create({ ...plan(), dates: dates.map(({ sequence, date, selected }) => ({ sequence, date, selected })) }),
+    () => sipsApi.create({ ...plan(), dates: dates.map(toChosenDate) }),
     (sip) => {
-      onCreated?.(sip);
       onClose();
+      onCreated?.(sip);
     },
+    "SIP created",
   );
 
   if (preview) {
@@ -77,9 +79,8 @@ export function SipForm({ onClose, onCreated }: Props) {
     );
   }
 
-  const chosen = UNITS.find((item) => item.value === unit)!;
   return (
-    <Dialog title="Set up a SIP" onClose={onClose}>
+    <Dialog title="Set up a SIP" onClose={onClose} steady>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -102,68 +103,24 @@ export function SipForm({ onClose, onCreated }: Props) {
               />
             )}
           </Field>
-          <Field label="First purchase" hint={start && start < today() ? "Past purchases are added for you" : undefined}>
+          <Field label="First purchase" hint={start && start < today() ? "Past purchases are added for you" : "It can be in the past"}>
             {(field) => <input {...field} type="date" required value={start} onChange={(e) => setStart(e.target.value)} />}
           </Field>
         </div>
-        <fieldset>
-          <legend>How often</legend>
-          <div className="every">
-            <span>Every</span>
-            <select aria-label="Number" value={count} onChange={(e) => setCount(Number(e.target.value))}>
-              {Array.from({ length: chosen.max }, (_, index) => (
-                <option key={index + 1}>{index + 1}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Period"
-              value={unit}
-              onChange={(e) => {
-                const next = UNITS.find((item) => item.value === e.target.value)!;
-                setUnit(next.value);
-                setCount(Math.min(count, next.max));
-              }}
-            >
-              {UNITS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {count === 1 ? item.one : item.many}
-                </option>
-              ))}
-            </select>
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Until</legend>
-          <label className="choice">
-            <input type="radio" name="end" checked={end === "never"} onChange={() => setEnd("never")} />I stop it
-          </label>
-          <label className="choice">
-            <input type="radio" name="end" checked={end === "date"} onChange={() => setEnd("date")} />
-            An end date
-          </label>
-          {end === "date" && (
-            <input aria-label="End date" type="date" required min={start} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+        <Field label="Recurrence">
+          {(field) => (
+            <button {...field} type="button" className="field-button" aria-haspopup="dialog" onClick={() => setChoosing(true)}>
+              {recurrenceText(recurrence, start)}
+              <Repeat size={16} aria-hidden />
+            </button>
           )}
-          <label className="choice">
-            <input type="radio" name="end" checked={end === "count"} onChange={() => setEnd("count")} />A number of purchases
-          </label>
-          {end === "count" && (
-            <input
-              aria-label="Number of purchases"
-              type="number"
-              required
-              min="1"
-              max="3000"
-              value={installments}
-              onChange={(e) => setInstallments(e.target.value)}
-            />
-          )}
-        </fieldset>
+        </Field>
         <ErrorNote error={load.error} />
         <Button type="submit" kind="primary" disabled={!fund || load.isPending}>
           {load.isPending ? "Working out the dates…" : "Show purchase dates"}
         </Button>
       </form>
+      {choosing && <RecurrenceDialog value={recurrence} start={start} onDone={setRecurrence} onClose={() => setChoosing(false)} />}
     </Dialog>
   );
 }

@@ -69,9 +69,22 @@ class BenchmarkOut(BaseModel):
     yearly_return: float | None = None
 
 
+class PeriodOut(BaseModel):
+    """What happened between the first and the last day of the graph."""
+
+    start: date
+    end: date
+    start_value: Rupees
+    end_value: Rupees
+    added: Rupees  # money put in, less money taken out
+    gain: Rupees
+    gain_ratio: Ratio | None  # gain / (what it was worth at the start + money put in)
+
+
 class TimelineOut(BaseModel):
     points: list[TimelinePoint]
     benchmarks: list[BenchmarkOut]
+    period: PeriodOut | None = None
 
 
 class LinePoint(BaseModel):

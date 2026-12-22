@@ -7,7 +7,7 @@ export function SipPerformance({ title, valueName, sipId }: { title: string; val
       title={title}
       valueName={valueName}
       name={`sip-${sipId ?? "all"}`}
-      load={({ benchmark, since }) => sipsApi.timeline({ sip_id: sipId, benchmark, since })}
+      load={({ benchmark, since, until }) => sipsApi.timeline({ sip_id: sipId, benchmark, since, until })}
     >
       <p className="hint">This counts every SIP purchase, as if you had sold none of them.</p>
     </Performance>

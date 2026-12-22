@@ -12,14 +12,17 @@ from sqlalchemy import (
 )
 
 from app.db.base import Base
-from app.models.types import MONEY
+from app.models.types import MONEY, PRICE, UNITS
 
 
 class SIPS(Base):
     """A plan to invest the same amount again and again."""
 
     __tablename__ = "sips"
-    __table_args__ = (Index("ix_sips_user_id", "user_id"),)
+    __table_args__ = (
+        CheckConstraint("repeat_on IN ('SAME_DAY', 'SAME_WEEKDAY', 'LAST_WEEKDAY')", name="ck_sips_repeat_on"),
+        Index("ix_sips_user_id", "user_id"),
+    )
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
@@ -28,6 +31,7 @@ class SIPS(Base):
     frequency = Column(String)  # in words, such as "Every 2 weeks"
     interval_count = Column(Integer, nullable=False, server_default="1")
     interval_unit = Column(String, nullable=False, server_default="MONTH")  # DAY, WEEK, MONTH or YEAR
+    repeat_on = Column(String, nullable=False, server_default="SAME_DAY")  # for months: a date or a weekday
     sip_day = Column(Integer)
     start_date = Column(Date)
     end_date = Column(Date)  # empty = runs until stopped
@@ -44,6 +48,7 @@ class SipInstallments(Base):
         UniqueConstraint("sip_id", "purchase_date", name="uq_sip_installments_date"),
         CheckConstraint("status IN ('SCHEDULED', 'POSTED', 'SKIPPED')", name="ck_sip_installments_status"),
         CheckConstraint("amount > 0", name="ck_sip_installments_amount"),
+        CheckConstraint("custom_nav > 0 AND custom_units > 0", name="ck_sip_installments_custom"),
         Index("ix_sip_installments_due", "status", "purchase_date"),
     )
 
@@ -52,5 +57,7 @@ class SipInstallments(Base):
     sequence = Column(Integer, nullable=False)  # its place in the plan, kept when the date is changed
     purchase_date = Column(Date, nullable=False)
     amount = Column(MONEY)  # only when it differs from the SIP's amount
+    custom_nav = Column(PRICE)  # a price typed by the user, used instead of the published NAV
+    custom_units = Column(UNITS)  # units typed by the user, to match a statement
     status = Column(String, nullable=False)
     transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)

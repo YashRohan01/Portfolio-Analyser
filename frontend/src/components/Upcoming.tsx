@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import type { AssetEvent } from "../api/assets";
 import type { Sip } from "../api/sips";
 import { daysUntil } from "../lib/due";
-import { rupees } from "../lib/format";
+import { lowerFirst, rupees } from "../lib/format";
 import { DueDate } from "./DueDate";
 import { Table } from "./Table";
 import { Empty } from "./ui";
@@ -31,7 +31,7 @@ export function upcomingEvents(sips: Sip[], assets: AssetEvent[]): UpcomingEvent
       key: `sip-${sip.id}`,
       link: `/sips/${sip.id}`,
       name: sip.scheme_name ?? "SIP",
-      detail: `SIP, ${sip.frequency.toLowerCase()}`,
+      detail: `SIP, ${lowerFirst(sip.frequency)}`,
       date: sip.next_date!,
       amount: sip.amount,
       verb: "Due" as const,

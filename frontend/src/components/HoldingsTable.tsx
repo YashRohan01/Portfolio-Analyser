@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { Holding } from "../api/portfolio";
 import { ASSET_NAMES, holdingLink } from "../lib/assets";
 import { longDate, percent, price, rupees, share, signedRupees, tone, units } from "../lib/format";
+import { useDebounced } from "../lib/useDebounced";
 import { type Column, Table } from "./Table";
 import { Button } from "./ui";
 
@@ -32,7 +33,7 @@ export function HoldingsTable({ holdings, detailed, onInspect, inspected }: Prop
   const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: "value", up: false });
 
   const groups = [...new Set(holdings.map(groupOf))].sort();
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = useDebounced(text, 250).toLowerCase().split(/\s+/).filter(Boolean);
   const matching = holdings.filter(
     (item) => (!group || groupOf(item) === group) && words.every((word) => item.name.toLowerCase().includes(word)),
   );

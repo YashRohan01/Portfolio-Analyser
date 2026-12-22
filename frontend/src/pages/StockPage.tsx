@@ -6,8 +6,9 @@ import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
 import { Performance } from "../components/Performance";
 import { StockTransactions } from "../components/StockTransactions";
+import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { ErrorNote, Loading } from "../components/ui";
+import { ErrorNote } from "../components/ui";
 import { STOCK } from "../lib/assets";
 import { longDate, price, rupees, rupeesExact, signedRupees, tone, units } from "../lib/format";
 
@@ -17,7 +18,7 @@ export function StockPage() {
   if (!stock.data) {
     return (
       <Page title={symbol} parent={{ to: "/stocks", label: "Stocks and ETFs" }}>
-        {stock.error ? <ErrorNote error={stock.error} /> : <Loading what="this stock" />}
+        {stock.error ? <ErrorNote error={stock.error} /> : <PageSkeleton />}
       </Page>
     );
   }

@@ -1,6 +1,7 @@
 """The daily job: newest NAVs and share prices first, then the SIP purchases that were waiting for a NAV."""
 
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 
 from sqlalchemy import select, union
@@ -9,7 +10,14 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.db.session import SessionLocal
 from app.models import SIPS, Mutual_Funds, Transactions
-from app.services import nav_service, sip_service, stock_price_service, world_price_service
+from app.services import (
+    fund_portfolio_service,
+    fund_service,
+    nav_service,
+    sip_service,
+    stock_price_service,
+    world_price_service,
+)
 from app.utils.dates import today
 
 log = logging.getLogger(__name__)
@@ -33,10 +41,28 @@ def refresh_navs(db: Session) -> int:
     return updated
 
 
+def _optional(db: Session, what: str, step: Callable[[Session], int]) -> int:
+    """Run a step the portfolio can do without. If it fails, the next run tries again."""
+    try:
+        return step(db)
+    except AppError as exc:
+        db.rollback()
+        log.warning("Skipped %s: %s", what, exc.message)
+        return 0
+
+
 def run() -> None:
     with SessionLocal() as db:
         updated = refresh_navs(db)
         stocks = stock_price_service.refresh_traded(db)
         world_price_service.refresh_used(db)
         posted = sip_service.run_all(db)
-    log.info("Daily job: %s NAVs and %s stocks updated, %s SIP purchases posted", updated, stocks, posted)
+        _optional(db, "plan names", fund_service.name_plans)
+        portfolios = _optional(db, "fund holdings", fund_portfolio_service.refresh)
+    log.info(
+        "Daily job: %s NAVs and %s stocks updated, %s SIP purchases posted, holdings of %s funds stored",
+        updated,
+        stocks,
+        posted,
+        portfolios,
+    )

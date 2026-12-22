@@ -26,6 +26,8 @@ class TransactionIn(BaseModel):
     txn_date: date
     amount: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=2)
     units: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=6)
+    # A price of your own, used instead of the published NAV
+    nav: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=6)
 
     _date = field_validator("txn_date")(not_in_future)
 
@@ -50,6 +52,7 @@ class TransactionOut(BaseModel):
     nav_date: date | None
     amount: Rupees
     nav: Price
+    nav_is_custom: bool
     units: Units
 
 

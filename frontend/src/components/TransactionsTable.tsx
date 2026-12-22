@@ -1,5 +1,6 @@
+import { CalendarSync, ChartLine } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { type Transaction, transactionsApi } from "../api/transactions";
 import { longDate, price, rupeesExact, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -10,7 +11,8 @@ import { ErrorNote } from "./ui";
 
 export function TransactionsTable({ items, showFund = true }: { items: Transaction[]; showFund?: boolean }) {
   const [editing, setEditing] = useState<Transaction | null>(null);
-  const remove = useSave(transactionsApi.remove);
+  const navigate = useNavigate();
+  const remove = useSave(transactionsApi.remove, undefined, "Transaction deleted");
   return (
     <>
       <ErrorNote error={remove.error} />
@@ -42,12 +44,32 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
             ),
           },
           { label: "Amount", cell: (item) => rupeesExact(item.amount), kind: "number" },
-          { label: "NAV", cell: (item) => price(item.nav), kind: "code" },
+          {
+            label: "NAV",
+            cell: (item) => (
+              <>
+                {price(item.nav)}
+                {item.nav_is_custom && <span className="sub">Your price</span>}
+              </>
+            ),
+            kind: "code",
+          },
           { label: "Units", cell: (item) => units(item.units), kind: "code" },
           {
             label: "Actions",
             kind: "actions",
-            cell: (item) => <RowActions onEdit={() => setEditing(item)} onDelete={() => remove.mutate(item.id)} busy={remove.isPending} />,
+            cell: (item) => (
+              <RowActions
+                of={`the ${item.txn_type === "BUY" ? "purchase" : "sale"} of ${longDate(item.txn_date)}`}
+                onEdit={() => setEditing(item)}
+                onDelete={() => remove.mutate(item.id)}
+                busy={remove.isPending}
+                more={[
+                  showFund && { label: "Open fund", icon: ChartLine, onSelect: () => navigate(`/funds/${item.scheme_code}`) },
+                  item.sip_id !== null && { label: "Open SIP", icon: CalendarSync, onSelect: () => navigate(`/sips/${item.sip_id}`) },
+                ]}
+              />
+            ),
           },
         ]}
       />

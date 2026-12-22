@@ -69,3 +69,6 @@ export const tone = (value: Num) => {
   const number = toNumber(value) ?? 0;
   return number > 0 ? "up" : number < 0 ? "down" : "";
 };
+
+/** For use inside a sentence. Names further on, such as Friday, keep their capital. */
+export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);

@@ -86,7 +86,7 @@ def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Posi
     return Position(
         asset_type=ASSET_TYPE,
         ref=str(fund.scheme_code),
-        name=fund.scheme_name or f"Scheme {fund.scheme_code}",
+        name=fund.full_name,
         invested=ledger.cost,
         value=ledger.units * price,
         realised=ledger.realised,
@@ -113,7 +113,7 @@ def detail(db: Session, user_id: int, scheme_code: int) -> FundHoldingOut:
     price_date, price = _prices(fund, transactions).on_or_before(today()) or (None, ledger.average_cost)
     return FundHoldingOut(
         scheme_code=scheme_code,
-        scheme_name=fund.scheme_name,
+        scheme_name=fund.full_name,
         units=ledger.units,
         invested=ledger.cost,
         average_cost=ledger.average_cost,

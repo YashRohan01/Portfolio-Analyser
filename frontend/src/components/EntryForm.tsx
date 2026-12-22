@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Asset, type AssetKind, assetsApi, type Entry, type EntryKind, type Method } from "../api/assets";
 import { rupeesExact, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { Segments } from "./Segments";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
 
 /** What each kind of entry is called for this asset. */
@@ -44,6 +45,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
         until: repeats && monthly && until ? until : null,
       }),
     onClose,
+    existing ? "Entry changed" : "Entry added",
   );
   const total = trade ? Number(quantity) * Number(price) + (kind === "BUY" ? 1 : -1) * Number(charges) : 0;
   const input = (value: string, set: (value: string) => void, step: string, required = true) => ({
@@ -64,13 +66,12 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
           save.mutate();
         }}
       >
-        <div className="segments" role="group" aria-label="Kind of entry">
-          {type.entry_kinds.map((item) => (
-            <button key={item} type="button" aria-pressed={kind === item} onClick={() => setKind(item)}>
-              {entryName(item, type.method)}
-            </button>
-          ))}
-        </div>
+        <Segments
+          label="Kind of entry"
+          options={type.entry_kinds.map((item) => ({ value: item, label: entryName(item, type.method) }))}
+          value={kind}
+          onChange={setKind}
+        />
         <div className="field-row">
           <Field label={kind === "RATE" ? "Applies from" : monthly && repeats ? "First month on" : "Date"}>
             {(field) => (

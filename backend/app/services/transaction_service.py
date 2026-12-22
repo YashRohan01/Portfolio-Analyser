@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.core.errors import InvalidRequest, NotFound
+from app.core.errors import AppError, InvalidRequest, NotFound
 from app.models import Mutual_Funds, SipInstallments, Transactions, Users
 from app.schemas.transactions import TransactionIn, TransactionOut, TransactionPage
 from app.services import fund_service, holding_service, nav_service
@@ -20,7 +20,13 @@ def lock_user(db: Session, user_id: int) -> None:
 
 
 def _fill(txn: Transactions, details: TransactionIn) -> None:
-    nav_date, nav = nav_service.nav_for_purchase(details.scheme_code, details.txn_date)
+    try:
+        nav_date, nav = nav_service.nav_for_purchase(details.scheme_code, details.txn_date)
+    except AppError:
+        if details.nav is None:
+            raise
+        nav_date, nav = details.txn_date, details.nav  # a price of your own needs no published NAV
+    nav = details.nav or nav
     amount = details.amount or (details.units * nav).quantize(CENT)
     units = details.units or (amount / nav).quantize(UNIT)
     if amount <= 0 or units <= 0:
@@ -30,6 +36,7 @@ def _fill(txn: Transactions, details: TransactionIn) -> None:
     txn.txn_date = details.txn_date
     txn.nav_date = nav_date
     txn.nav = nav
+    txn.nav_is_custom = details.nav is not None
     txn.amount = amount
     txn.units = units
 
@@ -54,7 +61,7 @@ def add(db: Session, user_id: int, details: TransactionIn, sip_id: int | None = 
     db.add(txn)
     holding_service.rebuild(db, user_id, txn.scheme_code)
     db.commit()
-    return _out(txn, fund.scheme_name)
+    return _out(txn, fund.full_name)
 
 
 def change(db: Session, user_id: int, transaction_id: int, details: TransactionIn) -> TransactionOut:
@@ -65,10 +72,27 @@ def change(db: Session, user_id: int, transaction_id: int, details: TransactionI
     old_scheme = txn.scheme_code
     _fill(txn, details)
     lock_user(db, user_id)
+    if txn.sip_id is not None:
+        _tell_sip(db, txn, details)
     for scheme_code in {old_scheme, txn.scheme_code}:
         holding_service.rebuild(db, user_id, scheme_code)
     db.commit()
-    return _out(txn, fund.scheme_name)
+    return _out(txn, fund.full_name)
+
+
+def _tell_sip(db: Session, txn: Transactions, details: TransactionIn) -> None:
+    """Keep the SIP's own record in step, so a later change there doesn't undo this one."""
+    item = db.scalar(select(SipInstallments).where(SipInstallments.transaction_id == txn.id))
+    if item is None:
+        return
+    item.amount, item.custom_nav, item.custom_units = txn.amount, details.nav, details.units
+    taken = select(SipInstallments.id).where(
+        SipInstallments.sip_id == item.sip_id,
+        SipInstallments.purchase_date == txn.txn_date,
+        SipInstallments.id != item.id,
+    )
+    if db.scalar(taken) is None:
+        item.purchase_date = txn.txn_date
 
 
 def delete(db: Session, user_id: int, transaction_id: int) -> None:
@@ -96,11 +120,11 @@ def list_page(
         conditions.append(Transactions.sip_id == sip_id)
     total = db.scalar(select(func.count(Transactions.id)).where(*conditions))
     rows = db.execute(
-        select(Transactions, Mutual_Funds.scheme_name)
+        select(Transactions, Mutual_Funds)
         .join(Mutual_Funds, Mutual_Funds.scheme_code == Transactions.scheme_code)
         .where(*conditions)
         .order_by(Transactions.txn_date.desc(), Transactions.id.desc())
         .limit(limit)
         .offset(offset)
     )
-    return TransactionPage(total=total, items=[_out(txn, name) for txn, name in rows])
+    return TransactionPage(total=total, items=[_out(txn, fund.full_name) for txn, fund in rows])

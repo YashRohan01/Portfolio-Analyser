@@ -1,31 +1,19 @@
-import { useState } from "react";
-import { Button } from "./ui";
+import { Pencil, Trash2 } from "lucide-react";
+import { Menu, type MenuItem } from "./Menu";
 
-type Props = { onEdit: () => void; onDelete: () => void; busy: boolean };
+type Props = { of: string; onEdit: () => void; onDelete: () => void; busy: boolean; more?: (MenuItem | false | null)[] };
 
-/** Edit and Delete for one row. Delete asks once more, in place. */
-export function RowActions({ onEdit, onDelete, busy }: Props) {
-  const [confirming, setConfirming] = useState(false);
-  if (confirming) {
-    return (
-      <>
-        <Button kind="danger" onClick={onDelete} disabled={busy}>
-          Delete
-        </Button>
-        <Button kind="quiet" onClick={() => setConfirming(false)}>
-          Keep
-        </Button>
-      </>
-    );
-  }
+/** The menu of one entry. Deleting has to be held. */
+export function RowActions({ of, onEdit, onDelete, busy, more = [] }: Props) {
   return (
-    <>
-      <Button kind="quiet" onClick={onEdit}>
-        Edit
-      </Button>
-      <Button kind="quiet" onClick={() => setConfirming(true)}>
-        Delete
-      </Button>
-    </>
+    <Menu
+      label={`Actions for ${of}`}
+      busy={busy}
+      items={[
+        { label: "Edit", icon: Pencil, onSelect: onEdit },
+        ...more,
+        { label: "Hold to delete", icon: Trash2, onSelect: onDelete, hold: true },
+      ]}
+    />
   );
 }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { authApi } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { Page } from "../components/Layout";
+import { toast } from "../lib/toasts";
 import { Button, ErrorNote, Field } from "../components/ui";
 
 export function AccountPage() {
@@ -16,6 +17,7 @@ export function AccountPage() {
       await startSession((await authApi.login(user!.email, next)).access_token);
     },
     onSuccess: () => {
+      toast(user?.has_password ? "Password changed" : "Password set");
       setCurrent("");
       setNext("");
     },

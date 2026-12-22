@@ -5,9 +5,10 @@ from fastapi import APIRouter, Query
 
 from app.dependencies import CurrentUser, DbSession
 from app.schemas.holdings import FundHoldingOut
+from app.schemas.insights import InsightsOut
 from app.schemas.portfolio import AllocationOut, BenchmarkInfo, HoldingLine, HoldingOut, SummaryOut, TimelineOut
 from app.schemas.stocks import StockHoldingOut, Symbol
-from app.services import holding_service, portfolio_service, stock_service
+from app.services import holding_service, insight_service, portfolio_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
 
 router = APIRouter(prefix="/portfolio", tags=["Portfolio"])
@@ -42,6 +43,12 @@ def get_allocation(
     return portfolio_service.allocation(db, user.id, group)
 
 
+@router.get("/insights", response_model=InsightsOut)
+def get_insights(user: CurrentUser, db: DbSession):
+    """How the portfolio is spread, how risky it is and which funds lag behind their index."""
+    return insight_service.get(db, user.id)
+
+
 @router.get("/benchmarks", response_model=list[BenchmarkInfo])
 def list_benchmarks(user: CurrentUser):
     return [BenchmarkInfo(key=item.key, name=item.name) for item in BENCHMARKS.values()]
@@ -55,13 +62,20 @@ def get_timeline(
     ref: str | None = None,
     benchmark: Annotated[list[str] | None, Query()] = None,
     since: date | None = None,
+    until: date | None = None,
 ):
-    return portfolio_service.timeline(db, user.id, asset_type, ref, benchmark, since)
+    return portfolio_service.timeline(db, user.id, asset_type, ref, benchmark, since, until)
 
 
 @router.get("/timeline/by-holding", response_model=list[HoldingLine])
-def get_timeline_by_holding(user: CurrentUser, db: DbSession, asset_type: str | None = None, since: date | None = None):
-    return portfolio_service.timeline_by_holding(db, user.id, asset_type, since)
+def get_timeline_by_holding(
+    user: CurrentUser,
+    db: DbSession,
+    asset_type: str | None = None,
+    since: date | None = None,
+    until: date | None = None,
+):
+    return portfolio_service.timeline_by_holding(db, user.id, asset_type, since, until)
 
 
 @router.get("/sips/timeline", response_model=TimelineOut)
@@ -71,11 +85,12 @@ def get_sip_timeline(
     sip_id: int | None = None,
     benchmark: Annotated[list[str] | None, Query()] = None,
     since: date | None = None,
+    until: date | None = None,
 ):
     """One SIP, or all SIPs together."""
-    return portfolio_service.sip_timeline(db, user.id, sip_id, benchmark, since)
+    return portfolio_service.sip_timeline(db, user.id, sip_id, benchmark, since, until)
 
 
 @router.get("/sips/timeline/by-holding", response_model=list[HoldingLine])
-def get_sip_timeline_by_holding(user: CurrentUser, db: DbSession, since: date | None = None):
-    return portfolio_service.sip_lines(db, user.id, since)
+def get_sip_timeline_by_holding(user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None):
+    return portfolio_service.sip_lines(db, user.id, since, until)

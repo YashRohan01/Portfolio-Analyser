@@ -1,0 +1,192 @@
+import { Building2, CircleGauge, Factory, Layers, Scale, TrendingDown, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import type { Insights as InsightData, MarketCap } from "../api/portfolio";
+import { holdingLink } from "../lib/assets";
+import { percent, share } from "../lib/format";
+import { ShareBars } from "./Allocation";
+import { monthName } from "./FundHoldings";
+
+const RISK = { LOW: "Low", MODERATE: "Moderate", HIGH: "High", VERY_HIGH: "Very high" };
+const CAPS = [
+  { key: "large", name: "Large" },
+  { key: "mid", name: "Mid" },
+  { key: "small", name: "Small" },
+  { key: "other", name: "Not classed" },
+] as const;
+
+/** What the holdings of the funds say about the portfolio. Only what can be worked out is shown. */
+export function Insights({ data }: { data: InsightData }) {
+  const { market_cap: caps, sectors, overlap, risk, lagging } = data;
+  const waiting = data.funds - data.funds_known;
+  return (
+    <section className="card">
+      <h2>Portfolio insights</h2>
+      <div className="insights">
+        <Insight icon={Building2} title="Diversification">
+          {data.effective_companies !== null ? (
+            <>
+              <strong>{data.company_count} companies</strong>
+              <p>
+                As well spread as {Math.round(data.effective_companies)} equally large ones.
+                {data.companies[0] && ` The largest is ${data.companies[0].name} at ${share(data.companies[0].share)}.`}
+              </p>
+            </>
+          ) : (
+            <Unknown>The companies inside your funds are not known yet.</Unknown>
+          )}
+        </Insight>
+        <Insight icon={Layers} title="Company size">
+          {caps ? <CapSplit caps={caps} /> : <Unknown>Needs a fund that holds shares.</Unknown>}
+        </Insight>
+        <Insight icon={Factory} title="Largest industry">
+          {sectors[0] ? (
+            <>
+              <strong>
+                {sectors[0].name}, {share(sectors[0].share)}
+              </strong>
+              {sectors.length > 1 && (
+                <p>
+                  Then{" "}
+                  {sectors
+                    .slice(1, 3)
+                    .map((item) => `${item.name} (${share(item.share)})`)
+                    .join(" and ")}
+                  .
+                </p>
+              )}
+            </>
+          ) : (
+            <Unknown>Needs a fund or stock with a known industry.</Unknown>
+          )}
+        </Insight>
+        <Insight icon={Scale} title="Fund overlap">
+          {overlap ? (
+            <>
+              <strong>{share(overlap.share)} in common</strong>
+              <p>
+                Between {overlap.first} and {overlap.second}, your most similar pair.
+              </p>
+            </>
+          ) : (
+            <Unknown>Needs two funds that hold shares.</Unknown>
+          )}
+        </Insight>
+        <Insight icon={CircleGauge} title="Risk">
+          {risk ? (
+            <>
+              <strong>{RISK[risk.level]}</strong>
+              <p>
+                Results swing by about {share(risk.volatility)} a year. The deepest fall in the last year was {share(risk.deepest_fall)}.
+              </p>
+            </>
+          ) : (
+            <Unknown>Needs about half a year of results.</Unknown>
+          )}
+        </Insight>
+        <Insight icon={TrendingDown} title="Behind their index">
+          {data.compared_funds === 0 ? (
+            <Unknown>Needs an actively run equity fund held for a year.</Unknown>
+          ) : (
+            <>
+              <strong>
+                {lagging.length} of {data.compared_funds} {data.compared_funds === 1 ? "fund" : "funds"}
+              </strong>
+              {lagging.slice(0, 3).map((fund) => (
+                <p key={fund.ref}>
+                  <Link to={holdingLink("MUTUAL_FUND", fund.ref)!}>{fund.name}</Link> made {percent(fund.yearly_return)} a year,{" "}
+                  {fund.benchmark} {percent(fund.benchmark_return)}.
+                </p>
+              ))}
+              {!lagging.length && <p>All kept up with the same money in an index of similar companies.</p>}
+            </>
+          )}
+        </Insight>
+      </div>
+      {data.companies.length > 1 && (
+        <div className="stack">
+          <h3>Largest companies</h3>
+          <ShareBars slices={data.companies.slice(0, 5)} amounts={false} />
+        </div>
+      )}
+      {data.funds > 0 && (
+        <p className="hint">
+          {data.funds_known > 0 && data.month && (
+            <>
+              Fund holdings as of {monthName(data.month)}. <Credit />{" "}
+            </>
+          )}
+          {waiting > 0 && `The holdings of ${waiting} of your ${data.funds} funds are not known yet. They are added in the daily update.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The licence of the data asks for this wherever it is shown. */
+export function Credit({ name = "Capital Friends", url = "https://capitalfriends.in" }: { name?: string; url?: string }) {
+  return (
+    <>
+      Data:{" "}
+      <a href={url} target="_blank" rel="noreferrer">
+        {name}
+      </a>
+      .
+    </>
+  );
+}
+
+function CapSplit({ caps }: { caps: MarketCap }) {
+  const shown = CAPS.filter((cap) => caps[cap.key] >= 0.005);
+  return (
+    <>
+      <span className="cap-bar" aria-hidden>
+        {shown.map((cap) => (
+          <i key={cap.key} className={`cap-${cap.key}`} style={{ flexGrow: caps[cap.key] }} />
+        ))}
+      </span>
+      <ul className="caps">
+        {shown.map((cap) => (
+          <li key={cap.key}>
+            <i className={`cap-${cap.key}`} />
+            {cap.name} {share(caps[cap.key])}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Insight({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+  return (
+    <div className="insight">
+      <h3>
+        <Icon size={18} aria-hidden />
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+const Unknown = ({ children }: { children: ReactNode }) => <p>{children}</p>;
+
+/** The companies and industries behind the whole portfolio. */
+export function InsideFunds({ data }: { data: InsightData }) {
+  if (!data.companies.length) return null;
+  return (
+    <div className="halves">
+      <section className="card">
+        <h2>Largest companies</h2>
+        <ShareBars slices={data.companies} />
+        <p className="hint">Counts what your funds hold and your own stocks. {data.funds_known > 0 && <Credit />}</p>
+      </section>
+      {data.sectors.length > 0 && (
+        <section className="card">
+          <h2>Largest industries</h2>
+          <ShareBars slices={data.sectors} />
+        </section>
+      )}
+    </div>
+  );
+}

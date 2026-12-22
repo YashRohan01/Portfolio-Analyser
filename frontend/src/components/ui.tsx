@@ -52,7 +52,17 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+type DialogProps = {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+  narrow?: boolean;
+  /** Keeps one height whatever is inside, for forms with a list that opens. */
+  steady?: boolean;
+};
+
+export function Dialog({ title, onClose, children, wide, narrow, steady }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {
@@ -60,13 +70,15 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
     if (dialog && !dialog.open) dialog.showModal?.();
     return () => dialog?.close?.();
   }, []);
+  const size = [wide && "dialog-wide", narrow && "dialog-narrow", steady && "dialog-steady"].filter(Boolean).join(" ");
   return (
     <dialog
       ref={ref}
-      className={wide ? "dialog dialog-wide" : "dialog"}
+      className={`dialog ${size}`}
       aria-labelledby={heading}
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         onClose();
       }}
     >

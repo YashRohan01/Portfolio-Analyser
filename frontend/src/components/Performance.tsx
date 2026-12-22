@@ -1,10 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type AssetType, portfolioApi, type Timeline, type TimelineFilter } from "../api/portfolio";
-import { percent, rupees, signedRupees, today, tone } from "../lib/format";
+import { longDate, percent, rupees, signedRupees, tone } from "../lib/format";
 import { LineChart, type Row, type Series } from "./LineChart";
 import { Table } from "./Table";
-import { ErrorNote, Loading } from "./ui";
+import { useRange } from "./RangePicker";
+import { Bone } from "./Skeleton";
+import { ErrorNote } from "./ui";
 
 /** Each index keeps its colour, whichever others are shown. */
 export const INDEXES = [
@@ -14,31 +16,6 @@ export const INDEXES = [
   { key: "SMALLCAP250", name: "Smallcap 250", color: "var(--series-4)" },
   { key: "SENSEX", name: "Sensex", color: "var(--series-6)" },
 ];
-
-const RANGES = [
-  { label: "1Y", years: 1 },
-  { label: "3Y", years: 3 },
-  { label: "5Y", years: 5 },
-  { label: "All", years: 0 },
-];
-
-export function sinceDate(years: number): string | undefined {
-  if (!years) return undefined;
-  const [year, month, day] = today().split("-");
-  return `${Number(year) - years}-${month}-${month === "02" && day === "29" ? "28" : day}`;
-}
-
-export function RangePicker({ years, onChange }: { years: number; onChange: (years: number) => void }) {
-  return (
-    <div className="segments" role="group" aria-label="Period">
-      {RANGES.map((range) => (
-        <button key={range.label} type="button" aria-pressed={years === range.years} onClick={() => onChange(range.years)}>
-          {range.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function IndexPicker({ chosen, onChange }: { chosen: string[]; onChange: (chosen: string[]) => void }) {
   return (
@@ -101,6 +78,34 @@ export function TimelineView({ timeline, valueName, label }: { timeline: Timelin
   );
 }
 
+/** What happened between the two ends of the graph. */
+export function PeriodFacts({ period }: { period: Timeline["period"] }) {
+  if (!period) return null;
+  const added = Number(period.added);
+  return (
+    <dl className="period">
+      <div>
+        <dt>{longDate(period.start)}</dt>
+        <dd>{rupees(period.start_value)}</dd>
+      </div>
+      <div>
+        <dt>{added < 0 ? "You took out" : "You added"}</dt>
+        <dd>{rupees(Math.abs(added))}</dd>
+      </div>
+      <div>
+        <dt>Gain in this period</dt>
+        <dd className={tone(period.gain)}>
+          {signedRupees(period.gain)} <small>{percent(period.gain_ratio)}</small>
+        </dd>
+      </div>
+      <div>
+        <dt>{longDate(period.end)}</dt>
+        <dd>{rupees(period.end_value)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 type Props = {
   title: string;
   valueName?: string;
@@ -125,9 +130,9 @@ export function Performance({
   picker,
   children,
 }: Props) {
-  const [years, setYears] = useState(0);
+  const range = useRange();
   const [indexes, setIndexes] = useState(["NIFTY50"]);
-  const filter = { asset_type: assetType, ref: refId, benchmark: indexes, since: sinceDate(years) };
+  const filter = { asset_type: assetType, ref: refId, benchmark: indexes, since: range.since, until: range.until };
   const timeline = useQuery({
     queryKey: ["timeline", name, filter],
     queryFn: () => load(filter),
@@ -140,12 +145,13 @@ export function Performance({
           <h2>{title}</h2>
           {picker}
         </div>
-        <RangePicker years={years} onChange={setYears} />
+        {range.picker}
       </div>
       {children}
       <IndexPicker chosen={indexes} onChange={setIndexes} />
       <ErrorNote error={timeline.error} />
-      {timeline.isPending && <Loading what="the graph" />}
+      {timeline.isPending && <Bone height={20} />}
+      {timeline.data && <PeriodFacts period={timeline.data.period} />}
       {timeline.data && <TimelineView timeline={timeline.data} valueName={valueName} label={title} />}
     </section>
   );

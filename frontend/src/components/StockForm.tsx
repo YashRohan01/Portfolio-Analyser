@@ -3,7 +3,9 @@ import { type ReactNode, useState } from "react";
 import { type StockTransaction, stocksApi } from "../api/stocks";
 import { longDate, price, rupeesExact, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { Segments } from "./Segments";
 import { type PickedStock, StockPicker } from "./StockPicker";
+import { TRADES } from "./TransactionForm";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
 
 type Props = { existing?: StockTransaction; stock?: PickedStock; onClose: () => void; top?: ReactNode };
@@ -33,11 +35,12 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
         charges: charges || "0",
       }),
     onClose,
+    existing ? "Transaction changed" : "Transaction added",
   );
   const total = Number(quantity) * Number(paid) + (type === "BUY" ? 1 : -1) * Number(charges);
 
   return (
-    <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={onClose}>
+    <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={onClose} steady>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -45,14 +48,7 @@ export function StockForm({ existing, stock: startStock, onClose, top }: Props) 
         }}
       >
         {top}
-        <div className="segments" role="group" aria-label="Type">
-          <button type="button" aria-pressed={type === "BUY"} onClick={() => setType("BUY")}>
-            Bought
-          </button>
-          <button type="button" aria-pressed={type === "SELL"} onClick={() => setType("SELL")}>
-            Sold
-          </button>
-        </div>
+        <Segments label="Type" options={TRADES} value={type} onChange={setType} />
         <StockPicker value={stock} onChange={setStock} />
         <div className="field-row">
           <Field label="Date">

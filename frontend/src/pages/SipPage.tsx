@@ -1,14 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
+import { Pencil, SkipForward, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { type Installment, type SipChange, type SipDetail, sipsApi } from "../api/sips";
+import { type Installment, type InstallmentChange, type InstallmentValues, type SipChange, type SipDetail, sipsApi } from "../api/sips";
+import { BulkBar } from "../components/BulkBar";
 import { DueDate } from "../components/DueDate";
+import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
+import { Menu } from "../components/Menu";
 import { SipPerformance } from "../components/SipPerformance";
+import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Button, Dialog, ErrorNote, Field, Loading } from "../components/ui";
-import { longDate, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
+import { Button, Dialog, ErrorNote, Field } from "../components/ui";
+import { lowerFirst, longDate, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { useSelection } from "../lib/useSelection";
 import { SIP_CHIP, SIP_STATUS } from "./SipsPage";
 
 const STATUS: Record<Installment["status"], string> = {
@@ -27,6 +33,7 @@ export function SipPage() {
   const change = useSave(
     (body: SipChange) => sipsApi.change(Number(id), body),
     () => setDialog(null),
+    (body) => (body.status === "PAUSED" ? "SIP paused" : body.status === "ACTIVE" ? "SIP resumed" : "SIP stopped"),
   );
   if (sip.error)
     return (
@@ -37,7 +44,7 @@ export function SipPage() {
   if (!sip.data)
     return (
       <Page title="SIP">
-        <Loading what="this SIP" />
+        <PageSkeleton />
       </Page>
     );
   const data = sip.data;
@@ -71,7 +78,7 @@ export function SipPage() {
       <section className="card">
         <p>
           <span className={`chip ${SIP_CHIP[data.status]}`}>{SIP_STATUS[data.status]}</span> {rupees(data.amount)}{" "}
-          {data.frequency.toLowerCase()} from {longDate(data.start_date)}
+          {lowerFirst(data.frequency)} from {longDate(data.start_date)}
           {data.end_date ? ` to ${longDate(data.end_date)}` : " until you stop it"}.
           {data.next_date && (
             <>
@@ -117,11 +124,15 @@ export function SipPage() {
 function EditSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
   const [amount, setAmount] = useState(sip.amount);
   const [end, setEnd] = useState(sip.end_date ?? "");
-  const save = useSave(() => {
-    const body: SipChange = { amount };
-    if (end !== (sip.end_date ?? "")) body.end_date = end || null;
-    return sipsApi.change(sip.id, body);
-  }, onClose);
+  const save = useSave(
+    () => {
+      const body: SipChange = { amount };
+      if (end !== (sip.end_date ?? "")) body.end_date = end || null;
+      return sipsApi.change(sip.id, body);
+    },
+    onClose,
+    "SIP changed",
+  );
   return (
     <Dialog title="Edit SIP" onClose={onClose}>
       <form
@@ -153,6 +164,7 @@ function DeleteSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
   const remove = useSave(
     () => sipsApi.remove(sip.id, withPurchases),
     () => navigate("/sips"),
+    withPurchases ? "SIP and its purchases deleted" : "SIP deleted",
   );
   return (
     <Dialog title="Delete this SIP?" onClose={onClose}>
@@ -170,9 +182,9 @@ function DeleteSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
         </fieldset>
         <ErrorNote error={remove.error} />
         <div className="actions">
-          <Button kind="danger" onClick={() => remove.mutate(undefined)} disabled={remove.isPending}>
-            Delete SIP
-          </Button>
+          <HoldButton className="button button-danger" onConfirm={() => remove.mutate(undefined)} disabled={remove.isPending}>
+            Hold to delete SIP
+          </HoldButton>
         </div>
       </div>
     </Dialog>
@@ -180,96 +192,151 @@ function DeleteSip({ sip, onClose }: { sip: SipDetail; onClose: () => void }) {
 }
 
 const SHOWN = 24;
+const UPCOMING = 12;
 
 function Installments({ sip }: { sip: SipDetail }) {
   const [all, setAll] = useState(false);
   const [editing, setEditing] = useState<Installment | null>(null);
-  const skip = useSave(({ id, skipped }: { id: number; skipped: boolean }) => sipsApi.changeInstallment(sip.id, id, { skipped }));
-  const fixed = sip.status === "STOPPED";
+  const fixed = sip.status === "STOPPED"; // only purchases that were made can still be corrected
   const upcoming = sip.installments.filter((item) => item.date > today());
   const past = sip.installments.filter((item) => item.date <= today()).reverse();
+  const shownUpcoming = all ? upcoming : upcoming.slice(0, UPCOMING);
   const shownPast = all ? past : past.slice(0, SHOWN);
+  const canChange = (item: Installment) => !fixed || item.status === "POSTED";
+  const selection = useSelection([...shownUpcoming, ...shownPast].filter(canChange).map((item) => item.id));
+  const change = useSave(
+    (body: InstallmentValues & { ids: number[] }) => sipsApi.changeInstallments(sip.id, body),
+    selection.clear,
+    ({ ids, skipped }) =>
+      `${ids.length} ${ids.length === 1 ? "purchase" : "purchases"} ${skipped === undefined ? "changed" : skipped ? "skipped" : "included"}`,
+  );
+  const changeSelected = (body: InstallmentValues) => change.mutate({ ids: selection.selected, ...body });
 
   const table = (rows: Installment[]) => (
     <Table
       size="small"
       rows={rows}
       rowKey={(item) => item.id}
-      rowClass={(item) => (item.status === "SKIPPED" ? "off" : "")}
+      rowClass={(item) => [item.status === "SKIPPED" ? "off" : "", selection.has(item.id) ? "chosen" : ""].join(" ")}
       columns={[
         {
           label: "Date",
           cell: (item) => (
-            <>
-              {item.status === "SCHEDULED" && sip.status === "ACTIVE" ? <DueDate date={item.date} /> : longDate(item.date)}
-              {item.nav_date && item.nav_date !== item.date && <span className="sub">NAV of {longDate(item.nav_date)}</span>}
-            </>
+            <span className="check">
+              <input
+                type="checkbox"
+                aria-label={`Select ${longDate(item.date)}`}
+                disabled={!canChange(item)}
+                checked={selection.has(item.id)}
+                onClick={(event) => selection.toggle(item.id, event)}
+                readOnly
+              />
+              <span>
+                {item.status === "SCHEDULED" && sip.status === "ACTIVE" ? <DueDate date={item.date} /> : longDate(item.date)}
+                {item.nav_date && item.nav_date !== item.date && !item.nav_is_custom && (
+                  <span className="sub">NAV of {longDate(item.nav_date)}</span>
+                )}
+              </span>
+            </span>
           ),
           bare: true,
         },
         { label: "Status", cell: (item) => <span className={`chip ${CHIP[item.status]}`}>{STATUS[item.status]}</span> },
         { label: "Amount", cell: (item) => rupeesExact(item.amount), kind: "number" },
-        { label: "NAV", cell: (item) => price(item.nav), kind: "code" },
+        {
+          label: "Price",
+          cell: (item) => (
+            <>
+              {price(item.nav)}
+              {item.nav_is_custom && <span className="sub">Your price</span>}
+            </>
+          ),
+          kind: "code",
+        },
         { label: "Units", cell: (item) => units(item.units), kind: "code" },
         {
           label: "Actions",
           kind: "actions",
-          cell: (item) => (
-            <>
-              {!fixed && (
-                <Button kind="quiet" onClick={() => setEditing(item)}>
-                  Edit
-                </Button>
-              )}
-              {item.status !== "SKIPPED" && (
-                <Button kind="quiet" disabled={skip.isPending} onClick={() => skip.mutate({ id: item.id, skipped: true })}>
-                  Skip
-                </Button>
-              )}
-              {item.status === "SKIPPED" && !fixed && (
-                <Button kind="quiet" disabled={skip.isPending} onClick={() => skip.mutate({ id: item.id, skipped: false })}>
-                  Bring back
-                </Button>
-              )}
-            </>
-          ),
+          cell: (item) =>
+            canChange(item) && (
+              <Menu
+                label={`Actions for ${longDate(item.date)}`}
+                busy={change.isPending}
+                items={[
+                  { label: "Edit", icon: Pencil, onSelect: () => setEditing(item) },
+                  item.status === "SKIPPED"
+                    ? { label: "Bring back", icon: Undo2, onSelect: () => change.mutate({ ids: [item.id], skipped: false }) }
+                    : { label: "Skip", icon: SkipForward, onSelect: () => change.mutate({ ids: [item.id], skipped: true }) },
+                ]}
+              />
+            ),
         },
       ]}
     />
   );
+  if (!upcoming.length && !past.length) return null;
   return (
     <>
-      <ErrorNote error={skip.error} />
-      {upcoming.length > 0 && (
-        <section className="card">
-          <h2>Upcoming purchases</h2>
-          {table(upcoming.slice(0, 12))}
-          {upcoming.length > 12 && <p className="hint">Showing the next 12 of {upcoming.length}.</p>}
-        </section>
-      )}
-      {past.length > 0 && (
-        <section className="card">
-          <h2>Past purchases</h2>
-          {table(shownPast)}
-          {past.length > shownPast.length && (
-            <div>
-              <Button onClick={() => setAll(true)}>Show all {past.length}</Button>
-            </div>
-          )}
-        </section>
-      )}
+      <section className="card">
+        <div className="section-head">
+          <h2>Purchases</h2>
+          <label className="check">
+            <input type="checkbox" checked={selection.all} onChange={selection.toggleAll} />
+            Select all shown
+          </label>
+        </div>
+        <BulkBar
+          count={selection.selected.length}
+          busy={change.isPending}
+          onAmount={(amount) => changeSelected({ amount })}
+          onPrice={(nav) => changeSelected({ nav })}
+          onSkip={() => changeSelected({ skipped: true })}
+          onInclude={() => changeSelected({ skipped: false })}
+        />
+        <ErrorNote error={change.error} />
+        {upcoming.length > 0 && <h3>Upcoming</h3>}
+        {upcoming.length > 0 && table(shownUpcoming)}
+        {past.length > 0 && <h3>Past</h3>}
+        {past.length > 0 && table(shownPast)}
+        {(upcoming.length > UPCOMING || past.length > SHOWN) && !all && (
+          <div>
+            <Button onClick={() => setAll(true)}>Show all {upcoming.length + past.length}</Button>
+          </div>
+        )}
+      </section>
       {editing && <EditInstallment sip={sip} item={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
 function EditInstallment({ sip, item, onClose }: { sip: SipDetail; item: Installment; onClose: () => void }) {
-  const [date, setDate] = useState(item.date);
-  const [amount, setAmount] = useState(item.amount);
-  const save = useSave(() => {
-    const body = { date, ...(amount === item.amount ? {} : { amount }), skipped: false };
-    return sipsApi.changeInstallment(sip.id, item.id, body);
-  }, onClose);
+  const given = {
+    date: item.date,
+    amount: item.amount,
+    nav: item.nav_is_custom ? String(Number(item.nav)) : "",
+    units: item.units_are_custom ? String(Number(item.units)) : "",
+  };
+  const [values, setValues] = useState(given);
+  const set = (key: keyof typeof given) => (event: { target: { value: string } }) => {
+    const next = { ...values, [key]: event.target.value };
+    if (key !== "units" && values.units === given.units) next.units = ""; // they no longer fit
+    setValues(next);
+  };
+  const save = useSave(
+    () => {
+      const body: InstallmentChange = {};
+      if (values.date !== given.date) body.date = values.date;
+      if (values.amount !== given.amount) body.amount = values.amount;
+      if (values.nav !== given.nav) body.nav = values.nav || null;
+      if (values.units !== given.units) body.units = values.units || null;
+      if (item.status === "SKIPPED") body.skipped = false;
+      return sipsApi.changeInstallment(sip.id, item.id, body);
+    },
+    onClose,
+    "Purchase changed",
+  );
+  const changed = item.status === "SKIPPED" || Object.entries(given).some(([key, value]) => values[key as keyof typeof given] !== value);
+  const number = { type: "number", inputMode: "decimal" as const };
   return (
     <Dialog title="Edit purchase" onClose={onClose}>
       <form
@@ -278,16 +345,42 @@ function EditInstallment({ sip, item, onClose }: { sip: SipDetail; item: Install
           save.mutate(undefined);
         }}
       >
-        <Field label="Date" hint="Its NAV and units are worked out again">
-          {(field) => <input {...field} type="date" required value={date} onChange={(e) => setDate(e.target.value)} />}
-        </Field>
-        <Field label="Amount (₹)">
-          {(field) => (
-            <input {...field} type="number" min="1" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
-          )}
-        </Field>
+        <div className="field-row">
+          <Field label="Date">{(field) => <input {...field} type="date" required value={values.date} onChange={set("date")} />}</Field>
+          <Field label="Amount (₹)">
+            {(field) => <input {...field} {...number} min="1" step="0.01" required value={values.amount} onChange={set("amount")} />}
+          </Field>
+        </div>
+        <div className="field-row">
+          <Field label="Price per unit (₹)" hint="Leave empty to use the NAV">
+            {(field) => (
+              <input
+                {...field}
+                {...number}
+                min="0.000001"
+                step="0.000001"
+                placeholder={item.nav && !item.nav_is_custom ? String(Number(item.nav)) : "NAV of that day"}
+                value={values.nav}
+                onChange={set("nav")}
+              />
+            )}
+          </Field>
+          <Field label="Units" hint="Leave empty to work them out">
+            {(field) => (
+              <input
+                {...field}
+                {...number}
+                min="0.000001"
+                step="0.000001"
+                placeholder={item.units && !item.units_are_custom ? String(Number(item.units)) : "Worked out"}
+                value={values.units}
+                onChange={set("units")}
+              />
+            )}
+          </Field>
+        </div>
         <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
+        <Button type="submit" kind="primary" disabled={save.isPending || !changed}>
           Save purchase
         </Button>
       </form>

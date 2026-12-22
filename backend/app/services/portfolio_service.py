@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.calculations.returns import xirr
 from app.calculations.sampling import sample_dates
-from app.core.errors import NotFound
+from app.core.errors import InvalidRequest, NotFound
 from app.schemas.portfolio import (
     AllocationOut,
     BenchmarkOut,
     HoldingOut,
+    PeriodOut,
     SliceOut,
     SummaryOut,
     TimelineOut,
@@ -53,8 +54,9 @@ def _flows(items: list[Position]) -> list[CashFlow]:
     return [flow for item in items for flow in item.flows]
 
 
-def _yearly_return(flows: list[CashFlow], value: Decimal) -> float | None:
-    return xirr([*((flow.on, -flow.amount) for flow in flows), (today(), value)])
+def _yearly_return(flows: list[CashFlow], value: Decimal, on: date | None = None) -> float | None:
+    on = on or today()
+    return xirr([*((flow.on, -flow.amount) for flow in flows if flow.on <= on), (on, value)])
 
 
 def _ratio(part: Decimal, whole: Decimal) -> Decimal | None:
@@ -137,6 +139,33 @@ def _start(flows: list[CashFlow], since: date | None) -> date:
     return max(first, since) if since else first
 
 
+def _end(since: date | None, until: date | None) -> date:
+    if since and until and since > until:
+        raise InvalidRequest("The first day of the period is after the last one")
+    return min(until, today()) if until else today()
+
+
+def _period(items: list[Position], start: date, end: date) -> PeriodOut:
+    """The gain of a period is what the value grew by, without the money that was added."""
+    flows = _flows(items)
+    from_nothing = start <= min(flow.on for flow in flows)
+    inside = [flow for flow in flows if (from_nothing or flow.on > start) and flow.on <= end]
+    before = ZERO if from_nothing else sum((item.snapshot_on(start).value for item in items), ZERO)
+    after = sum((item.snapshot_on(end).value for item in items), ZERO)
+    added = sum((flow.amount for flow in inside), ZERO)
+    put_in = sum((flow.amount for flow in inside if flow.amount > 0), ZERO)
+    gain = after - before - added
+    return PeriodOut(
+        start=start,
+        end=end,
+        start_value=before,
+        end_value=after,
+        added=added,
+        gain=gain,
+        gain_ratio=_ratio(gain, before + put_in),
+    )
+
+
 def timeline(
     db: Session,
     user_id: int,
@@ -144,16 +173,21 @@ def timeline(
     ref: str | None = None,
     benchmarks: list[str] | None = None,
     since: date | None = None,
+    until: date | None = None,
 ) -> TimelineOut:
     """Money invested against its value over time, next to the same money in each index."""
-    return compare(positions(db, user_id, asset_type, ref), benchmarks or [], since)
+    return compare(positions(db, user_id, asset_type, ref), benchmarks or [], since, until)
 
 
-def compare(items: list[Position], benchmarks: list[str], since: date | None = None) -> TimelineOut:
+def compare(
+    items: list[Position], benchmarks: list[str], since: date | None = None, until: date | None = None
+) -> TimelineOut:
+    end = _end(since, until)
     flows = _flows(items)
-    if not flows:
+    if not flows or _start(flows, since) > end:
         return TimelineOut(points=[], benchmarks=[])
-    dates = sample_dates(_start(flows, since), today())
+    start = _start(flows, since)
+    dates = sample_dates(start, end)
     points = {day: TimelinePoint(date=day, invested=0, value=0, benchmarks={}) for day in dates}
     for item in items:
         for day, point in points.items():
@@ -172,15 +206,19 @@ def compare(items: list[Position], benchmarks: list[str], since: date | None = N
             continue
         for day, point in points.items():
             point.benchmarks[key] = round(float(copy.value_on(day)), 2)
-        value = copy.value_on(today())
+        value = copy.value_on(end)
         results.append(
             BenchmarkOut(
-                key=key, name=benchmark.name, available=True, value=value, yearly_return=_yearly_return(flows, value)
+                key=key,
+                name=benchmark.name,
+                available=True,
+                value=value,
+                yearly_return=_yearly_return(flows, value, end),
             )
         )
     for point in points.values():
         point.invested, point.value = round(point.invested, 2), round(point.value, 2)
-    return TimelineOut(points=list(points.values()), benchmarks=results)
+    return TimelineOut(points=list(points.values()), benchmarks=results, period=_period(items, start, end))
 
 
 def _value_since_first_flow(item: Position, day: date) -> float | None:
@@ -191,17 +229,23 @@ def _value_since_first_flow(item: Position, day: date) -> float | None:
 
 
 def timeline_by_holding(
-    db: Session, user_id: int, asset_type: str | None = None, since: date | None = None, top: int = 7
+    db: Session,
+    user_id: int,
+    asset_type: str | None = None,
+    since: date | None = None,
+    until: date | None = None,
+    top: int = 7,
 ) -> list[dict]:
     """The value of each holding over time. The largest get their own line, the rest become Other."""
-    return _lines(positions(db, user_id, asset_type), since, top)
+    return _lines(positions(db, user_id, asset_type), since, until, top)
 
 
-def _lines(items: list[Position], since: date | None, top: int = 7) -> list[dict]:
+def _lines(items: list[Position], since: date | None, until: date | None = None, top: int = 7) -> list[dict]:
+    end = _end(since, until)
     items = sorted(items, key=lambda item: (-item.value, item.name))
     if not items:
         return []
-    dates = sample_dates(_start(_flows(items), since), today())
+    dates = sample_dates(_start(_flows(items), since), end)
     lines = [
         {
             "name": item.name,
@@ -227,17 +271,23 @@ LUMP_SUM = "LUMP_SUM"
 
 
 def sip_timeline(
-    db: Session, user_id: int, sip_id: int | None = None, benchmarks: list[str] | None = None, since: date | None = None
+    db: Session,
+    user_id: int,
+    sip_id: int | None = None,
+    benchmarks: list[str] | None = None,
+    since: date | None = None,
+    until: date | None = None,
 ) -> TimelineOut:
     """One SIP, or all of them together, next to each index and to investing it all on day one."""
     items = sip_service.positions(db, user_id, sip_id)
-    result = compare(items, benchmarks or [], since)
+    result = compare(items, benchmarks or [], since, until)
     copies = [_lump_sum(item) for item in items]
-    if not copies or None in copies:
+    if not result.points or not copies or None in copies:
         return result
     for point in result.points:
         point.benchmarks[LUMP_SUM] = round(sum(float(copy.value_on(point.date)) for copy in copies), 2)
-    value = sum((copy.value_on(today()) for copy in copies), ZERO)
+    end = result.points[-1].date
+    value = sum((copy.value_on(end) for copy in copies), ZERO)
     flows = [flow for item in items for flow in _all_on_day_one(item)]
     result.benchmarks.append(
         BenchmarkOut(
@@ -245,7 +295,7 @@ def sip_timeline(
             name="All at once on day one",
             available=True,
             value=value,
-            yearly_return=_yearly_return(flows, value),
+            yearly_return=_yearly_return(flows, value, end),
         )
     )
     return result
@@ -263,5 +313,5 @@ def _lump_sum(item: Position) -> benchmark_service.IndexCopy | None:
     return benchmark_service.IndexCopy(flows, prices)
 
 
-def sip_lines(db: Session, user_id: int, since: date | None = None) -> list[dict]:
-    return _lines(sip_service.positions(db, user_id), since)
+def sip_lines(db: Session, user_id: int, since: date | None = None, until: date | None = None) -> list[dict]:
+    return _lines(sip_service.positions(db, user_id), since, until)

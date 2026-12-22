@@ -1,11 +1,11 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, BackgroundTasks, Query
 
 from app.dependencies import CurrentUser, DbSession
 from app.schemas.transactions import NavQuote, TransactionIn, TransactionOut, TransactionPage
-from app.services import fund_service, nav_service, transaction_service
+from app.services import fund_portfolio_service, fund_service, nav_service, transaction_service
 
 router = APIRouter(prefix="/transactions", tags=["Transactions"])
 
@@ -23,7 +23,8 @@ def list_transactions(
 
 
 @router.post("", response_model=TransactionOut, status_code=201)
-def add_transaction(details: TransactionIn, user: CurrentUser, db: DbSession):
+def add_transaction(details: TransactionIn, user: CurrentUser, db: DbSession, background: BackgroundTasks):
+    background.add_task(fund_portfolio_service.ensure, details.scheme_code)
     return transaction_service.add(db, user.id, details)
 
 

@@ -7,13 +7,15 @@ import { AssetForm, useAssetTypes } from "../components/AssetForm";
 import { ClosingForm } from "../components/ClosingForm";
 import { DueDate } from "../components/DueDate";
 import { EntryForm, entryName } from "../components/EntryForm";
+import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
 import { Performance } from "../components/Performance";
 import { RowActions } from "../components/RowActions";
+import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
-import { Button, ErrorNote, Loading } from "../components/ui";
+import { Button, ErrorNote } from "../components/ui";
 import { INVESTMENT } from "../lib/assets";
 import { longDate, price, rupees, rupeesExact, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -29,7 +31,7 @@ export function AssetPage() {
     const error = asset.error ?? types.error;
     return (
       <Page title="Asset" parent={PARENT}>
-        {error ? <ErrorNote error={error} /> : <Loading what="this asset" />}
+        {error ? <ErrorNote error={error} /> : <PageSkeleton />}
       </Page>
     );
   }
@@ -134,9 +136,8 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
 
 function Manage({ asset, onEdit, onClose }: { asset: Asset; onEdit: () => void; onClose: () => void }) {
   const go = useNavigate();
-  const [confirming, setConfirming] = useState(false);
-  const remove = useSave(assetsApi.remove);
-  const reopen = useSave(assetsApi.reopen);
+  const remove = useSave(assetsApi.remove, undefined, `${asset.name} deleted`);
+  const reopen = useSave(assetsApi.reopen, undefined, "Asset reopened");
   return (
     <>
       <ErrorNote error={remove.error ?? reopen.error} />
@@ -149,20 +150,13 @@ function Manage({ asset, onEdit, onClose }: { asset: Asset; onEdit: () => void; 
         ) : (
           asset.method !== "UNITS" && <Button onClick={onClose}>Close or withdraw all</Button>
         )}
-        {confirming ? (
-          <>
-            <Button kind="danger" disabled={remove.isPending} onClick={() => remove.mutate(asset.id, { onSuccess: () => go("/assets") })}>
-              Delete with all entries
-            </Button>
-            <Button kind="quiet" onClick={() => setConfirming(false)}>
-              Keep
-            </Button>
-          </>
-        ) : (
-          <Button kind="quiet" onClick={() => setConfirming(true)}>
-            Delete
-          </Button>
-        )}
+        <HoldButton
+          className="button button-danger"
+          disabled={remove.isPending}
+          onConfirm={() => remove.mutate(asset.id, { onSuccess: () => go("/assets") })}
+        >
+          Hold to delete with all entries
+        </HoldButton>
       </div>
     </>
   );
@@ -197,7 +191,7 @@ function Money({ title, rows }: { title: string; rows: Asset["payouts"] }) {
 
 function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
   const [editing, setEditing] = useState<Entry | null>(null);
-  const remove = useSave((entry: number) => assetsApi.removeEntry(asset.id, entry));
+  const remove = useSave((entry: number) => assetsApi.removeEntry(asset.id, entry), undefined, "Entry deleted");
   if (!asset.entries.length) return null;
   const unit = asset.unit ?? "unit";
   return (
@@ -248,7 +242,14 @@ function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
           !asset.closed_on && {
             label: "Actions",
             kind: "actions",
-            cell: (item) => <RowActions onEdit={() => setEditing(item)} onDelete={() => remove.mutate(item.id)} busy={remove.isPending} />,
+            cell: (item) => (
+              <RowActions
+                of={`the entry of ${longDate(item.entry_date)}`}
+                onEdit={() => setEditing(item)}
+                onDelete={() => remove.mutate(item.id)}
+                busy={remove.isPending}
+              />
+            ),
           },
         ]}
       />
