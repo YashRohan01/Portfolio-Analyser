@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models import Holdings, Transactions
-from tests.helpers import D, write_navs
+from tests.helpers import D, rows, write_navs
 
 
 @pytest.fixture(autouse=True)
@@ -148,7 +148,7 @@ def test_users_never_see_or_touch_each_others_transactions(api, other_api):
     assert other_api.put(url, json=body()).status_code == 404
     assert other_api.delete(url).status_code == 404
     assert other_api.get("/portfolio/mutual-funds/100").status_code == 404
-    assert other_api.get("/portfolio/holdings").json() == []
+    assert rows(other_api, "/portfolio/holdings") == []
     assert api.get("/transactions").json()["total"] == 1
 
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { dueText, soonSummary } from "./due";
+import { dueText, notices } from "./due";
 
 beforeEach(() => vi.useFakeTimers({ now: new Date(2024, 1, 27, 9) }));
 afterEach(() => vi.useRealTimers());
@@ -16,8 +16,11 @@ test("stays quiet from 5 days on, and for past dates", () => {
   expect(dueText("2024-02-26")).toBeNull();
 });
 
-test("counts what is due soon", () => {
-  expect(soonSummary([null, "2024-03-10"])).toBeNull();
-  expect(soonSummary(["2024-02-27", null])).toBe("1 payment or maturity is less than 5 days away");
-  expect(soonSummary(["2024-02-27", "2024-03-01"])).toBe("2 payments or maturities are less than 5 days away");
+test("says what needs attention, or nothing", () => {
+  expect(notices({ soon: 0, overdue: 0 })).toEqual([]);
+  expect(notices({ soon: 1, overdue: 1 })).toEqual([
+    "1 investment has matured. Record what you received",
+    "1 payment or maturity is less than 5 days away",
+  ]);
+  expect(notices({ soon: 2, overdue: 0 })).toEqual(["2 payments or maturities are less than 5 days away"]);
 });

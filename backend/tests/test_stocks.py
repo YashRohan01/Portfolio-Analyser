@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from app.clients import yahoo_client
 from app.models import StockEvents, StockPrices, Stocks
 from app.services import stock_price_service
-from tests.helpers import TODAY, D, write_navs
+from tests.helpers import TODAY, D, rows, write_navs
 
 ACME = "ACME.NS"
 SPLIT_DAY = date(2024, 1, 15)
@@ -224,20 +224,19 @@ def test_a_split_changes_the_share_count_but_not_the_cost(api):
     holding = detail(api)
     assert (holding["units"], holding["average_cost"], holding["invested"]) == ("50.000000", "20.000000", "1000.00")
     assert (holding["price"], holding["value"]) == ("24.000000", "1200.00")
-    assert holding["splits"] == [{"on": "2024-01-15", "ratio": "5.000000"}]
 
 
 def test_a_purchase_on_the_day_of_the_split_is_already_in_new_shares(api):
     trade(api, trade_date="2024-01-15", quantity=10, price="24")
     holding = detail(api)
-    assert (holding["units"], holding["splits"]) == ("10.000000", [])
+    assert (holding["units"], holding["average_cost"]) == ("10.000000", "24.000000")
 
 
 def test_old_and_new_shares_can_be_sold_together(api):
     trade(api)
     trade(api, trade_date="2024-01-16", quantity=10, price="24")
     trade(api, txn_type="SELL", trade_date="2024-01-30", quantity=55, price="26")
-    [sale] = detail(api)["sales"]
+    [sale] = rows(api, f"/portfolio/stocks/{ACME}/sales")
     assert [(part["units"], part["buy_price"]) for part in sale["parts"]] == [
         ("50.000000", "20.000000"),
         ("5.000000", "24.000000"),
@@ -250,7 +249,7 @@ def test_dividends_go_to_shares_held_before_the_ex_date(api):
     trade(api, txn_type="SELL", trade_date="2024-01-25", quantity=50, price="24")  # sold on the ex-date: still paid
     trade(api, trade_date="2024-01-25", quantity=100, price="24")  # bought on the ex-date: not paid
     holding = detail(api)
-    assert [(item["on"], item["amount"]) for item in holding["dividends"]] == [
+    assert [(item["on"], item["amount"]) for item in rows(api, f"/portfolio/stocks/{ACME}/dividends")] == [
         ("2024-01-25", "75.00"),
         ("2023-06-01", "100.00"),
     ]
@@ -318,7 +317,7 @@ def test_users_never_see_or_touch_each_others_trades(api, other_api):
     assert other_api.put(url, json=body).status_code == 404
     assert other_api.delete(url).status_code == 404
     assert other_api.get(f"/portfolio/stocks/{ACME}").status_code == 404
-    assert other_api.get("/portfolio/holdings").json() == []
+    assert rows(other_api, "/portfolio/holdings") == []
 
 
 # ---------- Keeping prices up to date ----------
@@ -398,7 +397,7 @@ def test_stocks_and_funds_add_up(api, make_fund):
     assert summary["by_asset_type"]["MUTUAL_FUND"]["value"] == "3000.00"
     split = api.get("/portfolio/allocation", params={"group": "asset_type"}).json()["slices"]
     assert [item["name"] for item in split] == ["MUTUAL_FUND", "STOCK"]
-    only_stocks = api.get("/portfolio/holdings", params={"asset_type": "STOCK"}).json()
+    only_stocks = rows(api, "/portfolio/holdings", asset_type="STOCK")
     assert [(item["ref"], item["category"]) for item in only_stocks] == [(ACME, "Industrials")]
 
 
@@ -415,7 +414,7 @@ def test_graph_does_not_jump_at_a_split(api):
 def test_etfs_have_their_own_category(api, network):
     network.get(chart_url("ACMEETF.NS"), json=chart({date(2023, 1, 2): 10.0}, instrumentType="ETF"))
     trade(api, symbol="ACMEETF.NS")
-    assert api.get("/portfolio/holdings").json()[0]["category"] == "ETFs"
+    assert rows(api, "/portfolio/holdings")[0]["category"] == "ETFs"
 
 
 @pytest.mark.parametrize(

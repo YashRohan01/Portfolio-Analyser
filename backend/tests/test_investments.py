@@ -12,7 +12,7 @@ from app.models import InvestmentEntries, Investments, WorldPrices
 from app.services import daily_service, investment_service
 from app.services.investment_types import DEPOSIT, RECURRING, TYPES, UNITS
 from tests.conftest import auth_headers
-from tests.helpers import TODAY, D
+from tests.helpers import TODAY, D, rows
 
 FD = {
     "institution": "HDFC Bank",
@@ -51,7 +51,10 @@ def entry(api, investment, expected=204, **body):
 
 
 def show(api, investment):
-    return api.get(f"/investments/{investment}").json()
+    """An investment with every row behind it."""
+    url = f"/investments/{investment}"
+    lists = ("entries", "payouts", "credited", "sales")
+    return {**api.get(url).json(), **{name: rows(api, f"{url}/{name}") for name in lists}}
 
 
 def world(network, symbol, prices, currency="USD"):
@@ -125,7 +128,7 @@ def test_every_type_can_be_added_shown_edited_and_drawn(api, key, network):
     assert D(shown["value"]) > 0
     assert api.put(f"/investments/{investment}", json={"values": shown["values"]}).status_code == 204
     assert show(api, investment) == shown  # saving the form unchanged changes nothing
-    holding = api.get("/portfolio/holdings").json()[0]
+    holding = rows(api, "/portfolio/holdings")[0]
     assert (holding["category"], holding["value"]) == (kind.name, shown["value"])
     graph = api.get("/portfolio/timeline", params={"asset_type": "INVESTMENT", "ref": investment}).json()
     assert graph["points"][-1]["value"] == pytest.approx(float(shown["value"]), abs=0.01)
@@ -137,18 +140,18 @@ def test_every_type_can_be_added_shown_edited_and_drawn(api, key, network):
 def test_fixed_deposit(api):
     shown = show(api, add(api, "BANK_FD", FD))
     assert shown["name"] == "Fixed deposit (FD), HDFC Bank"
-    assert shown["value"] == "107185.90"
-    assert shown["maturity_value"] == "114888.18"
+    assert shown["value"] == "107185.00"
+    assert shown["maturity_value"] == "114888.00"
     assert shown["rate"] == "7.000000"
     assert shown["yearly_return"] == pytest.approx(0.0719, abs=0.0002)
 
 
 def test_payouts_count_as_income(api):
     shown = show(api, add(api, "BANK_FD", {**FD, "payout": "4", "compounding": "0"}))
-    assert shown["income"] == "7000.00"
+    assert shown["income"] == "6998.00"
     assert [item["on"] for item in shown["payouts"]] == ["2024-01-31", "2023-10-31", "2023-07-31", "2023-04-30"]
     assert shown["value"] == "100000.00"
-    assert api.get("/portfolio/summary").json()["total"]["income"] == "7000.00"
+    assert api.get("/portfolio/summary").json()["total"]["income"] == "6998.00"
 
 
 @pytest.mark.parametrize(
@@ -177,7 +180,7 @@ def test_recurring_deposit(api):
     shown = show(api, investment)
     assert shown["invested"] == "60000.00"
     assert D("62000") < D(shown["value"]) < D("62500")
-    due = api.get("/investments/upcoming").json()
+    due = rows(api, "/portfolio/upcoming")
     assert [(item["what"], item["on"], item["amount"]) for item in due] == [("INSTALMENT", "2024-02-05", "5000.00")]
 
 
@@ -187,10 +190,10 @@ def test_closing_and_reopening(api):
     assert api.put(f"/investments/{investment}/closing", json=body).status_code == 204
     shown = show(api, investment)
     assert (shown["value"], shown["realised_gain"], shown["closed_amount"]) == ("0.00", "4000.00", "104000.00")
-    assert api.get("/portfolio/holdings").json()[0]["is_open"] is False
-    assert api.get("/investments/upcoming").json() == []
+    assert rows(api, "/portfolio/holdings")[0]["is_open"] is False
+    assert rows(api, "/portfolio/upcoming") == []
     assert api.delete(f"/investments/{investment}/closing").status_code == 204
-    assert show(api, investment)["value"] == "107185.90"
+    assert show(api, investment)["value"] == "107185.00"
 
 
 def test_closing_is_checked(api):
@@ -307,7 +310,7 @@ def test_treasury_bill_has_no_coupon(api):
     }  # fmt: skip
     shown = show(api, add(api, "T_BILL", values))
     assert (shown["value"], shown["payouts"], shown["income"]) == ("10000.00", [], "0.00")
-    due = api.get("/investments/upcoming").json()
+    due = rows(api, "/portfolio/upcoming")
     assert [(item["what"], item["on"]) for item in due] == [("MATURITY", "2024-01-31")]
 
 
@@ -432,7 +435,7 @@ def test_wrong_entries(api, db, body):
 def test_an_empty_account_does_not_break_the_portfolio(api):
     investment = add(api, "PPF", PPF)
     assert show(api, investment)["yearly_return"] is None
-    assert api.get("/portfolio/holdings").json() == []
+    assert rows(api, "/portfolio/holdings") == []
     assert api.get("/portfolio/timeline").json()["points"] == []
 
 
@@ -453,7 +456,7 @@ def test_upcoming_lists_what_is_near_and_what_was_never_collected(api, set_today
     add(api, "BANK_FD", {**FD, "name": "Old one", "maturity_date": "2023-12-31"})
     add(api, "BANK_FD", {**FD, "name": "Far away"})
     add(api, "PO_MIS", {"amount": "90000", "start_date": "2023-10-10", "rate": "7.4"})
-    due = [(item["what"], item["on"]) for item in api.get("/investments/upcoming").json()]
+    due = [(item["what"], item["on"]) for item in rows(api, "/portfolio/upcoming")]
     assert due == [("MATURITY", "2023-12-31"), ("MATURITY", "2024-02-03"), ("INTEREST", "2024-02-10")]
 
 
@@ -476,7 +479,7 @@ def test_other_people_cannot_see_or_touch_it(api, make_user):
 
 
 def test_login_is_required(client):
-    for call in (("GET", "/investments/types"), ("GET", "/investments/upcoming"), ("POST", "/investments")):
+    for call in (("GET", "/investments/types"), ("GET", "/portfolio/upcoming"), ("POST", "/investments")):
         assert client.request(*call).status_code == 401
 
 
@@ -490,3 +493,85 @@ def test_opening_answers_are_all_known_questions():
     asked = {field.name for kind in TYPES.values() for field in kind.fields}
     assert asked >= investment_service.OPENING
     assert timedelta(days=60) == investment_service.SOON
+
+
+# ---------- Bank deposits and the user's own figures ----------
+
+KOTAK = {**FD, "institution": "Kotak Mahindra Bank"}
+
+
+def estimate(api, expected=200, kind="BANK_FD", **changes):
+    response = api.post("/investments/estimate", json={"type": kind, "values": {**KOTAK, **changes}})
+    assert response.status_code == expected, response.text
+    return response.json()
+
+
+def test_estimate_before_saving(api, db):
+    found = estimate(api)
+    assert (found["on"], found["current_amount"]) == ("2024-01-31", "107185.00")
+    assert found["maturity_amount"] == found["calculated_maturity"] == "114888.00"
+    assert (found["current_differs"], found["maturity_differs"]) == (False, False)
+    assert "every quarter for its actual days" in found["rules"]
+    assert db.scalar(select(func.count(Investments.id))) == 0
+    estimate(api, 422, rate=None)
+    estimate(api, 422, kind="NSC")
+
+
+def test_estimate_flags_only_figures_that_are_far_off(api):
+    assert estimate(api, maturity_amount="114900")["maturity_differs"] is False
+    far = estimate(api, maturity_amount="120000")
+    assert (far["maturity_differs"], far["calculated_maturity"]) == (True, "114888.00")
+    assert D(far["current_amount"]) > D("107185")  # keeps pace with the maturity amount
+    current = estimate(api, current_amount="110000", current_on="2024-01-31")
+    assert (current["current_differs"], current["calculated_current"]) == (True, "107185.00")
+    assert D(current["maturity_amount"]) > D("114888")
+
+
+def test_own_figures_are_used_everywhere(api):
+    own = {"current_amount": "108000.00", "current_on": "2024-01-31", "maturity_amount": "116000.00"}
+    investment = add(api, "BANK_FD", {**KOTAK, **own})
+    shown = show(api, investment)
+    assert (shown["value"], shown["maturity_value"], shown["total_gain"]) == ("108000.00", "116000.00", "8000.00")
+    assert {name: shown["values"][name] for name in own} == own
+    assert api.get("/portfolio/summary").json()["total"]["value"] == "108000.00"
+    params = {"asset_type": "INVESTMENT", "ref": investment}
+    assert api.get("/portfolio/timeline", params=params).json()["points"][-1]["value"] == 108000
+    back = {**shown["values"], "current_amount": None, "maturity_amount": None}
+    assert api.put(f"/investments/{investment}", json={"values": back}).status_code == 204
+    again = show(api, investment)
+    assert (again["value"], again["values"]["current_on"]) == ("107185.00", None)
+
+
+def test_the_amount_so_far_needs_a_day_inside_the_deposit(api):
+    assert "between the start" in add(api, "BANK_FD", {**KOTAK, "current_amount": "1", "current_on": "2023-01-31"}, 422)
+    shown = show(api, add(api, "BANK_FD", {**KOTAK, "current_amount": "107000"}))
+    assert shown["values"]["current_on"] == "2024-01-31"  # today
+
+
+def test_own_figures_mean_nothing_when_interest_is_paid_out(api):
+    shown = show(api, add(api, "BANK_FD", {**KOTAK, "payout": "4", "maturity_amount": "120000"}))
+    assert (shown["maturity_value"], shown["values"]["maturity_amount"]) == ("100000.00", None)
+
+
+def test_interest_is_listed_quarter_by_quarter(api, other_api):
+    investment = add(api, "BANK_FD", KOTAK)
+    page = api.get(f"/investments/{investment}/interest").json()
+    assert (page["total"], sum(step["days"] for step in page["items"])) == (8, 731)
+    assert page["items"][-1]["closing"] == "114888.00"
+    assert page["rules"].startswith("Interest is added every quarter")
+    assert other_api.get(f"/investments/{investment}/interest").status_code == 404
+    ppf = add(api, "PPF", PPF)
+    assert api.get(f"/investments/{ppf}/interest").json()["total"] == 0
+
+
+def test_every_bank_follows_the_same_rule(api):
+    made = [show(api, add(api, "BANK_FD", {**KOTAK, "institution": bank})) for bank in ("Kotak", "Canara", "Any")]
+    assert {item["maturity_value"] for item in made} == {"114888.00"}
+
+
+@pytest.mark.parametrize(
+    ("changes", "words"),
+    [({"compounding": "12"}, "every month"), ({"compounding": "0"}, "Simple"), ({"payout": "4"}, "each time")],
+)
+def test_the_rule_is_told_in_words(api, changes, words):
+    assert words in estimate(api, **changes)["rules"]

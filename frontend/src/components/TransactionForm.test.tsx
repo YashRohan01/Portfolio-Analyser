@@ -17,7 +17,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("adds a purchase: find a fund, see its NAV, save", async () => {
   const sent = fakeApi({
-    "GET /mf/search": [FUND],
+    "GET /mf/search": { total: 1, items: [FUND] },
     "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" },
     "POST /transactions": { id: 1 },
   });
