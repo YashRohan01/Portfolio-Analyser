@@ -39,6 +39,7 @@ export function BulkBar({ count, onAmount, onPrice, onSkip, onInclude, busy }: P
           {(field) => (
             <input
               {...field}
+              placeholder="e.g. 5000"
               type="number"
               inputMode="decimal"
               min="1"
@@ -59,6 +60,7 @@ export function BulkBar({ count, onAmount, onPrice, onSkip, onInclude, busy }: P
           {(field) => (
             <input
               {...field}
+              placeholder="e.g. 84.52"
               type="number"
               inputMode="decimal"
               min="0.000001"

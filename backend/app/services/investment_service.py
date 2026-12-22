@@ -101,6 +101,7 @@ def types() -> list[TypeOut]:
                     kind=question.kind,
                     required=question.required,
                     hint=question.hint,
+                    example=question.example,
                     options=[OptionOut(value=value, label=label) for value, label in question.options],
                     default=question.default,
                     opening=question.name in OPENING,
@@ -488,7 +489,12 @@ def _position(investment: Investments, valued: Valuation) -> Position:
         price_date=valued.price_date,
         flows=valued.flows,
         snapshot_on=lambda day: Snapshot(*valued.snapshot_on(day)),
-        groups={"asset_type": kind.group, "category": kind.name, "issuer": investment.institution or kind.name},
+        groups={
+            "asset_type": kind.group,
+            "category": kind.name,
+            "issuer": investment.institution or kind.name,
+            "type": kind.key,
+        },
     )
 
 

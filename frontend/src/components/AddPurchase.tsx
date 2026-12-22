@@ -85,7 +85,18 @@ export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props)
           </p>
         )}
         <Field label="Amount (₹)">
-          {(field) => <input {...field} {...number} min="1" step="0.01" required value={values.amount} onChange={set("amount")} />}
+          {(field) => (
+            <input
+              {...field}
+              placeholder="e.g. 5000"
+              {...number}
+              min="1"
+              step="0.01"
+              required
+              value={values.amount}
+              onChange={set("amount")}
+            />
+          )}
         </Field>
         <div className="field-row">
           <Field label="Price per unit (₹)">

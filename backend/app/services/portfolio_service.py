@@ -152,6 +152,7 @@ def holdings(db: Session, user_id: int, asset_type: str | None = None) -> list[H
             ref=item.ref,
             name=item.name,
             category=_category(item),
+            issuer=item.groups.get("issuer"),
             units=item.units,
             price=item.price,
             price_date=item.price_date,
@@ -170,19 +171,23 @@ def holdings(db: Session, user_id: int, asset_type: str | None = None) -> list[H
     return sorted(result, key=lambda item: (not item.is_open, -item.value))
 
 
-def allocation(db: Session, user_id: int, group: str) -> AllocationOut:
+def allocation(db: Session, user_id: int) -> AllocationOut:
     """How the current value is split. This is the diversification view."""
+    items = [item for item in positions(db, user_id) if item.value > 0]
+    return AllocationOut(**{group: _split(items, group) for group in AllocationOut.model_fields})
+
+
+def _split(items: list[Position], group: str) -> list[SliceOut]:
     totals: dict[str, Decimal] = defaultdict(Decimal)
-    for item in positions(db, user_id):
-        if item.value > 0:
-            label = item.asset_type if group == "asset_type" else item.name
-            totals[item.groups.get(group, label)] += item.value
+    for item in items:
+        label = item.asset_type if group == "asset_type" else item.name
+        totals[item.groups.get(group, label)] += item.value
     whole = sum(totals.values(), ZERO)
     slices = sorted(totals.items(), key=lambda pair: -pair[1])
     if len(slices) > PAGE_SIZE:
         rest = slices[PAGE_SIZE - 1 :]
         slices = [*slices[: PAGE_SIZE - 1], (f"{len(rest)} others", sum((value for _, value in rest), ZERO))]
-    return AllocationOut(slices=[SliceOut(name=name, value=value, share=value / whole) for name, value in slices])
+    return [SliceOut(name=name, value=value, share=value / whole) for name, value in slices]
 
 
 def upcoming(db: Session, user_id: int, paging: PageRequest) -> UpcomingPage:

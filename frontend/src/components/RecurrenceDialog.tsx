@@ -38,6 +38,7 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 2"
                 type="number"
                 inputMode="numeric"
                 required
@@ -96,6 +97,7 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
               {(field) => (
                 <input
                   {...field}
+                  placeholder="e.g. 12"
                   type="number"
                   inputMode="numeric"
                   required

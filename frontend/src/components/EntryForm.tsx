@@ -49,7 +49,8 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
     existing ? "Entry changed" : "Entry added",
   );
   const total = trade ? Number(quantity) * Number(price) + (kind === "BUY" ? 1 : -1) * Number(charges) : 0;
-  const input = (value: string, set: (value: string) => void, step: string, required = true) => ({
+  const input = (value: string, set: (value: string) => void, step: string, example: string, required = true) => ({
+    placeholder: `e.g. ${example}`,
     type: "number",
     inputMode: "decimal" as const,
     min: required ? step : "0",
@@ -75,23 +76,29 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
             )}
           </Field>
           {trade && (
-            <Field label={`Quantity (${unit}s)`}>{(field) => <input {...field} {...input(quantity, setQuantity, "0.000001")} />}</Field>
+            <Field label={`Quantity (${unit}s)`}>
+              {(field) => <input {...field} {...input(quantity, setQuantity, "0.000001", "10")} />}
+            </Field>
           )}
           {perUnit && (
-            <Field label={`Price per ${unit} (₹)`}>{(field) => <input {...field} {...input(price, setPrice, "0.000001")} />}</Field>
+            <Field label={`Price per ${unit} (₹)`}>{(field) => <input {...field} {...input(price, setPrice, "0.000001", "6500")} />}</Field>
           )}
           {trade && (
-            <Field label="Charges (₹), optional">{(field) => <input {...field} {...input(charges, setCharges, "0.01", false)} />}</Field>
+            <Field label="Charges (₹), optional">
+              {(field) => <input {...field} {...input(charges, setCharges, "0.01", "20", false)} />}
+            </Field>
           )}
           {kind === "RATE" && (
-            <Field label="Interest rate (% a year)">{(field) => <input {...field} {...input(rate, setRate, "0.0001")} max="100" />}</Field>
+            <Field label="Interest rate (% a year)">
+              {(field) => <input {...field} {...input(rate, setRate, "0.0001", "7.1")} max="100" />}
+            </Field>
           )}
           {!perUnit && kind !== "RATE" && (
             <Field
               label={kind === "VALUE" ? "Total value (₹)" : "Amount (₹)"}
               hint={kind === "VALUE" && type.method === "ACCOUNT" ? "As your passbook or statement shows it" : undefined}
             >
-              {(field) => <input {...field} {...input(amount, setAmount, "0.01")} />}
+              {(field) => <input {...field} {...input(amount, setAmount, "0.01", "5000")} />}
             </Field>
           )}
           {kind === "DEPOSIT" && type.labels.length > 0 && (

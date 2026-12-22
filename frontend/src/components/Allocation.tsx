@@ -1,7 +1,8 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type AllocationGroup, portfolioApi, type Slice } from "../api/portfolio";
 import { ASSET_NAMES } from "../lib/assets";
+import { drawingOf } from "../lib/drawing";
 import { rupees, share } from "../lib/format";
 import { Donut } from "./Donut";
 import { Segments } from "./Segments";
@@ -25,11 +26,10 @@ type Props = {
 export function Allocation({ title = "How it is spread", start = "asset_type", ring }: Props) {
   const [group, setGroup] = useState<AllocationGroup>(start);
   const allocation = useQuery({
-    queryKey: ["allocation", group],
-    queryFn: () => portfolioApi.allocation(group),
-    placeholderData: keepPreviousData,
+    queryKey: ["allocation"], // every split comes at once, so switching between them is instant
+    queryFn: portfolioApi.allocation,
   });
-  const slices = (allocation.data?.slices ?? []).map((slice) => ({ ...slice, name: ASSET_NAMES[slice.name] ?? slice.name }));
+  const slices = (allocation.data?.[group] ?? []).map((slice) => ({ ...slice, name: ASSET_NAMES[slice.name] ?? slice.name }));
   return (
     <section className="card">
       <div className="section-head">
@@ -47,7 +47,7 @@ export function Allocation({ title = "How it is spread", start = "asset_type", r
 /** One bar for each part. The amounts can be left out where only the share matters. */
 export function ShareBars({ slices, amounts = true }: { slices: Slice[]; amounts?: boolean }) {
   return (
-    <ul className="bars">
+    <ul key={drawingOf(slices)} className="bars">
       {slices.map((slice) => (
         <li key={slice.name}>
           <span className="bar-name">{slice.name}</span>

@@ -1,3 +1,4 @@
+import { WithLogo } from "../components/Logo";
 import { CalendarSync } from "lucide-react";
 import { Link } from "react-router-dom";
 import { type Sip, sipsApi } from "../api/sips";
@@ -59,12 +60,12 @@ export function SipsPage() {
                       {
                         label: "Fund",
                         cell: (sip) => (
-                          <>
+                          <WithLogo name={sip.scheme_name ?? "Fund"}>
                             <Link to={`/sips/${sip.id}`}>{sip.scheme_name}</Link>
                             <span className="sub">
                               {rupees(sip.amount)} {lowerFirst(sip.frequency)}
                             </span>
-                          </>
+                          </WithLogo>
                         ),
                         bare: true,
                       },

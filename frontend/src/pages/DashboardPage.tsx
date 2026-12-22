@@ -5,6 +5,7 @@ import { type Holding, type Insights as InsightData, portfolioApi, type Summary,
 import { Allocation } from "../components/Allocation";
 import { HoldingName, holdingKey } from "../components/HoldingsTable";
 import { Health } from "../components/Health";
+import { HoldingsPie } from "../components/HoldingsPie";
 import { Risk, riskSummary, Spread, spreadSummary } from "../components/Insights";
 import { Page } from "../components/Layout";
 import { Performance } from "../components/Performance";
@@ -125,87 +126,90 @@ function Overview({ summary, largest, insights, coming, onUpcoming }: OverviewPr
   return (
     <>
       <div className="split">
-        <Performance
-          title={chosen?.name ?? "All your money"}
-          valueName={chosen?.name ?? "Your portfolio"}
-          assetType={chosen?.asset_type}
-          refId={chosen?.ref}
-          picker={
-            <Field label="Show">
-              {(field) => (
-                <select {...field} value={chosen ? scope : ""} onChange={(event) => setScope(event.target.value)}>
-                  <option value="">All holdings</option>
-                  {largest.map((item) => (
-                    <option key={holdingKey(item)} value={holdingKey(item)}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
+        <div className="column">
+          <Performance
+            title={chosen?.name ?? "All your money"}
+            valueName={chosen?.name ?? "Your portfolio"}
+            assetType={chosen?.asset_type}
+            refId={chosen?.ref}
+            picker={
+              <Field label="Show">
+                {(field) => (
+                  <select {...field} value={chosen ? scope : ""} onChange={(event) => setScope(event.target.value)}>
+                    <option value="">All holdings</option>
+                    {largest.map((item) => (
+                      <option key={holdingKey(item)} value={holdingKey(item)}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            }
+          >
+            <Totals totals={chosen ?? summary.total} />
+          </Performance>
+          <section className="card">
+            <div className="section-head">
+              <h2>Largest holdings</h2>
+              <Link to="/portfolio">See all {summary.holding_count}</Link>
+            </div>
+            <Table
+              size="small"
+              rows={largest.slice(0, FEW)}
+              rowKey={holdingKey}
+              columns={[
+                {
+                  label: "Name",
+                  bare: true,
+                  cell: (item) => <HoldingName item={item} />,
+                },
+                { label: "Worth", kind: "number", cell: (item) => rupees(item.value) },
+                {
+                  label: "Gain",
+                  kind: "number",
+                  tone: (item) => tone(item.total_gain),
+                  cell: (item) => (
+                    <>
+                      {signedRupees(item.total_gain)}
+                      <span className={`sub ${tone(item.total_gain)}`}>{percent(item.gain_ratio)}</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </section>
+          <section className="card">
+            <div className="section-head">
+              <h2>Coming up</h2>
+              {coming.length > 0 && (
+                <button type="button" className="text-button" onClick={onUpcoming}>
+                  See all
+                </button>
               )}
-            </Field>
-          }
-        >
-          <Totals totals={chosen ?? summary.total} />
-        </Performance>
-        <Allocation title="Where it is" start={kinds > 1 ? "asset_type" : "category"} ring />
-      </div>
-      <div className="split">
-        <section className="card">
-          <div className="section-head">
-            <h2>Largest holdings</h2>
-            <Link to="/portfolio">See all {summary.holding_count}</Link>
-          </div>
-          <Table
-            size="small"
-            rows={largest.slice(0, FEW)}
-            rowKey={holdingKey}
-            columns={[
-              {
-                label: "Name",
-                bare: true,
-                cell: (item) => <HoldingName item={item} />,
-              },
-              { label: "Worth", kind: "number", cell: (item) => rupees(item.value) },
-              {
-                label: "Gain",
-                kind: "number",
-                tone: (item) => tone(item.total_gain),
-                cell: (item) => (
-                  <>
-                    {signedRupees(item.total_gain)}
-                    <span className={`sub ${tone(item.total_gain)}`}>{percent(item.gain_ratio)}</span>
-                  </>
-                ),
-              },
-            ]}
-          />
-        </section>
-        <section className="card">
-          <div className="section-head">
-            <h2>Coming up</h2>
-            {coming.length > 0 && (
-              <button type="button" className="text-button" onClick={onUpcoming}>
-                See all
-              </button>
+            </div>
+            {coming.length ? (
+              <ul className="coming">
+                {coming.slice(0, FEW - 1).map((item) => (
+                  <li key={`${item.what}-${item.ref}`}>
+                    <div>
+                      <EventName item={item} />
+                    </div>
+                    <div>
+                      <EventDate item={item} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">Set up a SIP or add a deposit, and its next payments show up here.</p>
             )}
-          </div>
-          {coming.length ? (
-            <ul className="coming">
-              {coming.slice(0, FEW - 1).map((item) => (
-                <li key={`${item.what}-${item.ref}`}>
-                  <div>
-                    <EventName item={item} />
-                  </div>
-                  <div>
-                    <EventDate item={item} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hint">Set up a SIP or add a deposit, and its next payments show up here.</p>
-          )}
-        </section>
+          </section>
+        </div>
+        <div className="column">
+          <Allocation title="Where it is" start={kinds > 1 ? "asset_type" : "category"} ring />
+          <HoldingsPie />
+        </div>
       </div>
       <ErrorNote error={insights.error} />
       {insights.isPending && <CardSkeleton rows={2} />}

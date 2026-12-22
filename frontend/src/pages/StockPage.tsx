@@ -1,3 +1,4 @@
+import { WithLogo } from "../components/Logo";
 import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -246,10 +247,10 @@ function Funds({ symbol }: { symbol: string }) {
             {
               label: "Fund",
               cell: (item) => (
-                <>
+                <WithLogo name={item.name}>
                   <Link to={`/funds/${item.scheme_code}`}>{item.name}</Link>
                   <span className="sub">{monthName(item.month)}</span>
-                </>
+                </WithLogo>
               ),
               bare: true,
             },

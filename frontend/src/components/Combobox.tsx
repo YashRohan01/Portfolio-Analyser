@@ -8,6 +8,8 @@ type Props = {
   label: string;
   /** Below the box. It keeps its place while the list is open. */
   hint: ReactNode;
+  /** Shown inside the empty field. */
+  example: string;
   text: string;
   onText: (text: string) => void;
   options: Option[] | undefined;
@@ -20,7 +22,7 @@ type Props = {
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, text, onText, options, onPick, empty, error, missing }: Props) {
+export function Combobox({ label, hint, example, text, onText, options, onPick, empty, error, missing }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -68,6 +70,7 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
             ref={input}
             {...field}
             type="text"
+            placeholder={example}
             role="combobox"
             aria-expanded={open}
             aria-controls={`${id}-list`}

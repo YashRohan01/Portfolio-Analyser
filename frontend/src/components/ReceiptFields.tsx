@@ -52,6 +52,7 @@ export function ReceiptFields({ kind, values, onChange }: Props) {
       {(field) => (
         <input
           {...field}
+          placeholder="e.g. 52500"
           type="number"
           inputMode="decimal"
           min="0.01"

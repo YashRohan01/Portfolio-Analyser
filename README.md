@@ -59,7 +59,14 @@ name ends in `_test`, given as `TEST_DATABASE_URL`. They refuse to run on any ot
 | `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
+| `backend/app/services/analysis_service.py` | Looks through the funds: what the money is really in, and which funds hold a stock. |
 | `frontend/src` | The React app: `api`, `components`, `pages`. |
+
+## Logos
+
+Logos are linked to, never stored here. Banks, their fund houses and some companies work as they are. For all others, get a
+free client ID from https://developers.brandfetch.com and add it to `backend/.env` as `BRANDFETCH_CLIENT_ID`. Without a logo,
+the initials are shown.
 
 ## Publish the images
 

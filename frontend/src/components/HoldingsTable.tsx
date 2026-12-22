@@ -5,6 +5,7 @@ import { ASSET_NAMES, holdingLink } from "../lib/assets";
 import { decimal, longDate, percent, price, rupees, share, signedRupees, tone, units } from "../lib/format";
 import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
+import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
 import { Bone } from "./Skeleton";
 import { type Column, Table } from "./Table";
@@ -23,13 +24,13 @@ export const holdingKey = (item: Pick<Holding, "asset_type" | "ref">) => `${item
 export function HoldingName({ item }: { item: Holding }) {
   const link = holdingLink(item.asset_type, item.ref);
   return (
-    <>
+    <WithLogo name={item.issuer ?? item.name}>
       {link ? <Link to={link}>{item.name}</Link> : item.name}
       <span className="sub">
         {item.category ?? ASSET_NAMES[item.asset_type] ?? item.asset_type}
         {!item.is_open && ", fully sold"}
       </span>
-    </>
+    </WithLogo>
   );
 }
 
@@ -67,7 +68,9 @@ export function HoldingsTable({ assetType, detailed }: Props) {
         </div>
         <div className="toolbar">
           <Field label="Filter by name">
-            {(field) => <input {...field} type="search" value={text} onChange={(event) => setText(event.target.value)} />}
+            {(field) => (
+              <input {...field} placeholder="e.g. flexi cap" type="search" value={text} onChange={(event) => setText(event.target.value)} />
+            )}
           </Field>
           {categories.length > 1 && (
             <Field label="Category">

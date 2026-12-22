@@ -23,6 +23,7 @@ class FieldOut(BaseModel):
     kind: str
     required: bool
     hint: str | None
+    example: str | None
     options: list[OptionOut]
     default: str | None
     opening: bool  # asked only when adding, because it becomes the first entry

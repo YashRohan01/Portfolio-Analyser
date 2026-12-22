@@ -185,6 +185,7 @@ function Question({ field, value, after, onChange }: QuestionProps) {
     <Field label={optional ? `${field.label}, optional` : field.label} hint={field.hint}>
       {(props) => {
         const shared = { ...props, value, required: field.required };
+        const placeholder = field.example ?? undefined;
         if (field.kind === "choice") {
           return (
             <select {...shared} onChange={(event) => onChange(event.target.value)}>
@@ -212,6 +213,7 @@ function Question({ field, value, after, onChange }: QuestionProps) {
             <input
               {...shared}
               type="number"
+              placeholder={placeholder}
               inputMode="decimal"
               min={field.required && field.kind !== "percent" ? step : "0"}
               max={field.kind === "percent" ? "100" : undefined}
@@ -220,7 +222,9 @@ function Question({ field, value, after, onChange }: QuestionProps) {
             />
           );
         }
-        return <input {...shared} type="text" maxLength={500} onChange={(event) => onChange(event.target.value)} />;
+        return (
+          <input {...shared} type="text" placeholder={placeholder} maxLength={500} onChange={(event) => onChange(event.target.value)} />
+        );
       }}
     </Field>
   );

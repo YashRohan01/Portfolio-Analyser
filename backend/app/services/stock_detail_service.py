@@ -8,17 +8,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 from math import prod
 
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.calculations.price_series import PriceSeries
 from app.clients import yahoo_client
-from app.clients.fund_data_client import CREDIT, CREDIT_URL
 from app.clients.yahoo_client import History, Listing, YearlyResult
 from app.core.errors import NotFound, SourceUnavailable
-from app.models import FundHoldings, FundPortfolioLinks, FundPortfolios, Mutual_Funds
 from app.schemas.market import (
-    HoldingFund,
     HoldingFunds,
     PriceHistory,
     PricePoint,
@@ -166,44 +162,7 @@ def fundamentals(db: Session, symbol: str) -> StockFundamentals:
     return result
 
 
-def _company_key(name):
-    """Fund houses write "Tata Consultancy Services Ltd." and Yahoo writes "... Limited"."""
-    return func.regexp_replace(func.lower(name), r"\m(limited|ltd|the|and)\M|[^a-z0-9]", "", "g")
-
-
 def funds(db: Session, symbol: str, paging: PageRequest) -> HoldingFunds:
     """Mutual funds that own this stock, those with the largest share of their money in it first."""
     name = _history(db, symbol).listing.name
-    isins = select(FundHoldings.isin).where(
-        _company_key(FundHoldings.name) == _company_key(name),
-        FundHoldings.isin.is_not(None),
-        FundHoldings.asset.in_(fund_portfolio_service.SHARES),
-    )
-    # Every plan has its own code. Direct growth is the one to show.
-    full_name = func.concat(Mutual_Funds.scheme_name, " ", Mutual_Funds.variant)
-    shown_plan = (
-        select(FundPortfolioLinks.scheme_code)
-        .join(Mutual_Funds, Mutual_Funds.scheme_code == FundPortfolioLinks.scheme_code)
-        .where(FundPortfolioLinks.portfolio_id == FundPortfolios.id)
-        .order_by(full_name.ilike("%direct%").desc(), full_name.ilike("%growth%").desc(), Mutual_Funds.scheme_code)
-        .limit(1)
-        .scalar_subquery()
-    )
-    weight = func.sum(FundHoldings.weight)
-    owners = (
-        select(shown_plan.label("code"), FundPortfolios.name, weight.label("weight"), FundPortfolios.month)
-        .join(FundHoldings, FundHoldings.portfolio_id == FundPortfolios.id)
-        .where(FundHoldings.isin.in_(isins))
-        .group_by(FundPortfolios.id)
-        .having(weight > 0)
-        .subquery()
-    )
-    known = select(owners).where(owners.c.code.is_not(None))
-    rows = db.execute(known.order_by(owners.c.weight.desc(), owners.c.name).limit(paging.limit).offset(paging.offset))
-    return HoldingFunds(
-        total=db.scalar(select(func.count()).select_from(known.subquery())),
-        items=[HoldingFund(scheme_code=row.code, name=row.name, weight=row.weight, month=row.month) for row in rows],
-        funds_checked=fund_portfolio_service.progress(db),
-        credit=CREDIT,
-        credit_url=CREDIT_URL,
-    )
+    return fund_portfolio_service.owners(db, fund_portfolio_service.isins_named(name), paging).page

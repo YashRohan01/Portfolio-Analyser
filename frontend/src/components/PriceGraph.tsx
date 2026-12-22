@@ -45,7 +45,13 @@ export function PriceGraph({ title, name, of, load }: Props) {
       {history.isPending && <Bone height={20} />}
       {data && !data.points.length && <p className="hint">There are no prices in this period.</p>}
       {!!data?.points.length && (
-        <LineChart label={title} rows={data.points} series={[{ key: "price", name, color: "var(--series-1)" }]} prices />
+        <LineChart
+          label={title}
+          rows={data.points}
+          series={[{ key: "price", name, color: "var(--series-1)" }]}
+          prices
+          waiting={history.isPlaceholderData}
+        />
       )}
     </section>
   );

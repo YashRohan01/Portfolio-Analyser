@@ -69,6 +69,8 @@ const asList = (names: string[]) => {
 /** Why a form can't be sent yet, in one line. */
 export function whyNot(problems: Problem[]): string | null {
   const wrong = problems.filter((item) => !item.missing);
+  // Nothing is wrong yet with the field someone is typing in
+  if (wrong.length === 1 && wrong[0].input === document.activeElement) return `Finish the ${wrong[0].name}`;
   if (wrong.length) return `Check the ${asList(wrong.map((item) => item.name))}`;
   return problems.length ? `Still needed: ${asList(problems.map((item) => item.name))}` : null;
 }

@@ -47,7 +47,15 @@ export function LoginPage() {
       <Form submit="Log in" onSubmit={() => login.mutate()} busy={login.isPending} error={login.error}>
         <Field label="Email">
           {(field) => (
-            <input {...field} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input
+              {...field}
+              type="email"
+              placeholder="name@example.com"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
           )}
         </Field>
         <Field label="Password">
@@ -55,6 +63,7 @@ export function LoginPage() {
             <input
               {...field}
               type="password"
+              placeholder="Your password"
               autoComplete="current-password"
               required
               value={password}
@@ -87,20 +96,48 @@ export function RegisterPage() {
       <Form submit="Create account" onSubmit={() => register.mutate()} busy={register.isPending} error={register.error}>
         <div className="field-row">
           <Field label="First name">
-            {(field) => <input {...field} autoComplete="given-name" required value={details.first_name} onChange={set("first_name")} />}
+            {(field) => (
+              <input
+                {...field}
+                placeholder="e.g. Priya"
+                autoComplete="given-name"
+                required
+                value={details.first_name}
+                onChange={set("first_name")}
+              />
+            )}
           </Field>
           <Field label="Last name">
-            {(field) => <input {...field} autoComplete="family-name" value={details.last_name} onChange={set("last_name")} />}
+            {(field) => (
+              <input
+                {...field}
+                placeholder="e.g. Sharma"
+                autoComplete="family-name"
+                value={details.last_name}
+                onChange={set("last_name")}
+              />
+            )}
           </Field>
         </div>
         <Field label="Email">
-          {(field) => <input {...field} type="email" autoComplete="email" required value={details.email} onChange={set("email")} />}
+          {(field) => (
+            <input
+              {...field}
+              type="email"
+              placeholder="name@example.com"
+              autoComplete="email"
+              required
+              value={details.email}
+              onChange={set("email")}
+            />
+          )}
         </Field>
-        <Field label="Password" hint="At least 8 characters">
+        <Field label="Password">
           {(field) => (
             <input
               {...field}
               type="password"
+              placeholder="At least 8 characters"
               autoComplete="new-password"
               required
               minLength={8}
@@ -135,6 +172,7 @@ export function LinkGooglePage() {
             <input
               {...field}
               type="password"
+              placeholder="Your password"
               autoComplete="current-password"
               required
               value={password}

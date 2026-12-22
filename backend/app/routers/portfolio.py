@@ -1,9 +1,10 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 
 from app.dependencies import CurrentUser, DbSession
+from app.schemas.analysis import AnalysisOut, Group, InsidePage, OwnerFunds, Size
 from app.schemas.holdings import FundHoldingTotals, OpenLotOut, SaleOut
 from app.schemas.insights import InsightsOut
 from app.schemas.pages import Page, Paging, cut
@@ -17,7 +18,7 @@ from app.schemas.portfolio import (
     UpcomingPage,
 )
 from app.schemas.stocks import DividendOut, StockHoldingTotals, Symbol
-from app.services import holding_service, insight_service, portfolio_service, stock_service
+from app.services import analysis_service, holding_service, insight_service, portfolio_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
 from app.services.lots import sales_page
 
@@ -88,10 +89,34 @@ def list_stock_dividends(symbol: Symbol, user: CurrentUser, db: DbSession, pagin
 
 
 @router.get("/allocation", response_model=AllocationOut)
-def get_allocation(
-    user: CurrentUser, db: DbSession, group: Literal["asset_type", "category", "issuer", "holding"] = "category"
+def get_allocation(user: CurrentUser, db: DbSession):
+    """The current value by type, category, company and holding."""
+    return portfolio_service.allocation(db, user.id)
+
+
+@router.get("/analysis", response_model=AnalysisOut)
+def get_analysis(user: CurrentUser, db: DbSession):
+    """What the user really owns, looking through the funds."""
+    return analysis_service.get(db, user.id)
+
+
+@router.get("/analysis/inside", response_model=InsidePage)
+def list_inside(
+    user: CurrentUser,
+    db: DbSession,
+    paging: Paging,
+    group: Group = "equity",
+    q: Annotated[str, Query(max_length=100)] = "",
+    size: Size | None = None,
 ):
-    return portfolio_service.allocation(db, user.id, group)
+    """Every share, bond or other thing the user owns, directly or through funds."""
+    return analysis_service.inside(db, user.id, paging, group, q, size)
+
+
+@router.get("/analysis/inside/{isin}/funds", response_model=OwnerFunds)
+def list_owners(isin: Annotated[str, Path(max_length=20)], user: CurrentUser, db: DbSession, paging: Paging):
+    """The mutual funds that hold it, highest percentage first."""
+    return analysis_service.owners(db, user.id, isin, paging)
 
 
 @router.get("/insights", response_model=InsightsOut)

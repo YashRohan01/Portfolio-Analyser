@@ -29,6 +29,7 @@ class HoldingOut(BaseModel):
     ref: str
     name: str
     category: str | None
+    issuer: str | None  # the fund house, bank or company
     units: Units | None
     price: Price | None
     price_date: date | None
@@ -71,7 +72,12 @@ class SliceOut(BaseModel):
 
 
 class AllocationOut(BaseModel):
-    slices: list[SliceOut]
+    """Every way to split the current value, so switching between them needs no new request."""
+
+    asset_type: list[SliceOut]
+    category: list[SliceOut]
+    issuer: list[SliceOut]
+    holding: list[SliceOut]
 
 
 # Graph points are plain numbers, because they are drawn, not added up.

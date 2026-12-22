@@ -42,6 +42,7 @@ export function ReturnCalculator({ of, load }: Props) {
           {(field) => (
             <input
               {...field}
+              placeholder="e.g. 5000"
               type="number"
               inputMode="decimal"
               min="1"

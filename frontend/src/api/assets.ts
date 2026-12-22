@@ -13,6 +13,8 @@ export type AssetField = {
   kind: "text" | "money" | "price" | "quantity" | "percent" | "date" | "past_date" | "choice";
   required: boolean;
   hint: string | null;
+  /** Shown inside the empty field. */
+  example: string | null;
   options: { value: string; label: string }[];
   default: string | null;
   /** Asked only when adding. */

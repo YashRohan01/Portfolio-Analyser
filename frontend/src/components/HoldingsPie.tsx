@@ -1,0 +1,40 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { type Analysis, portfolioApi } from "../api/portfolio";
+import { toSlices } from "../lib/parts";
+import { Donut } from "./Donut";
+import { Segments } from "./Segments";
+import { Bone } from "./Skeleton";
+import { ErrorNote } from "./ui";
+
+export const useAnalysis = () => useQuery({ queryKey: ["analysis"], queryFn: portfolioApi.analysis });
+
+const VIEWS = [
+  { value: "kinds", label: "Equity and debt" },
+  { value: "sizes", label: "Company size" },
+  { value: "indexes", label: "Index" },
+] as const satisfies readonly { value: keyof Analysis; label: string }[];
+
+/** What the money is really in, looking through the funds. */
+export function HoldingsPie() {
+  const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("kinds");
+  const { data, error, isPending } = useAnalysis();
+  const views = VIEWS.filter((item) => item.value === "kinds" || data?.[item.value].length);
+  return (
+    <section className="card">
+      <div className="section-head">
+        <h2>What you really own</h2>
+        <Link to="/analysis">Holdings analysis</Link>
+      </div>
+      <ErrorNote error={error} />
+      {isPending && <Bone height={12} />}
+      {data && (
+        <>
+          {views.length > 1 && <Segments label="Split by" options={views} value={view} onChange={setView} />}
+          <Donut pie slices={toSlices(data[view])} label="What you really own" />
+        </>
+      )}
+    </section>
+  );
+}

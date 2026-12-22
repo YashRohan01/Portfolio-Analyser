@@ -1,3 +1,4 @@
+import { WithLogo } from "./Logo";
 import { CalendarClock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -19,10 +20,10 @@ const isLate = (item: UpcomingEvent) => item.what === "MATURITY" && daysUntil(it
 
 export function EventName({ item }: { item: UpcomingEvent }) {
   return (
-    <>
+    <WithLogo name={item.name}>
       <Link to={`${KINDS[item.what].page}/${item.ref}`}>{item.name}</Link>
       <span className="sub">{item.what === "SIP" ? `SIP, ${lowerFirst(item.detail)}` : KINDS[item.what].what}</span>
-    </>
+    </WithLogo>
   );
 }
 

@@ -1,9 +1,10 @@
-import { ArrowLeftRight, CalendarSync, ChartCandlestick, Landmark, LayoutDashboard, Settings, Wallet } from "lucide-react";
+import { ArrowLeftRight, CalendarSync, ChartCandlestick, ChartPie, Landmark, LayoutDashboard, Settings, Wallet } from "lucide-react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
 import { LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
 import { AssetsPage } from "./pages/AssetsPage";
@@ -19,6 +20,7 @@ import { TransactionsPage } from "./pages/TransactionsPage";
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/portfolio", label: "My portfolio", icon: Wallet, group: "Investments" },
+  { to: "/analysis", label: "Holdings analysis", icon: ChartPie, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
   { to: "/assets", label: "Other assets", icon: Landmark, group: "Investments" },
@@ -49,6 +51,7 @@ export function App() {
       <Route element={<LoggedIn />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/portfolio" element={<PortfolioPage />} />
+        <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
         <Route path="/sips" element={<SipsPage />} />
         <Route path="/sips/:id" element={<SipPage />} />

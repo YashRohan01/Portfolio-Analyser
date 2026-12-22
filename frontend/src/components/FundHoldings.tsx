@@ -1,3 +1,4 @@
+import { WithLogo } from "./Logo";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import { type FundPortfolio, fundsApi } from "../api/funds";
@@ -90,10 +91,10 @@ function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
               {
                 label: "Name",
                 cell: (item) => (
-                  <>
+                  <WithLogo name={item.name} isin={item.isin}>
                     {item.name}
                     <span className="sub">{item.industry ?? item.asset}</span>
-                  </>
+                  </WithLogo>
                 ),
                 bare: true,
               },
