@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import type { Account } from "../api/accounts";
 import { categoriesApi, type Suggestion } from "../api/categories";
 import { type Entry, type EntryInput, type EntryKind, entriesApi, type Remember } from "../api/entries";
+import type { VoiceDraft, VoiceField } from "../api/voice";
 import { balanceText, useAccounts } from "../lib/accounts";
 import { today } from "../lib/format";
 import { saveTurn, useWait, waitText } from "../lib/turn";
@@ -34,6 +35,8 @@ export type MoneyStart = {
 type Props = {
   existing?: Entry;
   start?: MoneyStart;
+  /** Filled in from what was said. */
+  spoken?: VoiceDraft;
   onClose: () => void;
   top?: ReactNode;
 };
@@ -55,18 +58,24 @@ export function MoneyForm({ existing, ...props }: Props) {
   );
 }
 
-function Fields({ existing, start, onClose, top, accounts }: Props & { accounts: Account[] }) {
+function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { accounts: Account[] }) {
   const lastUsed = accounts.find((item) => item.last_used) ?? accounts[0];
   const [kind, setKind] = useState<EntryKind>((existing?.kind as EntryKind) ?? start?.kind ?? "EXPENSE");
-  const [amount, setAmount] = useState(existing?.amount ?? "");
-  const [accountId, setAccountId] = useState(existing?.account_id ?? start?.account_id ?? lastUsed.id);
-  const [toId, setToId] = useState<number | null>(existing?.to_account_id ?? null);
-  const [date, setDate] = useState(existing?.entry_date ?? today());
-  const [payee, setPayee] = useState(existing?.payee ?? "");
-  const [note, setNote] = useState(existing?.note ?? "");
+  const [amount, setAmount] = useState(existing?.amount ?? spoken?.amount ?? "");
+  const [accountId, setAccountId] = useState<number | null>(
+    spoken ? spoken.account_id : (existing?.account_id ?? start?.account_id ?? lastUsed.id),
+  );
+  const [toId, setToId] = useState<number | null>(existing?.to_account_id ?? spoken?.to_account_id ?? null);
+  const [date, setDate] = useState(existing?.entry_date ?? spoken?.entry_date ?? today());
+  const [payee, setPayee] = useState(existing?.payee ?? spoken?.payee ?? "");
+  const [note, setNote] = useState(existing?.note ?? spoken?.note ?? "");
   // Until the user picks a category, it follows the payee
   const [own, setOwn] = useState<number | null | undefined>(existing ? existing.category_id : undefined);
   const [answer, setAnswer] = useState<Remember | null>(null);
+  // A field that was pointed out is fine once the user has changed it
+  const [seen, setSeen] = useState<VoiceField[]>([]);
+  const check = (field: VoiceField) => (seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text);
+  const changed = (field: VoiceField) => spoken && setSeen((fields) => [...fields, field]);
 
   const isTransfer = kind === "TRANSFER";
   const name = payee.trim();
@@ -88,7 +97,7 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
 
   const draft = useDebounced({
     kind,
-    account_id: accountId,
+    account_id: accountId ?? undefined,
     to_account_id: isTransfer ? toId : null,
     entry_date: date || undefined,
     amount: Number(amount) > 0 ? amount : undefined,
@@ -117,10 +126,30 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
   const shown = (categories.data ?? []).filter((item) => item.kind === kind && (!item.is_hidden || item.id === categoryId));
   const others = accounts.filter((item) => item.id !== accountId);
 
-  const accountPicker = (label: string, value: number | null, onChange: (id: number) => void, list: Account[]) => (
-    <Field label={label}>
+  const pickKind = (next: EntryKind) => {
+    changed("kind");
+    setKind(next);
+    setOwn(undefined); // expenses and income have their own categories
+  };
+
+  const accountPicker = (
+    label: string,
+    name: "account_id" | "to_account_id",
+    value: number | null,
+    onChange: (id: number) => void,
+    list: Account[],
+  ) => (
+    <Field label={label} check={check(name)}>
       {(field) => (
-        <select {...field} required value={value ?? ""} onChange={(event) => onChange(Number(event.target.value))}>
+        <select
+          {...field}
+          required
+          value={value ?? ""}
+          onChange={(event) => {
+            changed(name);
+            onChange(Number(event.target.value));
+          }}
+        >
           {value === null && <option value="">Choose an account</option>}
           {list.map((item) => (
             <option key={item.id} value={item.id}>
@@ -136,6 +165,7 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        if (accountId === null) return; // the browser asks for it, because the box is required
         save.mutate(
           {
             kind,
@@ -146,7 +176,7 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
             payee: isTransfer ? null : name || null,
             category_id: isTransfer ? null : categoryId,
             note: note.trim() || null,
-            source: existing?.source ?? "TYPED",
+            voice_request_id: spoken?.request_id,
             remember,
           },
           { onError: saveTurn.refused },
@@ -154,17 +184,35 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
       }}
     >
       {top}
+      {spoken && (
+        <div className="heard">
+          <p>
+            <span className="hint">Heard</span> “{spoken.transcript}”
+          </p>
+          {spoken.kind_said && !seen.includes("kind") && (
+            <div className="notice heard-question" role="status">
+              <p>
+                You pressed {BUTTON_NAMES[spoken.kind]}, but this sounds like {kindName(spoken.kind_said)}. Which is it?
+              </p>
+              <div className="actions">
+                {[spoken.kind_said, spoken.kind].map((option) => (
+                  <Button key={option} onClick={() => pickKind(option)}>
+                    {ENTRY_KINDS.find((item) => item.value === option)?.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <Segments
         label="Type"
         options={ENTRY_KINDS}
         value={kind}
-        onChange={(next) => {
-          setKind(next);
-          setOwn(undefined); // expenses and income have their own categories
-        }}
+        onChange={pickKind}
       />
       <div className="field-row">
-        <Field label="Amount (₹)">
+        <Field label="Amount (₹)" check={check("amount")}>
           {(field) => (
             <input
               {...field}
@@ -174,19 +222,25 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
               step="0.01"
               required
               value={amount}
-              onChange={(event) => setAmount(event.target.value)}
+              onChange={(event) => {
+                changed("amount");
+                setAmount(event.target.value);
+              }}
             />
           )}
         </Field>
-        <Field label="Date">
-          {(field) => <input {...field} type="date" required max={today()} value={date} onChange={(event) => setDate(event.target.value)} />}
+        <Field label="Date" check={check("entry_date")}>
+          {(field) => <input {...field} type="date" required max={today()} value={date} onChange={(event) => {
+                changed("entry_date");
+                setDate(event.target.value);
+              }} />}
         </Field>
       </div>
       {isTransfer ? (
         <>
           <div className="field-row">
-            {accountPicker("From", accountId, (id) => (id === toId ? (setToId(accountId), setAccountId(id)) : setAccountId(id)), accounts)}
-            {accountPicker("To", toId, setToId, others)}
+            {accountPicker("From", "account_id", accountId, (id) => (id === toId ? (setToId(accountId), setAccountId(id)) : setAccountId(id)), accounts)}
+            {accountPicker("To", "to_account_id", toId, setToId, others)}
           </div>
           <p className="hint">
             {others.length
@@ -196,18 +250,21 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
         </>
       ) : (
         <>
-          {accountPicker(kind === "INCOME" ? "Into" : "Paid from", accountId, setAccountId, accounts)}
+          {accountPicker(kind === "INCOME" ? "Into" : "Paid from", "account_id", accountId, setAccountId, accounts)}
           <Combobox
             label={kind === "INCOME" ? "Received from" : "Paid to"}
             hint={kind === "INCOME" ? "Such as your employer" : "A shop, app or person"}
             text={payee}
+            check={check("payee")}
             onText={(text) => {
+              changed("payee");
               setPayee(text);
               setAnswer(null);
               if (!existing) setOwn(undefined);
             }}
             options={past.data?.filter((item) => item.payee !== payee).map((item) => ({ key: item.payee, title: item.payee }))}
             onPick={(picked) => {
+              changed("payee");
               setPayee(String(picked));
               setAnswer(null);
               setOwn(undefined);
@@ -253,6 +310,9 @@ function Fields({ existing, start, onClose, top, accounts }: Props & { accounts:
     </form>
   );
 }
+
+const BUTTON_NAMES: Record<EntryKind, string> = { EXPENSE: "Add expense", INCOME: "Add income", TRANSFER: "Transfer" };
+const kindName = (kind: EntryKind) => ({ EXPENSE: "an expense", INCOME: "income", TRANSFER: "a transfer" })[kind];
 
 function categoryHint(suggestion: Suggestion | undefined, payee: string, categoryId: number | null): string {
   if (!suggestion) return "Filled in from who it was paid to";

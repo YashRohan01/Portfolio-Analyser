@@ -8,6 +8,8 @@ type Props = {
   label: string;
   /** Below the box. It keeps its place while the list is open. */
   hint: ReactNode;
+  /** Something to look at. It takes the place of the hint. */
+  check?: string;
   text: string;
   onText: (text: string) => void;
   options: Option[] | undefined;
@@ -18,7 +20,7 @@ type Props = {
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, text, onText, options, onPick, empty, error }: Props) {
+export function Combobox({ label, hint, check, text, onText, options, onPick, empty, error }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -56,7 +58,7 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
 
   return (
     <div
-      className="field combobox"
+      className={`field combobox ${check ? "field-check" : ""}`}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -122,7 +124,7 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
         )}
       </div>
       <p className="hint one-line" id={`${id}-hint`}>
-        {hint}
+        {check || hint}
       </p>
     </div>
   );

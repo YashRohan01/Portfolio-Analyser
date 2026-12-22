@@ -4,18 +4,21 @@ import { ApiError } from "../api/client";
 type FieldProps = {
   label: string;
   hint?: ReactNode;
+  /** Something to look at. It takes the place of the hint. */
+  check?: string;
   children: (props: { id: string; "aria-describedby"?: string }) => ReactNode;
 };
 
-export function Field({ label, hint, children }: FieldProps) {
+export function Field({ label, hint, check, children }: FieldProps) {
   const id = useId();
+  const text = check || hint;
   return (
-    <div className="field">
+    <div className={`field ${check ? "field-check" : ""}`}>
       <label htmlFor={id}>{label}</label>
-      {children({ id, "aria-describedby": hint ? `${id}-hint` : undefined })}
-      {hint && (
+      {children({ id, "aria-describedby": text ? `${id}-hint` : undefined })}
+      {text && (
         <p className="hint" id={`${id}-hint`}>
-          {hint}
+          {text}
         </p>
       )}
     </div>

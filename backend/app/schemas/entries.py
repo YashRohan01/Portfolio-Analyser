@@ -34,7 +34,7 @@ class EntryIn(BaseModel):
     payee: Text | None = None
     category_id: int | None = None
     note: Text | None = None
-    source: Literal["TYPED", "VOICE"] = "TYPED"
+    voice_request_id: int | None = None  # set when it was spoken; only used when adding
     # What to do the next time this payee turns up
     remember: Remember = "ONCE"
 

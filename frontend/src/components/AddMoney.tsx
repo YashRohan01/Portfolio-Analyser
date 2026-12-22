@@ -1,26 +1,56 @@
-import { ArrowDownLeft, ArrowLeftRight, Plus } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDownLeft, ArrowLeftRight, Mic, Plus } from "lucide-react";
 import { useState } from "react";
-import { MoneyForm, type MoneyStart } from "./MoneyForm";
+import type { EntryKind } from "../api/entries";
+import { type VoiceDraft, voiceApi } from "../api/voice";
+import { canRecord } from "../lib/recorder";
+import { MoneyForm } from "./MoneyForm";
+import { SpeakDialog } from "./SpeakDialog";
 import { Button } from "./ui";
 
 const BUTTONS = [
-  { kind: "EXPENSE", label: "Add expense", icon: Plus },
-  { kind: "INCOME", label: "Add income", icon: ArrowDownLeft },
-  { kind: "TRANSFER", label: "Transfer", icon: ArrowLeftRight },
+  { kind: "EXPENSE", label: "Add expense", speak: "Speak an expense", icon: Plus },
+  { kind: "INCOME", label: "Add income", speak: "Speak income", icon: ArrowDownLeft },
+  { kind: "TRANSFER", label: "Transfer", speak: "Speak a transfer", icon: ArrowLeftRight },
 ] as const;
 
-/** The three ways to add a transaction. On the page of one account the form starts on that account. */
+type Open = { how: "TYPE" | "SPEAK"; kind: EntryKind; spoken?: VoiceDraft };
+
+/** The three ways to add a transaction, typed or spoken. On the page of one account it starts on that account. */
 export function AddMoney({ accountId }: { accountId?: number }) {
-  const [start, setStart] = useState<MoneyStart | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const voice = useQuery({ queryKey: ["voice"], queryFn: voiceApi.settings, staleTime: Number.POSITIVE_INFINITY });
+  const canSpeak = !!voice.data?.enabled && canRecord();
+  const close = () => setOpen(null);
   return (
     <>
-      {BUTTONS.map(({ kind, label, icon: Icon }) => (
-        <Button key={kind} kind={kind === "EXPENSE" ? "primary" : "plain"} onClick={() => setStart({ kind, account_id: accountId })}>
-          <Icon size={16} aria-hidden />
-          {label}
-        </Button>
-      ))}
-      {start && <MoneyForm start={start} onClose={() => setStart(null)} />}
+      {BUTTONS.map(({ kind, label, speak, icon: Icon }) => {
+        const look = kind === "EXPENSE" ? "primary" : "plain";
+        return (
+          <span key={kind} className="button-pair">
+            <Button kind={look} onClick={() => setOpen({ how: "TYPE", kind })}>
+              <Icon size={16} aria-hidden />
+              {label}
+            </Button>
+            {canSpeak && (
+              <Button kind={look} aria-label={speak} title={speak} onClick={() => setOpen({ how: "SPEAK", kind })}>
+                <Mic size={16} aria-hidden />
+              </Button>
+            )}
+          </span>
+        );
+      })}
+      {open?.how === "TYPE" && <MoneyForm start={{ kind: open.kind, account_id: accountId }} spoken={open.spoken} onClose={close} />}
+      {open?.how === "SPEAK" && voice.data && (
+        <SpeakDialog
+          kind={open.kind}
+          accountId={accountId}
+          maxSeconds={voice.data.max_seconds}
+          onFilled={(spoken) => setOpen({ how: "TYPE", kind: open.kind, spoken })}
+          onType={() => setOpen({ how: "TYPE", kind: open.kind })}
+          onClose={close}
+        />
+      )}
     </>
   );
 }

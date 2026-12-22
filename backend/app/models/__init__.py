@@ -10,6 +10,7 @@ from app.models.sips import SIPS, SipInstallments
 from app.models.stocks import StockEvents, StockPrices, Stocks, StockTransactions
 from app.models.transactions import Transactions
 from app.models.users import Users
+from app.models.voice import VoiceRequests
 
 __all__ = [
     "SIPS",
@@ -32,5 +33,6 @@ __all__ = [
     "Stocks",
     "Transactions",
     "Users",
+    "VoiceRequests",
     "WorldPrices",
 ]

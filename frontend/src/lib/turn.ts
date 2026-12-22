@@ -31,6 +31,7 @@ export type Turn = ReturnType<typeof makeTurn>;
 
 /** Saving and speaking wait separately, so a spoken transaction can be saved as soon as it is checked. */
 export const saveTurn = makeTurn();
+export const voiceTurn = makeTurn();
 
 const secondsLeft = (turn: Turn) => Math.max(0, Math.ceil((turn.readyAt() - Date.now()) / 1000));
 

@@ -11,7 +11,7 @@ from app.calculations.payees import plain
 from app.core.errors import InvalidRequest, NotFound
 from app.models import AccountEntries, Accounts, Categories
 from app.schemas.entries import EntryIn, EntryOut, EntryPage, PayeeOut
-from app.services import account_service, category_service
+from app.services import account_service, category_service, voice_request_service
 from app.services.contracts import AccountMovement
 
 SOURCE = "ENTRY"
@@ -94,7 +94,10 @@ def _save(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) ->
 
 
 def add(db: Session, user_id: int, details: EntryIn) -> EntryOut:
-    return _save(db, user_id, AccountEntries(user_id=user_id, source=details.source), details)
+    spoken = details.voice_request_id is not None
+    if spoken:
+        voice_request_service.mark_saved(db, user_id, details.voice_request_id)
+    return _save(db, user_id, AccountEntries(user_id=user_id, source="VOICE" if spoken else "TYPED"), details)
 
 
 def change(db: Session, user_id: int, entry_id: int, details: EntryIn) -> EntryOut:

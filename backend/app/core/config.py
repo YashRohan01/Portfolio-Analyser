@@ -52,6 +52,20 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
     NAV_BUCKET: str = "nav-csv"
 
+    # --- Voice, through NVIDIA's hosted models. Without a key the microphone is hidden and typing still works. ---
+    NVIDIA_API_KEY: SecretStr = SecretStr("")
+    NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
+    NVIDIA_CHAT_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"  # finds the details in the words
+    # Speech to text: the address of the hosted Parakeet model
+    NVIDIA_SPEECH_URL: str = (
+        "https://1598d209-5e27-4d3c-8079-4751568b1081.invocation.api.nvcf.nvidia.com/v1/audio/transcriptions"
+    )
+    NVIDIA_SPEECH_LANGUAGE: str = "en-US"
+    VOICE_MAX_SECONDS: int = 30
+    VOICE_PER_DAY: int = 50  # for each user
+    # For all users together. The free key allows about 40 a minute and one recording takes two.
+    NVIDIA_REQUESTS_PER_MINUTE: int = 36
+
     # In .env write it as JSON: ["http://localhost:5173"]
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
@@ -85,6 +99,10 @@ class Settings(BaseSettings):
     @property
     def google_enabled(self) -> bool:
         return bool(self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET.get_secret_value())
+
+    @property
+    def voice_enabled(self) -> bool:
+        return bool(self.NVIDIA_API_KEY.get_secret_value())
 
     @property
     def cookie_secure(self) -> bool:

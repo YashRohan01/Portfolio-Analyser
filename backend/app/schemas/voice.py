@@ -1,0 +1,52 @@
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from app.schemas.entries import EntryKind
+
+
+class Heard(BaseModel):
+    """All that the AI may answer. Whatever is said, it can only fill in these fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: EntryKind | None
+    amount: float | None
+    payee: str | None
+    account: str | None
+    to_account: str | None
+    date: str | None
+    note: str | None
+
+
+class Highlight(BaseModel):
+    """Something to look at before saving."""
+
+    field: Literal["kind", "amount", "account_id", "to_account_id", "entry_date", "payee"]
+    text: str
+
+
+class VoiceDraft(BaseModel):
+    """The form, filled in from what was said. Nothing is saved yet."""
+
+    transcript: str
+    kind: EntryKind  # the button that was pressed
+    kind_said: EntryKind | None = None  # only when the words disagree with the button
+    amount: Decimal | None = None
+    account_id: int | None = None
+    to_account_id: int | None = None
+    entry_date: date
+    payee: str | None = None
+    note: str | None = None
+    highlights: list[Highlight] = []
+
+
+class VoiceDraftOut(VoiceDraft):
+    request_id: int
+
+
+class VoiceSettings(BaseModel):
+    enabled: bool
+    max_seconds: int

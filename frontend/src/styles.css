@@ -181,6 +181,15 @@ samp {
     opacity: 0.45;
   }
 }
+@keyframes spread {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
 @keyframes open-out {
   from {
     opacity: 0;
@@ -454,6 +463,14 @@ legend {
   display: block;
   font-family: "Inter Variable", system-ui, sans-serif;
 }
+/* Something in it needs a look, said in words below it too. */
+.field-check input,
+.field-check select {
+  background: var(--warn-wash);
+}
+.field-check .hint {
+  color: var(--warn-ink);
+}
 
 input,
 select,
@@ -541,6 +558,20 @@ fieldset {
 .button:hover {
   background: var(--raised-2);
   color: var(--ink);
+}
+/* A button with its microphone, close enough to read as one. */
+.button-pair {
+  display: inline-flex;
+  gap: 2px;
+}
+.button-pair .button:not(:last-child) {
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
+}
+.button-pair .button:not(:first-child) {
+  padding-inline: 0.6rem;
+  border-start-start-radius: 3px;
+  border-end-start-radius: 3px;
 }
 .button:disabled {
   opacity: 0.5;
@@ -1091,6 +1122,54 @@ th[aria-sort] .sort {
 .dialog-foot {
   margin-top: 1rem;
   justify-content: flex-end;
+}
+.speak {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+  text-align: center;
+}
+.speak-mic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--ink-soft);
+}
+.speak-mic.is-listening {
+  background: var(--primary);
+  color: var(--ink);
+}
+.speak-mic.is-listening::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: spread 1.6s var(--ease) infinite;
+}
+.speak-stage {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.speak > .hint {
+  min-height: 2lh; /* the buttons stay where they are when the words change */
+}
+.speak-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+.heard,
+.heard-question {
+  display: grid;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
 }
 /* Stays in sight while the rest of a long form scrolls. */
 .save-bar {

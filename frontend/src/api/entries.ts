@@ -29,7 +29,8 @@ export type EntryInput = {
   payee: string | null;
   category_id: number | null;
   note: string | null;
-  source?: Entry["source"];
+  /** Set when it was spoken. */
+  voice_request_id?: number;
   remember?: Remember;
 };
 

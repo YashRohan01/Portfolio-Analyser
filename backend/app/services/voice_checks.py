@@ -1,0 +1,177 @@
+"""Fixed rules that check what the AI made of the words. No AI here, and nothing is invented:
+a detail that isn't in the words is left empty or pointed out."""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from difflib import SequenceMatcher
+
+from app.calculations.payees import plain
+from app.calculations.spoken_numbers import spoken_numbers
+from app.schemas.voice import Heard, Highlight, VoiceDraft
+
+MAX_AMOUNT = Decimal(10) ** 13
+TYPE_WORDS = {
+    "SAVINGS": "savings",
+    "SALARY": "salary",
+    "CURRENT": "current",
+    "CREDIT_CARD": "credit card",
+    "WALLET": "wallet upi",
+    "CASH": "cash",
+}
+# Words that don't tell one account from another
+FILLER = {"account", "accounts", "my", "the", "bank", "from", "to", "in", "into", "using", "with", "of", "a", "and"}
+DATE_WORDS = re.compile(
+    r"\b(today|yesterday|tomorrow|morning|evening|night|noon|ago|last|previous|past|week|month|date|"
+    r"(mon|tues|wednes|thurs|fri|satur|sun)day|jan\w*|feb\w*|march|april|may|june|july|august|sept\w*|oct\w*|nov\w*|dec\w*|"
+    r"\d+(st|nd|rd|th)|first|second|third|\w+th)\b"
+)
+
+
+@dataclass(frozen=True)
+class SpokenAccount:
+    id: int
+    name: str
+    type: str
+    bank: str | None
+    last4: str | None
+
+
+@dataclass(frozen=True)
+class Situation:
+    """What is known before anyone speaks."""
+
+    kind: str  # the button that was pressed
+    accounts: Sequence[SpokenAccount]  # the open ones
+    page_account_id: int | None  # when the button is on the page of an account
+    last_account_id: int | None
+    today: date
+
+
+def was_said(word: str, transcript: str) -> bool:
+    """Speech to text spells names in its own way, so a near miss counts, and so does "H D F C"."""
+    words = transcript.split()
+    if word in words:
+        return True
+    if len(word) < 4 or word.isdigit():  # too short to tell apart by a near miss
+        return False
+    if word in "".join(words):
+        return True
+    return any(SequenceMatcher(None, word, other).ratio() >= 0.75 for other in words)
+
+
+def _words(account: SpokenAccount) -> set[str]:
+    text = f"{account.name} {account.bank or ''} {TYPE_WORDS[account.type]} {account.last4 or ''}"
+    return set(plain(text).split()) - FILLER
+
+
+def matching(said: set[str], accounts: Sequence[SpokenAccount]) -> list[SpokenAccount]:
+    """The accounts that fit the words best. More than one means it isn't clear which."""
+    exact = [item for item in accounts if set(plain(item.name).split()) - FILLER == said]
+    if exact:
+        return exact
+    scores = {item.id: len(said & _words(item)) for item in accounts}
+    best = max(scores.values(), default=0)
+    return [item for item in accounts if best and scores[item.id] == best]
+
+
+def _account(said: str | None, transcript: str, accounts: Sequence[SpokenAccount]) -> tuple[int | None, str | None]:
+    """The account that was named, and what to point out about it. (None, None) means none was named."""
+    named = set(plain(said).split()) - FILLER
+    if not named:
+        return None, None
+    heard = {word for word in named if was_said(word, transcript)}
+    found = matching(heard, accounts) if heard else []
+    if len(found) == 1:
+        return found[0].id, None
+    if found:
+        return None, f"More than one account fits: {' or '.join(item.name for item in found[:3])}. Choose one."
+    if not heard:
+        return None, None  # it wasn't in the words after all
+    return None, f"You have no open account called {said}. Choose one."
+
+
+def _amount(heard: Heard, transcript: str) -> tuple[Decimal | None, str | None]:
+    said = spoken_numbers(transcript)
+    if heard.amount is None or not said:
+        return None, "No amount was heard. Type it."
+    amount = Decimal(str(heard.amount)).quantize(Decimal("0.01"))
+    if not 0 < amount < MAX_AMOUNT:
+        return None, "No amount was heard. Type it."
+    return amount, None if amount in said else "Check the amount. It isn't the same as the number that was heard."
+
+
+def _date(heard: Heard, transcript: str, now: date) -> tuple[date, str | None]:
+    words = f" {transcript} "
+    if " day before yesterday " in words:
+        return now - timedelta(days=2), None
+    if " yesterday " in words:
+        return now - timedelta(days=1), None
+    if not heard.date or not DATE_WORDS.search(transcript):
+        return now, None
+    try:
+        on = date.fromisoformat(heard.date)
+    except ValueError:
+        return now, "The date wasn't clear. Check it."
+    if on > now:
+        return now, "That day hasn't come yet, so this is today. Check it."
+    return on, None
+
+
+def _payee(heard: Heard, transcript: str) -> tuple[str | None, str | None]:
+    payee = (heard.payee or "").strip()[:200]
+    if not plain(payee):
+        return None, "Who was it? You can also leave this empty."
+    if any(was_said(word, transcript) for word in plain(payee).split()):
+        return payee, None
+    return None, "The name wasn't clear. Type it."
+
+
+def _note(heard: Heard, transcript: str) -> str | None:
+    words = plain(heard.note).split()
+    said = sum(was_said(word, transcript) for word in words)
+    return heard.note.strip()[:200] if words and said * 2 >= len(words) else None
+
+
+def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
+    words = plain(transcript)
+    amount, amount_text = _amount(heard, transcript)
+    entry_date, date_text = _date(heard, words, now.today)
+    payee, payee_text = _payee(heard, words)
+    account_id, account_text = _account(heard.account, words, now.accounts)
+    to_account_id, to_text = _account(heard.to_account, words, now.accounts)
+
+    if account_id is None and account_text is None:
+        if now.page_account_id is not None and now.page_account_id != to_account_id:
+            account_id = now.page_account_id
+        elif now.last_account_id is not None and now.last_account_id != to_account_id:
+            account_id = now.last_account_id
+            account_text = "No account was named, so this is the one you used last."
+        else:
+            account_text = "No account was named. Choose one."
+    if to_account_id is not None and to_account_id == account_id:
+        to_account_id = None
+    if to_account_id is None and to_text is None:
+        to_text = "Choose the account the money went to."
+
+    texts = {
+        "amount": amount_text,
+        "account_id": account_text,
+        "to_account_id": to_text,
+        "entry_date": date_text,
+        "payee": payee_text,
+    }
+    return VoiceDraft(
+        transcript=transcript,
+        kind=now.kind,
+        kind_said=heard.kind if heard.kind != now.kind else None,
+        amount=amount,
+        account_id=account_id,
+        to_account_id=to_account_id,
+        entry_date=entry_date,
+        payee=payee,
+        note=_note(heard, words),
+        highlights=[Highlight(field=field, text=text) for field, text in texts.items() if text],
+    )
