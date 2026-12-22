@@ -21,6 +21,7 @@ os.environ.update(
     GOOGLE_CLIENT_SECRET="test-client-secret",
     FRONTEND_URL="http://frontend.test",
     COOKIE_SAMESITE="lax",
+    YAHOO_BASE_URL="https://query1.finance.yahoo.com",
 )
 
 import pytest  # noqa: E402
@@ -64,6 +65,8 @@ def clean_state(schema):
 USES_TODAY = [
     "app.schemas.transactions",
     "app.services.holding_service",
+    "app.services.investment_service",
+    "app.services.investment_valuation",
     "app.services.lots",
     "app.services.stock_service",
     "app.services.portfolio_service",
