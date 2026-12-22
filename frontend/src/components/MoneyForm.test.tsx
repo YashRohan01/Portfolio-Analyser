@@ -133,15 +133,19 @@ test("income has its own categories", async () => {
 test("the button counts down after a transaction, and when the server says it is too soon", async () => {
   const refusal = () =>
     new Response(JSON.stringify({ detail: "Ready in 3 seconds." }), { status: 429, headers: { "Retry-After": "3" } });
-  fakeApi(answers({ "POST /entries": refusal }));
+  const sent = fakeApi(answers({ "POST /entries": refusal }));
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Zepto");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
-  expect(await screen.findByRole("button", { name: "Ready in 3 seconds" })).toBeDisabled();
+  const save = screen.getByRole("button", { name: "Save expense" });
+  await waitFor(() => expect(save).toHaveAccessibleDescription("Ready in 3 seconds"));
   act(() => saveTurn.used());
-  expect(await screen.findByRole("button", { name: "Ready in 5 seconds" })).toBeDisabled();
+  await waitFor(() => expect(save).toHaveAccessibleDescription("Ready in 5 seconds"));
+  const tries = sent.length;
+  await userEvent.click(save);
+  expect(sent).toHaveLength(tries);
   act(() => saveTurn.reset());
-  expect(await screen.findByRole("button", { name: "Save expense" })).toBeEnabled();
+  await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled"));
 });
 
 test("an old transaction keeps its category and can be saved without waiting", async () => {

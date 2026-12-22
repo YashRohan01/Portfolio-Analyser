@@ -136,15 +136,29 @@ test("a new user is told where to start", async () => {
   expect(screen.queryByRole("button", { name: "Add expense" })).not.toBeInTheDocument();
 });
 
+test("a link to the loans opens them", async () => {
+  const attention = [{ kind: "EMI" as const, text: "Your EMI is due tomorrow.", is_urgent: true, ref: "5" }];
+  fakeApi({ ...API, "GET /wealth": { ...WEALTH, attention } });
+  show(<WealthPage />);
+  const fold = (await screen.findByText(/owed on Car loan/)).closest("details")!;
+  expect(fold).not.toHaveAttribute("open");
+  await userEvent.click(screen.getByRole("button", { name: "See loans" }));
+  expect(fold).toHaveAttribute("open");
+  expect(await screen.findByRole("button", { name: "Actions for Car loan" })).toBeInTheDocument();
+});
+
 test("a loan is added with what is owed", async () => {
   const sent = fakeApi({ ...API, "GET /loans": [], "POST /loans": null });
   show(<WealthPage />);
-  await userEvent.click(await screen.findByRole("button", { name: "Add loan" }));
+  await userEvent.click(await screen.findByText("Loans"));
+  await userEvent.click(screen.getByRole("button", { name: "Add loan" }));
   const form = within(screen.getByRole("dialog"));
   await userEvent.type(form.getByLabelText("Name"), "Home loan");
   await userEvent.type(form.getByLabelText("Amount owed (₹)"), "500000");
-  await userEvent.type(form.getByLabelText("EMI (₹, optional)"), "8000");
-  await userEvent.type(form.getByLabelText("EMI day (optional)"), "3");
+  await userEvent.click(form.getByRole("button", { name: "Continue" }));
+  await userEvent.type(form.getByLabelText("EMI day, optional"), "3");
+  expect(form.getByRole("button", { name: "Save loan" })).toHaveAccessibleDescription("Still needed: EMI");
+  await userEvent.type(form.getByLabelText("EMI (₹), optional"), "8000");
   await userEvent.click(form.getByRole("button", { name: "Save loan" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /loans")?.body).toMatchObject({
@@ -161,7 +175,8 @@ test("a loan is added with what is owed", async () => {
 test("what is owed on a loan is updated by itself", async () => {
   const sent = fakeApi({ ...API, "PUT /loans/5/owed": null });
   show(<WealthPage />);
-  await userEvent.click(await screen.findByRole("button", { name: "Actions for Car loan" }));
+  await userEvent.click(await screen.findByText(/owed on Car loan/));
+  await userEvent.click(screen.getByRole("button", { name: "Actions for Car loan" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Update amount owed" }));
   await userEvent.type(screen.getByLabelText("Amount owed (₹)"), "301000");
   fireEvent.change(screen.getByLabelText("On"), { target: { value: "2024-02-10" } });

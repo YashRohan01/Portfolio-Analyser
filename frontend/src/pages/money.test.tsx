@@ -1,11 +1,14 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { AccountForm } from "../components/AccountForm";
 import { periodDates } from "../components/PeriodPicker";
 import { ACCOUNT } from "../test/accounts";
 import { fakeApi, show } from "../test/render";
 import { AccountsPage } from "./AccountsPage";
+import { MoneyAccountPage } from "./MoneyAccountPage";
 import { RulesPage } from "./RulesPage";
 import { SpendingPage } from "./SpendingPage";
 
@@ -36,13 +39,67 @@ test("a credit card is added with what is owed and its own questions", async () 
   show(<AccountForm onClose={vi.fn()} />);
   await userEvent.selectOptions(screen.getByLabelText("Type"), "Credit card");
   await userEvent.type(screen.getByLabelText("Name"), "Regalia");
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Amount owed (₹)"), "2500");
-  await userEvent.type(screen.getByLabelText("Due day (optional)"), "25");
   expect(screen.queryByLabelText(/Warn below/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await userEvent.type(screen.getByLabelText("Due day, optional"), "25");
   await userEvent.click(screen.getByRole("button", { name: "Save account" }));
   await waitFor(() =>
     expect(sent.at(0)?.body).toMatchObject({ type: "CREDIT_CARD", opening_balance: "2500", due_day: 25, statement_day: null }),
   );
+});
+
+test("a wrong UPI ID or ending is explained when the box is left", async () => {
+  fakeApi({});
+  show(<AccountForm onClose={vi.fn()} />);
+  const upi = screen.getByLabelText("UPI IDs, optional");
+  await userEvent.type(upi, "demo");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await userEvent.tab();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Invalid UPI ID. Write it like name@okhdfcbank.");
+  await userEvent.type(upi, "@okhdfcbank, me@ybl");
+  await userEvent.type(screen.getByLabelText("Last 4 digits, optional"), "12");
+  await userEvent.tab();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Invalid number. Enter exactly 4 digits.");
+  await userEvent.type(screen.getByLabelText("Name"), "HDFC");
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
+});
+
+test("cash has few enough questions for one step", async () => {
+  fakeApi({});
+  show(<AccountForm onClose={vi.fn()} />);
+  await userEvent.selectOptions(screen.getByLabelText("Type"), "Cash");
+  expect(screen.queryByText(/Step/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save account" })).toHaveAccessibleDescription("Still needed: name and balance");
+});
+
+test("closing and deleting an account are folded away, below its statement", async () => {
+  const sent = fakeApi({
+    "GET /accounts/1": ACCOUNT,
+    "GET /accounts/1/history": [],
+    "GET /accounts/1/statement": { total: 0, items: [] },
+    "PUT /accounts/1/closing": null,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/accounts/1"]}>
+        <Routes>
+          <Route path="/accounts/:id" element={<MoneyAccountPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Its statement starts with the first transaction")).toBeInTheDocument();
+  const edit = screen.getByRole("button", { name: "Edit details" });
+  const fold = screen.getByText("Close or delete").closest("details")!;
+  expect(fold).not.toHaveAttribute("open");
+  expect(fold).not.toContainElement(edit);
+  expect(within(fold).getByText("Hold to delete")).toBeInTheDocument();
+  await userEvent.click(within(fold).getByText("Close account"));
+  await waitFor(() => expect(sent.some((item) => item.call === "PUT /accounts/1/closing")).toBe(true));
 });
 
 const SPENDING = {
