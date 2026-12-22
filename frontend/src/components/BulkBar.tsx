@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
-import { Button } from "./ui";
+import { Button, Field } from "./ui";
 
 type Props = {
   count: number;
@@ -32,38 +32,44 @@ export function BulkBar({ count, onAmount, onPrice, onSkip, onInclude, busy }: P
     apply();
   };
   return (
-    <div className="bulk" role="group" aria-label="Change selected purchases">
+    <div className="bulk" data-aside role="group" aria-label="Change selected purchases">
       <strong aria-live="polite">{count ? `${count} selected` : "Select purchases to change them together"}</strong>
       <span className="bulk-part">
-        <input
-          type="number"
-          inputMode="decimal"
-          min="1"
-          step="0.01"
-          aria-label="New amount for selected"
-          placeholder="Amount ₹"
-          disabled={off}
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          onKeyDown={onEnter(applyAmount)}
-        />
+        <Field label="New amount (₹)">
+          {(field) => (
+            <input
+              {...field}
+              type="number"
+              inputMode="decimal"
+              min="1"
+              step="0.01"
+              disabled={off}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              onKeyDown={onEnter(applyAmount)}
+            />
+          )}
+        </Field>
         <Button disabled={off || !(Number(amount) >= 1)} onClick={applyAmount}>
           Set amount
         </Button>
       </span>
       <span className="bulk-part">
-        <input
-          type="number"
-          inputMode="decimal"
-          min="0.000001"
-          step="0.000001"
-          aria-label="New price for selected"
-          placeholder="Price ₹"
-          disabled={off}
-          value={price}
-          onChange={(event) => setPrice(event.target.value)}
-          onKeyDown={onEnter(applyPrice)}
-        />
+        <Field label="New price (₹)">
+          {(field) => (
+            <input
+              {...field}
+              type="number"
+              inputMode="decimal"
+              min="0.000001"
+              step="0.000001"
+              disabled={off}
+              value={price}
+              onChange={(event) => setPrice(event.target.value)}
+              onKeyDown={onEnter(applyPrice)}
+            />
+          )}
+        </Field>
         <Button disabled={off} onClick={applyPrice}>
           {price ? "Set price" : "Use NAV"}
         </Button>

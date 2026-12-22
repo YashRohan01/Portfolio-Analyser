@@ -1,5 +1,5 @@
+import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { type FundDetail, fundsApi } from "../api/funds";
 import { type FundHolding, portfolioApi } from "../api/portfolio";
@@ -30,7 +30,7 @@ export function FundPage() {
 }
 
 function Fund({ scheme }: { scheme: string }) {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useKept<Tab>("tab", "overview");
   // Fails with "not found" when the fund isn't held, which is fine
   const mine = useQuery({ queryKey: ["fund", scheme], queryFn: () => portfolioApi.fund(scheme), retry: false });
   const details = useQuery({

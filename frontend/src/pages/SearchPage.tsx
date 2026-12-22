@@ -42,7 +42,10 @@ function Results({ query }: { query: string }) {
     <>
       {none && (
         <Empty title="Nothing matches those words">
-          <p>Try fewer words, a company's name or its NSE or BSE symbol.</p>
+          <p>
+            Check the spelling, or try fewer words. Funds are found by any words of their name, such as “parag flexi”. Stocks and ETFs are
+            found by company name or symbol, such as “TCS”.
+          </p>
         </Empty>
       )}
       <Group title="You hold" items={mine.data?.items.map(foundHolding)} error={mine.error} pager={mine.pager} />

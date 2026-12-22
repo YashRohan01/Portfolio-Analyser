@@ -186,17 +186,25 @@ def test_a_stock_still_works_when_its_sector_cannot_be_found(api, db, network):
 # ---------- What Yahoo sends ----------
 
 
-def test_todays_price_is_left_out_while_the_market_is_open(network, monkeypatch):
+@pytest.fixture
+def clock(monkeypatch):
+    """The time in India on 31 January 2024: after trading, unless a test sets another hour."""
+
     class Clock(datetime):
-        hour_now = 11
+        hour_now = 17
 
         @classmethod
         def now(cls, tz=None):
             return cls(2024, 1, 31, cls.hour_now, tzinfo=tz)
 
     monkeypatch.setattr(yahoo_client, "datetime", Clock)
+    return Clock
+
+
+def test_todays_price_is_left_out_while_the_market_is_open(network, clock):
+    clock.hour_now = 11
     assert max(yahoo_client.history(ACME).closes) == date(2024, 1, 30)
-    Clock.hour_now = 17
+    clock.hour_now = 17
     assert max(yahoo_client.history(ACME).closes) == TODAY
 
 
@@ -204,6 +212,37 @@ def test_gaps_and_float_noise(network):
     closes = {date(2023, 3, 1): 1234.5999755859375, date(2023, 3, 2): None, date(2023, 3, 3): 0}
     network.get(chart_url("NOISE.NS"), json=chart(closes))
     assert yahoo_client.history("NOISE.NS").closes == {date(2023, 3, 1): D("1234.6")}
+
+
+def test_recent_days_without_a_close_get_their_last_traded_price(network, clock):
+    monday, tuesday = date(2024, 1, 29), date(2024, 1, 30)
+    network.get(chart_url("GAP.NS"), json=chart({monday: 14.55, tuesday: None, TODAY: None}))
+    hourly = chart({})
+    hours = [(monday, 14.6), (tuesday, 14.2), (tuesday, 14.37), (tuesday, None), (TODAY, 14.01)]
+    hourly["chart"]["result"][0] |= {
+        "timestamp": [stamp(day) + 3600 * n for n, (day, _) in enumerate(hours)],
+        "indicators": {"quote": [{"close": [close for _, close in hours]}]},
+    }
+    network.get(chart_url("GAP.NS"), json=hourly)
+    closes = yahoo_client.history("GAP.NS").closes
+    assert closes == {monday: D("14.55"), tuesday: D("14.37"), TODAY: D("14.01")}
+    assert "interval=1h" in network.calls[-1].request.url
+
+
+def test_a_gap_stays_when_the_hourly_prices_cannot_be_read(network, clock):
+    network.get(chart_url("GAP.NS"), json=chart({date(2024, 1, 30): 14.55, TODAY: None}))
+    network.get(chart_url("GAP.NS"), status=500)
+    assert yahoo_client.history("GAP.NS").closes == {date(2024, 1, 30): D("14.55")}
+    assert "interval=1h" in network.calls[-1].request.url
+
+
+def test_the_official_close_replaces_the_last_traded_price(api, db, network):
+    trade(api)
+    stock = db.scalar(select(Stocks))
+    for close in (24.1, 24.2):
+        network.replace("GET", chart_url(), json=chart({TODAY: close}))
+        stock_price_service.refresh(db, stock)
+    assert db.scalar(select(StockPrices.close).where(StockPrices.price_date == TODAY)) == D("24.2")
 
 
 # ---------- Trades and holdings ----------

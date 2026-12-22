@@ -1,15 +1,14 @@
-import { CreditCard, Landmark, Plus } from "lucide-react";
+import { Landmark, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { Account } from "../api/accounts";
+import type { Account, AccountType } from "../api/accounts";
 import { AccountForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
 import { DueDate } from "../components/DueDate";
 import { Page } from "../components/Layout";
 import { CardSkeleton, Handoff } from "../components/Skeleton";
-import { Stat } from "../components/Stats";
 import { Table } from "../components/Table";
-import { Button, Empty, ErrorNote } from "../components/ui";
+import { Button, Empty, ErrorNote, Fold } from "../components/ui";
 import { accountDetails, balanceText, useAccounts } from "../lib/accounts";
 import { rupees } from "../lib/format";
 
@@ -41,8 +40,16 @@ export function AccountsPage() {
             accounts.data!.length ? (
               <Accounts accounts={accounts.data!} />
             ) : (
-              <Empty title="No accounts yet">
-                <p>Add your bank accounts, credit cards, UPI wallets and cash with what is in them now. Then add what you spend.</p>
+              <Empty
+                icon={Landmark}
+                title="Start with the account you use most"
+                steps={[
+                  "Press “Add account” at the top right and enter the balance your bank shows now.",
+                  "Add your cards, wallets and cash the same way, so nothing is missing from the total.",
+                  "Add what you spend, by typing or speaking. Each account then shows its own statement.",
+                ]}
+              >
+                <p>Only you enter these. The app never connects to your bank.</p>
               </Empty>
             )
           }
@@ -53,30 +60,48 @@ export function AccountsPage() {
   );
 }
 
+const GROUPS: { title: string; types: AccountType[] }[] = [
+  { title: "In the bank", types: ["SALARY", "SAVINGS", "CURRENT"] },
+  { title: "Cards", types: ["CREDIT_CARD"] },
+  { title: "Cash and wallets", types: ["CASH", "WALLET"] },
+];
+
 function Accounts({ accounts }: { accounts: Account[] }) {
   const open = accounts.filter((item) => !item.closed_on);
   const closed = accounts.filter((item) => item.closed_on);
   const money = open.filter((item) => Number(item.balance) >= 0);
   const owed = open.filter((item) => Number(item.balance) < 0);
+  const groups = GROUPS.map(({ title, types }) => ({ title, items: open.filter((item) => types.includes(item.type)) })).filter(
+    ({ items }) => items.length > 0,
+  );
   return (
     <>
-      <dl className="stats">
-        <Stat icon={Landmark} name="In your accounts" value={rupees(total(money))}>
-          in {money.length} {money.length === 1 ? "account" : "accounts"}
-        </Stat>
-        <Stat icon={CreditCard} name="Owed" value={rupees(-total(owed))}>
-          {owed.length ? `on ${owed.map((item) => item.name).join(", ")}` : "nothing to pay"}
-        </Stat>
-      </dl>
       <section className="card">
-        <h2>Your accounts</h2>
-        <AccountTable accounts={open} />
+        <dl className="totals">
+          <div className="lead">
+            <dt>In your accounts</dt>
+            <dd>{rupees(total(money))}</dd>
+          </div>
+          <div>
+            <dt>Owed</dt>
+            <dd>{owed.length ? rupees(-total(owed)) : "Nothing"}</dd>
+          </div>
+        </dl>
       </section>
-      {closed.length > 0 && (
+      {groups.length > 0 && (
         <section className="card">
-          <h2>Closed accounts</h2>
-          <AccountTable accounts={closed} />
+          {groups.map(({ title, items }) => (
+            <div key={title} className="stack">
+              <h2>{title}</h2>
+              <AccountTable accounts={items} />
+            </div>
+          ))}
         </section>
+      )}
+      {closed.length > 0 && (
+        <Fold card title="Closed accounts" summary={closed.map((item) => item.name).join(", ")}>
+          <AccountTable accounts={closed} />
+        </Fold>
       )}
     </>
   );

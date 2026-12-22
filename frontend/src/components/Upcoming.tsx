@@ -1,3 +1,4 @@
+import { CalendarClock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { UpcomingEvent } from "../api/portfolio";
@@ -16,12 +17,32 @@ const KINDS = {
 
 const isLate = (item: UpcomingEvent) => item.what === "MATURITY" && daysUntil(item.on) < 0;
 
+export function EventName({ item }: { item: UpcomingEvent }) {
+  return (
+    <>
+      <Link to={`${KINDS[item.what].page}/${item.ref}`}>{item.name}</Link>
+      <span className="sub">{item.what === "SIP" ? `SIP, ${lowerFirst(item.detail)}` : KINDS[item.what].what}</span>
+    </>
+  );
+}
+
+export function EventDate({ item }: { item: UpcomingEvent }) {
+  return (
+    <>
+      <DueDate date={item.on} verb={KINDS[item.what].verb} />
+      {isLate(item) && <span className="chip chip-bad">Already matured</span>}
+    </>
+  );
+}
+
 /** SIP purchases, instalments, interest and maturities in one list, nearest first. */
 export function Upcoming({ events, pager }: { events: UpcomingEvent[]; pager?: ReactNode }) {
   if (!events.length) {
     return (
-      <Empty title="Nothing coming up">
-        <p>SIP purchases, deposit instalments, interest and maturities will be listed here.</p>
+      <Empty icon={CalendarClock} title="Payments and maturities will show up here">
+        <p>
+          Set up a SIP, or add a deposit with its maturity date. Anything less than 5 days away is also shown at the top of the dashboard.
+        </p>
       </Empty>
     );
   }
@@ -35,22 +56,12 @@ export function Upcoming({ events, pager }: { events: UpcomingEvent[]; pager?: R
         columns={[
           {
             label: "Investment",
-            cell: (item) => (
-              <>
-                <Link to={`${KINDS[item.what].page}/${item.ref}`}>{item.name}</Link>
-                <span className="sub">{item.what === "SIP" ? `SIP, ${lowerFirst(item.detail)}` : KINDS[item.what].what}</span>
-              </>
-            ),
+            cell: (item) => <EventName item={item} />,
             bare: true,
           },
           {
             label: "Date",
-            cell: (item) => (
-              <>
-                <DueDate date={item.on} verb={KINDS[item.what].verb} />
-                {isLate(item) && <span className="chip chip-bad">Already matured</span>}
-              </>
-            ),
+            cell: (item) => <EventDate item={item} />,
           },
           { label: "Amount", cell: (item) => rupees(item.amount), kind: "number" },
         ]}

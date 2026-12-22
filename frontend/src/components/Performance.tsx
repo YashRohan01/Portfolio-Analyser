@@ -6,7 +6,7 @@ import { LineChart, type Row, type Series } from "./LineChart";
 import { Table } from "./Table";
 import { useRange } from "./RangePicker";
 import { Bone } from "./Skeleton";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Fold } from "./ui";
 
 /** Each index keeps its colour, whichever others are shown. */
 export const INDEXES = [
@@ -17,7 +17,7 @@ export const INDEXES = [
   { key: "SENSEX", name: "Sensex", color: "var(--series-6)" },
 ];
 
-export function IndexPicker({ chosen, onChange }: { chosen: string[]; onChange: (chosen: string[]) => void }) {
+function IndexPicker({ chosen, onChange }: { chosen: string[]; onChange: (chosen: string[]) => void }) {
   return (
     <fieldset className="checks">
       <legend>Compare with the same money in</legend>
@@ -37,9 +37,12 @@ export function IndexPicker({ chosen, onChange }: { chosen: string[]; onChange: 
 
 const LUMP_SUM = { key: "LUMP_SUM", name: "All at once on day one", color: "var(--series-8)", dashed: true };
 
-export function TimelineView({ timeline, valueName, label }: { timeline: Timeline; valueName: string; label: string }) {
-  const shown = [...INDEXES, LUMP_SUM].filter((index) => timeline.benchmarks.some((item) => item.key === index.key && item.available));
+type ViewProps = { timeline: Timeline; valueName: string; label: string; indexes: string[]; onIndexes: (chosen: string[]) => void };
+
+function TimelineView({ timeline, valueName, label, indexes, onIndexes }: ViewProps) {
+  const available = timeline.benchmarks.filter((item) => item.available);
   const missing = timeline.benchmarks.filter((item) => !item.available);
+  const shown = [...INDEXES, LUMP_SUM].filter((index) => available.some((item) => item.key === index.key));
   const series: Series[] = [
     { key: "value", name: valueName, color: "var(--ink)" },
     { key: "invested", name: "Money invested", color: "var(--ink-soft)", dashed: true },
@@ -47,39 +50,52 @@ export function TimelineView({ timeline, valueName, label }: { timeline: Timelin
   ];
   const rows: Row[] = timeline.points.map(({ date, benchmarks, ...values }) => ({ date, ...values, ...benchmarks }));
   const mine = timeline.points.at(-1)?.value ?? 0;
+  const [first] = available;
+  const ahead = first && mine - Number(first.value);
   return (
     <>
       <LineChart label={label} rows={rows} series={series} againstInvested />
-      {missing.length > 0 && (
-        <p className="hint">
-          No fund tracking {missing.map((item) => item.name).join(" or ")} is as old as your first investment here, so that comparison would
-          not be fair.
-        </p>
-      )}
-      {timeline.benchmarks.some((item) => item.available) && (
-        <Table
-          size="small"
-          rows={timeline.benchmarks.filter((item) => item.available)}
-          rowKey={(item) => item.key}
-          columns={[
-            { label: "The same money in", cell: (item) => item.name, bare: true },
-            { label: "Would be worth", cell: (item) => rupees(item.value), kind: "number" },
-            { label: "Yearly return", cell: (item) => percent(item.yearly_return), kind: "number" },
-            {
-              label: "Your difference",
-              cell: (item) => signedRupees(mine - Number(item.value)),
-              kind: "number",
-              tone: (item) => tone(mine - Number(item.value)),
-            },
-          ]}
-        />
-      )}
+      <Fold
+        title="Compare with an index"
+        remember="compare"
+        summary={
+          first
+            ? `You are ${rupees(Math.abs(ahead))} ${ahead < 0 ? "behind" : "ahead of"} the same money in ${first.name}`
+            : "Nothing chosen"
+        }
+      >
+        <IndexPicker chosen={indexes} onChange={onIndexes} />
+        {missing.length > 0 && (
+          <p className="hint">
+            No fund tracking {missing.map((item) => item.name).join(" or ")} is as old as your first investment here, so that comparison
+            would not be fair.
+          </p>
+        )}
+        {available.length > 0 && (
+          <Table
+            size="small"
+            rows={available}
+            rowKey={(item) => item.key}
+            columns={[
+              { label: "The same money in", cell: (item) => item.name, bare: true },
+              { label: "Would be worth", cell: (item) => rupees(item.value), kind: "number" },
+              { label: "Yearly return", cell: (item) => percent(item.yearly_return), kind: "number" },
+              {
+                label: "Your difference",
+                cell: (item) => signedRupees(mine - Number(item.value)),
+                kind: "number",
+                tone: (item) => tone(mine - Number(item.value)),
+              },
+            ]}
+          />
+        )}
+      </Fold>
     </>
   );
 }
 
 /** What happened between the two ends of the graph. */
-export function PeriodFacts({ period }: { period: Timeline["period"] }) {
+function PeriodFacts({ period }: { period: Timeline["period"] }) {
   if (!period) return null;
   const added = Number(period.added);
   return (
@@ -148,11 +164,13 @@ export function Performance({
         {range.picker}
       </div>
       {children}
-      <IndexPicker chosen={indexes} onChange={setIndexes} />
       <ErrorNote error={timeline.error} />
       {timeline.isPending && <Bone height={20} />}
-      {timeline.data && <PeriodFacts period={timeline.data.period} />}
-      {timeline.data && <TimelineView timeline={timeline.data} valueName={valueName} label={title} />}
+      {/* For the whole time, the totals already say this */}
+      {timeline.data && (range.since || range.until) && <PeriodFacts period={timeline.data.period} />}
+      {timeline.data && (
+        <TimelineView timeline={timeline.data} valueName={valueName} label={title} indexes={indexes} onIndexes={setIndexes} />
+      )}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { Form } from "../components/Form";
 import { useQuery } from "@tanstack/react-query";
 import { CircleX, Pencil, SkipForward, Undo2 } from "lucide-react";
 import { useState } from "react";
@@ -24,7 +25,7 @@ import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
 import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Button, Dialog, ErrorNote, Field } from "../components/ui";
+import { Button, Dialog, Ending, ErrorNote, Field, Fold } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
 import { lowerFirst, longDate, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import type { Gap } from "../lib/purchasePlace";
@@ -93,10 +94,6 @@ export function SipPage() {
               Resume
             </Button>
           )}
-          {running && <Button onClick={() => setDialog("stop")}>Stop</Button>}
-          <Button kind="danger" onClick={() => setDialog("delete")}>
-            Delete
-          </Button>
         </>
       }
     >
@@ -144,6 +141,20 @@ export function SipPage() {
       </section>
       {data.posted_count > 0 && <SipPerformance title="Growth of this SIP" valueName="This SIP" sipId={data.id} />}
       <Installments sip={data} />
+      <Fold card title={running ? "Stop or delete this SIP" : "Delete this SIP"}>
+        <div className="endings">
+          {running && (
+            <Ending text="No more purchases are made. What you already bought stays in your portfolio.">
+              <Button onClick={() => setDialog("stop")}>Stop SIP</Button>
+            </Ending>
+          )}
+          <Ending text="The plan is removed. You choose whether its purchases stay.">
+            <Button kind="danger" onClick={() => setDialog("delete")}>
+              Delete SIP
+            </Button>
+          </Ending>
+        </div>
+      </Fold>
       {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} />}
       {dialog === "account" && <PayFrom sip={data} onClose={() => setDialog(null)} />}
       {dialog === "stop" && (
@@ -151,9 +162,10 @@ export function SipPage() {
           <p>No more purchases will be made, and it can't be started again. What you already bought stays in your portfolio.</p>
           <ErrorNote error={change.error} />
           <div className="actions dialog-foot">
-            <Button kind="danger" onClick={() => change.mutate({ status: "STOPPED" })} disabled={change.isPending}>
-              Stop SIP
-            </Button>
+            <Button onClick={() => setDialog(null)}>Keep it running</Button>
+            <HoldButton className="button button-danger" onConfirm={() => change.mutate({ status: "STOPPED" })} disabled={change.isPending}>
+              Hold to stop SIP
+            </HoldButton>
           </div>
         </Dialog>
       )}
@@ -180,12 +192,7 @@ function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   );
   return (
     <Dialog title="Edit SIP" onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate(undefined);
-        }}
-      >
+      <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} error={save.error}>
         <Field label="Amount each time (₹)" hint="Applies from the next purchase. Past purchases keep their amount.">
           {(field) => (
             <input {...field} type="number" min="1" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
@@ -195,11 +202,7 @@ function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
           {(field) => <input {...field} type="date" min={today()} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
         {account.field("Paid from", { hint: sip.account_id === null ? PAST_TOO : "Applies from the next purchase" })}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          Save changes
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }
@@ -249,7 +252,8 @@ function DeleteSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
           </label>
         </fieldset>
         <ErrorNote error={remove.error} />
-        <div className="actions">
+        <div className="actions dialog-foot">
+          <Button onClick={onClose}>Keep SIP</Button>
           <HoldButton className="button button-danger" onConfirm={() => remove.mutate(undefined)} disabled={remove.isPending}>
             Hold to delete SIP
           </HoldButton>
@@ -457,11 +461,12 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
   const number = { type: "number", inputMode: "decimal" as const };
   return (
     <Dialog title="Edit purchase" onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate(undefined);
-        }}
+      <Form
+        submit="Save purchase"
+        onSubmit={() => save.mutate(undefined)}
+        busy={save.isPending}
+        blocked={!changed && "Nothing is changed yet"}
+        error={save.error}
       >
         <div className="field-row">
           <Field label="Date">{(field) => <input {...field} type="date" required value={values.date} onChange={set("date")} />}</Field>
@@ -497,11 +502,7 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
             )}
           </Field>
         </div>
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending || !changed}>
-          Save purchase
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

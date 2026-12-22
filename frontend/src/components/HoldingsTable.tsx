@@ -1,31 +1,42 @@
-import { ArrowDown, ArrowUp, TrendingUp } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { Link } from "react-router-dom";
 import { type AssetType, type Holding, type HoldingSort, portfolioApi } from "../api/portfolio";
 import { ASSET_NAMES, holdingLink } from "../lib/assets";
 import { decimal, longDate, percent, price, rupees, share, signedRupees, tone, units } from "../lib/format";
+import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
 import { usePages } from "./Pager";
 import { Bone } from "./Skeleton";
 import { type Column, Table } from "./Table";
-import { Button, ErrorNote } from "./ui";
+import { Button, ErrorNote, Field } from "./ui";
 
 type Props = {
   /** Only one kind of investment. */
   assetType?: AssetType;
   /** Adds units, latest price and yearly return. */
   detailed?: boolean;
-  /** Shows a button that puts the holding on the graph. */
-  onInspect?: (holding: Holding) => void;
-  inspected?: string | null;
 };
 
 export const holdingKey = (item: Pick<Holding, "asset_type" | "ref">) => `${item.asset_type}:${item.ref}`;
 
-export function HoldingsTable({ assetType, detailed, onInspect, inspected }: Props) {
-  const [text, setText] = useState("");
-  const [category, setCategory] = useState("");
-  const [sort, setSort] = useState<{ key: HoldingSort; up: boolean }>({ key: "value", up: false });
+/** The name with a link to its page, and below it what kind of thing it is. */
+export function HoldingName({ item }: { item: Holding }) {
+  const link = holdingLink(item.asset_type, item.ref);
+  return (
+    <>
+      {link ? <Link to={link}>{item.name}</Link> : item.name}
+      <span className="sub">
+        {item.category ?? ASSET_NAMES[item.asset_type] ?? item.asset_type}
+        {!item.is_open && ", fully sold"}
+      </span>
+    </>
+  );
+}
+
+export function HoldingsTable({ assetType, detailed }: Props) {
+  const [text, setText] = useKept("filter", "");
+  const [category, setCategory] = useKept("category", "");
+  const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>("sort", { key: "value", up: false });
   const filter = { asset_type: assetType, q: useDebounced(text.trim()), category, sort: sort.key, ascending: sort.up };
   const holdings = usePages(["holdings", filter], (page) => portfolioApi.holdings({ ...filter, ...page }));
   const { total = 0, held = 0, categories = [], items = [] } = holdings.data ?? {};
@@ -55,20 +66,20 @@ export function HoldingsTable({ assetType, detailed, onInspect, inspected }: Pro
           </span>
         </div>
         <div className="toolbar">
-          <input
-            type="search"
-            aria-label="Filter by name"
-            placeholder="Filter by name"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
+          <Field label="Filter by name">
+            {(field) => <input {...field} type="search" value={text} onChange={(event) => setText(event.target.value)} />}
+          </Field>
           {categories.length > 1 && (
-            <select aria-label="Category" value={category} onChange={(event) => setCategory(event.target.value)}>
-              <option value="">All categories</option>
-              {categories.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
+            <Field label="Category">
+              {(field) => (
+                <select {...field} value={category} onChange={(event) => setCategory(event.target.value)}>
+                  <option value="">All categories</option>
+                  {categories.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              )}
+            </Field>
           )}
         </div>
       </div>
@@ -76,22 +87,10 @@ export function HoldingsTable({ assetType, detailed, onInspect, inspected }: Pro
         size={detailed ? "large" : "medium"}
         rows={items}
         rowKey={holdingKey}
-        rowClass={(item) => (inspected === holdingKey(item) ? "chosen" : "")}
         columns={[
           {
             ...sortable("name", "Name"),
-            cell: (item) => {
-              const link = holdingLink(item.asset_type, item.ref);
-              return (
-                <>
-                  {link ? <Link to={link}>{item.name}</Link> : item.name}
-                  <span className="sub">
-                    {item.category ?? ASSET_NAMES[item.asset_type] ?? item.asset_type}
-                    {!item.is_open && ", fully sold"}
-                  </span>
-                </>
-              );
-            },
+            cell: (item) => <HoldingName item={item} />,
             bare: true,
           },
           detailed && { label: "Units", cell: (item) => units(item.units), kind: "code" },
@@ -120,19 +119,26 @@ export function HoldingsTable({ assetType, detailed, onInspect, inspected }: Pro
           },
           detailed && { ...sortable("yearly_return", "Yearly"), cell: (item) => percent(item.yearly_return), kind: "number" },
           { ...sortable("share", "Share"), cell: (item) => share(item.share), kind: "number" },
-          onInspect && {
-            label: "Graph",
-            kind: "actions",
-            cell: (item) => (
-              <Button kind="quiet" onClick={() => onInspect(item)} aria-label={`Show ${item.name} on the graph`}>
-                <TrendingUp size={14} aria-hidden />
-                Graph
-              </Button>
-            ),
-          },
         ]}
       />
-      {holdings.data && !total && <p className="hint">Nothing matches that filter.</p>}
+      {holdings.data && !total && (
+        <div className="stack">
+          <p>
+            None of your {held} investments matches {text.trim() ? `“${text.trim()}”` : "this"}
+            {category && ` in ${category}`}. Try fewer letters or another category.
+          </p>
+          <div>
+            <Button
+              onClick={() => {
+                setText("");
+                setCategory("");
+              }}
+            >
+              Clear the filter
+            </Button>
+          </div>
+        </div>
+      )}
       <ErrorNote error={holdings.error} />
       {holdings.isPending && <Bone height={16} />}
       {holdings.pager}

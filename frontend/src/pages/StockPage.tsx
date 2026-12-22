@@ -1,5 +1,5 @@
+import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { type StockDetail, type StockHolding, stocksApi } from "../api/stocks";
 import { AddTransaction } from "../components/AddTransaction";
@@ -30,7 +30,7 @@ export function StockPage() {
 }
 
 function Stock({ symbol }: { symbol: string }) {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useKept<Tab>("tab", "overview");
   // Fails with "not found" when it isn't held, which is fine
   const mine = useQuery({ queryKey: ["stock", symbol], queryFn: () => stocksApi.holding(symbol), retry: false });
   const details = useQuery({

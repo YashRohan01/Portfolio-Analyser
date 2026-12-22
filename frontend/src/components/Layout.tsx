@@ -1,6 +1,7 @@
 import { ChartNoAxesColumn, ChevronRight, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useCameFrom, useScrollMemory } from "../lib/place";
 import { Search } from "./Search";
 import { useAuth } from "../auth/AuthContext";
 
@@ -39,6 +40,7 @@ export function Layout({ items }: { items: NavItem[] }) {
   const names = [user?.first_name, user?.last_name].filter(Boolean) as string[];
   const initials = (names.length ? names.map((name) => name[0]).join("") : (user?.email[0] ?? "")).toUpperCase();
   const groups = [...new Set(items.map((item) => item.group))];
+  useScrollMemory();
   return (
     <div className={folded ? "shell folded" : "shell"}>
       <a className="skip" href="#main">
@@ -110,13 +112,24 @@ type PageProps = {
 
 /** The bar at the top with the title and main actions, then the page itself. */
 export function Page({ title, parent, actions, children }: PageProps) {
+  const navigate = useNavigate();
+  const cameFrom = useCameFrom();
   return (
     <>
       <header className="topbar">
         <div className="topbar-title">
           {parent && (
             <nav className="crumbs" aria-label="Breadcrumb">
-              <Link to={parent.to}>{parent.label}</Link>
+              <Link
+                to={parent.to}
+                onClick={(event) => {
+                  if (!cameFrom(parent.to) || event.metaKey || event.ctrlKey) return;
+                  event.preventDefault();
+                  navigate(-1); // to the same place on that page
+                }}
+              >
+                {parent.label}
+              </Link>
               <ChevronRight size={12} aria-hidden />
             </nav>
           )}

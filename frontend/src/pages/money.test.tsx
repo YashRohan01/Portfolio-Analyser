@@ -19,14 +19,15 @@ test("accounts show what is there and what is owed separately", async () => {
   expect(await screen.findByText("In your accounts")).toBeInTheDocument();
   expect(screen.getAllByText("₹1,25,000")).toHaveLength(2);
   expect(screen.getByText("₹2,500 owed")).toBeInTheDocument();
-  expect(screen.getByText("Savings account, HDFC Bank, ending 4821", { selector: "section:nth-of-type(1) *" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Closed accounts" })).toBeInTheDocument();
+  expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual(["In the bank", "Cards"]);
+  expect(screen.getByRole("link", { name: "HDFC" }).closest("details")).toBeNull();
+  expect(screen.getByText("Closed accounts").closest("details")).not.toHaveAttribute("open");
 });
 
 test("a new user is asked to add an account first", async () => {
   fakeApi({ "GET /accounts": [] });
   show(<AccountsPage />);
-  expect(await screen.findByText("No accounts yet")).toBeInTheDocument();
+  expect(await screen.findByText("Start with the account you use most")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Add expense" })).not.toBeInTheDocument();
 });
 

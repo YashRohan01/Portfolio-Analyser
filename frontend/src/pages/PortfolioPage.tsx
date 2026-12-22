@@ -1,3 +1,5 @@
+import { AddTransaction } from "../components/AddTransaction";
+import { Wallet } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { portfolioApi } from "../api/portfolio";
 import { Allocation } from "../components/Allocation";
@@ -20,8 +22,10 @@ export function PortfolioPage() {
           {() => (
             <>
               {!any && (
-                <Empty title="Your portfolio is empty">
-                  <p>Add a transaction from the dashboard, or set up a SIP.</p>
+                <Empty icon={Wallet} title="Everything you own will be listed here" action={<AddTransaction />}>
+                  <p>
+                    Each fund, stock, deposit and other asset gets a line with what you paid, what it is worth now and its yearly return.
+                  </p>
                 </Empty>
               )}
               {any && (
