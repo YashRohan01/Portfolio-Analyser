@@ -2,6 +2,8 @@ import type { OpenLot, Sale } from "../api/portfolio";
 import { duration, longDate, percent, price, rupees, rupeesExact, share, signedRupees, tone, units } from "../lib/format";
 import { Table } from "./Table";
 
+const plural = (unit: string) => `${unit[0].toUpperCase()}${unit.slice(1)}s`;
+
 /** Every purchase that is still held, and what each unit of it has earned. */
 export function OpenLots({ lots, unit = "unit" }: { lots: OpenLot[]; unit?: string }) {
   if (!lots.length) return null;
@@ -24,7 +26,7 @@ export function OpenLots({ lots, unit = "unit" }: { lots: OpenLot[]; unit?: stri
             bare: true,
           },
           {
-            label: `${unit === "unit" ? "Units" : "Shares"} left`,
+            label: `${plural(unit)} left`,
             cell: (lot) => (
               <>
                 {units(lot.units_left)}
@@ -81,7 +83,7 @@ export function Sales({ sales, unit = "unit" }: { sales: Sale[]; unit?: string }
                 ),
                 bare: true,
               },
-              { label: unit === "unit" ? "Units" : "Shares", cell: (part) => units(part.units), kind: "code" },
+              { label: plural(unit), cell: (part) => units(part.units), kind: "code" },
               { label: `Paid per ${unit}`, cell: (part) => price(part.buy_price), kind: "code" },
               { label: `Sold per ${unit}`, cell: (part) => price(part.sell_price), kind: "code" },
               {

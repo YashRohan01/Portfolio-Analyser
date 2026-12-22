@@ -78,6 +78,31 @@ def _decimal(value: float) -> Decimal:
 
 def history(symbol: str, since: date | None = None) -> History | None:
     """Daily closes since a date (all of them if empty), or None if there is no such rupee share."""
+    result = _chart(symbol, since)
+    if result is None:
+        return None
+    meta = result.get("meta") or {}
+    exchange, kind = EXCHANGES.get(meta.get("exchangeName")), KINDS.get(meta.get("instrumentType"))
+    if exchange is None or kind is None or meta.get("currency") != "INR":
+        return None
+    events = result.get("events") or {}
+    return History(
+        listing=Listing(symbol, meta.get("longName") or meta.get("shortName") or symbol, exchange, kind),
+        closes=_closes(result),
+        splits={
+            _day_of(item["date"]): Decimal(str(item["numerator"])) / Decimal(str(item["denominator"]))
+            for item in (events.get("splits") or {}).values()
+            if item.get("numerator") and item.get("denominator") and item["numerator"] != item["denominator"]
+        },
+        dividends={
+            _day_of(item["date"]): Decimal(str(round(item["amount"], 6)))
+            for item in (events.get("dividends") or {}).values()
+            if item.get("amount") and item["amount"] > 0
+        },
+    )
+
+
+def _chart(symbol: str, since: date | None) -> dict | None:
     start = datetime.combine(since or EARLIEST, datetime.min.time(), tzinfo=UTC)
     params = {
         "period1": int(start.timestamp()),
@@ -87,42 +112,30 @@ def history(symbol: str, since: date | None = None) -> History | None:
     }
     answer = _get(f"/v8/finance/chart/{quote(symbol, safe='')}", params)
     results = ((answer or {}).get("chart") or {}).get("result")
-    if not results:
-        return None
-    result = results[0]
-    meta = result.get("meta") or {}
-    exchange, kind = EXCHANGES.get(meta.get("exchangeName")), KINDS.get(meta.get("instrumentType"))
-    if exchange is None or kind is None or meta.get("currency") != "INR":
-        return None
+    return results[0] if results else None
 
-    def day_of(timestamp: int) -> date:
-        return datetime.fromtimestamp(timestamp, INDIA).date()
 
+def _day_of(timestamp: int) -> date:
+    return datetime.fromtimestamp(timestamp, INDIA).date()
+
+
+def _closes(result: dict) -> dict[date, Decimal]:
     last_day = _last_finished_day()
     quotes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
-    closes = {
-        day_of(at): _decimal(close)
+    return {
+        _day_of(at): _decimal(close)
         for at, close in zip(result.get("timestamp") or [], quotes, strict=False)
-        if close and close > 0 and day_of(at) <= last_day
+        if close and close > 0 and _day_of(at) <= last_day
     }
-    events = result.get("events") or {}
-    return History(
-        listing=Listing(symbol, meta.get("longName") or meta.get("shortName") or symbol, exchange, kind),
-        closes=closes,
-        splits={
-            day_of(item["date"]): Decimal(str(item["numerator"])) / Decimal(str(item["denominator"]))
-            for item in (events.get("splits") or {}).values()
-            if item.get("numerator") and item.get("denominator") and item["numerator"] != item["denominator"]
-        },
-        dividends={
-            day_of(item["date"]): Decimal(str(round(item["amount"], 6)))
-            for item in (events.get("dividends") or {}).values()
-            if item.get("amount") and item["amount"] > 0
-        },
-    )
 
 
 def _last_finished_day() -> date:
     """While the market is open, today's price is still moving, so it is left out."""
     now = datetime.now(INDIA)
     return now.date() if now.hour >= MARKET_CLOSED_HOUR else now.date() - timedelta(days=1)
+
+
+def world_closes(symbol: str, since: date | None = None) -> dict[date, Decimal]:
+    """Daily closes of a metal, a coin or the dollar, in its own currency."""
+    result = _chart(symbol, since)
+    return _closes(result) if result else {}

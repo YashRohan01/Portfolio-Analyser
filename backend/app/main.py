@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.scheduler import Scheduler
-from app.routers import admin, auth, mutual_funds, portfolio, sips, stocks, transactions, users
+from app.routers import admin, auth, investments, mutual_funds, portfolio, sips, stocks, transactions, users
 from app.services import daily_service
 
 logging.basicConfig(level=logging.INFO)
@@ -45,5 +45,5 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (auth, users, mutual_funds, transactions, sips, stocks, portfolio, admin):
+for module in (auth, users, mutual_funds, transactions, sips, stocks, investments, portfolio, admin):
     app.include_router(module.router)

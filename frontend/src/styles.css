@@ -983,6 +983,22 @@ th[aria-sort] .sort {
   font-weight: 500;
 }
 
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  gap: 0.9rem 1.5rem;
+  margin: 0;
+}
+.facts dt {
+  color: var(--ink-soft);
+  font-size: var(--small);
+  font-weight: 500;
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Dialog ---------- */
 
 .dialog {
@@ -1223,6 +1239,44 @@ th[aria-sort] .sort {
 }
 .options button:focus-visible {
   outline-offset: -2px;
+}
+
+.type-list {
+  display: grid;
+  gap: 1rem;
+}
+.type-list h3 {
+  margin-bottom: 0.35rem;
+}
+.type-list .options {
+  max-height: none;
+}
+.type-list .options button {
+  white-space: normal;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+details > .field-row {
+  margin-top: 1rem;
+}
+summary {
+  width: fit-content;
+  padding: 0.25rem 0.5rem;
+  margin-inline: -0.5rem;
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+}
+summary:hover {
+  background: var(--raised);
 }
 
 .every {

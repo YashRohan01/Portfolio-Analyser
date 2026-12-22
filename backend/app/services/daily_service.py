@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.db.session import SessionLocal
 from app.models import SIPS, Mutual_Funds, Transactions
-from app.services import nav_service, sip_service, stock_price_service
+from app.services import nav_service, sip_service, stock_price_service, world_price_service
 from app.utils.dates import today
 
 log = logging.getLogger(__name__)
@@ -37,5 +37,6 @@ def run() -> None:
     with SessionLocal() as db:
         updated = refresh_navs(db)
         stocks = stock_price_service.refresh_traded(db)
+        world_price_service.refresh_used(db)
         posted = sip_service.run_all(db)
     log.info("Daily job: %s NAVs and %s stocks updated, %s SIP purchases posted", updated, stocks, posted)

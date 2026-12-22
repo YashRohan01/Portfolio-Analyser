@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarSync, Wallet } from "lucide-react";
 import { useState } from "react";
 import { portfolioApi } from "../api/portfolio";
+import { assetsApi } from "../api/assets";
 import { sipsApi } from "../api/sips";
 import { HoldingsTable, holdingKey } from "../components/HoldingsTable";
 import { Page } from "../components/Layout";
 import { Performance } from "../components/Performance";
 import { Totals } from "../components/Totals";
 import { AddTransaction } from "../components/AddTransaction";
-import { Upcoming, upcomingSips } from "../components/Upcoming";
+import { matured, Upcoming, upcomingEvents } from "../components/Upcoming";
 import { Empty, ErrorNote, Loading } from "../components/ui";
 import { soonSummary } from "../lib/due";
 
@@ -18,18 +19,21 @@ export function DashboardPage() {
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
   const holdings = useQuery({ queryKey: ["holdings"], queryFn: () => portfolioApi.holdings() });
   const sips = useQuery({ queryKey: ["sips"], queryFn: sipsApi.list });
-  const error = summary.error ?? holdings.error ?? sips.error;
+  const assets = useQuery({ queryKey: ["assets-upcoming"], queryFn: assetsApi.upcoming });
+  const error = summary.error ?? holdings.error ?? sips.error ?? assets.error;
   const ready = summary.data && holdings.data;
-  const upcoming = upcomingSips(sips.data ?? []);
-  const soon = soonSummary(upcoming.map((sip) => sip.next_date));
+  const upcoming = upcomingEvents(sips.data ?? [], assets.data ?? []);
+  const notices = [matured(upcoming), soonSummary(upcoming.filter((item) => item.verb !== "Paid").map((item) => item.date))].filter(
+    Boolean,
+  );
   const chosen = holdings.data?.find((item) => holdingKey(item) === scope);
 
   return (
     <Page title="Dashboard" actions={<AddTransaction />}>
       <ErrorNote error={error} />
-      {soon && tab === "holdings" && (
+      {notices.length > 0 && tab === "holdings" && (
         <p className="notice">
-          {soon}.{" "}
+          {notices.join(". ")}.{" "}
           <button type="button" className="text-button" onClick={() => setTab("upcoming")}>
             See them
           </button>
@@ -44,15 +48,15 @@ export function DashboardPage() {
           </button>
           <button type="button" role="tab" aria-selected={tab === "upcoming"} onClick={() => setTab("upcoming")}>
             <CalendarSync size={16} aria-hidden />
-            Upcoming purchases
+            Upcoming
             {upcoming.length > 0 && <span className="count">{upcoming.length}</span>}
           </button>
         </div>
       )}
-      {ready && tab === "upcoming" && <Upcoming sips={upcoming} />}
+      {ready && tab === "upcoming" && <Upcoming events={upcoming} />}
       {ready && tab === "holdings" && !holdings.data.length && (
         <Empty title="Your portfolio is empty">
-          <p>Add a mutual fund or stock you bought, from any date. The price of that day is looked up for you.</p>
+          <p>Add a mutual fund, stock, deposit, gold or anything else you own, from any date.</p>
         </Empty>
       )}
       {ready && tab === "holdings" && holdings.data.length > 0 && (

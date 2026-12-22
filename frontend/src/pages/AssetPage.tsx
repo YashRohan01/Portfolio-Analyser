@@ -1,0 +1,258 @@
+import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { type Asset, type AssetField, type AssetKind, assetsApi, type Entry } from "../api/assets";
+import { AssetForm, useAssetTypes } from "../components/AssetForm";
+import { ClosingForm } from "../components/ClosingForm";
+import { DueDate } from "../components/DueDate";
+import { EntryForm, entryName } from "../components/EntryForm";
+import { Page } from "../components/Layout";
+import { OpenLots, Sales } from "../components/Lots";
+import { Performance } from "../components/Performance";
+import { RowActions } from "../components/RowActions";
+import { Table } from "../components/Table";
+import { Totals } from "../components/Totals";
+import { Button, ErrorNote, Loading } from "../components/ui";
+import { INVESTMENT } from "../lib/assets";
+import { longDate, price, rupees, rupeesExact, today, units } from "../lib/format";
+import { useSave } from "../lib/useSave";
+
+const PARENT = { to: "/assets", label: "Other assets" };
+
+export function AssetPage() {
+  const id = Number(useParams().id);
+  const asset = useQuery({ queryKey: ["asset", id], queryFn: () => assetsApi.get(id) });
+  const types = useAssetTypes();
+  const kind = types.data?.find((item) => item.key === asset.data?.type);
+  if (!asset.data || !kind) {
+    const error = asset.error ?? types.error;
+    return (
+      <Page title="Asset" parent={PARENT}>
+        {error ? <ErrorNote error={error} /> : <Loading what="this asset" />}
+      </Page>
+    );
+  }
+  return <Details asset={asset.data} kind={kind} />;
+}
+
+function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
+  const [open, setOpen] = useState<"edit" | "close" | "entry" | null>(null);
+  const unit = asset.unit ?? "unit";
+  const hasEntries = kind.entry_kinds.length > 0 && !asset.closed_on;
+  const isOver = !asset.closed_on && !!asset.maturity_date && asset.maturity_date < today() && Number(asset.value) > 0;
+  const close = () => setOpen(null);
+  return (
+    <Page
+      title={asset.name}
+      parent={PARENT}
+      actions={
+        hasEntries && (
+          <Button kind="primary" onClick={() => setOpen("entry")}>
+            <Plus size={16} aria-hidden />
+            Add entry
+          </Button>
+        )
+      }
+    >
+      {isOver && (
+        <p className="notice">
+          This matured on {longDate(asset.maturity_date)}.{" "}
+          {asset.method === "UNITS" ? "Add a sale for the money you received." : "Close it and record the money you received."}
+        </p>
+      )}
+      <section className="card">
+        <Totals totals={asset} />
+        <dl className="facts">
+          <Fact name="Type">{asset.type_name}</Fact>
+          {asset.rate !== null && <Fact name="Interest rate">{Number(asset.rate)}% a year</Fact>}
+          {asset.units !== null && (
+            <Fact name="You hold">
+              {units(asset.units)} {unit}s at {price(asset.average_cost)} each
+            </Fact>
+          )}
+          {asset.price !== null && (
+            <Fact name={asset.price_is_estimate ? "Estimated price" : "Latest price"}>
+              {price(asset.price)} on {longDate(asset.price_date)}
+            </Fact>
+          )}
+          {asset.start_date && <Fact name="Started">{longDate(asset.start_date)}</Fact>}
+          {asset.maturity_date && (
+            <Fact name="Matures">
+              <DueDate date={asset.maturity_date} verb="Matures" />
+            </Fact>
+          )}
+          {asset.maturity_value !== null && !asset.closed_on && <Fact name="At maturity">{rupees(asset.maturity_value)}</Fact>}
+          {asset.closed_on && (
+            <Fact name="Closed">
+              {longDate(asset.closed_on)} for {rupees(asset.closed_amount)}
+            </Fact>
+          )}
+          {kind.fields
+            .filter((field) => !field.opening && !SHOWN.has(field.name) && asset.values[field.name])
+            .map((field) => (
+              <Fact key={field.name} name={field.label}>
+                {answerText(field, asset.values[field.name]!)}
+              </Fact>
+            ))}
+        </dl>
+        <Manage asset={asset} onEdit={() => setOpen("edit")} onClose={() => setOpen("close")} />
+      </section>
+      {asset.yearly_return !== null || Number(asset.value) > 0 ? (
+        <Performance title="Growth over time" valueName={asset.type_name} assetType={INVESTMENT} refId={String(asset.id)} />
+      ) : null}
+      <OpenLots lots={asset.open_lots} unit={unit} />
+      <Sales sales={asset.sales} unit={unit} />
+      <Money title="Interest and income received" rows={asset.payouts} />
+      <Money title="Interest added to the balance" rows={asset.credited} />
+      <Entries asset={asset} kind={kind} />
+      {open === "edit" && <AssetForm existing={asset} onClose={close} />}
+      {open === "close" && <ClosingForm asset={asset} onClose={close} />}
+      {open === "entry" && <EntryForm asset={asset} kind={kind} onClose={close} />}
+    </Page>
+  );
+}
+
+// These have their own line above
+const SHOWN = new Set(["name", "rate", "start_date", "maturity_date"]);
+
+function answerText(field: AssetField, value: string): string {
+  if (field.kind === "money" || field.kind === "price") return rupeesExact(value);
+  if (field.kind === "date" || field.kind === "past_date") return longDate(value);
+  if (field.kind === "percent") return `${value}%`;
+  return field.options.find((option) => option.value === value)?.label ?? value;
+}
+
+function Fact({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function Manage({ asset, onEdit, onClose }: { asset: Asset; onEdit: () => void; onClose: () => void }) {
+  const go = useNavigate();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useSave(assetsApi.remove);
+  const reopen = useSave(assetsApi.reopen);
+  return (
+    <>
+      <ErrorNote error={remove.error ?? reopen.error} />
+      <div className="actions">
+        <Button onClick={onEdit}>Edit details</Button>
+        {asset.closed_on ? (
+          <Button onClick={() => reopen.mutate(asset.id)} disabled={reopen.isPending}>
+            Reopen
+          </Button>
+        ) : (
+          asset.method !== "UNITS" && <Button onClick={onClose}>Close or withdraw all</Button>
+        )}
+        {confirming ? (
+          <>
+            <Button kind="danger" disabled={remove.isPending} onClick={() => remove.mutate(asset.id, { onSuccess: () => go("/assets") })}>
+              Delete with all entries
+            </Button>
+            <Button kind="quiet" onClick={() => setConfirming(false)}>
+              Keep
+            </Button>
+          </>
+        ) : (
+          <Button kind="quiet" onClick={() => setConfirming(true)}>
+            Delete
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+const FEW = 12;
+
+function Money({ title, rows }: { title: string; rows: Asset["payouts"] }) {
+  const [all, setAll] = useState(false);
+  if (!rows.length) return null;
+  const numbered = rows.map((row, index) => ({ ...row, index }));
+  return (
+    <section className="card">
+      <h2>{title}</h2>
+      <Table
+        size="small"
+        rows={all ? numbered : numbered.slice(0, FEW)}
+        rowKey={(row) => row.index}
+        columns={[
+          { label: "Date", cell: (row) => longDate(row.on), bare: true },
+          { label: "Amount", cell: (row) => rupeesExact(row.amount), kind: "number" },
+        ]}
+      />
+      {rows.length > FEW && !all && (
+        <div className="actions">
+          <Button onClick={() => setAll(true)}>Show all {rows.length}</Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
+  const [editing, setEditing] = useState<Entry | null>(null);
+  const remove = useSave((entry: number) => assetsApi.removeEntry(asset.id, entry));
+  if (!asset.entries.length) return null;
+  const unit = asset.unit ?? "unit";
+  return (
+    <section className="card">
+      <h2>Entries</h2>
+      <ErrorNote error={remove.error} />
+      <Table
+        rows={asset.entries}
+        rowKey={(item) => item.id}
+        columns={[
+          {
+            label: "Date",
+            cell: (item) => (
+              <>
+                {longDate(item.entry_date)}
+                {item.monthly && <span className="sub">every month {item.until ? `until ${longDate(item.until)}` : "from then on"}</span>}
+              </>
+            ),
+            bare: true,
+          },
+          {
+            label: "Entry",
+            cell: (item) => (
+              <>
+                {entryName(item.kind, asset.method)}
+                {item.label && <span className="sub">{item.label}</span>}
+              </>
+            ),
+          },
+          {
+            label: "Amount",
+            kind: "number",
+            cell: (item) => {
+              if (item.kind === "RATE") return `${Number(item.rate)}%`;
+              if (item.kind === "VALUE" && item.price) return `${price(item.price)} per ${unit}`;
+              if (!item.quantity) return rupeesExact(item.amount);
+              const sign = item.kind === "BUY" ? 1 : -1;
+              return (
+                <>
+                  {rupeesExact(Number(item.quantity) * Number(item.price) + sign * Number(item.charges))}
+                  <span className="sub">
+                    {units(item.quantity)} at {price(item.price)}
+                  </span>
+                </>
+              );
+            },
+          },
+          !asset.closed_on && {
+            label: "Actions",
+            kind: "actions",
+            cell: (item) => <RowActions onEdit={() => setEditing(item)} onDelete={() => remove.mutate(item.id)} busy={remove.isPending} />,
+          },
+        ]}
+      />
+      {editing && <EntryForm asset={asset} kind={kind} existing={editing} onClose={() => setEditing(null)} />}
+    </section>
+  );
+}

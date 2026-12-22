@@ -23,7 +23,7 @@ from app.schemas.portfolio import (
     TimelinePoint,
     TotalsOut,
 )
-from app.services import benchmark_service, holding_service, nav_service, sip_service, stock_service
+from app.services import benchmark_service, holding_service, investment_service, nav_service, sip_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
 from app.services.contracts import CashFlow, Position
 from app.utils.dates import today
@@ -31,6 +31,7 @@ from app.utils.dates import today
 PROVIDERS: dict[str, Callable[[Session, int], list[Position]]] = {
     holding_service.ASSET_TYPE: holding_service.positions,
     stock_service.ASSET_TYPE: stock_service.positions,
+    investment_service.ASSET_TYPE: investment_service.positions,
 }
 
 ZERO = Decimal(0)

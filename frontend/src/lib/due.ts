@@ -11,16 +11,16 @@ export const isSoon = (iso: string | null) => {
   return days >= 0 && days < SOON;
 };
 
-/** Says how close a payment is when it is less than five days away. */
-export function dueText(iso: string): string | null {
+/** Says how close a payment is when it is less than five days away. `verb` can be "Matures", for example. */
+export function dueText(iso: string, verb = "Due"): string | null {
   if (!isSoon(iso)) return null;
   const days = daysUntil(iso);
-  if (days === 0) return "Due today";
-  return days === 1 ? "Due tomorrow" : `Due in ${days} days`;
+  if (days === 0) return `${verb} today`;
+  return days === 1 ? `${verb} tomorrow` : `${verb} in ${days} days`;
 }
 
 export function soonSummary(dates: (string | null)[]): string | null {
   const count = dates.filter(isSoon).length;
   if (!count) return null;
-  return count === 1 ? "1 SIP purchase is due in less than 5 days" : `${count} SIP purchases are due in less than 5 days`;
+  return count === 1 ? "1 payment or maturity is less than 5 days away" : `${count} payments or maturities are less than 5 days away`;
 }
