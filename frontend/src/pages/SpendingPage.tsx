@@ -1,20 +1,20 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { entriesApi, type Spending, type SpendingPart } from "../api/entries";
 import { AddMoney } from "../components/AddMoney";
 import { BarChart } from "../components/BarChart";
 import { Page } from "../components/Layout";
 import { MoneyTable } from "../components/MoneyTable";
-import { Pager } from "../components/Pager";
+import { usePages } from "../components/Pager";
 import { usePeriod } from "../components/PeriodPicker";
 import { Segments } from "../components/Segments";
 import { CardSkeleton, Handoff } from "../components/Skeleton";
 import { SpendingBars } from "../components/SpendingBars";
-import { ErrorNote } from "../components/ui";
+import { ErrorNote, Field, Fold } from "../components/ui";
 import { longDate, rupees } from "../lib/format";
+import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
 
-const PAGE = 30;
 const KINDS = [
   { value: "", label: "All" },
   { value: "EXPENSE", label: "Expenses" },
@@ -28,7 +28,7 @@ type Chosen = { name: string; category_id?: number; uncategorised?: boolean; acc
 
 export function SpendingPage() {
   const { since, until, isValid, picker } = usePeriod();
-  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [chosen, setChosen] = useKept<Chosen | null>("chosen", null);
   const list = useRef<HTMLDivElement>(null);
   const spending = useQuery({
     queryKey: ["spending", since, until],
@@ -42,7 +42,7 @@ export function SpendingPage() {
     setChosen(next);
     list.current?.scrollIntoView?.();
   };
-  const [everything, setEverything] = useState(false);
+  const [everything, setEverything] = useKept("everything", false);
   return (
     <Page title="Spending" actions={<AddMoney />}>
       {missing > 0 && !chosen?.uncategorised && (
@@ -78,7 +78,6 @@ export function SpendingPage() {
       )}
       <div ref={list} className="anchor">
         <Transactions
-          key={JSON.stringify([since, until, chosen])}
           period={everything && chosen?.uncategorised ? {} : { since, until }}
           chosen={chosen}
           onClear={() => {
@@ -117,22 +116,31 @@ function Report({ spending, onShow }: { spending: Spending; onShow: (chosen: Cho
           </div>
         </dl>
         {total > 0 && <BarChart label="Spending over time" name="Spent" rows={spending.points} step={spending.step} />}
-        {!total && <p className="hint">No expenses in this period.</p>}
+        {!total && <p className="hint">No expenses in this period. Choose a longer one above to see where your money goes.</p>}
       </section>
       {(total > 0 || previous > 0) && (
         <div className="halves">
-          <Parts
-            title="By category"
-            parts={spending.by_category}
-            onShow={(part) => onShow(part.ref === null ? { name: part.name, uncategorised: true } : { name: part.name, category_id: part.ref })}
-          />
-          <Parts
-            title="By payee"
-            parts={spending.by_payee}
-            onShow={(part) => onShow({ name: part.name, q: part.name })}
-            fixed={(part, index) => part.name === "No payee" || (index === 10 && / others$/.test(part.name))}
-          />
-          <Parts title="By account" parts={spending.by_account} onShow={(part) => onShow({ name: part.name, account_id: part.ref! })} />
+          <section className="card">
+            <h2>By category</h2>
+            <SpendingBars
+              parts={spending.by_category}
+              onShow={(part) =>
+                onShow(part.ref === null ? { name: part.name, uncategorised: true } : { name: part.name, category_id: part.ref })
+              }
+            />
+          </section>
+          <div className="stack">
+            <Fold card title="By payee" summary={mostOf(spending.by_payee)} remember="spending-payee">
+              <SpendingBars
+                parts={spending.by_payee}
+                onShow={(part) => onShow({ name: part.name, q: part.name })}
+                fixed={(part, index) => part.name === "No payee" || (index === 10 && / others$/.test(part.name))}
+              />
+            </Fold>
+            <Fold card title="By account" summary={mostOf(spending.by_account)} remember="spending-account">
+              <SpendingBars parts={spending.by_account} onShow={(part) => onShow({ name: part.name, account_id: part.ref! })} />
+            </Fold>
+          </div>
         </div>
       )}
     </>
@@ -146,31 +154,22 @@ function comparison(now: number, before: number): string {
   return `${rupees(Math.abs(change))} ${change > 0 ? "more now" : "less now"}`;
 }
 
-type PartsProps = Omit<Parameters<typeof SpendingBars>[0], "parts"> & { title: string; parts: SpendingPart[] };
-
-function Parts({ title, ...bars }: PartsProps) {
-  return (
-    <section className="card">
-      <h2>{title}</h2>
-      <SpendingBars {...bars} />
-    </section>
-  );
+/** The largest part, so the rest only has to be opened by those who want it. */
+function mostOf(parts: SpendingPart[]): string | undefined {
+  const [first] = parts;
+  return first && Number(first.amount) > 0 ? `Most: ${first.name}, ${rupees(first.amount)}` : undefined;
 }
 
 type TransactionsProps = { period: { since?: string; until?: string }; chosen: Chosen | null; onClear: () => void };
 
 function Transactions({ period, chosen, onClear }: TransactionsProps) {
-  const [kind, setKind] = useState<Kind>("");
-  const [text, setText] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [kind, setKind] = useKept<Kind>("kind", "");
+  const [text, setText] = useKept("text", "");
   const q = useDebounced(text.trim());
   const { name, ...narrowed } = chosen ?? { name: "" };
-  const filter = { q, kind: chosen && !chosen.uncategorised ? "EXPENSE" : kind, ...narrowed, ...period, limit: PAGE, offset };
-  const page = useQuery({
-    queryKey: ["entries", filter],
-    queryFn: () => entriesApi.list(filter),
-    placeholderData: keepPreviousData,
-  });
+  const typed = chosen ? { kind: chosen.uncategorised ? "" : "EXPENSE" } : { q, kind };
+  const filter = { ...typed, ...narrowed, ...period };
+  const page = usePages(["entries", filter], (paging) => entriesApi.list({ ...filter, ...paging }));
   return (
     <section className="card">
       <div className="section-head">
@@ -181,34 +180,27 @@ function Transactions({ period, chosen, onClear }: TransactionsProps) {
           </button>
         ) : (
           <div className="toolbar">
-            <Segments
-              label="Show"
-              options={KINDS}
-              value={kind}
-              onChange={(next) => {
-                setKind(next);
-                setOffset(0);
-              }}
-            />
-            <input
-              type="search"
-              aria-label="Search transactions"
-              placeholder="Search payee, note or category"
-              value={text}
-              onChange={(event) => {
-                setText(event.target.value);
-                setOffset(0);
-              }}
-            />
+            <Segments label="Show" options={KINDS} value={kind} onChange={setKind} />
+            <Field label="Payee, note or category">
+              {(field) => <input {...field} type="search" value={text} onChange={(event) => setText(event.target.value)} />}
+            </Field>
           </div>
         )}
       </div>
       <ErrorNote error={page.error} />
-      {page.data && !page.data.total && <p className="hint">{q || chosen ? "Nothing matches." : "No transactions in this period."}</p>}
+      {page.data && !page.data.total && (
+        <p className="hint">
+          {chosen
+            ? "Nothing here in this period. Choose a longer one above."
+            : q
+              ? `Nothing matches “${q}” in this period. Try fewer letters or a longer period.`
+              : "Nothing in this period yet. Add what you spend with the buttons at the top, or choose a longer period."}
+        </p>
+      )}
       {!!page.data?.total && (
         <>
           <MoneyTable items={page.data.items} />
-          <Pager offset={offset} size={PAGE} total={page.data.total} onChange={setOffset} />
+          {page.pager}
         </>
       )}
     </section>

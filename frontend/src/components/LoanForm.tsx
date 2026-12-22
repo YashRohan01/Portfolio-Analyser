@@ -3,7 +3,8 @@ import { type Loan, loansApi } from "../api/loans";
 import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Form, type Step } from "./Form";
+import { Dialog, Field } from "./ui";
 
 const plain = (value: string | number | null | undefined) => (value ? String(Number(value)) : "");
 
@@ -63,62 +64,75 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
     onClose,
     existing ? "Loan changed" : "Loan added",
   );
+  const steps: Step[] = [
+    {
+      title: "The loan",
+      content: (
+        <>
+          <div className="field-row">
+            <Field label="Name" hint="Such as Home loan">
+              {(field) => (
+                <input {...field} type="text" maxLength={60} required value={name} onChange={(event) => setName(event.target.value)} />
+              )}
+            </Field>
+            <Field label="Lender, optional">
+              {(field) => (
+                <input {...field} type="text" maxLength={60} value={lender} onChange={(event) => setLender(event.target.value)} />
+              )}
+            </Field>
+          </div>
+          {!existing && <OwedFields value={owed} onChange={setOwed} />}
+        </>
+      ),
+    },
+    {
+      title: "Monthly payment (EMI), optional",
+      content: (
+        <>
+          <div className="field-row">
+            <Field label="EMI (₹), optional">
+              {(field) => (
+                <input
+                  {...field}
+                  type="number"
+                  inputMode="decimal"
+                  min="0.01"
+                  step="0.01"
+                  required={!!day}
+                  value={emi}
+                  onChange={(event) => setEmi(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="EMI day, optional" hint="Day of the month">
+              {(field) => (
+                <input
+                  {...field}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={31}
+                  value={day}
+                  onChange={(event) => setDay(event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          {account.field("EMI is paid from", { hint: "You are told when it has too little. The EMI itself isn't taken out" })}
+        </>
+      ),
+    },
+  ];
   return (
-    <Dialog title={existing ? `Edit ${existing.name}` : "Add loan"} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
-        <div className="field-row">
-          <Field label="Name" hint="Such as Home loan">
-            {(field) => (
-              <input {...field} type="text" maxLength={60} required value={name} onChange={(event) => setName(event.target.value)} />
-            )}
-          </Field>
-          <Field label="Lender (optional)">
-            {(field) => (
-              <input {...field} type="text" maxLength={60} value={lender} onChange={(event) => setLender(event.target.value)} />
-            )}
-          </Field>
-        </div>
-        {!existing && <OwedFields value={owed} onChange={setOwed} />}
-        <div className="field-row">
-          <Field label="EMI (₹, optional)">
-            {(field) => (
-              <input
-                {...field}
-                type="number"
-                inputMode="decimal"
-                min="0.01"
-                step="0.01"
-                required={!!day}
-                value={emi}
-                onChange={(event) => setEmi(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="EMI day (optional)" hint="Day of the month">
-            {(field) => (
-              <input
-                {...field}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={31}
-                value={day}
-                onChange={(event) => setDay(event.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        {account.field("EMI is paid from", { hint: "You are told when it has too little. The EMI itself isn't taken out" })}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          {existing ? "Save changes" : "Save loan"}
-        </Button>
-      </form>
+    <Dialog title={existing ? `Edit ${existing.name}` : "Add loan"} onClose={onClose} steady>
+      <Form
+        submit={existing ? "Save changes" : "Save loan"}
+        onSubmit={() => save.mutate()}
+        busy={save.isPending}
+        error={save.error}
+        steps={steps}
+        saved={!!existing}
+      />
     </Dialog>
   );
 }
@@ -129,18 +143,9 @@ export function OwedForm({ loan, onClose }: { loan: Loan; onClose: () => void })
   const save = useSave<void, void>(() => loansApi.setOwed(loan.id, owed), onClose, "Amount owed updated");
   return (
     <Dialog title={`Update ${loan.name}`} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form submit="Save amount" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <OwedFields value={owed} onChange={setOwed} />
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          Save amount
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

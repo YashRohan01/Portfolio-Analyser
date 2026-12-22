@@ -1400,28 +1400,11 @@ tbody tr.between:hover td {
 .speak > .hint {
   min-height: 2lh; /* the buttons stay where they are when the words change */
 }
-.speak-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem;
-}
 .heard,
 .heard-question {
   display: grid;
   gap: 0.75rem;
   overflow-wrap: anywhere;
-}
-/* Stays in sight while the rest of a long form scrolls. */
-.save-bar {
-  position: sticky;
-  bottom: -1.5rem;
-  z-index: 1;
-  display: grid;
-  gap: 0.75rem;
-  margin: 0 -1.5rem -1.5rem;
-  padding: 0.75rem 1.5rem 1.5rem;
-  background: var(--card);
 }
 .stack {
   display: grid;
@@ -1678,6 +1661,9 @@ tbody tr.between:hover td {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
+  align-content: start;
+}
+.halves > .stack {
   align-content: start;
 }
 .halves {
@@ -2506,10 +2492,5 @@ summary > svg {
   }
   .card {
     padding: 1rem;
-  }
-  .save-bar {
-    bottom: -1rem;
-    margin: 0 -1rem -1rem;
-    padding: 0.75rem 1rem 1rem;
   }
 }

@@ -47,7 +47,7 @@ export const accountsApi = {
   save: (id: number | null, body: AccountInput) =>
     id === null ? request<Account>("/accounts", { method: "POST", body }) : request<Account>(at(id), { method: "PUT", body }),
   remove: (id: number) => request<void>(at(id), { method: "DELETE" }),
-  statement: (id: number, page: { limit: number; offset: number }) =>
+  statement: (id: number, page: { limit?: number; offset?: number }) =>
     request<{ total: number; items: StatementLine[] }>(`${at(id)}/statement${toQuery(page)}`),
   history: (id: number, period: { since?: string; until?: string }) =>
     request<{ date: string; balance: number }[]>(`${at(id)}/history${toQuery(period)}`),

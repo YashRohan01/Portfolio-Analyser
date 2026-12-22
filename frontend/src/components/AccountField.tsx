@@ -54,7 +54,8 @@ export function useAccountChoice({ saved, start, without }: Options) {
         {(props) => (
           <select
             {...props}
-            required={accounts.isPending} // nothing is saved without an account by accident
+            // Nothing is saved without an account by accident
+            data-problem={accounts.isPending ? "Your accounts are still loading. Try again in a moment." : undefined}
             value={id ?? ""}
             onChange={(event) => setPicked(event.target.value ? Number(event.target.value) : null)}
           >

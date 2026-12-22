@@ -1,20 +1,20 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Eye, EyeOff, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { categoriesApi, type Category, type CategoryKind, type Rule, type RuleInput } from "../api/categories";
+import { Form } from "../components/Form";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
 import { useCategories } from "../components/MoneyForm";
-import { Pager } from "../components/Pager";
+import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
 import { Segments } from "../components/Segments";
 import { CardSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Button, Dialog, ErrorNote, Field } from "../components/ui";
+import { Button, Dialog, ErrorNote, Field, Fold } from "../components/ui";
+import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 
-const PAGE = 30;
 const KINDS = [
   { value: "EXPENSE", label: "Expenses" },
   { value: "INCOME", label: "Income" },
@@ -40,15 +40,10 @@ export function RulesPage() {
 }
 
 function Rules() {
-  const [text, setText] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [text, setText] = useKept("text", "");
   const [editing, setEditing] = useState<Rule | null>(null);
   const q = useDebounced(text.trim());
-  const rules = useQuery({
-    queryKey: ["rules", q, offset],
-    queryFn: () => categoriesApi.rules({ q, limit: PAGE, offset }),
-    placeholderData: keepPreviousData,
-  });
+  const rules = usePages(["rules", q], (page) => categoriesApi.rules({ q, ...page }));
   const remove = useSave(categoriesApi.removeRule, undefined, "Rule deleted");
   if (rules.isPending) return <CardSkeleton rows={4} />;
   return (
@@ -57,16 +52,9 @@ function Rules() {
         <h2>Your rules</h2>
         {(!!rules.data?.total || text) && (
           <div className="toolbar">
-            <input
-              type="search"
-              aria-label="Search rules"
-              placeholder="Search rules"
-              value={text}
-              onChange={(event) => {
-                setText(event.target.value);
-                setOffset(0);
-              }}
-            />
+            <Field label="Search rules">
+              {(field) => <input {...field} type="search" value={text} onChange={(event) => setText(event.target.value)} />}
+            </Field>
           </div>
         )}
       </div>
@@ -75,7 +63,7 @@ function Rules() {
       </p>
       <ErrorNote error={rules.error ?? remove.error} />
       {rules.data && !rules.data.total && (
-        <p>{q ? "No rule matches." : "When you choose “Always this” for a payee, the answer is kept here. You can also add rules yourself."}</p>
+        <p>{q ? `No rule has “${q}” in it. Try fewer letters.` : "When you choose “Always this” for a payee, the answer is kept here. You can also add rules yourself."}</p>
       )}
       {!!rules.data?.total && (
         <>
@@ -113,7 +101,7 @@ function Rules() {
               },
             ]}
           />
-          <Pager offset={offset} size={PAGE} total={rules.data.total} onChange={setOffset} />
+          {rules.pager}
         </>
       )}
       {editing && <RuleForm existing={editing} onClose={() => setEditing(null)} />}
@@ -154,12 +142,7 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   );
   return (
     <Dialog title={existing ? "Edit rule" : "Add rule"} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form submit={existing ? "Save changes" : "Save rule"} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Segments
           label="For"
           options={KINDS}
@@ -201,11 +184,7 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
             <Segments label="Change past transactions too" options={PAST} value={past} onChange={setPast} />
           </div>
         )}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          {existing ? "Save changes" : "Save rule"}
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }
@@ -220,6 +199,27 @@ function CategoryList() {
     (item) => `${item.name} ${item.is_hidden ? "shown again" : "hidden"}`,
   );
   if (categories.isPending) return <CardSkeleton rows={8} />;
+  const list = (categories.data ?? []).filter((item) => item.kind === kind);
+  const hidden = list.filter((item) => item.is_hidden);
+  const tiles = (items: Category[]) => (
+    <ul className="tiles">
+      {items.map((item) => (
+        <li key={item.id}>
+          <span>{item.name}</span>
+          <Menu
+            label={`Actions for ${item.name}`}
+            busy={change.isPending}
+            items={[
+              { label: "Rename", icon: Pencil, onSelect: () => setNaming(item) },
+              item.is_hidden
+                ? { label: "Show in forms", icon: Eye, onSelect: () => change.mutate(item) }
+                : { label: "Hide from forms", icon: EyeOff, onSelect: () => change.mutate(item) },
+            ]}
+          />
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <section className="card">
       <div className="section-head">
@@ -233,28 +233,12 @@ function CategoryList() {
         </div>
       </div>
       <ErrorNote error={categories.error ?? change.error} />
-      <ul className="tiles">
-        {categories.data
-          ?.filter((item) => item.kind === kind)
-          .map((item) => (
-            <li key={item.id}>
-              <span>
-                {item.name}
-                {item.is_hidden && <span className="sub">Hidden from forms</span>}
-              </span>
-              <Menu
-                label={`Actions for ${item.name}`}
-                busy={change.isPending}
-                items={[
-                  { label: "Rename", icon: Pencil, onSelect: () => setNaming(item) },
-                  item.is_hidden
-                    ? { label: "Show in forms", icon: Eye, onSelect: () => change.mutate(item) }
-                    : { label: "Hide from forms", icon: EyeOff, onSelect: () => change.mutate(item) },
-                ]}
-              />
-            </li>
-          ))}
-      </ul>
+      {tiles(list.filter((item) => !item.is_hidden))}
+      {hidden.length > 0 && (
+        <Fold title="Hidden from forms" summary={hidden.map((item) => item.name).join(", ")}>
+          {tiles(hidden)}
+        </Fold>
+      )}
       {naming && <CategoryForm existing={naming === "new" ? undefined : naming} kind={kind} onClose={() => setNaming(null)} />}
     </section>
   );
@@ -269,22 +253,13 @@ function CategoryForm({ existing, kind, onClose }: { existing?: Category; kind: 
   );
   return (
     <Dialog title={existing ? "Rename category" : "Add category"} onClose={onClose} narrow>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form submit="Save category" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Field label="Name">
           {(field) => (
             <input {...field} type="text" required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
           )}
         </Field>
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          Save category
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

@@ -25,7 +25,7 @@ export const categoriesApi = {
   change: (id: number, body: { name?: string; is_hidden?: boolean }) =>
     request<Category>(`/categories/${id}`, { method: "PATCH", body }),
   suggest: (payee: string, kind: CategoryKind) => request<Suggestion>(`/categories/suggestion${toQuery({ payee, kind })}`),
-  rules: (page: { q?: string; limit: number; offset: number }) =>
+  rules: (page: { q?: string; limit?: number; offset?: number }) =>
     request<{ total: number; items: Rule[] }>(`/rules${toQuery(page)}`),
   saveRule: (id: number | null, body: RuleInput) =>
     id === null

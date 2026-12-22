@@ -10,8 +10,9 @@ import { saveTurn, useWait, waitText } from "../lib/turn";
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 import { Combobox } from "./Combobox";
+import { Form } from "./Form";
 import { Segments } from "./Segments";
-import { Button, Dialog, ErrorNote, Field, Loading } from "./ui";
+import { Button, Dialog, ErrorNote, Field, Fold, Loading } from "./ui";
 
 export const ENTRY_KINDS = [
   { value: "EXPENSE", label: "Expense" },
@@ -162,10 +163,13 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   );
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (accountId === null) return; // the browser asks for it, because the box is required
+    <Form
+      submit={existing ? "Save changes" : `Save ${kind.toLowerCase()}`}
+      busy={save.isPending}
+      blocked={!existing && wait > 0 && waitText(wait)}
+      error={save.error}
+      onSubmit={() => {
+        if (accountId === null) return; // never the case, because the box is required
         save.mutate(
           {
             kind,
@@ -205,12 +209,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
           )}
         </div>
       )}
-      <Segments
-        label="Type"
-        options={ENTRY_KINDS}
-        value={kind}
-        onChange={pickKind}
-      />
+      <Segments label="Type" options={ENTRY_KINDS} value={kind} onChange={pickKind} />
       <div className="field-row">
         <Field label="Amount (₹)" check={check("amount")}>
           {(field) => (
@@ -230,10 +229,19 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
           )}
         </Field>
         <Field label="Date" check={check("entry_date")}>
-          {(field) => <input {...field} type="date" required max={today()} value={date} onChange={(event) => {
+          {(field) => (
+            <input
+              {...field}
+              type="date"
+              required
+              max={today()}
+              value={date}
+              onChange={(event) => {
                 changed("entry_date");
                 setDate(event.target.value);
-              }} />}
+              }}
+            />
+          )}
         </Field>
       </div>
       {isTransfer ? (
@@ -291,23 +299,19 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
           )}
         </>
       )}
-      <Field label="Note (optional)">
-        {(field) => <input {...field} type="text" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />}
-      </Field>
-      <div className="save-bar">
-        {draft.amount && warnings.data?.length ? (
-          <div className="notice" role="status">
-            {warnings.data.map((item) => (
-              <p key={item.kind}>{item.text}</p>
-            ))}
-          </div>
-        ) : null}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending || (!existing && wait > 0)}>
-          {!existing && wait > 0 ? waitText(wait) : existing ? "Save changes" : `Save ${kind.toLowerCase()}`}
-        </Button>
-      </div>
-    </form>
+      <Fold title="Add a note" summary="Optional" open={!!note}>
+        <Field label="Note">
+          {(field) => <input {...field} type="text" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />}
+        </Field>
+      </Fold>
+      {draft.amount && warnings.data?.length ? (
+        <div className="notice" role="status">
+          {warnings.data.map((item) => (
+            <p key={item.kind}>{item.text}</p>
+          ))}
+        </div>
+      ) : null}
+    </Form>
   );
 }
 

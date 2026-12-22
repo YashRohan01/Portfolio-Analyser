@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowUpRight, Plus } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Landmark, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { entriesApi } from "../api/entries";
@@ -10,7 +10,7 @@ import { AddMoney } from "../components/AddMoney";
 import { Donut } from "../components/Donut";
 import { Page } from "../components/Layout";
 import { LineChart, type Series } from "../components/LineChart";
-import { Loans } from "../components/Loans";
+import { Loans, showLoans } from "../components/Loans";
 import { usePeriod } from "../components/PeriodPicker";
 import { useRange } from "../components/RangePicker";
 import { Segments } from "../components/Segments";
@@ -19,6 +19,7 @@ import { SpendingBars } from "../components/SpendingBars";
 import { Button, Empty, ErrorNote } from "../components/ui";
 import { ACCOUNT_TYPES, useAccounts } from "../lib/accounts";
 import { ASSET_NAMES } from "../lib/assets";
+import { useKept } from "../lib/place";
 import { monthYear, rupees, share, signedRupees, tone } from "../lib/format";
 
 /** The first page: everything owned less everything owed, and what needs a look. */
@@ -59,11 +60,16 @@ function Everything({ wealth, hasAccounts }: { wealth: Wealth; hasAccounts: bool
   return (
     <>
       {isEmpty ? (
-        <Empty title="Start with what you have">
-          <p>
-            Add your bank accounts, cards and cash with what is in them now, then your <Link to="/investments">investments</Link>. This
-            page adds it all up.
-          </p>
+        <Empty
+          icon={Landmark}
+          title="Start with what you have"
+          steps={[
+            "Press “Add account” at the top right for each bank account, card, wallet and your cash, with what is in it now.",
+            "Add your funds, stocks and deposits under Investments. Their value is looked up for you.",
+            "Add any loan below. This page then shows your true total and how it changes.",
+          ]}
+        >
+          <Link to="/investments">Go to investments</Link>
         </Empty>
       ) : (
         <>
@@ -126,13 +132,13 @@ function Total({ wealth }: { wealth: Wealth }) {
   );
 }
 
-const DO: Record<Attention["kind"], { label: string; to: (ref: string | null) => string }> = {
+const DO: Record<Attention["kind"], { label: string; to: (ref: string | null) => string | null }> = {
   CATEGORY: { label: "Sort them", to: () => "/spending" },
   SIP: { label: "Open SIP", to: (ref) => `/sips/${ref}` },
   NO_ACCOUNT: { label: "Choose account", to: (ref) => `/sips/${ref}` },
   INSTALMENT: { label: "Open deposit", to: (ref) => `/assets/${ref}` },
   SAVINGS: { label: "Move it", to: (ref) => `/assets/${ref}` },
-  EMI: { label: "See loans", to: () => "#loans" },
+  EMI: { label: "See loans", to: () => null },
   CARD_BILL: { label: "Open card", to: (ref) => `/accounts/${ref}` },
   LOW_BALANCE: { label: "Open account", to: (ref) => `/accounts/${ref}` },
 };
@@ -150,7 +156,13 @@ function ToDo({ items }: { items: Attention[] }) {
           return (
             <li key={`${item.kind}-${item.ref}-${item.text}`} className={item.is_urgent ? "urgent" : ""}>
               <span>{item.text}</span>
-              {target.startsWith("#") ? <a href={target}>{label}</a> : <Link to={target}>{label}</Link>}
+              {target ? (
+                <Link to={target}>{label}</Link>
+              ) : (
+                <button type="button" className="text-button plain" onClick={showLoans}>
+                  {label}
+                </button>
+              )}
             </li>
           );
         })}
@@ -218,7 +230,7 @@ export function toSlices(parts: WealthPart[], by: "kind" | "name"): Slice[] {
 }
 
 function MadeOf({ parts }: { parts: WealthPart[] }) {
-  const [by, setBy] = useState<"kind" | "name">("kind");
+  const [by, setBy] = useKept<"kind" | "name">("made of", "kind");
   const owned = parts.filter((part) => Number(part.value) > 0);
   const owed = parts.filter((part) => Number(part.value) < 0);
   return (
@@ -230,7 +242,7 @@ function MadeOf({ parts }: { parts: WealthPart[] }) {
       {owned.length > 0 ? (
         <Donut slices={toSlices(owned, by)} label="What you own" whole="you own" />
       ) : (
-        <p className="hint">Nothing in your accounts or investments yet.</p>
+        <p className="hint">Nothing in your accounts or investments yet. What you add shows up here with its share.</p>
       )}
       {owed.length > 0 && (
         <div className="stack">
@@ -239,7 +251,13 @@ function MadeOf({ parts }: { parts: WealthPart[] }) {
             {owed.map((part) => (
               <li key={`${part.group}-${part.ref}`}>
                 <span className="bar-name">
-                  {part.group === "LOANS" ? <a href="#loans">{part.name}</a> : <Link to={`/accounts/${part.ref}`}>{part.name}</Link>}
+                  {part.group === "LOANS" ? (
+                    <button type="button" className="text-button plain" onClick={showLoans}>
+                      {part.name}
+                    </button>
+                  ) : (
+                    <Link to={`/accounts/${part.ref}`}>{part.name}</Link>
+                  )}
                 </span>
                 <span className="num">{rupees(-Number(part.value))}</span>
               </li>
@@ -291,7 +309,7 @@ const GROUPS = [
 
 function Spent() {
   const { since, until, isValid, picker } = usePeriod();
-  const [group, setGroup] = useState<(typeof GROUPS)[number]["value"]>("by_category");
+  const [group, setGroup] = useKept<(typeof GROUPS)[number]["value"]>("spent by", "by_category");
   const spending = useQuery({
     queryKey: ["spending", since, until],
     queryFn: () => entriesApi.spending({ since, until }),
@@ -308,7 +326,7 @@ function Spent() {
       {picker}
       <ErrorNote error={spending.error} />
       {spending.isPending && <Bone height={12} />}
-      {spending.data && !parts.length && <p className="hint">No expenses in this period.</p>}
+      {spending.data && !parts.length && <p className="hint">No expenses in this period. Add one with the buttons at the top, or by speaking.</p>}
       <SpendingBars parts={parts} />
       <p>
         <Link to="/spending">See all spending</Link>

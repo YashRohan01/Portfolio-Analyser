@@ -213,18 +213,15 @@ function PayFrom({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   const save = useSave(() => sipsApi.change(sip.id, { account_id: account.id! }), onClose, "Account saved");
   return (
     <Dialog title="Which account pays this SIP?" onClose={onClose} narrow>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate(undefined);
-        }}
+      <Form
+        submit="Save account"
+        onSubmit={() => save.mutate(undefined)}
+        busy={save.isPending}
+        blocked={account.id === null && "Still needed: the account"}
+        error={save.error}
       >
         {account.field("Paid from", { hint: PAST_TOO })}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending || account.id === null}>
-          Save account
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

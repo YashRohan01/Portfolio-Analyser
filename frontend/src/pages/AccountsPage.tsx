@@ -124,7 +124,7 @@ function AccountTable({ accounts }: { accounts: Account[] }) {
             </>
           ),
         },
-        {
+        accounts.some((item) => item.closed_on || item.is_low || item.next_due) && {
           label: "Status",
           cell: (item) => {
             if (item.closed_on) return <span className="chip">Closed</span>;

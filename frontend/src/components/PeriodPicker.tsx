@@ -1,8 +1,9 @@
-import { useState } from "react";
 import { Segments } from "./Segments";
 import { today } from "../lib/format";
 import { monthsBefore } from "../lib/range";
+import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
+import { Field } from "./ui";
 
 export type PeriodKey = "THIS" | "LAST" | "3M" | "YEAR" | "CUSTOM";
 
@@ -28,8 +29,8 @@ export function periodDates(key: Exclude<PeriodKey, "CUSTOM">, now: string): { s
 }
 
 export function usePeriod() {
-  const [key, setKey] = useState<PeriodKey>("THIS");
-  const [own, setOwn] = useState(() => periodDates("THIS", today()));
+  const [key, setKey] = useKept<PeriodKey>("period", "THIS");
+  const [own, setOwn] = useKept("period dates", periodDates("THIS", today()));
   const settled = useDebounced(own); // a year is typed one digit at a time
   const isOwn = key === "CUSTOM";
   const isValid = !!settled.since && !!settled.until && settled.since <= settled.until;
@@ -41,28 +42,32 @@ export function usePeriod() {
         <Segments label="Period" options={PERIODS} value={key} onChange={setKey} />
         {isOwn && (
           <div className="range-dates">
-            <input
-              type="date"
-              aria-label="From"
-              max={own.until || today()}
-              value={own.since}
-              onChange={(event) => setOwn({ ...own, since: event.target.value })}
-            />
-            <span>to</span>
-            <input
-              type="date"
-              aria-label="To"
-              min={own.since || undefined}
-              max={today()}
-              value={own.until}
-              onChange={(event) => setOwn({ ...own, until: event.target.value })}
-            />
+            <Field label="From">
+              {(field) => (
+                <input
+                  {...field}
+                  type="date"
+                  required
+                  max={own.until || today()}
+                  value={own.since}
+                  onChange={(event) => setOwn({ ...own, since: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="To">
+              {(field) => (
+                <input
+                  {...field}
+                  type="date"
+                  required
+                  min={own.since || undefined}
+                  max={today()}
+                  value={own.until}
+                  onChange={(event) => setOwn({ ...own, until: event.target.value })}
+                />
+              )}
+            </Field>
           </div>
-        )}
-        {isOwn && !isValid && (
-          <p className="error-note" role="alert">
-            Choose two dates, the earlier one first.
-          </p>
         )}
       </div>
     ),

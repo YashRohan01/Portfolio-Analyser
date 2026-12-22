@@ -115,7 +115,11 @@ export function SpeakDialog({ kind, accountId, maxSeconds, onFilled, onType, onC
         </p>
         <p className="hint">{stage === "LISTENING" && left <= 10 ? `Stops by itself in ${left} seconds` : `Say something like “${EXAMPLES[kind]}”`}</p>
         <ErrorNote error={error} />
-        <div className="speak-actions">
+        <p className="hint">The recording goes to NVIDIA to be turned into words. This app doesn't keep it, and nothing is saved until you check it.</p>
+      </div>
+      <div className="form-foot">
+        <div className="actions">
+          <Button onClick={onType}>Type instead</Button>
           {stage === "STOPPED" ? (
             <Button
               kind="primary"
@@ -133,9 +137,7 @@ export function SpeakDialog({ kind, accountId, maxSeconds, onFilled, onType, onC
               Done speaking
             </Button>
           )}
-          <Button onClick={onType}>Type instead</Button>
         </div>
-        <p className="hint">The recording goes to NVIDIA to be turned into words. This app doesn't keep it, and nothing is saved until you check it.</p>
       </div>
     </Dialog>
   );

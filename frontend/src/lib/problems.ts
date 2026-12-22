@@ -49,6 +49,7 @@ export function problemOf(input: Control, name = nameOf(input)): string | null {
     return max === today() ? "This date is in the future. Pick today or earlier." : `Too late. Pick ${longDate(max)} or earlier.`;
   }
   if (validity.stepMismatch) return decimals(step) ? `Use at most ${decimals(step)} decimals.` : "Use a whole number.";
+  if (validity.patternMismatch && input.title) return input.title;
   return validity.valid ? null : input.validationMessage;
 }
 

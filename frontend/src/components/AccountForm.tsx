@@ -3,9 +3,12 @@ import { type Account, type AccountType, accountsApi } from "../api/accounts";
 import { ACCOUNT_TYPES } from "../lib/accounts";
 import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Form, type Step } from "./Form";
+import { Dialog, Field } from "./ui";
 
 type Values = Record<"name" | "bank" | "last4" | "upi" | "balance" | "opened" | "low" | "limit" | "statement" | "due", string>;
+
+const UPI = "[\\w.\\-]{2,60}@[A-Za-z0-9.]{2,30}";
 
 const plain = (value: string | number | null | undefined) => (value === null || value === undefined ? "" : String(Number(value)));
 
@@ -64,60 +67,95 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
   const money = { type: "number", inputMode: "decimal", step: "0.01" } as const;
   const day = { type: "number", inputMode: "numeric", min: 1, max: 31 } as const;
 
+  const names = (
+    <>
+      <div className="field-row">
+        <Field label="Type">
+          {(field) => (
+            <select {...field} value={type} onChange={(event) => setType(event.target.value as AccountType)}>
+              {types.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {input("name", "Name", "What you call it, such as HDFC", { required: true })}
+      </div>
+      {!isCash && (
+        <div className="field-row">
+          {input("bank", type === "WALLET" ? "App, optional" : "Bank, optional")}
+          {input("last4", "Last 4 digits, optional", "Tells two accounts at one bank apart", {
+            inputMode: "numeric",
+            pattern: "\\d{4}",
+            maxLength: 4,
+            title: "Invalid number. Enter exactly 4 digits.",
+          })}
+        </div>
+      )}
+    </>
+  );
+  const amounts = (
+    <>
+      <div className="field-row">
+        {input("balance", isCard ? "Amount owed (₹)" : "Balance (₹)", isCard ? "On the starting date. 0 if nothing" : "At the start of the starting date", {
+          ...money,
+          required: true,
+        })}
+        {input("opened", "Starting date", "Later transactions change the balance, earlier ones don't", { type: "date", max: today(), required: true })}
+      </div>
+      {isCard
+        ? input("limit", "Credit limit (₹), optional", "You are warned before you go over it", { ...money, min: "0.01" })
+        : input("low", "Warn below (₹), optional", "You see a note when the balance is under this", { ...money, min: "0" })}
+    </>
+  );
+  const upi = input("upi", "UPI IDs, optional", "Such as name@okhdfcbank. Separate several with commas", {
+    maxLength: 500,
+    pattern: `[\\s,]*${UPI}([\\s,]+${UPI})*[\\s,]*`,
+    title: "Invalid UPI ID. Write it like name@okhdfcbank.",
+  });
+  const bill = (
+    <>
+      <div className="field-row">
+        {input("statement", "Statement day, optional", "Day of the month", day)}
+        {input("due", "Due day, optional", "Day of the month the bill is due", day)}
+      </div>
+      {upi}
+    </>
+  );
+  const steps: Step[] = isCard
+    ? [
+        { title: "Which card it is", content: names },
+        { title: "What you owe", content: amounts },
+        { title: "Bill dates and UPI, all optional", content: bill },
+      ]
+    : [
+        {
+          title: "Which account it is",
+          content: (
+            <>
+              {names}
+              {upi}
+            </>
+          ),
+        },
+        { title: "What is in it", content: amounts },
+      ];
+
   return (
     <Dialog title={existing ? `Edit ${existing.name}` : "Add account"} onClose={onClose} steady>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
+      <Form
+        submit={existing ? "Save changes" : "Save account"}
+        onSubmit={() => save.mutate()}
+        busy={save.isPending}
+        error={save.error}
+        steps={isCash ? undefined : steps}
+        saved={!!existing}
       >
-        <div className="field-row">
-          <Field label="Type">
-            {(field) => (
-              <select {...field} value={type} onChange={(event) => setType(event.target.value as AccountType)}>
-                {types.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          {input("name", "Name", "What you call it, such as HDFC", { required: true })}
-        </div>
-        {!isCash && (
-          <>
-            <div className="field-row">
-              {input("bank", type === "WALLET" ? "App (optional)" : "Bank (optional)")}
-              {input("last4", "Last 4 digits (optional)", undefined, { inputMode: "numeric", pattern: "\\d{4}", maxLength: 4, title: "Four digits" })}
-            </div>
-            {input("upi", "UPI IDs (optional)", "Such as name@okhdfcbank. Separate several with commas", { maxLength: 500 })}
-          </>
-        )}
-        <div className="field-row">
-          {input("balance", isCard ? "Amount owed (₹)" : "Balance (₹)", isCard ? "On the starting date. 0 if nothing" : "At the start of the starting date", {
-            ...money,
-            required: true,
-          })}
-          {input("opened", "Starting date", "Later transactions change the balance, earlier ones don't", { type: "date", max: today(), required: true })}
-        </div>
-        {isCard ? (
-          <>
-            {input("limit", "Credit limit (₹, optional)", "Used to warn you before you go over it", { ...money, min: "0.01" })}
-            <div className="field-row">
-              {input("statement", "Statement day (optional)", "Day of the month", day)}
-              {input("due", "Due day (optional)", "Day of the month the bill is due", day)}
-            </div>
-          </>
-        ) : (
-          input("low", "Warn below (₹, optional)", "You see a note when the balance is under this", { ...money, min: "0" })
-        )}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          {existing ? "Save changes" : "Save account"}
-        </Button>
-      </form>
+        {names}
+        {amounts}
+      </Form>
     </Dialog>
   );
 }
@@ -129,12 +167,7 @@ export function BalanceForm({ account, onClose }: { account: Account; onClose: (
   const save = useSave<void, Account>(() => accountsApi.correct(account.id, balance), onClose, "Balance corrected");
   return (
     <Dialog title={`Correct ${account.name}`} onClose={onClose} narrow>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form submit="Correct balance" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Field
           label={isCard ? "Amount owed today (₹)" : "Balance today (₹)"}
           hint="As your bank shows it. The difference is added as a correction that you can see and delete"
@@ -151,11 +184,7 @@ export function BalanceForm({ account, onClose }: { account: Account; onClose: (
             />
           )}
         </Field>
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          Correct balance
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }
