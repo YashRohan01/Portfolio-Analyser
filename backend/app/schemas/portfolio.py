@@ -1,8 +1,10 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel
 
 from app.schemas.numbers import Price, Ratio, Rupees, Units
+from app.schemas.pages import Page
 
 
 class TotalsOut(BaseModel):
@@ -27,6 +29,7 @@ class HoldingOut(BaseModel):
     ref: str
     name: str
     category: str | None
+    issuer: str | None  # the fund house, bank or company
     units: Units | None
     price: Price | None
     price_date: date | None
@@ -41,6 +44,27 @@ class HoldingOut(BaseModel):
     is_open: bool
 
 
+class HoldingPage(Page[HoldingOut]):
+    held: int  # before searching and filtering
+    categories: list[str]
+
+
+class UpcomingOut(BaseModel):
+    """Money that is about to move: a SIP purchase, an instalment, interest or a maturity."""
+
+    what: Literal["SIP", "INSTALMENT", "INTEREST", "MATURITY"]
+    ref: str  # the SIP or the investment
+    name: str
+    detail: str  # how often, or the type of investment
+    on: date
+    amount: Rupees | None
+
+
+class UpcomingPage(Page[UpcomingOut]):
+    soon: int  # payments and maturities in the next few days
+    overdue: int  # matured, but nothing was recorded since
+
+
 class SliceOut(BaseModel):
     name: str
     value: Rupees
@@ -48,7 +72,12 @@ class SliceOut(BaseModel):
 
 
 class AllocationOut(BaseModel):
-    slices: list[SliceOut]
+    """Every way to split the current value, so switching between them needs no new request."""
+
+    asset_type: list[SliceOut]
+    category: list[SliceOut]
+    issuer: list[SliceOut]
+    holding: list[SliceOut]
 
 
 # Graph points are plain numbers, because they are drawn, not added up.

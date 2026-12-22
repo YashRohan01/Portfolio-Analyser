@@ -21,6 +21,7 @@ KINDS = {"EQUITY": "STOCK", "ETF": "ETF"}
 ETF_NAME = re.compile(r"\b(?:ETF|BeES)$|\bETF\b", re.IGNORECASE)
 MARKET_CLOSED_HOUR = 16  # trading ends at 15:30, leave time for the closing price to settle
 EARLIEST = date(1995, 1, 1)
+GAPS_WITHIN = timedelta(days=60)  # older gaps in the daily closes are left alone
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,7 @@ def history(symbol: str, since: date | None = None) -> History | None:
     events = result.get("events") or {}
     return History(
         listing=Listing(symbol, name, exchange, kind),
-        closes=_closes(result),
+        closes=_closes(result) | _missing_closes(symbol, result),
         splits={
             _day_of(item["date"]): Decimal(str(item["numerator"])) / Decimal(str(item["denominator"]))
             for item in (events.get("splits") or {}).values()
@@ -111,12 +112,12 @@ def history(symbol: str, since: date | None = None) -> History | None:
     )
 
 
-def _chart(symbol: str, since: date | None) -> dict | None:
+def _chart(symbol: str, since: date | None, interval: str = "1d") -> dict | None:
     start = datetime.combine(since or EARLIEST, datetime.min.time(), tzinfo=UTC)
     params = {
         "period1": int(start.timestamp()),
         "period2": int(time.time()) + 86_400,
-        "interval": "1d",
+        "interval": interval,
         "events": "div,splits",
     }
     answer = _get(f"/v8/finance/chart/{quote(symbol, safe='')}", params)
@@ -128,14 +129,34 @@ def _day_of(timestamp: int) -> date:
     return datetime.fromtimestamp(timestamp, INDIA).date()
 
 
-def _closes(result: dict) -> dict[date, Decimal]:
+def _quotes(result: dict) -> list[tuple[date, float | None]]:
+    """Each finished day with its close, which can be empty. Hourly charts have several per day, oldest first."""
     last_day = _last_finished_day()
     quotes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
-    return {
-        _day_of(at): _decimal(close)
-        for at, close in zip(result.get("timestamp") or [], quotes, strict=False)
-        if close and close > 0 and _day_of(at) <= last_day
-    }
+    days = [(_day_of(at), close) for at, close in zip(result.get("timestamp") or [], quotes, strict=False)]
+    return [(day, close) for day, close in days if day <= last_day]
+
+
+def _closes(result: dict) -> dict[date, Decimal]:
+    return {day: _decimal(close) for day, close in _quotes(result) if close and close > 0}
+
+
+def _missing_closes(symbol: str, result: dict) -> dict[date, Decimal]:
+    """The last traded price of recent days whose close Yahoo left empty.
+
+    The daily chart can stay empty for days while the hourly one already has the prices. The last trade can differ
+    a little from the official close, which replaces it once Yahoo has it.
+    """
+    known = _closes(result)
+    since = _last_finished_day() - GAPS_WITHIN
+    missing = {day for day, _ in _quotes(result) if day >= since and day not in known}
+    if not missing:
+        return {}
+    try:
+        hourly = _chart(symbol, min(missing), interval="1h")
+    except SourceUnavailable:
+        return {}
+    return {day: close for day, close in _closes(hourly or {}).items() if day in missing}
 
 
 def _last_finished_day() -> date:
@@ -148,3 +169,44 @@ def world_closes(symbol: str, since: date | None = None) -> dict[date, Decimal]:
     """Daily closes of a metal, a coin or the dollar, in its own currency."""
     result = _chart(symbol, since)
     return _closes(result) if result else {}
+
+
+@dataclass(frozen=True)
+class YearlyResult:
+    """What a company reported for one financial year, in rupees."""
+
+    ends: date
+    figures: dict[str, float]
+
+
+# Yahoo leaves some of these empty, so revenue is looked for under two names
+YEARLY = {
+    "annualTotalRevenue": "revenue",
+    "annualOperatingRevenue": "revenue",
+    "annualNetIncome": "profit",
+    "annualStockholdersEquity": "equity",
+    "annualTotalDebt": "debt",
+    "annualOrdinarySharesNumber": "shares",
+}
+
+
+def yearly_results(symbol: str) -> list[YearlyResult]:
+    """The last few financial years, oldest first. Empty for ETFs."""
+    answer = _get(
+        f"/ws/fundamentals-timeseries/v1/finance/timeseries/{quote(symbol, safe='')}",
+        {
+            "symbol": symbol,
+            "type": ",".join(YEARLY),
+            "period1": int(datetime.combine(EARLIEST, datetime.min.time(), tzinfo=UTC).timestamp()),
+            "period2": int(time.time()),
+        },
+    )
+    years: dict[date, dict[str, float]] = {}
+    for series in ((answer or {}).get("timeseries") or {}).get("result") or []:
+        for kind, name in YEARLY.items():
+            for item in series.get(kind) or []:
+                # Some companies report in dollars. Mixed with a price in rupees that would be wrong.
+                if item and (name == "shares" or item.get("currencyCode") == "INR"):
+                    figures = years.setdefault(date.fromisoformat(item["asOfDate"]), {})
+                    figures.setdefault(name, float(item["reportedValue"]["raw"]))
+    return [YearlyResult(ends, figures) for ends, figures in sorted(years.items())]

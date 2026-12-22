@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.calculations.accounts import Movement, replay_account
+from app.calculations.bank_deposits import BankDeposit, Stated, monthly
 from app.calculations.deposits import Closing, FixedDeposit, Payout, RecurringDeposit, balance
 from app.calculations.holding_history import HoldingHistory
 from app.calculations.ledger import Ledger, Trade, replay
@@ -66,11 +67,39 @@ def _or(value, default):
     return default if value is None else value
 
 
+def _stated(investment: Investments) -> Stated:
+    details = investment.details
+    current = details.get("current_amount")
+    maturity = details.get("maturity_amount")
+    return Stated(
+        current=(date.fromisoformat(details["current_on"]), Decimal(current)) if current else None,
+        maturity=Decimal(maturity) if maturity else None,
+    )
+
+
+def deposit_of(investment: Investments, kind: InvestmentType) -> BankDeposit:
+    """A bank or company deposit, ready to be worked out."""
+    start, maturity = investment.start_date, investment.maturity_date
+    recurring = kind.method == RECURRING
+    return BankDeposit(
+        cash_in=monthly(investment.amount, start, maturity) if recurring else [(start, investment.amount)],
+        rate=(investment.rate or Decimal(0)) / 100,
+        start=start,
+        maturity=maturity,
+        compounding=kind.compounding if investment.compounding is None else investment.compounding,
+        payout=investment.payout or 0,
+        closing=Closing(investment.closed_on, investment.closed_amount) if investment.closed_on else None,
+        stated=_stated(investment),
+    )
+
+
 def _deposit(investment: Investments, kind: InvestmentType) -> Valuation:
     closing = Closing(investment.closed_on, investment.closed_amount) if investment.closed_on else None
     rates = _rates(investment, kind)
     compounding = _or(investment.compounding, kind.compounding)
-    if kind.method == RECURRING:
+    if kind.by_days:
+        deposit = deposit_of(investment, kind)
+    elif kind.method == RECURRING:
         deposit = RecurringDeposit(
             investment.amount, rates, investment.start_date, investment.maturity_date, compounding, closing
         )

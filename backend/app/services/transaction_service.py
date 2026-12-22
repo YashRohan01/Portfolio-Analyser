@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, InvalidRequest, NotFound
 from app.models import Mutual_Funds, SipInstallments, Transactions, Users
+from app.schemas.pages import PageRequest
 from app.schemas.transactions import TransactionIn, TransactionOut, TransactionPage
 from app.services import fund_service, holding_service, nav_service
 
@@ -108,10 +109,9 @@ def delete(db: Session, user_id: int, transaction_id: int) -> None:
 def list_page(
     db: Session,
     user_id: int,
+    paging: PageRequest,
     scheme_code: int | None = None,
     sip_id: int | None = None,
-    limit: int = 100,
-    offset: int = 0,
 ) -> TransactionPage:
     conditions = [Transactions.user_id == user_id]
     if scheme_code is not None:
@@ -124,7 +124,7 @@ def list_page(
         .join(Mutual_Funds, Mutual_Funds.scheme_code == Transactions.scheme_code)
         .where(*conditions)
         .order_by(Transactions.txn_date.desc(), Transactions.id.desc())
-        .limit(limit)
-        .offset(offset)
+        .limit(paging.limit)
+        .offset(paging.offset)
     )
     return TransactionPage(total=total, items=[_out(txn, fund.full_name) for txn, fund in rows])

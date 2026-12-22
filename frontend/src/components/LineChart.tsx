@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart as Chart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { GAIN_COLORS, gainStops } from "../lib/gainColors";
-import { compactRupees, longDate, monthYear, rupees } from "../lib/format";
+import { compactRupees, longDate, monthYear, rupees, rupeesExact } from "../lib/format";
 import { Table } from "./Table";
 import { Button } from "./ui";
 
@@ -24,6 +24,10 @@ type Props = {
   height?: number;
   /** Colour the "value" line by whether it is above or below the "invested" line, and shade the gap. */
   againstInvested?: boolean;
+  /** For prices: paise matter, and the axis starts near the lowest one. */
+  prices?: boolean;
+  /** Something else was chosen and is still on its way. */
+  waiting?: boolean;
 };
 
 const GAIN_LEGEND: LegendItem[] = [
@@ -50,7 +54,17 @@ function Swatch({ color, dashed }: { color: string; dashed?: boolean }) {
   return <i className={dashed ? "swatch swatch-dashed" : "swatch"} style={{ color }} />;
 }
 
-function ChartTooltip({ active, payload, series }: { active?: boolean; payload?: readonly { payload: Row }[]; series: Series[] }) {
+function ChartTooltip({
+  active,
+  payload,
+  series,
+  prices,
+}: {
+  active?: boolean;
+  payload?: readonly { payload: Row }[];
+  series: Series[];
+  prices?: boolean;
+}) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
   const ordered = series.filter((item) => row[item.key] != null).sort((a, b) => Number(row[b.key] ?? 0) - Number(row[a.key] ?? 0));
@@ -61,14 +75,14 @@ function ChartTooltip({ active, payload, series }: { active?: boolean; payload?:
         <p key={item.key} className="chart-tip-row">
           <Swatch color={item.color} dashed={item.dashed} />
           <span>{item.name}</span>
-          <b>{rupees(row[item.key])}</b>
+          <b>{prices ? rupeesExact(row[item.key]) : rupees(row[item.key])}</b>
         </p>
       ))}
     </div>
   );
 }
 
-export function LineChart({ label, rows, series, height = 320, againstInvested }: Props) {
+export function LineChart({ label, rows, series, height = 320, againstInvested, prices, waiting }: Props) {
   const gradient = useId();
   const [asTable, setAsTable] = useState(false);
   const data = useMemo(
@@ -88,6 +102,8 @@ export function LineChart({ label, rows, series, height = 320, againstInvested }
   const gainPaint = oneColor ? stops[0]?.color : `url(#${gradient})`;
   const legend: LegendItem[] = againstInvested ? [...GAIN_LEGEND, ...series.filter((item) => item.key !== "value")] : series;
   const spanDays = (data[data.length - 1].time - data[0].time) / 86_400_000;
+  // Drawn from left to right again when it shows another period or other lines, not when the same data comes back
+  const drawing = [...series.map((item) => item.key), rows.length, JSON.stringify(rows[0]), JSON.stringify(rows.at(-1))].join();
   const tick = (time: number) => (spanDays > 300 ? monthYear(toIso(time)) : longDate(toIso(time)).replace(/ \d{4}$/, ""));
 
   return (
@@ -108,11 +124,11 @@ export function LineChart({ label, rows, series, height = 320, againstInvested }
         </Button>
       </figcaption>
       {asTable ? (
-        <DataTable rows={rows} series={series} />
+        <DataTable rows={rows} series={series} prices={prices} />
       ) : (
-        <div className="plot">
+        <div className={waiting ? "plot waiting" : "plot"}>
           <ResponsiveContainer width="100%" height={height}>
-            <Chart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <Chart key={drawing} data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
               {!oneColor && (
                 <defs>
                   <linearGradient id={gradient}>
@@ -139,7 +155,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested }
               <YAxis
                 width={62}
                 tickCount={4}
-                domain={againstInvested ? ["auto", "auto"] : [0, "auto"]}
+                domain={againstInvested || prices ? ["auto", "auto"] : [0, "auto"]}
                 tickFormatter={compactRupees}
                 tick={{ fill: "var(--ink-soft)", fontSize: 12, fontWeight: 500 }}
                 tickLine={false}
@@ -147,7 +163,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested }
               />
               <Tooltip
                 cursor={{ stroke: "var(--ink-soft)" }}
-                content={(props) => <ChartTooltip {...(props as object)} series={series} />}
+                content={(props) => <ChartTooltip {...(props as object)} series={series} prices={prices} />}
               />
               {againstInvested && (
                 <Area
@@ -187,7 +203,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested }
   );
 }
 
-function DataTable({ rows, series }: { rows: Row[]; series: Series[] }) {
+function DataTable({ rows, series, prices }: { rows: Row[]; series: Series[]; prices?: boolean }) {
   const step = Math.max(1, Math.floor(rows.length / 24));
   const shown = rows.filter((_, index) => (rows.length - 1 - index) % step === 0).reverse();
   return (
@@ -198,7 +214,11 @@ function DataTable({ rows, series }: { rows: Row[]; series: Series[] }) {
         rowKey={(row) => row.date}
         columns={[
           { label: "Date", cell: (row) => longDate(row.date), bare: true },
-          ...series.map((item) => ({ label: item.name, cell: (row: Row) => rupees(row[item.key]), kind: "number" as const })),
+          ...series.map((item) => ({
+            label: item.name,
+            cell: (row: Row) => (prices ? rupeesExact : rupees)(row[item.key]),
+            kind: "number" as const,
+          })),
         ]}
       />
     </div>

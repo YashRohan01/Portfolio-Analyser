@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Insights } from "../api/portfolio";
 
 const RADIUS = 52;
@@ -8,8 +9,7 @@ export const healthWord = (score: number) => (score >= 80 ? "Very good" : score 
 /** The score as a ring, with every part it is made of. */
 export function Health({ health }: { health: Insights["health"] }) {
   return (
-    <section className="card">
-      <h2>Portfolio health</h2>
+    <>
       {health ? (
         <>
           <div className="health">
@@ -22,6 +22,7 @@ export function Health({ health }: { health: Insights["health"] }) {
                   cy="60"
                   r={RADIUS}
                   strokeDasharray={`${(ROUND * health.score) / 100} ${ROUND}`}
+                  style={{ "--length": (ROUND * health.score) / 100 } as CSSProperties}
                   transform="rotate(-90 60 60)"
                 />
               </svg>
@@ -50,6 +51,6 @@ export function Health({ health }: { health: Insights["health"] }) {
       ) : (
         <p className="hint">The score needs a little more to go on. Add more investments, or wait until your funds' holdings are known.</p>
       )}
-    </section>
+    </>
   );
 }

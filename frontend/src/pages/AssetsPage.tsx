@@ -1,3 +1,4 @@
+import { Landmark } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { portfolioApi } from "../api/portfolio";
 import { AddTransaction } from "../components/AddTransaction";
@@ -12,27 +13,33 @@ import { INVESTMENT } from "../lib/assets";
 
 export function AssetsPage() {
   const summary = useQuery({ queryKey: ["summary", INVESTMENT], queryFn: () => portfolioApi.summary(INVESTMENT) });
-  const holdings = useQuery({ queryKey: ["holdings", INVESTMENT], queryFn: () => portfolioApi.holdings(INVESTMENT) });
-  const failed = summary.error ?? holdings.error;
+  const failed = summary.error;
+  const any = !!summary.data?.by_asset_type[INVESTMENT];
   return (
     <Page title="Other assets" actions={<AddTransaction start="asset" />}>
       <ErrorNote error={failed} />
       {!failed && (
-        <Handoff ready={!!summary.data && !!holdings.data} what="your assets" skeleton={<PageSkeleton />}>
+        <Handoff ready={!!summary.data} what="your assets" skeleton={<PageSkeleton />}>
           {() => (
             <>
-              {holdings.data?.length === 0 && (
-                <Empty title="No other assets yet">
-                  <p>Add fixed and recurring deposits, PPF, EPF, bonds, gold, silver, property and more. Interest is worked out for you.</p>
-                </Empty>
+              {!any && (
+                <Empty
+                  icon={Landmark}
+                  title="Add deposits, provident funds, bonds, gold and more"
+                  steps={[
+                    "Press “Add asset” and pick one of 48 types, such as fixed deposit, PPF or gold coin.",
+                    "Enter what your receipt or passbook says. Interest is worked out from the rate and the dates.",
+                    "See its value every day, and get a reminder here before it matures.",
+                  ]}
+                />
               )}
-              {summary.data && !!holdings.data?.length && (
+              {summary.data && any && (
                 <>
                   <Performance title="All other assets" valueName="Your assets" assetType={INVESTMENT}>
                     <Totals totals={summary.data.total} />
                   </Performance>
                   <section className="card">
-                    <HoldingsTable holdings={holdings.data} />
+                    <HoldingsTable assetType={INVESTMENT} />
                   </section>
                   <HoldingLines title="Value of each asset" assetType={INVESTMENT} />
                 </>

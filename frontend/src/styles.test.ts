@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 /** The rules every screen has to keep, checked where they are easy to break by accident. */
@@ -23,8 +23,19 @@ test("text is never thin", () => {
   for (const [, weight] of css.matchAll(/font-weight:\s*(\d+)/g)) expect(Number(weight)).toBeGreaterThanOrEqual(500);
 });
 
-test("animations only move opacity and transform", () => {
+test("animations never move the layout", () => {
   for (const [, frames] of css.matchAll(/@keyframes [\w-]+ \{((?:[^{}]*\{[^{}]*\})*)/g)) {
-    for (const [, property] of frames.matchAll(/([\w-]+):/g)) expect(["opacity", "transform"]).toContain(property);
+    for (const [, property] of frames.matchAll(/([\w-]+):/g))
+      expect(["opacity", "transform", "clip-path", "stroke-dashoffset"]).toContain(property);
   }
+});
+
+test("every field to type in has an example or a value inside", () => {
+  const bare = globSync("src/**/*.tsx", { exclude: ["**/*.test.tsx"] }).flatMap((file) =>
+    [...readFileSync(file, "utf8").matchAll(/<input\b(?:=>|[^>])*>/g)]
+      .map(([input]) => input)
+      .filter((input) => !/type="(checkbox|radio|date)"|placeholder=|\{\.\.\.input\(/.test(input))
+      .map((input) => `${file}: ${input}`),
+  );
+  expect(bare).toEqual([]);
 });

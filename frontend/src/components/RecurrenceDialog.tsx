@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { IntervalUnit } from "../api/sips";
 import { monthlyChoices, type Recurrence, repeatOnFor, UNITS } from "../lib/recurrence";
-import { Button, Dialog } from "./ui";
+import { Form } from "./Form";
+import { Dialog, Field } from "./ui";
 
 type Props = { value: Recurrence; start: string; onDone: (value: Recurrence) => void; onClose: () => void };
 
@@ -14,36 +15,45 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
   const unit = UNITS[draft.unit];
   return (
     <Dialog title="Set recurrence" onClose={onClose} narrow>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
+      <Form
+        submit="Set recurrence"
+        onSubmit={() => {
           onDone({ ...draft, count: Number(count), times: Number(times) || value.times });
           onClose();
         }}
       >
-        <select aria-label="Repeat" value={draft.unit} onChange={(event) => change({ unit: event.target.value as IntervalUnit })}>
-          {Object.entries(UNITS).map(([key, item]) => (
-            <option key={key} value={key}>
-              {item.repeat}
-            </option>
-          ))}
-        </select>
-        <div className="every">
-          <span>Every</span>
-          <input
-            aria-label={`Number of ${unit.many}`}
-            type="number"
-            inputMode="numeric"
-            required
-            min="1"
-            max={unit.max}
-            value={count}
-            onChange={(event) => setCount(event.target.value)}
-          />
-          <span>{Number(count) === 1 ? unit.one : unit.many}</span>
+        <div className="field-row">
+          <Field label="Repeat">
+            {(field) => (
+              <select {...field} value={draft.unit} onChange={(event) => change({ unit: event.target.value as IntervalUnit })}>
+                {Object.entries(UNITS).map(([key, item]) => (
+                  <option key={key} value={key}>
+                    {item.repeat}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label={`Every how many ${unit.many}`}>
+            {(field) => (
+              <input
+                {...field}
+                placeholder="e.g. 2"
+                type="number"
+                inputMode="numeric"
+                required
+                min="1"
+                max={unit.max}
+                step="1"
+                value={count}
+                onChange={(event) => setCount(event.target.value)}
+              />
+            )}
+          </Field>
         </div>
         {draft.unit === "MONTH" && (
-          <fieldset aria-label="Day of the month">
+          <fieldset>
+            <legend>Day of the month</legend>
             {monthlyChoices(start).map((choice) => (
               <label className="choice" key={choice.value}>
                 <input
@@ -59,43 +69,49 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
           </fieldset>
         )}
         <div className="field-row">
-          <select aria-label="Ends" value={draft.end} onChange={(event) => change({ end: event.target.value as Recurrence["end"] })}>
-            <option value="never">Forever</option>
-            <option value="date">Until a date</option>
-            <option value="count">For a number of times</option>
-          </select>
+          <Field label="Ends">
+            {(field) => (
+              <select {...field} value={draft.end} onChange={(event) => change({ end: event.target.value as Recurrence["end"] })}>
+                <option value="never">Never, until you stop it</option>
+                <option value="date">On a date</option>
+                <option value="count">After a number of purchases</option>
+              </select>
+            )}
+          </Field>
           {draft.end === "date" && (
-            <input
-              aria-label="End date"
-              type="date"
-              required
-              min={start || undefined}
-              value={draft.endDate}
-              onChange={(event) => change({ endDate: event.target.value })}
-            />
+            <Field label="End date">
+              {(field) => (
+                <input
+                  {...field}
+                  type="date"
+                  required
+                  min={start || undefined}
+                  value={draft.endDate}
+                  onChange={(event) => change({ endDate: event.target.value })}
+                />
+              )}
+            </Field>
           )}
           {draft.end === "count" && (
-            <input
-              aria-label="Number of purchases"
-              type="number"
-              inputMode="numeric"
-              required
-              min="1"
-              max="3000"
-              value={times}
-              onChange={(event) => setTimes(event.target.value)}
-            />
+            <Field label="Number of purchases">
+              {(field) => (
+                <input
+                  {...field}
+                  placeholder="e.g. 12"
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  min="1"
+                  max="3000"
+                  step="1"
+                  value={times}
+                  onChange={(event) => setTimes(event.target.value)}
+                />
+              )}
+            </Field>
           )}
         </div>
-        <div className="actions dialog-foot">
-          <Button kind="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" kind="primary">
-            OK
-          </Button>
-        </div>
-      </form>
+      </Form>
     </Dialog>
   );
 }

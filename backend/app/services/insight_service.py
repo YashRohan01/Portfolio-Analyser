@@ -11,18 +11,14 @@ from app.calculations.returns import xirr
 from app.schemas.insights import HealthOut, HealthPart, InsightsOut, LaggingFund, MarketCapOut, OverlapOut, RiskOut
 from app.schemas.portfolio import SliceOut
 from app.services import benchmark_service, fund_portfolio_service, holding_service, portfolio_service
-from app.services.benchmark_service import BENCHMARKS
+from app.services.benchmark_service import BENCHMARKS, index_for
 from app.services.contracts import Position
-from app.services.fund_portfolio_service import StoredPortfolio
+from app.services.fund_portfolio_service import SHARES, StoredPortfolio
 from app.utils.dates import today
 
-SHARES = ("Equity", "Foreign Equity")
 SHOWN = 10
 LONG_ENOUGH = timedelta(days=365)  # a fund is only compared with its index after a year
 MIN_PARTS = 3  # a score from fewer parts would say little
-
-# The index a fund is measured against, by words in its category. Later ones are the fallback.
-INDEX_FOR = (("large & mid", "NIFTY500"), ("small", "SMALLCAP250"), ("mid cap", "MIDCAP150"), ("large cap", "NIFTY50"))
 
 
 def get(db: Session, user_id: int) -> InsightsOut:
@@ -129,14 +125,6 @@ def _risk(positions: list[Position]) -> RiskOut | None:
     return RiskOut(volatility=volatility, deepest_fall=fall, level=insights.risk_level(volatility))
 
 
-def _index_for(category: str) -> str | None:
-    """Actively run equity funds only. An index fund follows its index, so being a little behind says nothing."""
-    text = category.lower()
-    if "equity" not in text and "elss" not in text:
-        return None
-    return next((key for words, key in INDEX_FOR if words in text), "NIFTY500")
-
-
 def _against_index(funds: list[Position]) -> tuple[int, list[LaggingFund], float | None]:
     """Funds held for a year or more, next to the same money in an index of similar companies.
 
@@ -146,7 +134,7 @@ def _against_index(funds: list[Position]) -> tuple[int, list[LaggingFund], float
     lagging: list[LaggingFund] = []
     money = behind = Decimal(0)
     for item in funds:
-        key = _index_for(item.groups["category"])
+        key = index_for(item.groups["category"])
         if key is None or min(flow.on for flow in item.flows) > today() - LONG_ENOUGH:
             continue
         benchmark = BENCHMARKS[key]

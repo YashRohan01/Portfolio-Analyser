@@ -1,4 +1,4 @@
-import { request, toQuery } from "./client";
+import { type Paged, type PageFilter, request, toQuery } from "./client";
 
 export type Transaction = {
   id: number;
@@ -25,8 +25,7 @@ export type TransactionInput = {
 };
 
 export const transactionsApi = {
-  list: (filter: { scheme_code?: string; sip_id?: number; limit?: number; offset?: number }) =>
-    request<{ total: number; items: Transaction[] }>(`/transactions${toQuery(filter)}`),
+  list: (filter: PageFilter & { scheme_code?: string; sip_id?: number }) => request<Paged<Transaction>>(`/transactions${toQuery(filter)}`),
   save: (id: number | null, body: TransactionInput) =>
     id === null
       ? request<Transaction>("/transactions", { method: "POST", body })

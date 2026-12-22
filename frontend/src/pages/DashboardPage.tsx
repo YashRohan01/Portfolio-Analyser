@@ -1,44 +1,42 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { CalendarSync, Wallet } from "lucide-react";
-import { useRef, useState } from "react";
-import { type Holding, type Insights as InsightData, portfolioApi, type Summary } from "../api/portfolio";
-import { assetsApi } from "../api/assets";
-import { sipsApi } from "../api/sips";
+import { Link } from "react-router-dom";
+import { type Holding, type Insights as InsightData, portfolioApi, type Summary, type UpcomingEvent } from "../api/portfolio";
 import { Allocation } from "../components/Allocation";
-import { HoldingsTable, holdingKey } from "../components/HoldingsTable";
+import { HoldingName, holdingKey } from "../components/HoldingsTable";
 import { Health } from "../components/Health";
-import { Insights } from "../components/Insights";
+import { HoldingsPie } from "../components/HoldingsPie";
+import { Risk, riskSummary, Spread, spreadSummary } from "../components/Insights";
 import { Page } from "../components/Layout";
 import { Performance } from "../components/Performance";
 import { Segments } from "../components/Segments";
 import { CardSkeleton, DashboardSkeleton, Handoff } from "../components/Skeleton";
-import { Stats } from "../components/Stats";
+import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
 import { AddTransaction } from "../components/AddTransaction";
-import { matured, Upcoming, upcomingEvents } from "../components/Upcoming";
-import { Empty, ErrorNote } from "../components/ui";
-import { soonSummary } from "../lib/due";
+import { usePages } from "../components/Pager";
+import { EventDate, EventName, Upcoming } from "../components/Upcoming";
+import { Empty, ErrorNote, Field, Fold } from "../components/ui";
+import { percent, rupees, signedRupees, tone } from "../lib/format";
+import { useKept } from "../lib/place";
+import { notices } from "../lib/due";
 
 export function DashboardPage() {
-  const [tab, setTab] = useState<"holdings" | "upcoming">("holdings");
+  const [tab, setTab] = useKept<"holdings" | "upcoming">("tab", "holdings");
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
-  const holdings = useQuery({ queryKey: ["holdings"], queryFn: () => portfolioApi.holdings() });
-  const sips = useQuery({ queryKey: ["sips"], queryFn: sipsApi.list });
-  const assets = useQuery({ queryKey: ["assets-upcoming"], queryFn: assetsApi.upcoming });
+  const holdings = useQuery({ queryKey: ["holdings", "largest"], queryFn: () => portfolioApi.holdings({}) });
+  const upcoming = usePages(["upcoming"], portfolioApi.upcoming);
   const insights = useQuery({ queryKey: ["insights"], queryFn: portfolioApi.insights });
-  const error = summary.error ?? holdings.error ?? sips.error ?? assets.error;
+  const error = summary.error ?? holdings.error ?? upcoming.error;
   const ready = summary.data && holdings.data;
-  const upcoming = upcomingEvents(sips.data ?? [], assets.data ?? []);
-  const notices = [matured(upcoming), soonSummary(upcoming.filter((item) => item.verb !== "Paid").map((item) => item.date))].filter(
-    Boolean,
-  );
+  const urgent = upcoming.data ? notices(upcoming.data) : [];
 
   return (
     <Page title="Dashboard" actions={<AddTransaction />}>
       <ErrorNote error={error} />
-      {notices.length > 0 && tab === "holdings" && (
+      {urgent.length > 0 && tab === "holdings" && (
         <p className="notice">
-          {notices.join(". ")}.{" "}
+          {urgent.join(". ")}.{" "}
           <button type="button" className="text-button" onClick={() => setTab("upcoming")}>
             See them
           </button>
@@ -69,20 +67,38 @@ export function DashboardPage() {
                       <>
                         <CalendarSync size={16} aria-hidden />
                         Upcoming
-                        {upcoming.length > 0 && <span className="count">{upcoming.length}</span>}
+                        {!!upcoming.data?.total && <span className="count">{upcoming.data.total}</span>}
                       </>
                     ),
                   },
                 ]}
               />
-              {tab === "upcoming" && <Upcoming events={upcoming} />}
-              {tab === "holdings" && !holdings.data!.length && (
-                <Empty title="Your portfolio is empty">
-                  <p>Add a mutual fund, stock, deposit, gold or anything else you own, from any date.</p>
+              {tab === "upcoming" && upcoming.data && <Upcoming events={upcoming.data.items} pager={upcoming.pager} />}
+              {tab === "holdings" && !holdings.data!.held && (
+                <Empty
+                  icon={Wallet}
+                  title="Start with one thing you own"
+                  steps={[
+                    "Press “Add transaction” at the top right and pick a mutual fund, stock, deposit or other asset.",
+                    "Enter the date and the amount. Prices and interest are looked up for you, also for dates years ago.",
+                    "Come back here to see what it is worth, where your money is and how it compares with an index.",
+                  ]}
+                >
+                  <p>Investing every month? Set up a SIP instead, and all its past purchases are added at once.</p>
+                  <Link to="/sips">Go to SIPs</Link>
                 </Empty>
               )}
-              {tab === "holdings" && holdings.data!.length > 0 && (
-                <Overview summary={summary.data!} holdings={holdings.data!} insights={insights} />
+              {tab === "holdings" && holdings.data!.held > 0 && (
+                <Overview
+                  summary={summary.data!}
+                  largest={holdings.data!.items}
+                  insights={insights}
+                  coming={upcoming.data?.items ?? []}
+                  onUpcoming={() => {
+                    setTab("upcoming");
+                    window.scrollTo(0, 0);
+                  }}
+                />
               )}
             </>
           )}
@@ -92,61 +108,122 @@ export function DashboardPage() {
   );
 }
 
-type OverviewProps = { summary: Summary; holdings: Holding[]; insights: UseQueryResult<InsightData> };
+type OverviewProps = {
+  summary: Summary;
+  largest: Holding[];
+  insights: UseQueryResult<InsightData>;
+  coming: UpcomingEvent[];
+  onUpcoming: () => void;
+};
 
-function Overview({ summary, holdings, insights }: OverviewProps) {
-  const [scope, setScope] = useState("");
-  const graph = useRef<HTMLDivElement>(null);
-  const chosen = holdings.find((item) => holdingKey(item) === scope);
-  const kinds = new Set(holdings.filter((item) => item.is_open).map((item) => item.asset_type));
+const FEW = 5;
+
+/** The money first, then what it is in and what comes next. The finer points are folded away with their main result. */
+function Overview({ summary, largest, insights, coming, onUpcoming }: OverviewProps) {
+  const [scope, setScope] = useKept("graph", "");
+  const chosen = largest.find((item) => holdingKey(item) === scope);
+  const kinds = Object.values(summary.by_asset_type).filter((totals) => Number(totals.value) > 0).length;
   return (
     <>
-      <Stats summary={summary} />
-      <div className="split" ref={graph}>
-        <Performance
-          title="Invested and current value"
-          valueName={chosen?.name ?? "Your portfolio"}
-          assetType={chosen?.asset_type}
-          refId={chosen?.ref}
-          picker={
-            <select aria-label="Show on the graph" value={scope} onChange={(event) => setScope(event.target.value)}>
-              <option value="">All holdings</option>
-              {holdings.map((item) => (
-                <option key={holdingKey(item)} value={holdingKey(item)}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          }
-        >
-          {chosen && <Totals totals={chosen} />}
-        </Performance>
-        <Allocation title="Asset allocation" start={kinds.size > 1 ? "asset_type" : "category"} ring />
+      <div className="split">
+        <div className="column">
+          <Performance
+            title={chosen?.name ?? "All your money"}
+            valueName={chosen?.name ?? "Your portfolio"}
+            assetType={chosen?.asset_type}
+            refId={chosen?.ref}
+            picker={
+              <Field label="Show">
+                {(field) => (
+                  <select {...field} value={chosen ? scope : ""} onChange={(event) => setScope(event.target.value)}>
+                    <option value="">All holdings</option>
+                    {largest.map((item) => (
+                      <option key={holdingKey(item)} value={holdingKey(item)}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            }
+          >
+            <Totals totals={chosen ?? summary.total} />
+          </Performance>
+          <section className="card">
+            <div className="section-head">
+              <h2>Largest holdings</h2>
+              <Link to="/portfolio">See all {summary.holding_count}</Link>
+            </div>
+            <Table
+              size="small"
+              rows={largest.slice(0, FEW)}
+              rowKey={holdingKey}
+              columns={[
+                {
+                  label: "Name",
+                  bare: true,
+                  cell: (item) => <HoldingName item={item} />,
+                },
+                { label: "Worth", kind: "number", cell: (item) => rupees(item.value) },
+                {
+                  label: "Gain",
+                  kind: "number",
+                  tone: (item) => tone(item.total_gain),
+                  cell: (item) => (
+                    <>
+                      {signedRupees(item.total_gain)}
+                      <span className={`sub ${tone(item.total_gain)}`}>{percent(item.gain_ratio)}</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </section>
+          <section className="card">
+            <div className="section-head">
+              <h2>Coming up</h2>
+              {coming.length > 0 && (
+                <button type="button" className="text-button" onClick={onUpcoming}>
+                  See all
+                </button>
+              )}
+            </div>
+            {coming.length ? (
+              <ul className="coming">
+                {coming.slice(0, FEW - 1).map((item) => (
+                  <li key={`${item.what}-${item.ref}`}>
+                    <div>
+                      <EventName item={item} />
+                    </div>
+                    <div>
+                      <EventDate item={item} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">Set up a SIP or add a deposit, and its next payments show up here.</p>
+            )}
+          </section>
+        </div>
+        <div className="column">
+          <Allocation title="Where it is" start={kinds > 1 ? "asset_type" : "category"} ring />
+          <HoldingsPie />
+        </div>
       </div>
       <ErrorNote error={insights.error} />
-      {insights.isPending && (
-        <div className="split">
-          <CardSkeleton rows={6} />
-          <CardSkeleton rows={5} />
-        </div>
-      )}
+      {insights.isPending && <CardSkeleton rows={2} />}
       {insights.data && (
-        <div className="split">
-          <Insights data={insights.data} />
-          <Health health={insights.data.health} />
-        </div>
+        <>
+          <Fold card title="How well it is spread" summary={spreadSummary(insights.data)} remember="spread">
+            <Spread data={insights.data} />
+          </Fold>
+          <Fold card title="Health and risk" summary={riskSummary(insights.data)} remember="health">
+            <Health health={insights.data.health} />
+            <Risk data={insights.data} />
+          </Fold>
+        </>
       )}
-      <section className="card">
-        <HoldingsTable
-          holdings={holdings}
-          detailed
-          inspected={scope}
-          onInspect={(item) => {
-            setScope(holdingKey(item));
-            graph.current?.scrollIntoView();
-          }}
-        />
-      </section>
     </>
   );
 }

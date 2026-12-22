@@ -1,8 +1,9 @@
+import { Form } from "./Form";
 import { useState } from "react";
 import { type Asset, assetsApi } from "../api/assets";
 import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Dialog, Field } from "./ui";
 
 /** Matured, or ended early: the day and the money that came back. */
 export function ClosingForm({ asset, onClose }: { asset: Asset; onClose: () => void }) {
@@ -12,12 +13,7 @@ export function ClosingForm({ asset, onClose }: { asset: Asset; onClose: () => v
   const save = useSave<void, void>(() => assetsApi.close(asset.id, { closed_on: date, amount }), onClose, "Asset closed");
   return (
     <Dialog title={`Close ${asset.name}`} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form submit="Close asset" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <div className="field-row">
           <Field label="Closed on">
             {(field) => (
@@ -28,6 +24,7 @@ export function ClosingForm({ asset, onClose }: { asset: Asset; onClose: () => v
             {(field) => (
               <input
                 {...field}
+                placeholder="e.g. 52500"
                 type="number"
                 inputMode="decimal"
                 min="0"
@@ -39,11 +36,7 @@ export function ClosingForm({ asset, onClose }: { asset: Asset; onClose: () => v
             )}
           </Field>
         </div>
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          Close asset
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

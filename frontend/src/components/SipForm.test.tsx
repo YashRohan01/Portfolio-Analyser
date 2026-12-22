@@ -1,8 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
+import type { PlannedDate } from "../api/sips";
 import { fakeApi, show } from "../test/render";
 import { SipForm } from "./SipForm";
+import { Toasts } from "./Toasts";
 
 const FUND = {
   scheme_code: 100,
@@ -13,7 +15,7 @@ const FUND = {
   latest_nav_date: "2024-01-31",
 };
 
-const planned = (sequence: number, date: string) => ({
+const planned = (sequence: number, date: string): PlannedDate => ({
   sequence,
   date,
   selected: true,
@@ -28,31 +30,42 @@ const PREVIEW = {
   frequency: "Every 2 weeks",
   first_nav_date: "2020-01-01",
   warning: null,
-  dates: [planned(0, "2021-01-05"), planned(1, "2021-01-19"), planned(2, "2021-02-02")],
+  total: 3,
+  selected: 3,
+  selected_past: 3,
+  last_date: "2021-02-02",
+  before: null,
+  after: null,
+  items: [planned(0, "2021-01-05"), planned(1, "2021-01-19"), planned(2, "2021-02-02")],
 };
 
 afterEach(() => vi.unstubAllGlobals());
 
 async function reachDates(answers = {}) {
   const sent = fakeApi({
-    "GET /mf/search": [FUND],
+    "GET /mf/search": { total: 1, items: [FUND] },
     "POST /sips/preview": PREVIEW,
     "GET /transactions/nav": { nav: "20", nav_date: "2021-02-08" },
     "POST /sips": { id: 7 },
     ...answers,
   });
   const closed = vi.fn();
-  show(<SipForm onClose={closed} />);
+  show(
+    <>
+      <SipForm onClose={closed} />
+      <Toasts />
+    </>,
+  );
   await userEvent.type(screen.getByLabelText("Fund"), "alpha");
   await userEvent.click(await screen.findByText("Alpha Fund"));
   await userEvent.type(screen.getByLabelText("Amount each time (₹)"), "1000");
   fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2021-01-05" } });
   await userEvent.click(screen.getByLabelText("Recurrence"));
   await userEvent.selectOptions(screen.getByLabelText("Repeat"), "Repeat weekly");
-  fireEvent.change(screen.getByLabelText("Number of weeks"), { target: { value: "2" } });
-  await userEvent.click(screen.getByRole("button", { name: "OK" }));
+  fireEvent.change(screen.getByLabelText("Every how many weeks"), { target: { value: "2" } });
+  await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
   expect(screen.getByLabelText("Recurrence")).toHaveTextContent("Every 2 weeks, forever");
-  await userEvent.click(screen.getByRole("button", { name: "Show purchase dates" }));
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   return { sent, closed };
 }
 
@@ -65,9 +78,9 @@ test("the recurrence offers the weekday of the first purchase, and has no bi-wee
   expect(screen.getByLabelText("on the same day each month")).toBeChecked();
   expect(screen.getByLabelText("on every last Friday")).toBeInTheDocument();
   await userEvent.click(screen.getByLabelText("on every fourth Friday"));
-  await userEvent.selectOptions(screen.getByLabelText("Ends"), "For a number of times");
-  await userEvent.click(screen.getByRole("button", { name: "OK" }));
-  await userEvent.click(screen.getByRole("button", { name: "Show purchase dates" }));
+  await userEvent.selectOptions(screen.getByLabelText("Ends"), "After a number of purchases");
+  await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /sips/preview")?.body).toMatchObject({
       interval_unit: "MONTH",
@@ -83,7 +96,7 @@ test("cancelling the recurrence keeps the old one", async () => {
   show(<SipForm onClose={vi.fn()} />);
   await userEvent.click(screen.getByLabelText("Recurrence"));
   await userEvent.selectOptions(screen.getByLabelText("Repeat"), "Repeat daily");
-  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Set recurrence" })).getByRole("button", { name: "Close" }));
   expect(screen.getByLabelText("Recurrence")).toHaveTextContent("Every month, forever");
 });
 
@@ -105,11 +118,13 @@ test("shows every date, lets each be skipped or moved, and only then creates the
 
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() => expect(closed).toHaveBeenCalled());
-  expect(sent.find((item) => item.call === "POST /sips")?.body.dates).toEqual([
-    { sequence: 0, date: "2021-01-05", selected: true },
-    { sequence: 1, date: "2021-01-19", selected: false },
-    { sequence: 2, date: "2021-02-06", selected: true },
-  ]);
+  expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({
+    added: [],
+    changed: [
+      { sequence: 1, date: "2021-01-19", selected: false },
+      { sequence: 2, date: "2021-02-06", selected: true },
+    ],
+  });
 });
 
 test("amount, price and units of one purchase can be typed", async () => {
@@ -129,17 +144,16 @@ test("amount, price and units of one purchase can be typed", async () => {
 
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() =>
-    expect(sent.find((item) => item.call === "POST /sips")?.body.dates).toEqual([
+    expect(sent.find((item) => item.call === "POST /sips")?.body.changed).toEqual([
       { sequence: 0, date: "2021-01-05", selected: true, amount: "2000", nav: "8" },
       { sequence: 1, date: "2021-01-19", selected: true, units: "99.5" },
-      { sequence: 2, date: "2021-02-02", selected: true },
     ]),
   );
 });
 
 test("several purchases change together", async () => {
   const { sent } = await reachDates();
-  expect(await screen.findByLabelText("New amount for selected")).toBeDisabled();
+  expect(await screen.findByLabelText("New amount (₹)")).toBeDisabled();
   await userEvent.click(screen.getByLabelText("Select 5 Jan 2021"));
   const shift = userEvent.setup();
   await shift.keyboard("{Shift>}");
@@ -147,14 +161,13 @@ test("several purchases change together", async () => {
   await shift.keyboard("{/Shift}");
   expect(screen.getByText("3 selected")).toBeInTheDocument();
   await userEvent.click(screen.getByLabelText("Select 19 Jan 2021"));
-  await userEvent.type(screen.getByLabelText("New amount for selected"), "750{Enter}");
-  await userEvent.type(screen.getByLabelText("New price for selected"), "12.5");
+  await userEvent.type(screen.getByLabelText("New amount (₹)"), "750{Enter}");
+  await userEvent.type(screen.getByLabelText("New price (₹)"), "12.5");
   await userEvent.click(screen.getByRole("button", { name: "Set price" }));
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() =>
-    expect(sent.find((item) => item.call === "POST /sips")?.body.dates).toEqual([
+    expect(sent.find((item) => item.call === "POST /sips")?.body.changed).toEqual([
       { sequence: 0, date: "2021-01-05", selected: true, amount: "750", nav: "12.5" },
-      { sequence: 1, date: "2021-01-19", selected: true },
       { sequence: 2, date: "2021-02-02", selected: true, amount: "750", nav: "12.5" },
     ]),
   );
@@ -164,9 +177,9 @@ test("warns about a repeated date and needs at least one purchase", async () => 
   await reachDates();
   fireEvent.change(await screen.findByLabelText("Date of purchase 3"), { target: { value: "2021-01-19" } });
   expect(screen.getAllByText("Same date twice. Change one of them.")).toHaveLength(2);
-  await userEvent.click(screen.getByLabelText("Select all"));
+  await userEvent.click(screen.getByLabelText("Select all on this page"));
   await userEvent.click(screen.getByRole("button", { name: "Skip" }));
-  expect(screen.getByRole("button", { name: "Create SIP" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Create SIP" })).toHaveAccessibleDescription("Include at least one purchase");
 });
 
 test("a refused SIP keeps the edited dates on screen", async () => {
@@ -178,4 +191,56 @@ test("a refused SIP keeps the edited dates on screen", async () => {
   expect(await screen.findByText("Two purchases share a date")).toBeInTheDocument();
   expect(screen.getByText("2 of 3 purchases included.")).toBeInTheDocument();
   expect(closed).not.toHaveBeenCalled();
+});
+
+async function openGap(name: string, date: string) {
+  await userEvent.click(await screen.findByRole("button", { name }));
+  const dialog = screen.getByRole("dialog", { name: "Add a purchase" });
+  fireEvent.change(within(dialog).getByLabelText("Date"), { target: { value: date } });
+  return dialog;
+}
+
+test("a purchase can be put between two others, which stay as they are", async () => {
+  const { sent } = await reachDates();
+  const dialog = await openGap("Add a purchase after 5 Jan 2021", "2021-01-12");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Add purchase" }));
+  expect(screen.queryByRole("dialog", { name: "Add a purchase" })).not.toBeInTheDocument();
+  expect(screen.getByText("4 of 4 purchases included.")).toBeInTheDocument();
+  const dates = screen.getAllByLabelText(/^Date of purchase/).map((box) => (box as HTMLInputElement).value);
+  expect(dates).toEqual(["2021-01-05", "2021-01-12", "2021-01-19", "2021-02-02"]);
+  await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({ changed: [], added: [{ date: "2021-01-12" }] }),
+  );
+});
+
+test("a date outside the gap is refused, unless it is older or newer than all", async () => {
+  await reachDates();
+  const dialog = await openGap("Add a purchase after 5 Jan 2021", "2021-01-25");
+  fireEvent.blur(within(dialog).getByLabelText("Date"));
+  expect(within(dialog).getByText(/belongs further along the list/)).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Add purchase" })).toHaveAttribute("aria-disabled", "true");
+
+  fireEvent.change(within(dialog).getByLabelText("Date"), { target: { value: "2020-12-01" } });
+  expect(within(dialog).getByText(/older than every other purchase/)).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Add as the first purchase" }));
+  expect((screen.getAllByLabelText(/^Date of purchase/)[0] as HTMLInputElement).value).toBe("2020-12-01");
+});
+
+test("the newest purchase is only put at the end after a question", async () => {
+  await reachDates();
+  const dialog = await openGap("Add a purchase after 5 Jan 2021", "2021-03-01");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Add purchase" }));
+  expect(screen.getByText("3 of 3 purchases included.")).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: "Add at the end" }));
+  expect(await screen.findByText("4 of 4 purchases included.")).toBeInTheDocument();
+  expect((screen.getAllByLabelText(/^Date of purchase/).at(-1) as HTMLInputElement).value).toBe("2021-03-01");
+});
+
+test("an added purchase can be removed again", async () => {
+  await reachDates();
+  const dialog = await openGap("Add a purchase after 5 Jan 2021", "2021-01-12");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Add purchase" }));
+  await userEvent.click(screen.getByRole("button", { name: "Remove 12 Jan 2021" }));
+  expect(screen.getByText("3 of 3 purchases included.")).toBeInTheDocument();
 });

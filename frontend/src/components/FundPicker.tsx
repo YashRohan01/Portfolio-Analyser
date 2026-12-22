@@ -22,6 +22,7 @@ export function FundPicker({ value, onChange }: Props) {
   const funds = useQuery({
     queryKey: ["funds", query],
     queryFn: () => fundsApi.search(query),
+    select: (page) => page.items,
     enabled,
     placeholderData: keepPreviousData, // the list stays until the new one is there
     staleTime: 600_000,
@@ -29,8 +30,10 @@ export function FundPicker({ value, onChange }: Props) {
   const options = enabled || (!value && text.trim().length > 1) ? funds.data : undefined;
   return (
     <Combobox
+      missing={value ? undefined : "Search for the fund and pick it from the list."}
       label="Fund"
-      hint={(value && details(value)) || "Type any words from the name, such as “parag flexi direct”"}
+      example="e.g. parag flexi direct"
+      hint={(value && details(value)) || "Type any words from its name"}
       text={value ? (value.scheme_name ?? "") : text}
       onText={(next) => {
         setText(next);

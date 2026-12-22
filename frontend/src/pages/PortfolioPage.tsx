@@ -1,3 +1,5 @@
+import { AddTransaction } from "../components/AddTransaction";
+import { Wallet } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { portfolioApi } from "../api/portfolio";
 import { Allocation } from "../components/Allocation";
@@ -9,27 +11,32 @@ import { Handoff, PageSkeleton } from "../components/Skeleton";
 import { Empty, ErrorNote } from "../components/ui";
 
 export function PortfolioPage() {
-  const holdings = useQuery({ queryKey: ["holdings"], queryFn: () => portfolioApi.holdings() });
+  const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
+  const any = Object.keys(summary.data?.by_asset_type ?? {}).length > 0;
   const insights = useQuery({ queryKey: ["insights"], queryFn: portfolioApi.insights });
   return (
     <Page title="My portfolio">
-      <ErrorNote error={holdings.error} />
-      {!holdings.error && (
-        <Handoff ready={!!holdings.data} what="your portfolio" skeleton={<PageSkeleton />}>
+      <ErrorNote error={summary.error} />
+      {!summary.error && (
+        <Handoff ready={!!summary.data} what="your portfolio" skeleton={<PageSkeleton />}>
           {() => (
             <>
-              {holdings.data?.length === 0 && (
-                <Empty title="Your portfolio is empty">
-                  <p>Add a transaction from the dashboard, or set up a SIP.</p>
+              {!any && (
+                <Empty icon={Wallet} title="Everything you own will be listed here" action={<AddTransaction />}>
+                  <p>
+                    Each fund, stock, deposit and other asset gets a line with what you paid, what it is worth now and its yearly return.
+                  </p>
                 </Empty>
               )}
-              {!!holdings.data?.length && (
+              {any && (
                 <>
                   <section className="card">
-                    <HoldingsTable holdings={holdings.data} detailed />
+                    <HoldingsTable detailed />
                   </section>
-                  <HoldingLines title="Value of each holding" />
-                  <Allocation />
+                  <div className="split">
+                    <HoldingLines title="Value of each holding" />
+                    <Allocation />
+                  </div>
                   {insights.data && <InsideFunds data={insights.data} />}
                 </>
               )}

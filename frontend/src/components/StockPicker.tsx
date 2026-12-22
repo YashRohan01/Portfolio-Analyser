@@ -22,7 +22,9 @@ export function StockPicker({ value, onChange }: Props) {
   const options = !value && text.trim().length > 1 ? stocks.data : undefined;
   return (
     <Combobox
+      missing={value ? undefined : "Search for the stock or ETF and pick it from the list."}
       label="Stock or ETF"
+      example="e.g. Infosys or INFY"
       hint={value ? value.symbol : "Type a company name or its NSE or BSE symbol"}
       text={value ? value.name : text}
       onText={(next) => {

@@ -1,10 +1,11 @@
+import { Form } from "../components/Form";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { authApi } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { Page } from "../components/Layout";
 import { toast } from "../lib/toasts";
-import { Button, ErrorNote, Field } from "../components/ui";
+import { Field } from "../components/ui";
 
 export function AccountPage() {
   const { user, startSession } = useAuth();
@@ -36,18 +37,13 @@ export function AccountPage() {
       </section>
       <section className="card">
         <h2>{user.has_password ? "Change password" : "Set a password"}</h2>
-        <form
-          className="narrow"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change.mutate();
-          }}
-        >
+        <Form className="narrow" submit="Save password" onSubmit={() => change.mutate()} busy={change.isPending} error={change.error}>
           {user.has_password && (
             <Field label="Current password">
               {(field) => (
                 <input
                   {...field}
+                  placeholder="The one you use now"
                   type="password"
                   autoComplete="current-password"
                   required
@@ -57,10 +53,11 @@ export function AccountPage() {
               )}
             </Field>
           )}
-          <Field label="New password" hint="At least 8 characters. Your other devices will be logged out.">
+          <Field label="New password" hint="Your other devices will be logged out.">
             {(field) => (
               <input
                 {...field}
+                placeholder="At least 8 characters"
                 type="password"
                 autoComplete="new-password"
                 minLength={8}
@@ -70,12 +67,7 @@ export function AccountPage() {
               />
             )}
           </Field>
-          <ErrorNote error={change.error} />
-          {change.isSuccess && <p role="status">Password saved.</p>}
-          <Button type="submit" kind="primary" disabled={change.isPending}>
-            Save password
-          </Button>
-        </form>
+        </Form>
       </section>
     </Page>
   );

@@ -1,35 +1,34 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ChartCandlestick } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { type StockTransaction, stocksApi } from "../api/stocks";
 import { holdingLink, STOCK } from "../lib/assets";
 import { longDate, price, rupeesExact, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
-import { Pager } from "./Pager";
+import { usePages } from "./Pager";
 import { RowActions } from "./RowActions";
 import { StockForm } from "./StockForm";
 import { Table } from "./Table";
 import { Empty, ErrorNote, Loading } from "./ui";
 
-const PAGE = 50;
-
 /** Trades exactly as they were entered, of one stock or of all. */
 export function StockTransactions({ symbol }: { symbol?: string }) {
-  const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<StockTransaction | null>(null);
   const remove = useSave(stocksApi.remove, undefined, "Transaction deleted");
-  const page = useQuery({
-    queryKey: ["stock-transactions", symbol, offset],
-    queryFn: () => stocksApi.transactions({ symbol, limit: PAGE, offset }),
-    placeholderData: keepPreviousData,
-  });
+  const page = usePages(["stock-transactions", symbol], (filter) => stocksApi.transactions({ symbol, ...filter }));
   if (page.error) return <ErrorNote error={page.error} />;
   if (!page.data) return <Loading what="trades" />;
   if (!page.data.total) {
     return (
-      <Empty title="No stocks or ETFs yet">
-        <p>Add each buy and sell from your contract notes. Splits, bonuses and dividends are filled in for you.</p>
-      </Empty>
+      <Empty
+        icon={ChartCandlestick}
+        title="Every share and ETF you buy or sell is listed here"
+        steps={[
+          "Open the contract notes from your broker.",
+          "Press “Add transaction” and enter the date, the number of shares and the price of each trade.",
+          "Splits, bonuses and dividends since then are filled in for you.",
+        ]}
+      />
     );
   }
   return (
@@ -81,7 +80,7 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
           },
         ]}
       />
-      <Pager offset={offset} size={PAGE} total={page.data.total} onChange={setOffset} />
+      {page.pager}
       {editing && <StockForm existing={editing} onClose={() => setEditing(null)} />}
     </section>
   );

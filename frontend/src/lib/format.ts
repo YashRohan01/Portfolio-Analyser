@@ -29,6 +29,13 @@ export const percent = (value: Num) =>
 
 export const share = (value: Num) => format(value, { style: "percent", maximumFractionDigits: 1 });
 
+/** Ratios such as beta. */
+export const decimal = (value: Num) => format(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Sizes of funds and companies, given in crore. */
+export const crore = (value: Num) =>
+  format(value, { style: "currency", currency: "INR", maximumFractionDigits: 0 }) + (toNumber(value) === null ? "" : " Cr");
+
 /** Short axis labels: 45K, 1.2L, 3.4Cr. */
 export function compactRupees(value: number): string {
   const size = Math.abs(value);
@@ -54,6 +61,12 @@ export function today(): string {
   const now = new Date();
   const pad = (part: number) => String(part).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export function dayAfter(iso: string): string {
+  const day = new Date(`${iso}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
 }
 
 export function duration(days: number): string {

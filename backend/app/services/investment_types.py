@@ -40,6 +40,47 @@ class Field:
     options: Options = ()
     default: str | None = None
 
+    @property
+    def example(self) -> str | None:
+        """Shown inside the empty field."""
+        text = EXAMPLES.get(self.label) or EXAMPLES.get(self.name) or EXAMPLES.get(self.kind)
+        return text and f"e.g. {text}"
+
+
+# By label, by name or by kind of answer, whichever is found first
+EXAMPLES = {
+    "Bank": "HDFC Bank",
+    "Bank or post office": "State Bank of India",
+    "Post office or bank": "Post office, Andheri",
+    "Issuer": "NABARD",
+    "Bought from": "Tanishq",
+    "Bought through": "ICICI Bank",
+    "Employer": "Infosys",
+    "Department": "Ministry of Railways",
+    "Pension fund manager": "SBI Pension Funds",
+    "City or address": "Baner, Pune",
+    "Insurer": "LIC",
+    "Borrower": "Rahul Verma",
+    "Platform": "Faircent",
+    "Company": "Acme Private Limited",
+    "Manager": "Motilal Oswal",
+    "Fund house": "Edelweiss",
+    "name": "Holiday savings",
+    "notes": "Papers are in the blue folder",
+    "nominee": "Priya Sharma",
+    "reference": "4821",
+    "uan": "7306",
+    "child": "Anaya Sharma",
+    "isin": "INE261F08DK7",
+    "credit_rating": "AAA",
+    "series": "2023-24 Series IV",
+    "area": "1100",
+    "money": "50000",
+    "price": "6500",
+    "quantity": "10",
+    "percent": "7.1",
+}
+
 
 @dataclass(frozen=True)
 class InvestmentType:
@@ -62,6 +103,7 @@ class InvestmentType:
     labels: tuple[str, ...] = ()  # kinds of contribution
     multiple: Decimal | None = None
     pays_back_face: bool = False
+    by_days: bool = False  # interest for the actual days of every quarter, see bank_deposits.py
     world: str | None = None  # Yahoo's symbol for the world price in dollars
 
 
@@ -112,6 +154,13 @@ RENEWS = _choice("auto_renewal", "Renews on its own", YES_NO)
 PENALTY = Field("penalty", "Penalty for closing early (%)", "percent")
 TAX_CUT = _choice("tds", "Is TDS deducted?", YES_NO)
 
+# Worked out for the user, who can put in what the receipt says instead
+RECEIPT = (
+    Field("current_amount", "Amount so far (₹)", "money"),
+    Field("current_on", "Amount so far is of", "past_date"),
+    Field("maturity_amount", "Maturity amount (₹)", "money"),
+)
+
 # An account that already has money in it
 BALANCE = Field("balance", "Balance so far (₹)", "money", hint="From your passbook. Leave empty for a new account")
 BALANCE_ON = Field("balance_on", "Balance as on", "past_date", hint="Counted as money invested on this date")
@@ -147,12 +196,14 @@ def _bank_deposit(key: str, name: str, about: str, *more: Field, group: str = "B
             RATE,
             _choice("compounding", "Interest is compounded", COMPOUNDING),
             _choice("payout", "Interest is paid", PAYOUT),
+            *RECEIPT,
             *more,
             NICKNAME,
             NUMBER,
             NOMINEE,
             NOTES,
         ),
+        by_days=True,
         **values,
     )
 
@@ -332,6 +383,7 @@ _ALL = (
             MATURES,
             RATE,
             _choice("compounding", "Interest is compounded", COMPOUNDING),
+            *RECEIPT,
             SENIOR,
             PENALTY,
             TAX_CUT,
@@ -340,6 +392,7 @@ _ALL = (
             NOMINEE,
             NOTES,
         ),
+        by_days=True,
     ),
     _bank_deposit(
         "CORPORATE_FD",

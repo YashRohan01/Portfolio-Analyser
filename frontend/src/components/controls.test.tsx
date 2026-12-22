@@ -146,10 +146,13 @@ const fund = (code: number, name: string, extra = {}) => ({
 
 test("the fund list waits for a pause in typing, tells plans apart and opens with its button", async () => {
   const sent = fakeApi({
-    "GET /mf/search": [
-      fund(1, "Motilal Oswal Midcap Fund - Direct Plan - Growth", { plan_is_worked_out: true }),
-      fund(2, "Motilal Oswal Midcap Fund - Regular Plan - Growth"),
-    ],
+    "GET /mf/search": {
+      total: 2,
+      items: [
+        fund(1, "Motilal Oswal Midcap Fund - Direct Plan - Growth", { plan_is_worked_out: true }),
+        fund(2, "Motilal Oswal Midcap Fund - Regular Plan - Growth"),
+      ],
+    },
   });
   const picked = vi.fn();
   function Holder() {

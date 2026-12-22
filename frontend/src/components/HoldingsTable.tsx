@@ -1,45 +1,48 @@
-import { ArrowDown, ArrowUp, TrendingUp } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { Holding } from "../api/portfolio";
+import { type AssetType, type Holding, type HoldingSort, portfolioApi } from "../api/portfolio";
 import { ASSET_NAMES, holdingLink } from "../lib/assets";
-import { longDate, percent, price, rupees, share, signedRupees, tone, units } from "../lib/format";
+import { decimal, longDate, percent, price, rupees, share, signedRupees, tone, units } from "../lib/format";
+import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
+import { WithLogo } from "./Logo";
+import { usePages } from "./Pager";
+import { Bone } from "./Skeleton";
 import { type Column, Table } from "./Table";
-import { Button } from "./ui";
+import { Button, ErrorNote, Field } from "./ui";
 
-type SortKey = "name" | "invested" | "value" | "total_gain" | "yearly_return" | "share";
 type Props = {
-  holdings: Holding[];
+  /** Only one kind of investment. */
+  assetType?: AssetType;
   /** Adds units, latest price and yearly return. */
   detailed?: boolean;
-  /** Shows a button that puts the holding on the graph. */
-  onInspect?: (holding: Holding) => void;
-  inspected?: string | null;
 };
 
 export const holdingKey = (item: Pick<Holding, "asset_type" | "ref">) => `${item.asset_type}:${item.ref}`;
-const groupOf = (item: Holding) => (item.category ?? ASSET_NAMES[item.asset_type] ?? item.asset_type).replace(/^.*? Scheme - /, "");
 
-export function sortHoldings(holdings: Holding[], key: SortKey, up: boolean): Holding[] {
-  const order = (a: Holding, b: Holding) =>
-    key === "name" ? a.name.localeCompare(b.name) : Number(a[key] ?? -Infinity) - Number(b[key] ?? -Infinity);
-  return [...holdings].sort((a, b) => (up ? order(a, b) : order(b, a)));
+/** The name with a link to its page, and below it what kind of thing it is. */
+export function HoldingName({ item }: { item: Holding }) {
+  const link = holdingLink(item.asset_type, item.ref);
+  return (
+    <WithLogo name={item.issuer ?? item.name}>
+      {link ? <Link to={link}>{item.name}</Link> : item.name}
+      <span className="sub">
+        {item.category ?? ASSET_NAMES[item.asset_type] ?? item.asset_type}
+        {!item.is_open && ", fully sold"}
+      </span>
+    </WithLogo>
+  );
 }
 
-export function HoldingsTable({ holdings, detailed, onInspect, inspected }: Props) {
-  const [text, setText] = useState("");
-  const [group, setGroup] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: "value", up: false });
+export function HoldingsTable({ assetType, detailed }: Props) {
+  const [text, setText] = useKept("filter", "");
+  const [category, setCategory] = useKept("category", "");
+  const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>("sort", { key: "value", up: false });
+  const filter = { asset_type: assetType, q: useDebounced(text.trim()), category, sort: sort.key, ascending: sort.up };
+  const holdings = usePages(["holdings", filter], (page) => portfolioApi.holdings({ ...filter, ...page }));
+  const { total = 0, held = 0, categories = [], items = [] } = holdings.data ?? {};
 
-  const groups = [...new Set(holdings.map(groupOf))].sort();
-  const words = useDebounced(text, 250).toLowerCase().split(/\s+/).filter(Boolean);
-  const matching = holdings.filter(
-    (item) => (!group || groupOf(item) === group) && words.every((word) => item.name.toLowerCase().includes(word)),
-  );
-  const shown = sortHoldings(matching, sort.key, sort.up);
-
-  const sortable = (key: SortKey, label: string): Pick<Column<Holding>, "label" | "head" | "sorted"> => {
+  const sortable = (key: HoldingSort, label: string): Pick<Column<Holding>, "label" | "head" | "sorted"> => {
     const active = sort.key === key;
     const Arrow = sort.up ? ArrowUp : ArrowDown;
     return {
@@ -60,48 +63,37 @@ export function HoldingsTable({ holdings, detailed, onInspect, inspected }: Prop
         <div>
           <h2>Holdings</h2>
           <span className="hint">
-            {shown.length === holdings.length ? holdings.length : `${shown.length} of ${holdings.length}`}{" "}
-            {holdings.length === 1 ? "investment" : "investments"}
+            {total === held ? held : `${total} of ${held}`} {held === 1 ? "investment" : "investments"}
           </span>
         </div>
         <div className="toolbar">
-          <input
-            type="search"
-            aria-label="Filter by name"
-            placeholder="Filter by name"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-          {groups.length > 1 && (
-            <select aria-label="Category" value={group} onChange={(event) => setGroup(event.target.value)}>
-              <option value="">All categories</option>
-              {groups.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
+          <Field label="Filter by name">
+            {(field) => (
+              <input {...field} placeholder="e.g. flexi cap" type="search" value={text} onChange={(event) => setText(event.target.value)} />
+            )}
+          </Field>
+          {categories.length > 1 && (
+            <Field label="Category">
+              {(field) => (
+                <select {...field} value={category} onChange={(event) => setCategory(event.target.value)}>
+                  <option value="">All categories</option>
+                  {categories.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              )}
+            </Field>
           )}
         </div>
       </div>
       <Table
         size={detailed ? "large" : "medium"}
-        rows={shown}
+        rows={items}
         rowKey={holdingKey}
-        rowClass={(item) => (inspected === holdingKey(item) ? "chosen" : "")}
         columns={[
           {
             ...sortable("name", "Name"),
-            cell: (item) => {
-              const link = holdingLink(item.asset_type, item.ref);
-              return (
-                <>
-                  {link ? <Link to={link}>{item.name}</Link> : item.name}
-                  <span className="sub">
-                    {groupOf(item)}
-                    {!item.is_open && ", fully sold"}
-                  </span>
-                </>
-              );
-            },
+            cell: (item) => <HoldingName item={item} />,
             bare: true,
           },
           detailed && { label: "Units", cell: (item) => units(item.units), kind: "code" },
@@ -109,7 +101,7 @@ export function HoldingsTable({ holdings, detailed, onInspect, inspected }: Prop
             label: "Latest price",
             cell: (item) => (
               <>
-                {price(item.price)}
+                {item.asset_type === "MUTUAL_FUND" ? price(item.price) : decimal(item.price)}
                 <span className="sub">{item.price_date && longDate(item.price_date)}</span>
               </>
             ),
@@ -130,19 +122,29 @@ export function HoldingsTable({ holdings, detailed, onInspect, inspected }: Prop
           },
           detailed && { ...sortable("yearly_return", "Yearly"), cell: (item) => percent(item.yearly_return), kind: "number" },
           { ...sortable("share", "Share"), cell: (item) => share(item.share), kind: "number" },
-          onInspect && {
-            label: "Graph",
-            kind: "actions",
-            cell: (item) => (
-              <Button kind="quiet" onClick={() => onInspect(item)} aria-label={`Show ${item.name} on the graph`}>
-                <TrendingUp size={14} aria-hidden />
-                Graph
-              </Button>
-            ),
-          },
         ]}
       />
-      {!shown.length && <p className="hint">Nothing matches that filter.</p>}
+      {holdings.data && !total && (
+        <div className="stack">
+          <p>
+            None of your {held} investments matches {text.trim() ? `“${text.trim()}”` : "this"}
+            {category && ` in ${category}`}. Try fewer letters or another category.
+          </p>
+          <div>
+            <Button
+              onClick={() => {
+                setText("");
+                setCategory("");
+              }}
+            >
+              Clear the filter
+            </Button>
+          </div>
+        </div>
+      )}
+      <ErrorNote error={holdings.error} />
+      {holdings.isPending && <Bone height={16} />}
+      {holdings.pager}
     </>
   );
 }

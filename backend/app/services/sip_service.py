@@ -13,17 +13,20 @@ from app.calculations.price_series import PriceSeries
 from app.calculations.schedule import describe, occurrence, occurrences
 from app.core.errors import Conflict, InvalidRequest, NotFound, SourceUnavailable
 from app.models import SIPS, Mutual_Funds, SipInstallments, Transactions
+from app.schemas.pages import PageRequest, cut
 from app.schemas.sips import (
     LATEST,
+    AddedDate,
     InstallmentChange,
     InstallmentOut,
+    InstallmentPage,
     InstallmentsChange,
     InstallmentValues,
     PlannedDate,
     SipChange,
     SipCreate,
-    SipDetail,
     SipOut,
+    SipPage,
     SipPlan,
     SipPreview,
 )
@@ -65,8 +68,27 @@ def _is_skipped_by_default(day: date, unit: str) -> bool:
     return unit == "DAY" and day.weekday() >= 5
 
 
-def preview(db: Session, plan: SipPlan) -> SipPreview:
-    """The full list of purchase dates, for the user to pick from and change."""
+def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
+    """The purchase dates, for the user to pick from and change."""
+    dates, prices, warning = _plan_dates(db, plan)
+    page = cut(dates, paging)
+    chosen = [item for item in dates if item.selected]
+    return SipPreview(
+        total=page.total,
+        items=page.items,
+        frequency=describe(plan.interval_count, plan.interval_unit, plan.start_date, plan.repeat_on),
+        selected=len(chosen),
+        selected_past=sum(item.is_past for item in chosen),
+        last_date=dates[-1].date,
+        before=dates[paging.offset - 1].date if 0 < paging.offset <= len(dates) else None,
+        after=dates[end].date if (end := paging.offset + paging.limit) < len(dates) else None,
+        first_nav_date=prices.first_date,
+        warning=warning,
+    )
+
+
+def _plan_dates(db: Session, plan: SipPlan) -> tuple[list[PlannedDate], PriceSeries, str | None]:
+    """The whole schedule, the fund's NAVs and what the user should know about them."""
     fund_service.get(db, plan.scheme_code)
     last = _last_date(plan)
     shortest = plan.interval_count * {"DAY": 1, "WEEK": 7, "MONTH": 28, "YEAR": 365}[plan.interval_unit]
@@ -82,12 +104,7 @@ def preview(db: Session, plan: SipPlan) -> SipPreview:
         prices = nav_service.history(plan.scheme_code, until=latest_past)
     except SourceUnavailable as exc:
         prices, warning = PriceSeries([]), f"{exc.message} Past purchases will be added once it is back."
-    return SipPreview(
-        frequency=describe(plan.interval_count, plan.interval_unit, plan.start_date, plan.repeat_on),
-        dates=[_planned_date(plan, prices, index, day) for index, day in planned],
-        first_nav_date=prices.first_date,
-        warning=warning,
-    )
+    return [_planned_date(plan, prices, index, day) for index, day in planned], prices, warning
 
 
 def _planned_date(plan: SipPlan, prices: PriceSeries, index: int, day: date) -> PlannedDate:
@@ -112,11 +129,45 @@ def _planned_date(plan: SipPlan, prices: PriceSeries, index: int, day: date) -> 
 # ---------- Creating and posting ----------
 
 
-def create(db: Session, user_id: int, details: SipCreate) -> SipDetail:
-    fund_service.get(db, details.scheme_code)
-    _refuse_dates_before_first_nav(
-        details.scheme_code, [item.date for item in details.dates if item.selected and item.nav is None]
+def _installments_of(db: Session, details: SipCreate) -> list[SipInstallments]:
+    """The schedule with the user's changes, and the purchases they put in between."""
+    planned, _, _ = _plan_dates(db, details)
+    changes = {item.sequence: item for item in details.changed}
+    if changes.keys() - {item.sequence for item in planned}:
+        raise InvalidRequest("The plan has changed since the dates were shown. Go back and look at them again.")
+    rows = [(item.sequence, changes.get(item.sequence, item)) for item in planned]
+    # Numbers below zero never get in the way of the schedule, which counts up
+    rows += [(-place, item) for place, item in enumerate(details.added, start=1)]
+    return [_installment_from(details, sequence, item) for sequence, item in rows]
+
+
+def _installment_from(details: SipCreate, sequence: int, item: PlannedDate | AddedDate) -> SipInstallments:
+    row = SipInstallments(
+        sequence=sequence,
+        purchase_date=item.date,
+        status="SCHEDULED" if getattr(item, "selected", True) else "SKIPPED",
     )
+    if isinstance(item, AddedDate):
+        row.amount = item.amount if item.amount != details.amount else None
+        row.custom_nav, row.custom_units = item.nav, item.units
+    return row
+
+
+def _check_dates(scheme_code: int, items: list[SipInstallments]) -> None:
+    seen: set[date] = set()
+    for item in items:
+        if item.purchase_date in seen:
+            raise InvalidRequest(f"{item.purchase_date:%d %b %Y} is in the list twice")
+        seen.add(item.purchase_date)
+    chosen = [item for item in items if item.status == "SCHEDULED"]
+    if not chosen:
+        raise InvalidRequest("Select at least one date")
+    _refuse_dates_before_first_nav(scheme_code, [item.purchase_date for item in chosen if item.custom_nav is None])
+
+
+def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
+    items = _installments_of(db, details)
+    _check_dates(details.scheme_code, items)
     open_ended = details.end_date is None and details.installment_count is None
     sip = SIPS(
         user_id=user_id,
@@ -133,18 +184,9 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipDetail:
     )
     db.add(sip)
     db.flush()
-    db.add_all(
-        SipInstallments(
-            sip_id=sip.id,
-            sequence=item.sequence,
-            purchase_date=item.date,
-            amount=item.amount if item.amount != details.amount else None,
-            custom_nav=item.nav,
-            custom_units=item.units,
-            status="SCHEDULED" if item.selected else "SKIPPED",
-        )
-        for item in details.dates
-    )
+    for item in items:
+        item.sip_id = sip.id
+    db.add_all(items)
     db.flush()
     _post_due(db, sip)
     db.commit()
@@ -225,7 +267,7 @@ def _extend(db: Session, sip: SIPS) -> None:
     rows = db.execute(
         select(SipInstallments.sequence, SipInstallments.purchase_date).where(SipInstallments.sip_id == sip.id)
     ).all()
-    next_index = max((row.sequence for row in rows), default=-1) + 1
+    next_index = max((row.sequence for row in rows if row.sequence >= 0), default=-1) + 1
     taken = {row.purchase_date for row in rows}
     for index, day in occurrences(
         sip.start_date, sip.interval_count, sip.interval_unit, until, next_index, sip.repeat_on
@@ -284,8 +326,21 @@ def positions(db: Session, user_id: int, sip_id: int | None = None) -> list[Posi
 
 
 def list_all(db: Session, user_id: int) -> list[SipOut]:
+    """Every SIP, the newest first."""
     sips = db.scalars(select(SIPS).where(SIPS.user_id == user_id).order_by(SIPS.id.desc())).all()
-    by_ref = {position.ref: position for position in positions(db, user_id)}
+    return _summaries(db, sips, positions(db, user_id))
+
+
+def list_page(db: Session, user_id: int, paging: PageRequest) -> SipPage:
+    page = cut(list_all(db, user_id), paging)
+    any_bought = db.scalar(
+        select(Transactions.id).where(Transactions.user_id == user_id, Transactions.sip_id.is_not(None)).limit(1)
+    )
+    return SipPage(total=page.total, items=page.items, any_bought=any_bought is not None)
+
+
+def _summaries(db: Session, sips: Sequence[SIPS], held: list[Position]) -> list[SipOut]:
+    by_ref = {position.ref: position for position in held}
     counts: dict[int, dict[str, int]] = defaultdict(dict)
     next_dates: dict[int, date] = {}
     rows = db.execute(
@@ -331,23 +386,34 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
     }
 
 
-def get(db: Session, user_id: int, sip_id: int) -> SipDetail:
+def get(db: Session, user_id: int, sip_id: int) -> SipOut:
+    [result] = _summaries(db, [_find(db, user_id, sip_id)], positions(db, user_id, sip_id))
+    return result
+
+
+def installments(db: Session, user_id: int, sip_id: int, upcoming: bool, paging: PageRequest) -> InstallmentPage:
+    """Purchases after today, nearest first, or those up to today, newest first."""
     sip = _find(db, user_id, sip_id)
+    day = SipInstallments.purchase_date
+    mine = SipInstallments.sip_id == sip_id
+    wanted = (mine, day > today() if upcoming else day <= today())
     rows = db.execute(
         select(SipInstallments, Transactions)
         .outerjoin(Transactions, Transactions.id == SipInstallments.transaction_id)
-        .where(SipInstallments.sip_id == sip_id)
-        .order_by(SipInstallments.purchase_date)
+        .where(*wanted)
+        .order_by(day if upcoming else day.desc())
+        .limit(paging.limit)
+        .offset(paging.offset)
     ).all()
-    counts: dict[str, int] = defaultdict(int)
-    for item, _ in rows:
-        counts[item.status] += 1
-    upcoming = (item.purchase_date for item, _ in rows if item.status == "SCHEDULED" and item.purchase_date > today())
-    next_date = next(upcoming, None)
-    held = next(iter(positions(db, user_id, sip_id)), None)
-    return SipDetail(
-        **_summary(db, sip, counts, next_date, held),
-        installments=[_installment(sip, item, txn) for item, txn in rows],
+    first, last = db.execute(select(func.min(day), func.max(day)).where(mine)).one()
+    shown = [item.purchase_date for item, _ in rows]
+    return InstallmentPage(
+        total=db.scalar(select(func.count(SipInstallments.id)).where(*wanted)),
+        items=[_installment(sip, item, txn) for item, txn in rows],
+        before=db.scalar(select(func.max(day)).where(mine, day < min(shown))) if shown else None,
+        after=db.scalar(select(func.min(day)).where(mine, day > max(shown))) if shown else None,
+        first=first,
+        last=last,
     )
 
 
@@ -371,7 +437,7 @@ def _installment(sip: SIPS, item: SipInstallments, txn: Transactions | None) -> 
 # ---------- Changing ----------
 
 
-def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipDetail:
+def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut:
     """A new amount applies from the next purchase on. Past purchases keep theirs."""
     lock_user(db, user_id)
     sip = _find(db, user_id, sip_id)
@@ -418,7 +484,7 @@ def _change_status(db: Session, sip: SIPS, status: str) -> None:
 
 def change_installment(
     db: Session, user_id: int, sip_id: int, installment_id: int, details: InstallmentChange
-) -> SipDetail:
+) -> SipOut:
     """Move, re-price, skip or bring back one purchase."""
     lock_user(db, user_id)
     sip = _find(db, user_id, sip_id)
@@ -426,18 +492,47 @@ def change_installment(
     if details.date is not None and details.date != item.purchase_date:
         if (details.nav if "nav" in details.model_fields_set else item.custom_nav) is None:
             _refuse_dates_before_first_nav(sip.scheme_code, [details.date])
-        clash = select(SipInstallments.id).where(
-            SipInstallments.sip_id == sip_id, SipInstallments.purchase_date == details.date
-        )
-        if db.scalar(clash) is not None:
-            raise Conflict(f"This SIP already has a purchase on {details.date:%d %b %Y}")
+        _refuse_taken(db, sip_id, details.date)
         _refuse_if_stopped(sip, item, details)
         item.purchase_date = details.date
     _apply(db, sip, [item], details)
     return get(db, user_id, sip_id)
 
 
-def change_installments(db: Session, user_id: int, sip_id: int, details: InstallmentsChange) -> SipDetail:
+def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) -> SipOut:
+    """Put a purchase between the others. They all stay as they are."""
+    lock_user(db, user_id)
+    sip = _find(db, user_id, sip_id)
+    if sip.status == "STOPPED" and details.date > today():
+        raise Conflict("This SIP was stopped, so it can't buy anything later")
+    if details.nav is None:
+        _refuse_dates_before_first_nav(sip.scheme_code, [details.date])
+    _refuse_taken(db, sip_id, details.date)
+    lowest = db.scalar(select(func.min(SipInstallments.sequence)).where(SipInstallments.sip_id == sip_id))
+    item = SipInstallments(
+        sip_id=sip_id,
+        sequence=min(lowest or 0, 0) - 1,
+        purchase_date=details.date,
+        amount=details.amount if details.amount != sip.amount else None,
+        custom_nav=details.nav,
+        custom_units=details.units,
+        status="SCHEDULED",
+    )
+    db.add(item)
+    db.flush()
+    if details.date <= today():
+        _post(db, sip, [item])
+    db.commit()
+    return get(db, user_id, sip_id)
+
+
+def _refuse_taken(db: Session, sip_id: int, day: date) -> None:
+    clash = select(SipInstallments.id).where(SipInstallments.sip_id == sip_id, SipInstallments.purchase_date == day)
+    if db.scalar(clash) is not None:
+        raise Conflict(f"This SIP already has a purchase on {day:%d %b %Y}")
+
+
+def change_installments(db: Session, user_id: int, sip_id: int, details: InstallmentsChange) -> SipOut:
     """The same new amount, price or status for many purchases. Either all of them change or none."""
     lock_user(db, user_id)
     sip = _find(db, user_id, sip_id)

@@ -6,9 +6,9 @@ Fund 200: 20 units bought at 50, worth 40 today.
 
 import pytest
 
-from app.services import insight_service
+from app.services import benchmark_service
 from app.services.benchmark_service import BENCHMARKS
-from tests.helpers import write_navs
+from tests.helpers import rows, write_navs
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def test_summary(api, two_funds):
 
 
 def test_holdings_are_sorted_by_value_and_shares_add_up(api, two_funds):
-    alpha, beta = get(api, "holdings")
+    alpha, beta = rows(api, "/portfolio/holdings")
     assert beta["category"] == "Debt Scheme"
     assert (alpha["name"], alpha["value"], alpha["total_gain"]) == ("Alpha Fund", "1800.00", "1600.00")
     assert (beta["name"], beta["value"], beta["total_gain"]) == ("Beta Fund", "800.00", "-200.00")
@@ -52,12 +52,11 @@ def test_holdings_are_sorted_by_value_and_shares_add_up(api, two_funds):
 
 
 def test_fund_page_traces_the_sale_and_each_lot(api, two_funds):
-    fund = get(api, "mutual-funds/100")
-    [lot] = fund["open_lots"]
+    [lot] = rows(api, "/portfolio/mutual-funds/100/lots")
     assert (lot["units_left"], lot["units_bought"], lot["gain_per_unit"]) == ("60.000000", "100.000000", "20.000000")
     assert (lot["gain"], lot["share_of_gain"], lot["held_days"]) == ("1200.00", "1.000000", 1826)
     assert lot["yearly_return"] == pytest.approx(3 ** (365 / 1826) - 1)
-    [sale] = fund["sales"]
+    [sale] = rows(api, "/portfolio/mutual-funds/100/sales")
     [part] = sale["parts"]
     assert (part["units"], part["held_days"], part["gain_per_unit"], part["gain"]) == (
         "40.000000",
@@ -68,7 +67,7 @@ def test_fund_page_traces_the_sale_and_each_lot(api, two_funds):
 
 
 def test_share_of_gain_is_left_out_at_a_loss(api, two_funds):
-    assert get(api, "mutual-funds/200")["open_lots"][0]["share_of_gain"] is None
+    assert rows(api, "/portfolio/mutual-funds/200/lots")[0]["share_of_gain"] is None
 
 
 def test_timeline_follows_every_buy_and_sale(api, two_funds):
@@ -154,7 +153,7 @@ def test_a_line_starts_at_the_first_purchase(api, two_funds, make_fund):
     ],
 )
 def test_diversification(api, two_funds, group, names):
-    slices = get(api, "allocation", group=group)["slices"]
+    slices = get(api, "allocation")[group]
     assert [item["name"] for item in slices] == names
     assert sum(float(item["share"]) for item in slices) == pytest.approx(1)
 
@@ -162,8 +161,8 @@ def test_diversification(api, two_funds, group, names):
 def test_empty_portfolio(api):
     assert get(api, "summary")["total"]["value"] == "0.00"
     assert get(api, "summary")["total"]["yearly_return"] is None
-    assert get(api, "holdings") == []
-    assert get(api, "allocation") == {"slices": []}
+    assert rows(api, "/portfolio/holdings") == []
+    assert get(api, "allocation") == {"asset_type": [], "category": [], "issuer": [], "holding": []}
     assert get(api, "timeline", benchmark="NIFTY50") == {"points": [], "benchmarks": [], "period": None}
     assert get(api, "timeline/by-holding") == []
 
@@ -174,7 +173,7 @@ def test_fully_sold_fund_keeps_its_gain(api, make_fund):
     base = {"scheme_code": 100, "amount": None}
     api.post("/transactions", json={**base, "txn_type": "BUY", "txn_date": "2023-01-31", "amount": "1000"})
     api.post("/transactions", json={**base, "txn_type": "SELL", "txn_date": "2024-01-31", "units": "100"})
-    [item] = get(api, "holdings")
+    [item] = rows(api, "/portfolio/holdings")
     assert (item["is_open"], item["value"], item["total_gain"]) == (False, "0.00", "2000.00")
     assert item["yearly_return"] == pytest.approx(2, abs=0.01)
     assert get(api, "summary")["holding_count"] == 0
@@ -232,7 +231,7 @@ def test_the_index_is_compared_on_the_last_day_of_the_period(api, two_funds, mak
 
 
 def test_only_active_equity_funds_are_held_against_an_index():
-    assert insight_service._index_for("Equity Scheme - Small Cap Fund") == "SMALLCAP250"
-    assert insight_service._index_for("Equity Scheme - Flexi Cap Fund") == "NIFTY500"
-    assert insight_service._index_for("Other Scheme - Index Funds") is None
-    assert insight_service._index_for("Debt Scheme - Liquid Fund") is None
+    assert benchmark_service.index_for("Equity Scheme - Small Cap Fund") == "SMALLCAP250"
+    assert benchmark_service.index_for("Equity Scheme - Flexi Cap Fund") == "NIFTY500"
+    assert benchmark_service.index_for("Other Scheme - Index Funds") is None
+    assert benchmark_service.index_for("Debt Scheme - Liquid Fund") is None

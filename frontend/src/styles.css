@@ -152,7 +152,7 @@ samp {
   font-variant-numeric: slashed-zero tabular-nums;
 }
 
-/* ---------- Motion: only opacity and transform move, which the browser draws without laying out the page again ---------- */
+/* ---------- Motion: nothing here makes the browser lay out the page again ---------- */
 
 @keyframes appear {
   from {
@@ -168,6 +168,21 @@ samp {
 @keyframes grow {
   from {
     transform: scaleX(0);
+  }
+}
+
+/* A line or an arc that is drawn */
+@keyframes draw-across {
+  from {
+    clip-path: inset(-8px 100% -8px -8px);
+  }
+  to {
+    clip-path: inset(-8px);
+  }
+}
+@keyframes draw-around {
+  from {
+    stroke-dashoffset: var(--length);
   }
 }
 
@@ -201,8 +216,26 @@ samp {
   animation: appear 220ms var(--ease);
 }
 .bar-track i {
-  animation: grow 320ms var(--ease);
+  animation: grow 700ms var(--ease);
   transform-origin: left;
+}
+.cap-bar {
+  animation: grow 700ms var(--ease);
+  transform-origin: left;
+}
+.recharts-line,
+.recharts-area {
+  animation: draw-across 700ms ease-out;
+}
+.score-ring {
+  animation: draw-around 700ms ease-out;
+}
+/* The old graph steps back while the chosen one is on its way */
+.plot svg {
+  transition: opacity 120ms ease-out;
+}
+.plot.waiting svg {
+  opacity: 0.3;
 }
 
 .button,
@@ -213,7 +246,25 @@ samp {
 .sort {
   transition:
     background-color 120ms ease-out,
-    color 120ms ease-out;
+    color 120ms ease-out,
+    scale 160ms var(--ease);
+}
+/* Every button gives a little under the finger and comes back */
+.button,
+.icon-button,
+.menu-item,
+.side-link,
+.field-button,
+.sort,
+.text-button,
+.insert,
+.options button,
+.progress button,
+.segments button {
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    scale: 0.97;
+    transition-duration: 120ms, 120ms, 60ms;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -229,10 +280,36 @@ samp {
 /* ---------- Frame ---------- */
 
 .shell {
+  --side-width: 16rem;
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
   min-height: 100svh;
-  background: linear-gradient(90deg, var(--side) 15rem, transparent 15rem);
+  background: linear-gradient(90deg, var(--side) var(--side-width), transparent var(--side-width));
+}
+.shell.folded {
+  --side-width: 4.25rem;
+}
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-height: 4rem;
+}
+.side-head .brand {
+  padding-inline: 0.4rem 0;
+}
+.folded .side-head {
+  justify-content: center;
+}
+.folded .side-head .brand,
+.folded .side-text {
+  display: none;
+}
+.folded .side-link,
+.folded .person {
+  justify-content: center;
+  padding-inline: 0;
 }
 
 .side {
@@ -266,8 +343,21 @@ samp {
 }
 .side nav {
   display: grid;
-  gap: 0.25rem;
+  gap: 1rem;
   margin-top: 0.75rem;
+}
+.side-group {
+  display: grid;
+  gap: 0.15rem;
+}
+.folded .side-group-name {
+  display: none;
+}
+.side-group-name {
+  padding: 0.25rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: var(--smallest);
+  font-weight: 600;
 }
 .side-link {
   display: flex;
@@ -291,6 +381,7 @@ samp {
   color: var(--ink);
 }
 .side-link.active {
+  box-shadow: inset 3px 0 0 var(--series-1);
   background: var(--primary-wash);
   color: var(--on-primary-wash);
 }
@@ -382,8 +473,6 @@ samp {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   align-content: start;
-  max-width: 90rem;
-  margin-inline: auto;
   padding: 1.5rem;
 }
 
@@ -424,14 +513,120 @@ form {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.1rem;
 }
+.form-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+}
+/* The reason on the left and the main button on the right, in every form */
+.form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+}
+.form-foot > .hint {
+  flex: 1 1 10rem;
+  min-height: 1.2em;
+}
+.form-foot > .actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.dialog > .form,
+.dialog > .stack {
+  flex: 1 0 auto;
+}
+.dialog .form {
+  display: flex;
+  flex-direction: column;
+}
+.dialog .stack:has(> .form) {
+  display: flex;
+  flex-direction: column;
+}
+.dialog .stack > .form {
+  flex: 1 0 auto;
+}
+.dialog .form-foot {
+  position: sticky;
+  bottom: -1.5rem;
+  z-index: 4;
+  margin: auto -1.5rem -1.5rem;
+  padding: 1rem 1.5rem 1.25rem;
+  background: var(--card);
+}
 .narrow {
   max-width: 24rem;
+}
+
+.progress {
+  display: grid;
+  gap: 0.5rem;
+  font-size: var(--small);
+  font-weight: 500;
+}
+.progress ol {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.progress li {
+  flex: 1;
+  min-height: 0.3rem;
+  border-radius: 99px;
+  background: var(--raised-2);
+}
+.progress li.done,
+.progress li.now {
+  background: var(--primary);
+}
+.progress li:has(button) {
+  background: none;
+}
+.progress li button {
+  width: 100%;
+  min-height: 2.1rem;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+.progress li.now button {
+  background: var(--primary-wash);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--series-1);
 }
 .field {
   display: grid;
   gap: 0.35rem;
   min-width: 0;
   align-content: start;
+}
+.field-error {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  color: var(--down-ink);
+  font-size: var(--small);
+  font-weight: 500;
+}
+.field-error svg {
+  flex: none;
+  translate: 0 0.12rem;
+}
+.field-check > .hint {
+  color: var(--warn-ink);
+}
+[aria-invalid="true"],
+.tried input:invalid:not(:focus) {
+  box-shadow: inset 0 0 0 2px var(--down-ink);
 }
 .field label,
 .field-label,
@@ -546,6 +741,12 @@ fieldset {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* Not ready yet. It can still be pressed, to be shown what is missing. */
+.button[aria-disabled="true"],
+.button[aria-disabled="true"]:hover {
+  background: var(--raised);
+  color: var(--ink-soft);
+}
 .button-primary {
   background: var(--primary);
 }
@@ -646,7 +847,24 @@ input:disabled {
 }
 .empty p {
   color: var(--ink-soft);
-  max-width: 60ch;
+}
+.empty ol {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  max-width: 65ch;
+}
+.empty li::marker {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+/* Longer lines are skimmed, not read */
+p,
+.hint,
+.sub,
+.field-error {
+  max-width: 65ch;
 }
 
 .segments {
@@ -685,6 +903,9 @@ input:disabled {
 .segments button:hover,
 .segments button[data-chosen] {
   color: var(--ink);
+}
+.segments button[data-chosen] {
+  box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.75);
 }
 .tabs button {
   padding: 0.5rem 1rem;
@@ -756,6 +977,9 @@ tbody tr:hover td {
 tbody tr.chosen td {
   background: var(--primary-wash);
 }
+tbody tr.chosen td:first-child {
+  box-shadow: inset 3px 0 0 var(--series-1);
+}
 td:first-child {
   border-radius: 8px 0 0 8px;
 }
@@ -814,6 +1038,31 @@ th[aria-sort] .sort {
 .row-actions .button-quiet:hover {
   background: var(--raised-2);
 }
+.between td,
+tbody tr.between:hover td {
+  padding-block: 0;
+  background: none;
+}
+.insert {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.insert:hover,
+.insert:focus-visible {
+  background: var(--primary-wash);
+  color: var(--on-primary-wash);
+}
+.insert:focus-visible {
+  outline-offset: -2px;
+}
 .off td {
   color: var(--ink-soft);
 }
@@ -849,6 +1098,13 @@ th[aria-sort] .sort {
     & tr {
       padding: 0.6rem 0.75rem;
       border-radius: 8px;
+    }
+    & tr.between {
+      padding-block: 0;
+      background: none;
+    }
+    & tr.between td > .insert {
+      flex: 1;
     }
     & tr:hover {
       background: var(--raised);
@@ -906,6 +1162,13 @@ th[aria-sort] .sort {
       padding: 0.6rem 0.75rem;
       border-radius: 8px;
     }
+    & tr.between {
+      padding-block: 0;
+      background: none;
+    }
+    & tr.between td > .insert {
+      flex: 1;
+    }
     & tr:hover {
       background: var(--raised);
     }
@@ -961,6 +1224,13 @@ th[aria-sort] .sort {
     & tr {
       padding: 0.6rem 0.75rem;
       border-radius: 8px;
+    }
+    & tr.between {
+      padding-block: 0;
+      background: none;
+    }
+    & tr.between td > .insert {
+      flex: 1;
     }
     & tr:hover {
       background: var(--raised);
@@ -1068,6 +1338,10 @@ th[aria-sort] .sort {
   background: var(--card);
   color: var(--ink);
   overflow: hidden auto;
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
 .dialog-wide {
   width: min(64rem, calc(100% - 2rem));
@@ -1256,7 +1530,7 @@ th[aria-sort] .sort {
   z-index: 1;
   display: flex;
   align-items: center;
-  width: min(27rem, calc(100vw - 2rem));
+  width: min(27rem, var(--room, 100vw - 2rem));
   border-radius: 8px;
   background: var(--raised);
   color: var(--ink-soft);
@@ -1287,7 +1561,7 @@ th[aria-sort] .sort {
   top: calc(100% + 0.75rem);
   right: 0;
   z-index: 1;
-  width: min(27rem, calc(100vw - 2rem));
+  width: min(27rem, var(--room, 100vw - 2rem));
   max-height: min(26rem, 70svh);
   overflow: hidden auto;
   padding: 0.35rem;
@@ -1309,42 +1583,24 @@ th[aria-sort] .sort {
 .search-results a:focus-visible {
   outline-offset: -2px;
 }
+.search-results h3 {
+  padding: 0.6rem 0.75rem 0.2rem;
+  color: var(--ink-soft);
+  font-size: var(--smallest);
+}
 .search-results .hint {
   padding: 0.5rem 0.75rem;
+}
+.search-results .hint:empty {
+  display: none;
+}
+.search-results .see-all {
+  color: var(--accent);
+  font-weight: 500;
 }
 
 /* ---------- Dashboard ---------- */
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-  gap: 1.5rem;
-  margin: 0;
-}
-.stat {
-  display: flex;
-  align-items: start;
-  gap: 1rem;
-}
-.stat > div {
-  min-width: 0;
-}
-.stat dt {
-  color: var(--ink-soft);
-  font-size: var(--small);
-  font-weight: 500;
-}
-.stat dd {
-  margin: 0;
-}
-.stat-value {
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .stat-icon {
   display: grid;
   place-items: center;
@@ -1360,6 +1616,12 @@ th[aria-sort] .sort {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 1.5rem;
   scroll-margin-top: 5.5rem;
+}
+.column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-content: start;
 }
 .halves {
   display: grid;
@@ -1453,6 +1715,34 @@ th[aria-sort] .sort {
 }
 .donut-legend .sub {
   grid-column: 2;
+}
+
+.with-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: left;
+}
+/* White, because logos are made for paper */
+.logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9px;
+  background: #fff;
+}
+.logo img {
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+}
+.logo-letters {
+  background: var(--primary-wash);
+  color: var(--on-primary-wash);
+  font-size: var(--small);
+  font-weight: 600;
 }
 
 .insights {
@@ -1682,6 +1972,22 @@ th[aria-sort] .sort {
   padding: 0;
   color: var(--ink-soft);
 }
+.checks label,
+.choice {
+  padding: 0.35rem 0.65rem;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px transparent;
+  cursor: pointer;
+}
+.checks label:hover,
+.choice:hover {
+  background: var(--raised);
+}
+.checks label:has(:checked),
+.choice:has(:checked) {
+  background: var(--primary-wash);
+  box-shadow: inset 0 0 0 1.5px var(--series-1);
+}
 .checks label {
   display: inline-flex;
   align-items: center;
@@ -1783,15 +2089,81 @@ details > .field-row {
   margin-top: 1rem;
 }
 summary {
-  width: fit-content;
-  padding: 0.25rem 0.5rem;
-  margin-inline: -0.5rem;
-  border-radius: 6px;
-  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0.75rem;
+  margin-inline: -0.75rem;
+  border-radius: 8px;
+  list-style: none;
   cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
 }
 summary:hover {
   background: var(--raised);
+}
+summary > svg {
+  flex: none;
+  color: var(--ink-soft);
+  transition: rotate 200ms var(--ease);
+}
+[open] > summary > svg {
+  rotate: 180deg;
+}
+.fold.card {
+  display: block;
+  padding-block: 0.6rem;
+}
+.fold-title {
+  font-weight: 600;
+}
+.card .fold-title,
+.fold.card > summary .fold-title {
+  font-size: 1rem;
+}
+.fold-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding-block: 1rem;
+  animation: appear 200ms var(--ease);
+}
+
+.endings {
+  display: grid;
+  gap: 1rem;
+}
+.ending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+.coming {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.coming li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.toolbar .field {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+}
+.toolbar .field label {
+  color: var(--ink-soft);
+  white-space: nowrap;
 }
 
 .combobox-box {
@@ -1878,19 +2250,21 @@ summary:hover {
 .bulk {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: end;
   gap: 0.6rem 0.75rem;
   padding: 0.75rem;
   border-radius: 12px;
   background: var(--side);
 }
 .bulk strong {
+  align-self: center;
   flex: 1 1 14rem;
   font-size: var(--small);
   font-weight: 600;
 }
 .bulk-part {
   display: inline-flex;
+  align-items: end;
   gap: 0.35rem;
 }
 .bulk-part input {
@@ -1940,6 +2314,22 @@ summary:hover {
     display: block;
     background: none;
   }
+  .side-head {
+    min-height: 3rem;
+  }
+  .folded .side-head {
+    justify-content: space-between;
+  }
+  .folded .side-head .brand {
+    display: flex;
+  }
+  .folded .side nav,
+  .folded .holder {
+    display: none;
+  }
+  .folded .side-text {
+    display: revert;
+  }
   .side {
     position: static;
     height: auto;
@@ -1949,9 +2339,15 @@ summary:hover {
   .brand {
     height: 3rem;
   }
-  .side nav {
+  .side-group {
     display: flex;
     flex-wrap: wrap;
+  }
+  .side-group-name {
+    width: 100%;
+    padding-inline: 0.6rem;
+  }
+  .side nav {
     margin-top: 0;
   }
   .side-link {
@@ -1961,7 +2357,9 @@ summary:hover {
     margin: 0;
     padding: 0;
   }
-  .side nav,
+  .side nav {
+    gap: 0.6rem;
+  }
   .holder {
     gap: 0;
   }

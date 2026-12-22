@@ -1,14 +1,17 @@
+import { WithLogo } from "./Logo";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { ApiError } from "../api/client";
-import { fundsApi } from "../api/funds";
-import { units } from "../lib/format";
+import { type FundPortfolio, fundsApi } from "../api/funds";
+import type { Slice } from "../api/portfolio";
+import { share, units } from "../lib/format";
+import { ShareBars } from "./Allocation";
+import { Donut } from "./Donut";
 import { Credit } from "./Insights";
-import { Bone } from "./Skeleton";
+import { Facts } from "./MarketFigures";
+import { usePages } from "./Pager";
+import { CardSkeleton } from "./Skeleton";
 import { Table } from "./Table";
-import { Button, ErrorNote } from "./ui";
-
-const FEW = 10;
+import { ErrorNote } from "./ui";
 
 /** "2026-11" as "November 2026". */
 export const monthName = (month: string) => {
@@ -16,60 +19,131 @@ export const monthName = (month: string) => {
   return new Date(year, number - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 };
 
-/** Everything one fund holds, from the list its fund house publishes each month. */
+const NAMES: Record<string, string> = {
+  equityIndia: "Indian shares",
+  equityAbroad: "Foreign shares",
+  debt: "Bonds and debt",
+  moneyMarket: "Money market",
+  cash: "Cash",
+  gold: "Gold",
+  silver: "Silver",
+  reit: "Property and infrastructure trusts",
+  arbitrage: "Arbitrage",
+  fundUnits: "Other funds",
+  other: "Everything else",
+  others: "Not classed",
+};
+
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** Percentages of the fund as slices, largest first. A borrowed or hedged part is below zero and can't be drawn. */
+const toSlices = (parts: [string, number][]): Slice[] =>
+  parts
+    .filter(([, weight]) => weight > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, weight]) => ({ name: NAMES[name] ?? capital(name), value: String(weight), share: String(weight / 100) }));
+
+/** How one fund is spread and everything it holds, from the list its fund house publishes each month. */
 export function FundHoldings({ scheme }: { scheme: string }) {
-  const [all, setAll] = useState(false);
   const inside = useQuery({
     queryKey: ["fund-portfolio", scheme],
     queryFn: () => fundsApi.portfolio(scheme),
     staleTime: 3_600_000,
     retry: false,
   });
-  const missing = inside.error instanceof ApiError && inside.error.status === 404;
-  const holdings = inside.data?.holdings.map((item, index) => ({ ...item, index })) ?? [];
-  return (
-    <section className="card">
-      <div className="section-head">
+  if (inside.isPending) return <CardSkeleton rows={8} />;
+  if (inside.error instanceof ApiError && inside.error.status === 404)
+    return (
+      <section className="card">
         <h2>What this fund holds</h2>
-        {inside.data && (
-          <span className="hint">
-            {holdings.length} holdings, {monthName(inside.data.month)}
-          </span>
-        )}
+        <p className="hint">No list of holdings is published for this fund.</p>
+      </section>
+    );
+  if (!inside.data) return <ErrorNote error={inside.error} />;
+  return <Inside scheme={scheme} data={inside.data} />;
+}
+
+function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
+  const rows = usePages(["fund-holdings", scheme], (page) => fundsApi.holdings(scheme, page), { staleTime: 3_600_000 });
+  const assets = toSlices(Object.entries(data.assets));
+  const caps = toSlices(Object.entries(data.market_cap));
+  const industries = toSlices(data.industries.map((item) => [item.name, item.weight]));
+  return (
+    <>
+      <div className="halves">
+        {assets.length > 0 && <Spread title="Kinds of investment" slices={assets} />}
+        {caps.length > 0 && <Spread title="Company size" slices={caps} />}
       </div>
-      {inside.isPending && <Bone height={12} />}
-      {missing ? <p className="hint">No list of holdings is published for this fund.</p> : <ErrorNote error={inside.error} />}
-      {inside.data && (
-        <>
+      <div className="split">
+        <section className="card">
+          <div className="section-head">
+            <h2>What this fund holds</h2>
+            <span className="hint">
+              {data.holding_count} holdings, {monthName(data.month)}
+            </span>
+          </div>
+          <ErrorNote error={rows.error} />
           <Table
             size="small"
-            rows={all ? holdings : holdings.slice(0, FEW)}
+            rows={(rows.data?.items ?? []).map((item, index) => ({ ...item, index }))}
             rowKey={(item) => item.index}
             columns={[
               {
                 label: "Name",
                 cell: (item) => (
-                  <>
+                  <WithLogo name={item.name} isin={item.isin}>
                     {item.name}
                     <span className="sub">{item.industry ?? item.asset}</span>
-                  </>
+                  </WithLogo>
                 ),
                 bare: true,
               },
-              { label: "Company size", cell: (item) => (item.cap ? item.cap[0].toUpperCase() + item.cap.slice(1) : "–") },
+              { label: "Company size", cell: (item) => (item.cap ? capital(item.cap) : "–") },
               { label: "Share of the fund", cell: (item) => `${units(item.weight)}%`, kind: "number" },
             ]}
           />
-          {holdings.length > FEW && (
-            <div className="actions">
-              <Button onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${holdings.length}`}</Button>
-            </div>
-          )}
+          {rows.pager}
           <p className="hint">
-            <Credit name={inside.data.credit.replace(/^Data: /, "")} url={inside.data.credit_url} />
+            <Credit name={data.credit.replace(/^Data: /, "")} url={data.credit_url} />
           </p>
-        </>
-      )}
+        </section>
+        <div className="column">
+          <section className="card">
+            <h2>Concentration</h2>
+            <Facts
+              items={[
+                { name: "Top 5 holdings", value: share(data.top_5 / 100) },
+                { name: "Top 20 holdings", value: share(data.top_20 / 100) },
+              ]}
+            />
+          </section>
+          {industries.length > 0 && (
+            <section className="card">
+              <h2>Industries</h2>
+              <ShareBars slices={industries.slice(0, 12)} amounts={false} />
+              {industries.length > 12 && <p className="hint">And {industries.length - 12} smaller ones.</p>}
+            </section>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Spread({ title, slices }: { title: string; slices: Slice[] }) {
+  return (
+    <section className="card">
+      <h2>{title}</h2>
+      <Donut
+        slices={slices}
+        label={title}
+        middle={
+          <>
+            <strong>{share(slices[0].share)}</strong>
+            <span className="sub">{slices[0].name}</span>
+          </>
+        }
+      />
     </section>
   );
 }

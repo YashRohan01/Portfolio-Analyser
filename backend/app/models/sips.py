@@ -54,7 +54,7 @@ class SipInstallments(Base):
 
     id = Column(Integer, primary_key=True)
     sip_id = Column(Integer, ForeignKey("sips.id", ondelete="CASCADE"), nullable=False)
-    sequence = Column(Integer, nullable=False)  # its place in the plan, kept when the date is changed
+    sequence = Column(Integer, nullable=False)  # its place in the plan, below zero if added by hand
     purchase_date = Column(Date, nullable=False)
     amount = Column(MONEY)  # only when it differs from the SIP's amount
     custom_nav = Column(PRICE)  # a price typed by the user, used instead of the published NAV

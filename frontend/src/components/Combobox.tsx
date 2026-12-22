@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Field } from "./ui";
 
 export type Option = { key: string | number; title: string; sub?: ReactNode };
 
@@ -8,6 +8,8 @@ type Props = {
   label: string;
   /** Below the box. It keeps its place while the list is open. */
   hint: ReactNode;
+  /** Shown inside the empty field. */
+  example: string;
   text: string;
   onText: (text: string) => void;
   options: Option[] | undefined;
@@ -15,10 +17,12 @@ type Props = {
   /** Shown in the list instead of options. */
   empty: string;
   error?: unknown;
+  /** What to do while nothing is picked yet. */
+  missing?: string;
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, text, onText, options, onPick, empty, error }: Props) {
+export function Combobox({ label, hint, example, text, onText, options, onPick, empty, error, missing }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -54,75 +58,74 @@ export function Combobox({ label, hint, text, onText, options, onPick, empty, er
   };
 
   return (
-    <div
-      className="field combobox"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
-      <label htmlFor={id}>{label}</label>
-      <div className="combobox-box">
-        <input
-          ref={input}
-          id={id}
-          type="text"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-          aria-autocomplete="list"
-          aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-          aria-describedby={`${id}-hint`}
-          autoComplete="off"
-          spellCheck={false}
-          value={text}
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => {
-            onText(event.target.value);
-            setOpen(true);
-          }}
-          onKeyDown={onKeyDown}
-        />
-        <button
-          type="button"
-          className="icon-button combobox-toggle"
-          aria-label={open ? "Close the list" : "Open the list"}
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open);
-            input.current?.focus();
+    <Field label={label} hint={hint} className="combobox">
+      {(field) => (
+        <div
+          className="combobox-box"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
           }}
         >
-          <ChevronDown size={18} aria-hidden />
-        </button>
-        {open && (
-          <div className="combobox-list">
-            {!!error && <ErrorNote error={error} />}
-            {!error && !items.length && (
-              <p className="hint" role="status">
-                {empty}
-              </p>
-            )}
-            <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label}>
-              {items.map((item, index) => (
-                <li
-                  key={item.key}
-                  id={`${id}-${index}`}
-                  role="option"
-                  aria-selected={index === active}
-                  onPointerDown={(event) => event.preventDefault()} // the box keeps the focus
-                  onClick={() => pick(item.key)}
-                >
-                  <span className="option-title">{item.title}</span>
-                  {item.sub && <span className="sub">{item.sub}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-      <p className="hint one-line" id={`${id}-hint`}>
-        {hint}
-      </p>
-    </div>
+          <input
+            ref={input}
+            {...field}
+            type="text"
+            placeholder={example}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={`${id}-list`}
+            aria-autocomplete="list"
+            aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+            data-problem={missing}
+            autoComplete="off"
+            spellCheck={false}
+            value={text}
+            onFocus={(event) => event.target.select()}
+            onChange={(event) => {
+              onText(event.target.value);
+              setOpen(true);
+            }}
+            onKeyDown={onKeyDown}
+          />
+          <button
+            type="button"
+            className="icon-button combobox-toggle"
+            aria-label={open ? "Close the list" : "Open the list"}
+            aria-expanded={open}
+            onClick={() => {
+              setOpen(!open);
+              input.current?.focus();
+            }}
+          >
+            <ChevronDown size={18} aria-hidden />
+          </button>
+          {open && (
+            <div className="combobox-list">
+              {!!error && <ErrorNote error={error} />}
+              {!error && !items.length && (
+                <p className="hint" role="status">
+                  {empty}
+                </p>
+              )}
+              <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label}>
+                {items.map((item, index) => (
+                  <li
+                    key={item.key}
+                    id={`${id}-${index}`}
+                    role="option"
+                    aria-selected={index === active}
+                    onPointerDown={(event) => event.preventDefault()} // the box keeps the focus
+                    onClick={() => pick(item.key)}
+                  >
+                    <span className="option-title">{item.title}</span>
+                    {item.sub && <span className="sub">{item.sub}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </Field>
   );
 }

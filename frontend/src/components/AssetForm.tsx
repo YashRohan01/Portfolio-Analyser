@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { type Asset, type AssetField, type AssetKind, assetsApi, type Values } from "../api/assets";
-import { today } from "../lib/format";
+import { type Asset, type AssetField, type AssetKind, assetsApi, type Estimate, type Values } from "../api/assets";
+import { dayAfter, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { AssetTypePicker } from "./AssetTypePicker";
-import { Button, Dialog, ErrorNote, Field, Loading } from "./ui";
+import { Form, type Step } from "./Form";
+import { ConfirmFigures, hasReceipt, RECEIPT, ReceiptFields } from "./ReceiptFields";
+import { Button, Dialog, ErrorNote, Field, Fold, Loading } from "./ui";
 
 export const useAssetTypes = () => useQuery({ queryKey: ["asset-types"], queryFn: assetsApi.types, staleTime: Infinity });
 
@@ -15,6 +17,11 @@ export function officialRate(kind: AssetKind, day: string): string | null {
 }
 
 const isMain = (field: AssetField) => field.required || field.opening || field.kind === "choice" || field.name === "maturity_date";
+
+/** Shorter forms stay on one page. */
+const FEW = 6;
+/** How the money grows, which is asked after what was put in. */
+const isTerm = (field: AssetField) => field.kind === "choice" || field.kind === "percent";
 
 type Props = { existing?: Asset; onClose: () => void; top?: ReactNode };
 
@@ -41,11 +48,21 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
     Object.fromEntries(fields.map((field) => [field.name, existing ? (existing.values[field.name] ?? null) : field.default])),
   );
   const [ownRate, setOwnRate] = useState(!!existing);
-  const save = useSave<void, unknown>(
-    () => (existing ? assetsApi.change(existing.id, values) : assetsApi.add(kind.key, values)),
+  const [doubt, setDoubt] = useState<Estimate | null>(null);
+  const save = useSave<Values, unknown>(
+    (answers) => (existing ? assetsApi.change(existing.id, answers) : assetsApi.add(kind.key, answers)),
     onClose,
     existing ? "Changes saved" : `${kind.name} added`,
   );
+
+  /** Figures of the user's own that are far off are shown once more before they are used. */
+  const check = useMutation({
+    mutationFn: () => assetsApi.estimate(kind.key, values),
+    onSuccess: (estimate) => (estimate.current_differs || estimate.maturity_differs ? setDoubt(estimate) : save.mutate(values)),
+  });
+  const withReceipt = hasReceipt(kind);
+  const hasOwn = withReceipt && (values.payout ?? "0") === "0" && !!(values.current_amount || values.maturity_amount);
+  const busy = check.isPending || save.isPending;
 
   function answer(name: string, value: string) {
     if (name === "rate") setOwnRate(true);
@@ -57,56 +74,118 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
   const inputs = (list: AssetField[]) => (
     <div className="field-row">
       {list.map((field) => (
-        <Question key={field.name} field={field} value={values[field.name] ?? ""} onChange={(value) => answer(field.name, value)} />
+        <Question
+          key={field.name}
+          field={field}
+          value={values[field.name] ?? ""}
+          after={field.name === "maturity_date" ? values.start_date : null}
+          onChange={(value) => answer(field.name, value)}
+        />
       ))}
     </div>
   );
-  const more = fields.filter((field) => !isMain(field));
+  const asked = fields.filter((field) => !RECEIPT.includes(field.name));
+  const main = asked.filter(isMain);
+  const more = asked.filter((field) => !isMain(field));
+  const type = (
+    <div className="field">
+      <span className="field-label">Type</span>
+      <div className="picked">
+        <span>
+          {kind.name} <span className="sub">{kind.about}</span>
+        </span>
+        {!existing && (
+          <Button kind="quiet" onClick={onBack}>
+            Change
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+  const receipt = withReceipt && <ReceiptFields kind={kind} values={values} onChange={(change) => setValues({ ...values, ...change })} />;
+  const isLong = withReceipt || main.length > FEW;
+  const steps: Step[] = [
+    {
+      title: withReceipt ? "Where, how much and until when" : "The main things",
+      content: (
+        <>
+          {type}
+          {inputs(main.filter((field) => !isTerm(field)))}
+        </>
+      ),
+    },
+    {
+      title: withReceipt ? "Interest and amounts" : "Terms",
+      content: (
+        <>
+          {inputs(main.filter(isTerm))}
+          {receipt}
+        </>
+      ),
+    },
+    { title: "More details, all optional", content: inputs(more) },
+  ].filter((_, index) => [true, main.some(isTerm) || withReceipt, more.length > 0][index]);
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        save.mutate();
-      }}
-    >
-      <div className="field">
-        <span className="field-label">Type</span>
-        <div className="picked">
-          <span>
-            {kind.name} <span className="sub">{kind.about}</span>
-          </span>
-          {!existing && (
-            <Button kind="quiet" onClick={onBack}>
-              Change
-            </Button>
-          )}
-        </div>
-      </div>
-      {inputs(fields.filter(isMain))}
-      {more.length > 0 && (
-        <details>
-          <summary>More details (optional)</summary>
-          {inputs(more)}
-        </details>
+    <>
+      <Form
+        submit={existing ? "Save changes" : "Save asset"}
+        onSubmit={() => (hasOwn ? check.mutate() : save.mutate(values))}
+        onBack={existing ? undefined : onBack}
+        busy={busy}
+        error={check.error ?? save.error}
+        steps={isLong ? steps : undefined}
+        saved={!!existing}
+      >
+        {type}
+        {inputs(main)}
+        {more.length > 0 && (
+          <Fold title="More details" summary="Optional">
+            {inputs(more)}
+          </Fold>
+        )}
+      </Form>
+      {doubt && (
+        <ConfirmFigures
+          estimate={doubt}
+          values={values}
+          busy={busy}
+          onMine={() => {
+            setDoubt(null);
+            save.mutate(values);
+          }}
+          onCalculated={() => {
+            const answers = { ...values };
+            if (doubt.current_differs) answers.current_amount = answers.current_on = null;
+            if (doubt.maturity_differs) answers.maturity_amount = null;
+            setValues(answers);
+            setDoubt(null);
+            save.mutate(answers);
+          }}
+          onClose={() => setDoubt(null)}
+        />
       )}
-      <ErrorNote error={save.error} />
-      <Button type="submit" kind="primary" disabled={save.isPending}>
-        {existing ? "Save changes" : "Save asset"}
-      </Button>
-    </form>
+    </>
   );
 }
 
 const STEPS: Partial<Record<AssetField["kind"], string>> = { money: "0.01", price: "0.000001", quantity: "0.000001", percent: "0.0001" };
 
-function Question({ field, value, onChange }: { field: AssetField; value: string; onChange: (value: string) => void }) {
+type QuestionProps = {
+  field: AssetField;
+  value: string;
+  /** The day before the first one allowed. */ after?: string | null;
+  onChange: (value: string) => void;
+};
+
+function Question({ field, value, after, onChange }: QuestionProps) {
   const step = STEPS[field.kind];
   const optional = !field.required && field.kind !== "choice" && isMain(field);
   return (
     <Field label={optional ? `${field.label}, optional` : field.label} hint={field.hint}>
       {(props) => {
         const shared = { ...props, value, required: field.required };
+        const placeholder = field.example ?? undefined;
         if (field.kind === "choice") {
           return (
             <select {...shared} onChange={(event) => onChange(event.target.value)}>
@@ -123,6 +202,7 @@ function Question({ field, value, onChange }: { field: AssetField; value: string
             <input
               {...shared}
               type="date"
+              min={after ? dayAfter(after) : undefined}
               max={field.kind === "past_date" ? today() : undefined}
               onChange={(event) => onChange(event.target.value)}
             />
@@ -133,6 +213,7 @@ function Question({ field, value, onChange }: { field: AssetField; value: string
             <input
               {...shared}
               type="number"
+              placeholder={placeholder}
               inputMode="decimal"
               min={field.required && field.kind !== "percent" ? step : "0"}
               max={field.kind === "percent" ? "100" : undefined}
@@ -141,7 +222,9 @@ function Question({ field, value, onChange }: { field: AssetField; value: string
             />
           );
         }
-        return <input {...shared} type="text" maxLength={500} onChange={(event) => onChange(event.target.value)} />;
+        return (
+          <input {...shared} type="text" placeholder={placeholder} maxLength={500} onChange={(event) => onChange(event.target.value)} />
+        );
       }}
     </Field>
   );

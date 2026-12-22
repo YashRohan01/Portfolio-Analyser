@@ -1,4 +1,4 @@
-import { request, toQuery } from "./client";
+import { type Paged, type PageFilter, request, toQuery } from "./client";
 
 export type AssetType = string;
 
@@ -20,6 +20,8 @@ export type Holding = {
   ref: string;
   name: string;
   category: string | null;
+  /** The fund house, bank or company. */
+  issuer: string | null;
   units: string | null;
   price: string | null;
   price_date: string | null;
@@ -98,8 +100,20 @@ export type FundHolding = {
   value: string;
   unrealised_gain: string;
   realised_gain: string;
-  open_lots: OpenLot[];
-  sales: Sale[];
+};
+
+export type HoldingSort = "name" | "invested" | "value" | "total_gain" | "yearly_return" | "share";
+export type HoldingFilter = PageFilter & { asset_type?: AssetType; q?: string; category?: string; sort?: HoldingSort; ascending?: boolean };
+export type HoldingPage = Paged<Holding> & { held: number; categories: string[] };
+
+export type UpcomingEvent = {
+  what: "SIP" | "INSTALMENT" | "INTEREST" | "MATURITY";
+  /** The SIP or the investment. */
+  ref: string;
+  name: string;
+  detail: string;
+  on: string;
+  amount: string | null;
 };
 
 export type Slice = { name: string; value: string; share: string };
@@ -124,12 +138,57 @@ export type Insights = {
   health: { score: number; parts: { name: string; score: number; detail: string }[] } | null;
 };
 
+/** One part of the money, such as everything in large companies. */
+export type Part = { name: string; value: string; invested: string; count: number };
+
+/** The whole portfolio, with every fund replaced by what is inside it. */
+export type Analysis = {
+  value: string;
+  invested: string;
+  kinds: Part[];
+  instruments: Part[];
+  sizes: Part[];
+  debt: Part[];
+  indexes: Part[];
+  funds: number;
+  funds_known: number;
+  month: string | null;
+  credit: string;
+  credit_url: string;
+};
+
+export type InsideGroup = "equity" | "debt" | "other";
+
+/** A share, bond or other thing the user owns, directly or through funds. */
+export type Inside = {
+  name: string;
+  isin: string | null;
+  symbol: string | null;
+  detail: string | null;
+  size: "Large" | "Mid" | "Small" | "Other" | null;
+  value: string;
+  invested: string;
+  share: string;
+  funds: number;
+  direct: boolean;
+};
+
+export type OwnerFund = { scheme_code: number; name: string; weight: number; month: string; yours: string | null };
+export type Owners = Paged<OwnerFund> & { mine: OwnerFund[]; funds_checked: number; credit: string; credit_url: string };
+
 export const portfolioApi = {
   insights: () => request<Insights>("/portfolio/insights"),
   summary: (asset_type?: AssetType) => request<Summary>(`/portfolio/summary${toQuery({ asset_type })}`),
-  holdings: (asset_type?: AssetType) => request<Holding[]>(`/portfolio/holdings${toQuery({ asset_type })}`),
+  holdings: (filter: HoldingFilter) => request<HoldingPage>(`/portfolio/holdings${toQuery(filter)}`),
+  upcoming: (page: PageFilter) => request<Paged<UpcomingEvent> & { soon: number; overdue: number }>(`/portfolio/upcoming${toQuery(page)}`),
   fund: (scheme: string) => request<FundHolding>(`/portfolio/mutual-funds/${scheme}`),
-  allocation: (group: AllocationGroup) => request<{ slices: Slice[] }>(`/portfolio/allocation${toQuery({ group })}`),
+  fundLots: (scheme: string, page: PageFilter) => request<Paged<OpenLot>>(`/portfolio/mutual-funds/${scheme}/lots${toQuery(page)}`),
+  fundSales: (scheme: string, page: PageFilter) => request<Paged<Sale>>(`/portfolio/mutual-funds/${scheme}/sales${toQuery(page)}`),
+  allocation: () => request<Record<AllocationGroup, Slice[]>>("/portfolio/allocation"),
+  analysis: () => request<Analysis>("/portfolio/analysis"),
+  inside: (filter: PageFilter & { group: InsideGroup; q?: string; size?: string }) =>
+    request<Paged<Inside> & { held: number }>(`/portfolio/analysis/inside${toQuery(filter)}`),
+  owners: (isin: string, page: PageFilter) => request<Owners>(`/portfolio/analysis/inside/${isin}/funds${toQuery(page)}`),
   timeline: (filter: TimelineFilter) => request<Timeline>(`/portfolio/timeline${toQuery(filter)}`),
   byHolding: (filter: { asset_type?: AssetType; since?: string; until?: string }) =>
     request<HoldingLine[]>(`/portfolio/timeline/by-holding${toQuery(filter)}`),

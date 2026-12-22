@@ -8,7 +8,7 @@ from app.services import fund_service
 
 def names(response):
     assert response.status_code == 200
-    return [fund["scheme_name"] for fund in response.json()]
+    return [fund["scheme_name"] for fund in response.json()["items"]]
 
 
 def test_search_matches_words_in_any_order_and_case(api, make_fund):
@@ -53,7 +53,12 @@ def test_the_closest_name_comes_first(api, make_fund):
     make_fund(2, "Motilal Oswal Midcap Fund - Regular Plan - Growth")
     make_fund(3, "Motilal Oswal Midcap Fund - Direct Plan - IDCW")
     make_fund(4, "Motilal Oswal Midcap Fund - Direct Plan - Growth")
-    assert [fund["scheme_code"] for fund in api.get("/mf/search", params={"q": "motil midcap"}).json()] == [4, 3, 2, 1]
+    assert [fund["scheme_code"] for fund in api.get("/mf/search", params={"q": "motil midcap"}).json()["items"]] == [
+        4,
+        3,
+        2,
+        1,
+    ]
 
 
 def test_mid_cap_and_midcap_find_each_other(api, make_fund):
@@ -110,7 +115,7 @@ def test_plan_names_are_stored_and_searchable(api, db, make_fund, network):
     )
     assert fund_service.name_plans(db) == 2
     assert fund_service.name_plans(db) == 0
-    [found] = api.get("/mf/search", params={"q": "midcap direct"}).json()
+    [found] = api.get("/mf/search", params={"q": "midcap direct"}).json()["items"]
     assert (found["scheme_name"], found["plan_is_worked_out"]) == (
         "Motilal Oswal Midcap Fund - Direct Plan - Growth",
         True,

@@ -1,17 +1,23 @@
 from fastapi import APIRouter
 
 from app.dependencies import CurrentUser, DbSession
+from app.schemas.holdings import OpenLotOut, SaleOut
 from app.schemas.investments import (
     ClosingIn,
     EntryIn,
+    EntryOut,
+    EstimateOut,
+    InterestPage,
     InvestmentChange,
     InvestmentCreated,
     InvestmentIn,
-    InvestmentOut,
+    InvestmentTotals,
+    PayoutOut,
     TypeOut,
-    UpcomingOut,
 )
+from app.schemas.pages import Page, Paging, cut
 from app.services import investment_service
+from app.services.lots import sales_page
 
 router = APIRouter(prefix="/investments", tags=["Deposits, bonds, metals and accounts"])
 
@@ -22,19 +28,53 @@ def list_types(user: CurrentUser):
     return investment_service.types()
 
 
-@router.get("/upcoming", response_model=list[UpcomingOut])
-def list_upcoming(user: CurrentUser, db: DbSession):
-    return investment_service.upcoming(db, user.id)
-
-
 @router.post("", response_model=InvestmentCreated, status_code=201)
 def add_investment(details: InvestmentIn, user: CurrentUser, db: DbSession):
     return InvestmentCreated(id=investment_service.add(db, user.id, details.type, details.values))
 
 
-@router.get("/{investment_id}", response_model=InvestmentOut)
+@router.post("/estimate", response_model=EstimateOut)
+def estimate_deposit(details: InvestmentIn, user: CurrentUser):
+    """The current and maturity amounts of a deposit that is still being filled in."""
+    return investment_service.estimate(details.type, details.values)
+
+
+@router.get("/{investment_id}", response_model=InvestmentTotals)
 def get_investment(investment_id: int, user: CurrentUser, db: DbSession):
     return investment_service.detail(db, user.id, investment_id)
+
+
+@router.get("/{investment_id}/entries", response_model=Page[EntryOut])
+def list_entries(investment_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    return cut(investment_service.detail(db, user.id, investment_id).entries, paging)
+
+
+@router.get("/{investment_id}/payouts", response_model=Page[PayoutOut])
+def list_payouts(investment_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    """Interest and income that was paid out."""
+    return cut(investment_service.detail(db, user.id, investment_id).payouts, paging)
+
+
+@router.get("/{investment_id}/credited", response_model=Page[PayoutOut])
+def list_credited(investment_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    """Interest that was added to the balance."""
+    return cut(investment_service.detail(db, user.id, investment_id).credited, paging)
+
+
+@router.get("/{investment_id}/interest", response_model=InterestPage)
+def list_interest(investment_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    """How the interest of a bank deposit is worked out, quarter by quarter."""
+    return investment_service.interest_steps(db, user.id, investment_id, paging)
+
+
+@router.get("/{investment_id}/lots", response_model=Page[OpenLotOut])
+def list_lots(investment_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    return cut(investment_service.detail(db, user.id, investment_id).open_lots, paging)
+
+
+@router.get("/{investment_id}/sales", response_model=Page[SaleOut])
+def list_sales(investment_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    return sales_page(investment_service.detail(db, user.id, investment_id).sales, paging)
 
 
 @router.put("/{investment_id}", status_code=204)

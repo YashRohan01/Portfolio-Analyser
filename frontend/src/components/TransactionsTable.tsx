@@ -1,3 +1,4 @@
+import { WithLogo } from "./Logo";
 import { CalendarSync, ChartLine } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -23,7 +24,11 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
         columns={[
           showFund && {
             label: "Fund",
-            cell: (item) => <Link to={`/funds/${item.scheme_code}`}>{item.scheme_name}</Link>,
+            cell: (item) => (
+              <WithLogo name={item.scheme_name ?? "Fund"}>
+                <Link to={`/funds/${item.scheme_code}`}>{item.scheme_name}</Link>
+              </WithLogo>
+            ),
             bare: true,
           },
           {

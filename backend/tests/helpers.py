@@ -17,6 +17,19 @@ def write_navs(scheme_code: int, points: dict[str, str]) -> None:
     (settings.NAV_HISTORY_DIR / f"{scheme_code}.csv").write_text("scheme_code,date,nav\n" + "".join(lines))
 
 
+def rows(api, url, **params) -> list[dict]:
+    """Every row of a list that is sent in pages of 30 at most."""
+    found, total, seen = [], None, 0
+    while total is None or seen < total:
+        response = api.get(url, params={**params, "offset": seen})
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert 0 < len(page["items"]) <= 30 or not page["total"], "a page was empty or too long"
+        found, total = found + page["items"], page["total"]
+        seen += sum(len(item.get("parts", "1")) for item in page["items"])  # a sale has a row for each purchase
+    return found
+
+
 def weekday_navs(start: date, end: date, nav=10, step=0) -> dict[str, str]:
     """A NAV for every Monday to Friday, rising by `step` each working day."""
     points, price = {}, D(nav)

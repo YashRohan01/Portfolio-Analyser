@@ -94,7 +94,7 @@ def fetch_portfolio(source_id: str) -> FundPortfolio:
                 FundHolding(
                     name=name,
                     isin=row.get("isin") or None,
-                    industry=row.get("industry") or None,
+                    industry=str(row.get("industry") or "").rstrip("# ") or None,  # fund houses mark some with ##
                     asset=str(row.get("asset") or "Other"),
                     weight=weight,
                     cap=row.get("cap") or None,

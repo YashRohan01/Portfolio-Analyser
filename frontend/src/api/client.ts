@@ -36,16 +36,21 @@ export function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
+/** Lists come in pages of this many rows. The server never sends more. */
+export const PAGE = 30;
+export type Paged<Row> = { total: number; items: Row[] };
+export type PageFilter = { limit?: number; offset?: number };
+
 type ValidationIssue = { loc: (string | number)[]; msg: string };
 
 async function readError(response: Response): Promise<ApiError> {
-  let message = "Something went wrong on the server. Try again.";
+  let message = "The server could not finish this. Wait a moment and try again. If it happens again, look at the backend log.";
   try {
     const { detail } = (await response.json()) as { detail: string | ValidationIssue[] };
     if (typeof detail === "string") message = detail;
     else message = detail.map((issue) => describeIssue(issue)).join(" ");
   } catch {
-    if (response.status === 502 || response.status === 504) message = "The server is not running.";
+    if (response.status === 502 || response.status === 504) message = "The server is not running. Start it with docker compose up.";
   }
   return new ApiError(response.status, message);
 }
@@ -82,7 +87,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
       else onLoggedOut();
     }
   } catch {
-    throw new ApiError(0, "Can't reach the server. Check that the backend is running.");
+    throw new ApiError(0, "Can't reach the server. Check your connection and that the backend is running, then try again.");
   }
   if (!response.ok) throw await readError(response);
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);

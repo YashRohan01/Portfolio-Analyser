@@ -1,9 +1,10 @@
+import { Form } from "./Form";
 import { useState } from "react";
 import { type Asset, type AssetKind, assetsApi, type Entry, type EntryKind, type Method } from "../api/assets";
 import { rupeesExact, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { Segments } from "./Segments";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Dialog, Field } from "./ui";
 
 /** What each kind of entry is called for this asset. */
 export function entryName(kind: EntryKind, method: Method): string {
@@ -48,7 +49,8 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
     existing ? "Entry changed" : "Entry added",
   );
   const total = trade ? Number(quantity) * Number(price) + (kind === "BUY" ? 1 : -1) * Number(charges) : 0;
-  const input = (value: string, set: (value: string) => void, step: string, required = true) => ({
+  const input = (value: string, set: (value: string) => void, step: string, example: string, required = true) => ({
+    placeholder: `e.g. ${example}`,
     type: "number",
     inputMode: "decimal" as const,
     min: required ? step : "0",
@@ -60,12 +62,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
 
   return (
     <Dialog title={existing ? "Edit entry" : `Add to ${asset.name}`} onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form submit="Save entry" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Segments
           label="Kind of entry"
           options={type.entry_kinds.map((item) => ({ value: item, label: entryName(item, type.method) }))}
@@ -79,23 +76,29 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
             )}
           </Field>
           {trade && (
-            <Field label={`Quantity (${unit}s)`}>{(field) => <input {...field} {...input(quantity, setQuantity, "0.000001")} />}</Field>
+            <Field label={`Quantity (${unit}s)`}>
+              {(field) => <input {...field} {...input(quantity, setQuantity, "0.000001", "10")} />}
+            </Field>
           )}
           {perUnit && (
-            <Field label={`Price per ${unit} (₹)`}>{(field) => <input {...field} {...input(price, setPrice, "0.000001")} />}</Field>
+            <Field label={`Price per ${unit} (₹)`}>{(field) => <input {...field} {...input(price, setPrice, "0.000001", "6500")} />}</Field>
           )}
           {trade && (
-            <Field label="Charges (₹), optional">{(field) => <input {...field} {...input(charges, setCharges, "0.01", false)} />}</Field>
+            <Field label="Charges (₹), optional">
+              {(field) => <input {...field} {...input(charges, setCharges, "0.01", "20", false)} />}
+            </Field>
           )}
           {kind === "RATE" && (
-            <Field label="Interest rate (% a year)">{(field) => <input {...field} {...input(rate, setRate, "0.0001")} max="100" />}</Field>
+            <Field label="Interest rate (% a year)">
+              {(field) => <input {...field} {...input(rate, setRate, "0.0001", "7.1")} max="100" />}
+            </Field>
           )}
           {!perUnit && kind !== "RATE" && (
             <Field
               label={kind === "VALUE" ? "Total value (₹)" : "Amount (₹)"}
               hint={kind === "VALUE" && type.method === "ACCOUNT" ? "As your passbook or statement shows it" : undefined}
             >
-              {(field) => <input {...field} {...input(amount, setAmount, "0.01")} />}
+              {(field) => <input {...field} {...input(amount, setAmount, "0.01", "5000")} />}
             </Field>
           )}
           {kind === "DEPOSIT" && type.labels.length > 0 && (
@@ -126,11 +129,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
             {kind === "BUY" ? "You paid" : "You received"} <strong>{rupeesExact(total)}</strong>
           </p>
         )}
-        <ErrorNote error={save.error} />
-        <Button type="submit" kind="primary" disabled={save.isPending}>
-          Save entry
-        </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

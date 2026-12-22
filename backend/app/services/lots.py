@@ -1,10 +1,12 @@
 """Per-purchase detail of anything that is bought and sold in units: funds, stocks and ETFs."""
 
 from decimal import Decimal
+from itertools import groupby
 
 from app.calculations import returns
 from app.calculations.ledger import Ledger
 from app.schemas.holdings import OpenLotOut, SaleOut, SalePartOut
+from app.schemas.pages import Page, PageRequest
 from app.utils.dates import today
 
 
@@ -56,3 +58,13 @@ def sales(ledger: Ledger) -> list[SaleOut]:
         )
         for sale in reversed(ledger.sales)
     ]
+
+
+def sales_page(sales: list[SaleOut], paging: PageRequest) -> Page[SaleOut]:
+    """A sale can come from hundreds of purchases, so the page counts those rows and not the sales."""
+    rows = [(sale, part) for sale in sales for part in sale.parts]
+    shown = []
+    for _, group in groupby(rows[paging.offset : paging.offset + paging.limit], key=lambda row: row[0].transaction_id):
+        parts = list(group)
+        shown.append(parts[0][0].model_copy(update={"parts": [part for _, part in parts]}))
+    return Page(total=len(rows), items=shown)

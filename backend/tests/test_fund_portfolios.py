@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.models import FundHoldings, FundPortfolioLinks, FundPortfolios
 from app.services import fund_portfolio_service
 from app.services.benchmark_service import BENCHMARKS
-from tests.helpers import TODAY, weekday_navs, write_navs
+from tests.helpers import TODAY, rows, weekday_navs, write_navs
 
 URL = settings.FUND_DATA_URL
 
@@ -122,7 +122,7 @@ def test_adding_a_fund_fetches_what_it_holds(api, db, funds, network):
 def test_reading_what_a_fund_holds(api, client, funds, network):
     publish(network, SCHEMES)
     result = api.get("/mf/200/portfolio").json()
-    assert [(item["name"], item["weight"], item["cap"]) for item in result["holdings"]] == [
+    assert [(item["name"], item["weight"], item["cap"]) for item in rows(api, "/mf/200/holdings")] == [
         ("INFY", 50, "Mid"),
         ("HDFC", 40, "Large"),
     ]
