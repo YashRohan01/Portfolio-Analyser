@@ -29,7 +29,7 @@ and `GOOGLE_CLIENT_SECRET`. The client's redirect address must be `http://localh
 from mfapi.in the first time they are needed.
 
 **What each fund holds:** the daily job stores the newest monthly list of holdings, first for funds that somebody owns or
-has a SIP in, then for up to 150 other schemes a day (`FUND_DATA_PER_RUN`). The data comes from
+has a SIP in, then for 150 other schemes each time it runs, every six hours (`FUND_DATA_PER_RUN`). The data comes from
 [Capital Friends](https://capitalfriends.in) under CC BY 4.0, so keep the credit wherever the app shows it.
 
 ## Work on it
