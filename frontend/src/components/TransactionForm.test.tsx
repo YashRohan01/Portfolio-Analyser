@@ -4,7 +4,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import { fakeApi, show } from "../test/render";
 import { TransactionForm } from "./TransactionForm";
 
-const FUND = { scheme_code: 100, scheme_name: "Alpha Fund", fund_house: "A", category: "C", latest_nav: "30", latest_nav_date: "2024-01-31" };
+const FUND = {
+  scheme_code: 100,
+  scheme_name: "Alpha Fund",
+  fund_house: "A",
+  category: "C",
+  latest_nav: "30",
+  latest_nav_date: "2024-01-31",
+};
 
 afterEach(() => vi.unstubAllGlobals());
 

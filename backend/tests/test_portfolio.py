@@ -44,6 +44,7 @@ def test_summary(api, two_funds):
 
 def test_holdings_are_sorted_by_value_and_shares_add_up(api, two_funds):
     alpha, beta = get(api, "holdings")
+    assert beta["category"] == "Debt Scheme"
     assert (alpha["name"], alpha["value"], alpha["total_gain"]) == ("Alpha Fund", "1800.00", "1600.00")
     assert (beta["name"], beta["value"], beta["total_gain"]) == ("Beta Fund", "800.00", "-200.00")
     assert float(alpha["share"]) + float(beta["share"]) == pytest.approx(1)

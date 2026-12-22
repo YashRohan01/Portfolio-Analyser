@@ -4,7 +4,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import { fakeApi, show } from "../test/render";
 import { SipForm } from "./SipForm";
 
-const FUND = { scheme_code: 100, scheme_name: "Alpha Fund", fund_house: "A", category: "C", latest_nav: "30", latest_nav_date: "2024-01-31" };
+const FUND = {
+  scheme_code: 100,
+  scheme_name: "Alpha Fund",
+  fund_house: "A",
+  category: "C",
+  latest_nav: "30",
+  latest_nav_date: "2024-01-31",
+};
 
 const planned = (sequence: number, date: string) => ({
   sequence,
@@ -56,7 +63,11 @@ test("frequency is a number and a period, with no bi-weekly choice", () => {
 test("shows every date, lets each be switched off or moved, and only then creates the SIP", async () => {
   const { sent, closed } = await reachDates();
   expect(await screen.findByText("3 of 3 dates selected.")).toBeInTheDocument();
-  expect(sent.find((item) => item.call === "POST /sips/preview")?.body).toMatchObject({ interval_count: 2, interval_unit: "WEEK", end_date: null });
+  expect(sent.find((item) => item.call === "POST /sips/preview")?.body).toMatchObject({
+    interval_count: 2,
+    interval_unit: "WEEK",
+    end_date: null,
+  });
   expect(sent.some((item) => item.call === "POST /sips")).toBe(false);
 
   await userEvent.click(screen.getByLabelText("Buy on 19 Jan 2021"));
