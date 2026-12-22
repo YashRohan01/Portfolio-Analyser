@@ -27,7 +27,8 @@ cash out, putting cash in, topping up a wallet, or paying the bill of the speake
 - amount: the amount as a plain number. "1.5k" is 1500, "two lakh" is 200000, "three fifty" is 350. \
 With several items and a total, use the total.
 - payee: who was paid, or who paid the speaker: a shop, app, company or person. Only the name. It is never the thing \
-that was bought or sold. null when only the thing was said.
+that was bought or sold, and never the speaker's own account. null when only the thing was said. A person without a \
+name counts, such as "gardener", and so does an app that is said with the order.
 - account: the speaker's account it was paid from, or for income paid into, in the words that were said. null when no \
 account was said. For a transfer, the one the money left.
 - to_account: only for a transfer, the account the money went to. For a credit card bill, that card.
@@ -37,6 +38,9 @@ account was said. For a transfer, the one the money left.
 Examples, with only some of the fields:
 "Samosas for sixty rupees": kind EXPENSE, payee null, note "samosas"
 "Samosas from Haldiram for sixty rupees": kind EXPENSE, payee "Haldiram", note "samosas"
+"Rapido 60 on Monday, from Axis": kind EXPENSE, payee "Rapido", account "Axis"
+"Dunzo order, ninety rupees, Axis": kind EXPENSE, payee "Dunzo", account "Axis"
+"Handed the gardener three hundred": kind EXPENSE, payee "gardener", account null
 "Sold the old sofa for four thousand": kind INCOME, payee null, note "old sofa"
 "Kiran returned 900, I took it in cash": kind INCOME, payee "Kiran", account "cash"
 "Took out 2,000 in cash from Axis": kind TRANSFER, payee null, account "Axis", to_account "cash"

@@ -152,6 +152,22 @@ def _kind_said(heard: Heard, now: Situation, account_id: int | None, to_account_
     return heard.kind if is_right else None
 
 
+INTO, OUT_OF = r"into|onto|to", r"from|out of"
+
+
+def _comes_after(words: str, transcript: str, account: SpokenAccount) -> bool:
+    """Whether the account was said right after one of the words, as in "from my HDFC"."""
+    found = re.findall(rf"\b(?:{words}) (?:my |the |our )?(\w+)", transcript)
+    return any(word in _words(account) for word in found)
+
+
+def _is_turned_round(transcript: str, source: SpokenAccount, target: SpokenAccount) -> bool:
+    """The words "from" and "into" settle which way a transfer went, whatever the AI made of it."""
+    into_source = _comes_after(INTO, transcript, source) and not _comes_after(OUT_OF, transcript, source)
+    from_target = _comes_after(OUT_OF, transcript, target) and not _comes_after(INTO, transcript, target)
+    return into_source or from_target
+
+
 def _other_account(transcript: str, account_id: int, accounts: Sequence[SpokenAccount]) -> int | None:
     """The one other account in the words of a transfer, when the AI only found where the money came from."""
     [known] = [item for item in accounts if item.id == account_id]
@@ -177,6 +193,14 @@ def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
     if (kind_said or now.kind) == "TRANSFER" and account_id is not None and to_account_id is None and to_text is None:
         to_account_id = _other_account(words, account_id, now.accounts)
         to_text = to_account_id and "Check that this is where the money went."
+
+    known = {item.id: item for item in now.accounts}
+    kind = kind_said or now.kind
+    both = kind == "TRANSFER" and account_id and to_account_id
+    if both and _is_turned_round(words, known[account_id], known[to_account_id]):
+        account_id, to_account_id = to_account_id, account_id
+    if kind == "INCOME" and account_id and _comes_after(OUT_OF, words, known[account_id]):
+        account_id = None  # "50 from Paytm" says who paid, not where it went
 
     if account_id is None and account_text is None:
         if now.page_account_id is not None and now.page_account_id != to_account_id:
