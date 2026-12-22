@@ -1,4 +1,4 @@
-"""Groq's hosted models, for when NVIDIA's don't answer: Whisper for speech, and a chat model for the details."""
+"""Groq's hosted models: Whisper for speech, and a chat model that finds the details in the words."""
 
 from app.clients.model_errors import odd_answer, send
 from app.core.config import settings

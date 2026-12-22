@@ -34,12 +34,12 @@ has a SIP in, then for 150 other schemes each time it runs, every six hours (`FU
 [Capital Friends](https://capitalfriends.in) under CC BY 4.0, so keep the credit wherever the app shows it.
 
 **Voice:** set `NVIDIA_API_KEY`, `GROQ_API_KEY` or both in `backend/.env` to show the microphone buttons. The recording, its
-words and the names of the user's accounts go to NVIDIA's hosted models, or to Groq's when NVIDIA's don't answer. Balances and
-other transactions don't. Read the terms of both on what they keep before you use a free key for private things. Without a
+words and the names of the user's accounts go to hosted models: Groq's for the speech, NVIDIA's for filling in the form, and
+the other one when the first doesn't answer. Balances and other transactions don't. Read the terms of both on what they keep before you use a free key for private things. Without a
 key everything can still be typed. Browsers allow the microphone on `localhost` or over HTTPS only.
 
-**When NVIDIA doesn't answer:** a failed request is tried again after 0.5 and then 1 second, within 10 seconds in all. Then
-Groq gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
+**When a model doesn't answer:** a failed request is tried again after 0.5 and then 1 second, within 10 seconds in all. Then
+the other company gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
 again, so nobody waits for it each time. `voice_models.py` holds these numbers.
 
 **One transaction every 5 seconds** for each user, typed or spoken, and 50 spoken ones a day (`VOICE_PER_DAY`). All users

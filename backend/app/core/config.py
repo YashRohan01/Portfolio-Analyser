@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
     NAV_BUCKET: str = "nav-csv"
 
-    # --- Voice, through NVIDIA's hosted models, and Groq's when those don't answer. One key is enough.
+    # --- Voice, through the hosted models of Groq and NVIDIA. Each is the other's backup, so one key is enough.
     # Without any the microphone is hidden and typing still works. ---
     NVIDIA_API_KEY: SecretStr = SecretStr("")
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
