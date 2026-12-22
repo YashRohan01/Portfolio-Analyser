@@ -171,6 +171,7 @@ async function openDeposit() {
   show(<AssetForm onClose={closed} />);
   await userEvent.click(await screen.findByRole("button", { name: /Fixed deposit/ }));
   await userEvent.type(screen.getByLabelText("Amount deposited (₹)"), "100000");
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   const maturity = await screen.findByLabelText("Maturity amount (₹)");
   await waitFor(() => expect(maturity).toHaveValue(107186));
   const saved = () => sent.find((item) => item.call === "POST /investments")?.body.values;

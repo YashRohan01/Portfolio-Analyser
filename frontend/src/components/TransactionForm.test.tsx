@@ -24,7 +24,7 @@ test("adds a purchase: find a fund, see its NAV, save", async () => {
   const closed = vi.fn();
   show(<TransactionForm onClose={closed} />);
   const save = screen.getByRole("button", { name: "Save transaction" });
-  expect(save).toBeDisabled();
+  expect(save).toHaveAccessibleDescription("Still needed: fund, date and amount");
 
   await userEvent.type(screen.getByLabelText("Fund"), "alpha");
   await userEvent.click(await screen.findByText("Alpha Fund"));
@@ -65,7 +65,7 @@ test("takes a price of your own and works out the units from it", async () => {
   show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
-  await userEvent.type(screen.getByLabelText("Price per unit (₹)"), "20");
+  await userEvent.type(screen.getByLabelText("Price per unit (₹), optional"), "20");
   expect(screen.getByText("About 50 units")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
   await waitFor(() => expect(sent.find((item) => item.call === "POST /transactions")?.body).toMatchObject({ nav: "20", units: null }));
@@ -88,10 +88,10 @@ const EXISTING = {
 test("changing the amount of a saved purchase drops its old units", async () => {
   const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "PUT /transactions/5": { id: 5 } });
   show(<TransactionForm existing={EXISTING} onClose={vi.fn()} />);
-  expect(screen.getByLabelText("Units (optional)")).toHaveValue(40);
+  expect(screen.getByLabelText("Units, optional")).toHaveValue(40);
   await userEvent.clear(screen.getByLabelText("Amount (₹)"));
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "2000");
-  expect(screen.getByLabelText("Units (optional)")).toHaveValue(null);
+  expect(screen.getByLabelText("Units, optional")).toHaveValue(null);
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PUT /transactions/5")?.body).toMatchObject({ amount: "2000", units: null }),

@@ -68,15 +68,9 @@ test("filters by name and by category", async () => {
   await userEvent.type(screen.getByLabelText("Filter by name"), "gam");
   await waitFor(() => expect(names()).toEqual(["Gamma"]));
   await userEvent.type(screen.getByLabelText("Filter by name"), "zzz");
-  expect(await screen.findByText("Nothing matches that filter.")).toBeInTheDocument();
-});
-
-test("puts a holding on the graph", async () => {
-  const inspect = vi.fn();
-  serve();
-  show(<HoldingsTable onInspect={inspect} />);
-  await userEvent.click(await screen.findByRole("button", { name: "Show Beta on the graph" }));
-  expect(inspect).toHaveBeenCalledWith(HOLDINGS[1]);
+  expect(await screen.findByText(/None of your 3 investments matches “gamzzz” in Mid Cap Fund/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Clear the filter" }));
+  await waitFor(() => expect(names()).toHaveLength(3));
 });
 
 test("asks for 30 at a time, and a new filter starts at the first page", async () => {

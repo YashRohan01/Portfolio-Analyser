@@ -38,5 +38,5 @@ test("says in words what is close and what has already matured", () => {
 
 test("an empty list explains what will show up", () => {
   show(<Upcoming events={[]} />);
-  expect(screen.getByText("Nothing coming up")).toBeInTheDocument();
+  expect(screen.getByText("Payments and maturities will show up here")).toBeInTheDocument();
 });
