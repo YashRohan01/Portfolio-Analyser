@@ -13,7 +13,7 @@ export function show(ui: ReactNode) {
   );
 }
 
-type Answer = unknown | ((body: unknown) => unknown);
+type Answer = unknown | ((body: any, url: URL) => unknown);
 
 /** Answers API calls by "METHOD /path" (without the query) and records what was sent. */
 export function fakeApi(answers: Record<string, Answer>) {
@@ -24,7 +24,7 @@ export function fakeApi(answers: Record<string, Answer>) {
     sent.push({ call, url, body });
     if (!(call in answers)) return new Response(JSON.stringify({ detail: `No answer for ${call}` }), { status: 404 });
     const answer = answers[call];
-    const result = typeof answer === "function" ? answer(body) : answer;
+    const result = typeof answer === "function" ? answer(body, new URL(url, "http://test")) : answer;
     if (result instanceof Response) return result;
     return new Response(result === null ? null : JSON.stringify(result), { status: result === null ? 204 : 200 });
   });

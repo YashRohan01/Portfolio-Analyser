@@ -10,6 +10,7 @@ from app.calculations.fund_plans import missing_variants
 from app.clients import amfi_client
 from app.core.errors import NotFound
 from app.models import Mutual_Funds
+from app.schemas.pages import Page, PageRequest, cut
 
 # Enough to hold every plan of every scheme that a useful search can match
 CANDIDATES = 800
@@ -30,11 +31,24 @@ def _words(name: str) -> list[str]:
     return re.findall(r"[a-z0-9%]+", text)
 
 
+def scheme_words(name: str) -> list[str]:
+    """The name without its plan and option, to tell which funds are the same scheme."""
+    return [word for word in _words(name) if word not in PLAN_WORDS]
+
+
+def is_direct(fund: Mutual_Funds) -> bool:
+    return "direct" in _words(fund.full_name)
+
+
+def is_growth(fund: Mutual_Funds) -> bool:
+    return "growth" in _words(fund.full_name)
+
+
 def _closeness(fund: Mutual_Funds, wanted: list[str], newest) -> tuple:
     """Smaller sorts first. The best match has the fewest words that nobody asked for."""
     name = fund.full_name
     words = _words(name)
-    scheme = [word for word in words if word not in PLAN_WORDS]
+    scheme = scheme_words(name)
     whole = sum(word in words for word in wanted)
     starts = sum(any(word.startswith(part) for word in words) for part in wanted)
     extra = sum(word not in FILLER and not any(word.startswith(part) for part in wanted) for word in scheme)
@@ -52,13 +66,13 @@ def _closeness(fund: Mutual_Funds, wanted: list[str], newest) -> tuple:
     )
 
 
-def search(db: Session, query: str, limit: int = 20, include_inactive: bool = False) -> list[Mutual_Funds]:
+def search(db: Session, query: str, paging: PageRequest, include_inactive: bool = False) -> Page:
     """Find funds whose name contains every word of the query, in any order, closest match first.
 
     Funds without a NAV are closed or merged, so they are left out unless asked for.
     """
     if not query.split():
-        return []
+        return Page(total=0, items=[])
     wanted = _words(query)
     # Compared without spaces and hyphens, so "midcap" also finds "Mid Cap"
     name = func.concat(Mutual_Funds.scheme_name, Mutual_Funds.variant)
@@ -70,7 +84,7 @@ def search(db: Session, query: str, limit: int = 20, include_inactive: bool = Fa
         statement = statement.where(Mutual_Funds.latest_nav.is_not(None))
     funds = db.scalars(statement.order_by(func.length(name), Mutual_Funds.scheme_code).limit(CANDIDATES)).all()
     newest = max((fund.latest_nav_date for fund in funds if fund.latest_nav_date), default=None)
-    return sorted(funds, key=lambda fund: _closeness(fund, wanted, newest))[:limit]
+    return cut(sorted(funds, key=lambda fund: _closeness(fund, wanted, newest)), paging)
 
 
 def _is_plain(query: str) -> bool:

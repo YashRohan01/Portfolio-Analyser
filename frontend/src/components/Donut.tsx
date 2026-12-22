@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { Slice } from "../api/portfolio";
 import { compactRupees, rupees, share } from "../lib/format";
@@ -15,9 +16,16 @@ export function foldSlices(slices: Slice[]): (Slice & { color: string })[] {
   return [...top, { name: OTHER, value: sum("value"), share: sum("share"), color: "var(--series-other)" }];
 }
 
-type Props = { slices: Slice[]; label: string; /** What the whole ring is. */ whole?: string };
+type Props = {
+  slices: Slice[];
+  label: string;
+  /** What the whole ring is. */
+  whole?: string;
+  /** Replaces the total in the middle, where only the shares matter. */
+  middle?: ReactNode;
+};
 
-export function Donut({ slices, label, whole: wholeName = "worth now" }: Props) {
+export function Donut({ slices, label, whole: wholeName = "worth now", middle }: Props) {
   const shown = foldSlices(slices);
   const whole = slices.reduce((sum, slice) => sum + Number(slice.value), 0);
   const data = shown.map((slice) => ({ ...slice, amount: Number(slice.value) }));
@@ -50,7 +58,8 @@ export function Donut({ slices, label, whole: wholeName = "worth now" }: Props) 
                   <div className="chart-tip">
                     <p>{slice.name}</p>
                     <p>
-                      <b>{rupees(slice.value)}</b>, {share(slice.share)}
+                      {!middle && `${rupees(slice.value)}, `}
+                      <b>{share(slice.share)}</b>
                     </p>
                   </div>
                 );
@@ -59,8 +68,12 @@ export function Donut({ slices, label, whole: wholeName = "worth now" }: Props) 
           </PieChart>
         </ResponsiveContainer>
         <p className="donut-middle">
-          <strong>{compactRupees(whole)}</strong>
-          <span className="sub">{wholeName}</span>
+          {middle ?? (
+            <>
+              <strong>{compactRupees(whole)}</strong>
+              <span className="sub">{wholeName}</span>
+            </>
+          )}
         </p>
       </div>
       <ul className="donut-legend" aria-label={label}>
@@ -69,7 +82,7 @@ export function Donut({ slices, label, whole: wholeName = "worth now" }: Props) 
             <i style={{ background: slice.color }} />
             <span className="bar-name">{slice.name}</span>
             <span className="num">{share(slice.share)}</span>
-            <span className="sub">{rupees(slice.value)}</span>
+            {!middle && <span className="sub">{rupees(slice.value)}</span>}
           </li>
         ))}
       </ul>

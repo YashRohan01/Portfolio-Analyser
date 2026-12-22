@@ -189,7 +189,16 @@ const SIP = {
   value: "0",
   account_id: null,
   account_name: null,
-  installments: [
+};
+
+const NOTHING = { total: 0, items: [], before: null, after: null, first: null, last: null };
+const INSTALLMENTS = {
+  total: 2,
+  before: null,
+  after: null,
+  first: "2024-01-05",
+  last: "2024-02-05",
+  items: [
     { id: 21, sequence: 0, date: "2024-01-05", amount: "5000.00", status: "POSTED", nav: "10", units: "500", nav_date: "2024-01-05" },
     { id: 22, sequence: 1, date: "2024-02-05", amount: "5000.00", status: "FAILED", nav: null, units: null, nav_date: null },
   ],
@@ -223,7 +232,11 @@ test("a SIP with an account names it and doesn't ask", async () => {
 });
 
 test("a purchase the bank didn't pay is marked, and can come back", async () => {
-  const sent = showSip({ "GET /sips/9": SIP, "PATCH /sips/9/installments": SIP });
+  const sent = showSip({
+    "GET /sips/9": SIP,
+    "GET /sips/9/installments": (_: unknown, url: URL) => (url.searchParams.get("upcoming") === "true" ? NOTHING : INSTALLMENTS),
+    "PATCH /sips/9/installments": SIP,
+  });
   expect(await screen.findByText("Bank didn't pay")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Actions for 5 Jan 2024" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Bank didn't pay it" }));

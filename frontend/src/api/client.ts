@@ -38,6 +38,11 @@ export function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
+/** Lists come in pages of this many rows. The server never sends more. */
+export const PAGE = 30;
+export type Paged<Row> = { total: number; items: Row[] };
+export type PageFilter = { limit?: number; offset?: number };
+
 type ValidationIssue = { loc: (string | number)[]; msg: string };
 
 async function readError(response: Response): Promise<ApiError> {

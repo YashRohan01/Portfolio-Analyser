@@ -12,27 +12,27 @@ import { INVESTMENT } from "../lib/assets";
 
 export function AssetsPage() {
   const summary = useQuery({ queryKey: ["summary", INVESTMENT], queryFn: () => portfolioApi.summary(INVESTMENT) });
-  const holdings = useQuery({ queryKey: ["holdings", INVESTMENT], queryFn: () => portfolioApi.holdings(INVESTMENT) });
-  const failed = summary.error ?? holdings.error;
+  const failed = summary.error;
+  const any = !!summary.data?.by_asset_type[INVESTMENT];
   return (
     <Page title="Other assets" actions={<AddTransaction start="asset" />}>
       <ErrorNote error={failed} />
       {!failed && (
-        <Handoff ready={!!summary.data && !!holdings.data} what="your assets" skeleton={<PageSkeleton />}>
+        <Handoff ready={!!summary.data} what="your assets" skeleton={<PageSkeleton />}>
           {() => (
             <>
-              {holdings.data?.length === 0 && (
+              {!any && (
                 <Empty title="No other assets yet">
                   <p>Add fixed and recurring deposits, PPF, EPF, bonds, gold, silver, property and more. Interest is worked out for you.</p>
                 </Empty>
               )}
-              {summary.data && !!holdings.data?.length && (
+              {summary.data && any && (
                 <>
                   <Performance title="All other assets" valueName="Your assets" assetType={INVESTMENT}>
                     <Totals totals={summary.data.total} />
                   </Performance>
                   <section className="card">
-                    <HoldingsTable holdings={holdings.data} />
+                    <HoldingsTable assetType={INVESTMENT} />
                   </section>
                   <HoldingLines title="Value of each asset" assetType={INVESTMENT} />
                 </>

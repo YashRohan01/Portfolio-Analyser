@@ -1,5 +1,6 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
 import { ApiError } from "../api/client";
+import { hostToasts } from "../lib/toasts";
 
 type FieldProps = {
   label: string;
@@ -70,8 +71,13 @@ export function Dialog({ title, onClose, children, wide, narrow, steady }: Dialo
   const heading = useId();
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal?.();
-    return () => dialog?.close?.();
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal?.();
+    const release = hostToasts(dialog);
+    return () => {
+      release();
+      dialog.close?.();
+    };
   }, []);
   const size = [wide && "dialog-wide", narrow && "dialog-narrow", steady && "dialog-steady"].filter(Boolean).join(" ");
   return (

@@ -3,6 +3,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.numbers import Price
+from app.schemas.pages import Page
 
 
 class FundOut(BaseModel):
@@ -16,6 +17,15 @@ class FundOut(BaseModel):
     category: str | None
     latest_nav: Price | None
     latest_nav_date: date | None
+
+
+class FundPage(Page[FundOut]):
+    pass
+
+
+class Weight(BaseModel):
+    name: str
+    weight: float  # percent of the fund
 
 
 class FundHoldingRow(BaseModel):
@@ -36,4 +46,7 @@ class FundPortfolioOut(BaseModel):
     source_url: str | None
     credit: str
     credit_url: str
-    holdings: list[FundHoldingRow]
+    holding_count: int
+    top_5: float  # percent of the fund in its five largest holdings
+    top_20: float
+    industries: list[Weight]  # of the shares it holds, largest first

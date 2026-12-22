@@ -9,27 +9,30 @@ import { Handoff, PageSkeleton } from "../components/Skeleton";
 import { Empty, ErrorNote } from "../components/ui";
 
 export function PortfolioPage() {
-  const holdings = useQuery({ queryKey: ["holdings"], queryFn: () => portfolioApi.holdings() });
+  const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
+  const any = Object.keys(summary.data?.by_asset_type ?? {}).length > 0;
   const insights = useQuery({ queryKey: ["insights"], queryFn: portfolioApi.insights });
   return (
     <Page title="My portfolio">
-      <ErrorNote error={holdings.error} />
-      {!holdings.error && (
-        <Handoff ready={!!holdings.data} what="your portfolio" skeleton={<PageSkeleton />}>
+      <ErrorNote error={summary.error} />
+      {!summary.error && (
+        <Handoff ready={!!summary.data} what="your portfolio" skeleton={<PageSkeleton />}>
           {() => (
             <>
-              {holdings.data?.length === 0 && (
+              {!any && (
                 <Empty title="Your portfolio is empty">
                   <p>Add a transaction from the dashboard, or set up a SIP.</p>
                 </Empty>
               )}
-              {!!holdings.data?.length && (
+              {any && (
                 <>
                   <section className="card">
-                    <HoldingsTable holdings={holdings.data} detailed />
+                    <HoldingsTable detailed />
                   </section>
-                  <HoldingLines title="Value of each holding" />
-                  <Allocation />
+                  <div className="split">
+                    <HoldingLines title="Value of each holding" />
+                    <Allocation />
+                  </div>
                   {insights.data && <InsideFunds data={insights.data} />}
                 </>
               )}

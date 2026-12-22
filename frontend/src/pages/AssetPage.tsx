@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { type Asset, type AssetField, type AssetKind, assetsApi, type Entry } from "../api/assets";
+import { type Asset, type AssetField, type AssetKind, assetsApi, type Entry, type Payment } from "../api/assets";
+import type { Paged, PageFilter } from "../api/client";
 import { AssetForm, useAssetTypes } from "../components/AssetForm";
 import { ClosingForm } from "../components/ClosingForm";
 import { DueDate } from "../components/DueDate";
@@ -10,7 +11,9 @@ import { EntryForm, entryName } from "../components/EntryForm";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
+import { usePages } from "../components/Pager";
 import { Performance } from "../components/Performance";
+import { hasReceipt } from "../components/ReceiptFields";
 import { RowActions } from "../components/RowActions";
 import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
@@ -117,10 +120,11 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
       {asset.yearly_return !== null || Number(asset.value) > 0 ? (
         <Performance title="Growth over time" valueName={asset.type_name} assetType={INVESTMENT} refId={String(asset.id)} />
       ) : null}
-      <OpenLots lots={asset.open_lots} unit={unit} />
-      <Sales sales={asset.sales} unit={unit} />
-      <Money title="Interest and income received" rows={asset.payouts} />
-      <Money title="Interest added to the balance" rows={asset.credited} />
+      {hasReceipt(kind) && <Interest id={asset.id} />}
+      <OpenLots of={`asset-${asset.id}`} load={(page) => assetsApi.lots(asset.id, page)} unit={unit} />
+      <Sales of={`asset-${asset.id}`} load={(page) => assetsApi.sales(asset.id, page)} unit={unit} />
+      <Money title="Interest and income received" of={["payouts", asset.id]} load={(page) => assetsApi.payouts(asset.id, page)} />
+      <Money title="Interest added to the balance" of={["credited", asset.id]} load={(page) => assetsApi.credited(asset.id, page)} />
       <Entries asset={asset} kind={kind} />
       {open === "edit" && <AssetForm existing={asset} onClose={close} />}
       {open === "close" && <ClosingForm asset={asset} onClose={close} />}
@@ -193,29 +197,53 @@ function Manage({ asset, onEdit, onClose }: { asset: Asset; onEdit: () => void; 
   );
 }
 
-const FEW = 12;
+/** How a bank deposit grows, quarter by quarter, to compare with the bank's own figures. */
+function Interest({ id }: { id: number }) {
+  const steps = usePages(["interest", id], (page) => assetsApi.interest(id, page));
+  if (steps.error) return <ErrorNote error={steps.error} />;
+  if (!steps.data?.total) return null;
+  const { items, rules } = steps.data;
+  return (
+    <section className="card">
+      <h2>How the interest is worked out</h2>
+      <Table
+        size="medium"
+        rows={items}
+        rowKey={(step) => step.begin}
+        columns={[
+          { label: "Period", cell: (step) => `${longDate(step.begin)} to ${longDate(step.end)}`, bare: true },
+          { label: "Days", cell: (step) => step.days, kind: "number" },
+          { label: "Start", cell: (step) => rupeesExact(step.opening), kind: "number" },
+          { label: "Paid in", cell: (step) => rupeesExact(step.added), kind: "number" },
+          { label: "Interest", cell: (step) => rupeesExact(step.interest), kind: "number" },
+          { label: "End", cell: (step) => rupeesExact(step.closing), kind: "number" },
+        ]}
+      />
+      {steps.pager}
+      <p className="hint">{rules}</p>
+    </section>
+  );
+}
 
-function Money({ title, rows }: { title: string; rows: Asset["payouts"] }) {
-  const [all, setAll] = useState(false);
-  if (!rows.length) return null;
-  const numbered = rows.map((row, index) => ({ ...row, index }));
+type MoneyProps = { title: string; of: unknown[]; load: (page: PageFilter) => Promise<Paged<Payment>> };
+
+function Money({ title, of, load }: MoneyProps) {
+  const rows = usePages(of, load);
+  if (rows.error) return <ErrorNote error={rows.error} />;
+  if (!rows.data?.total) return null;
   return (
     <section className="card">
       <h2>{title}</h2>
       <Table
         size="small"
-        rows={all ? numbered : numbered.slice(0, FEW)}
+        rows={rows.data.items.map((row, index) => ({ ...row, index }))}
         rowKey={(row) => row.index}
         columns={[
           { label: "Date", cell: (row) => longDate(row.on), bare: true },
           { label: "Amount", cell: (row) => rupeesExact(row.amount), kind: "number" },
         ]}
       />
-      {rows.length > FEW && !all && (
-        <div className="actions">
-          <Button onClick={() => setAll(true)}>Show all {rows.length}</Button>
-        </div>
-      )}
+      {rows.pager}
     </section>
   );
 }
@@ -223,14 +251,16 @@ function Money({ title, rows }: { title: string; rows: Asset["payouts"] }) {
 function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
   const [editing, setEditing] = useState<Entry | null>(null);
   const remove = useSave((entry: number) => assetsApi.removeEntry(asset.id, entry), undefined, "Entry deleted");
-  if (!asset.entries.length) return null;
+  const entries = usePages(["entries", asset.id], (page) => assetsApi.entries(asset.id, page));
+  if (entries.error) return <ErrorNote error={entries.error} />;
+  if (!entries.data?.total) return null;
   const unit = asset.unit ?? "unit";
   return (
     <section className="card">
       <h2>Entries</h2>
       <ErrorNote error={remove.error} />
       <Table
-        rows={asset.entries}
+        rows={entries.data.items}
         rowKey={(item) => item.id}
         columns={[
           {
@@ -284,6 +314,7 @@ function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
           },
         ]}
       />
+      {entries.pager}
       {editing && <EntryForm asset={asset} kind={kind} existing={editing} onClose={() => setEditing(null)} />}
     </section>
   );

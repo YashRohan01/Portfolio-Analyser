@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.calculations.schedule import is_last_of_its_weekday
 from app.schemas.numbers import Price, Rupees, Units
+from app.schemas.pages import Page
 
 IntervalUnit = Literal["DAY", "WEEK", "MONTH", "YEAR"]
 RepeatOn = Literal["SAME_DAY", "SAME_WEEKDAY", "LAST_WEEKDAY"]
@@ -61,37 +62,46 @@ class PlannedDate(BaseModel):
     units: Units | None = None
 
 
-class SipPreview(BaseModel):
+class SipPreview(Page[PlannedDate]):
+    """One page of the planned purchases, and counts of all of them."""
+
     frequency: str
-    dates: list[PlannedDate]
+    selected: int
+    selected_past: int
+    last_date: date
+    before: date | None  # the planned dates next to this page
+    after: date | None
     first_nav_date: date | None
     warning: str | None = None
 
 
-class ChosenDate(BaseModel):
-    sequence: int = Field(ge=0, le=100_000)
+class AddedDate(BaseModel):
+    """A purchase that isn't part of the schedule."""
+
     date: Date = Field(ge=EARLIEST, le=LATEST)
-    selected: bool = True
     amount: OwnAmount | None = None
     nav: OwnNav | None = None
     units: OwnUnits | None = None
 
 
+class ChangedDate(AddedDate):
+    """A planned purchase that the user changed. `sequence` says which one."""
+
+    sequence: int = Field(ge=0, le=100_000)
+    selected: bool = True
+
+
 class SipCreate(SipPlan):
-    dates: list[ChosenDate] = Field(min_length=1, max_length=3000)
+    """The plan, and only what differs from its own schedule."""
+
+    changed: list[ChangedDate] = Field(default=[], max_length=3000)
+    added: list[AddedDate] = Field(default=[], max_length=500)
     account_id: int | None = None  # paid from
 
     @model_validator(mode="after")
-    def dates_make_sense(self):
-        seen: set[Date] = set()
-        for item in self.dates:
-            if item.date in seen:
-                raise ValueError(f"{item.date:%d %b %Y} is in the list twice")
-            seen.add(item.date)
-        if len({item.sequence for item in self.dates}) < len(self.dates):
+    def one_change_per_date(self):
+        if len({item.sequence for item in self.changed}) < len(self.changed):
             raise ValueError("Two dates have the same place in the plan")
-        if not any(item.selected for item in self.dates):
-            raise ValueError("Select at least one date")
         return self
 
 
@@ -130,7 +140,7 @@ class InstallmentsChange(InstallmentValues):
 
 class InstallmentOut(BaseModel):
     id: int
-    sequence: int
+    sequence: int  # negative for a purchase that was added by hand
     date: Date
     amount: Rupees
     # WAITING means the date has passed but its NAV isn't published yet
@@ -166,5 +176,14 @@ class SipOut(BaseModel):
     account_name: str | None
 
 
-class SipDetail(SipOut):
-    installments: list[InstallmentOut]
+class SipPage(Page[SipOut]):
+    any_bought: bool  # in all SIPs, not only on this page
+
+
+class InstallmentPage(Page[InstallmentOut]):
+    """`before` and `after` are the dates next to this page, `first` and `last` those of the whole SIP."""
+
+    before: date | None
+    after: date | None
+    first: date | None
+    last: date | None

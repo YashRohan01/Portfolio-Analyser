@@ -37,7 +37,7 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Mutual_Funds, Users  # noqa: E402
-from app.services import fund_portfolio_service, nav_service  # noqa: E402
+from app.services import fund_facts_service, fund_portfolio_service, nav_service, stock_detail_service  # noqa: E402
 from app.services.rate_limiter import entry_throttle, login_limiter, provider_limit, voice_throttle  # noqa: E402
 from tests.helpers import TODAY  # noqa: E402
 
@@ -71,6 +71,7 @@ USES_TODAY = [
     "app.services.account_service",
     "app.services.balance_service",
     "app.services.entry_check_service",
+    "app.services.fund_detail_service",
     "app.services.holding_service",
     "app.services.insight_service",
     "app.services.investment_service",
@@ -108,6 +109,8 @@ def nav_folder(monkeypatch, tmp_path):
     monkeypatch.setattr("app.core.config.settings.NAV_HISTORY_DIR", tmp_path)
     nav_service.forget_fetches()
     fund_portfolio_service.forget_catalogue()
+    fund_facts_service.forget()
+    stock_detail_service.forget()
     monkeypatch.setattr(fund_portfolio_service, "PAUSE_SECONDS", 0)
     return tmp_path
 

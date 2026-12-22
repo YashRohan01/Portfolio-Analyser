@@ -1,0 +1,99 @@
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { fundsApi } from "../api/funds";
+import { portfolioApi } from "../api/portfolio";
+import { stocksApi } from "../api/stocks";
+import { Page } from "../components/Layout";
+import { usePages } from "../components/Pager";
+import { Bone } from "../components/Skeleton";
+import { Table } from "../components/Table";
+import { Empty, ErrorNote } from "../components/ui";
+import { longDate, price } from "../lib/format";
+import { type Found, foundFund, foundHolding, foundStock } from "../lib/useFound";
+
+/** Everything that matches the words, a page at a time. */
+export function SearchPage() {
+  const [params] = useSearchParams();
+  const query = (params.get("q") ?? "").trim();
+  if (query.length < 2) {
+    return (
+      <Page title="Search">
+        <Empty title="Look for a fund, stock or ETF">
+          <p>Use the search at the top. Two letters are enough.</p>
+        </Empty>
+      </Page>
+    );
+  }
+  return (
+    <Page title={`Results for “${query}”`}>
+      <Results key={query} query={query} />
+    </Page>
+  );
+}
+
+function Results({ query }: { query: string }) {
+  const keep = { staleTime: 600_000, retry: false };
+  const mine = usePages(["find-all", "mine", query], (page) => portfolioApi.holdings({ q: query, ...page }));
+  const funds = usePages(["find-all", "funds", query], (page) => fundsApi.search(query, page), keep);
+  const stocks = useQuery({ queryKey: ["stock-search", query], queryFn: () => stocksApi.search(query), ...keep });
+  const none = mine.data?.total === 0 && funds.data?.total === 0 && stocks.data?.length === 0;
+  return (
+    <>
+      {none && (
+        <Empty title="Nothing matches those words">
+          <p>Try fewer words, a company's name or its NSE or BSE symbol.</p>
+        </Empty>
+      )}
+      <Group title="You hold" items={mine.data?.items.map(foundHolding)} error={mine.error} pager={mine.pager} />
+      <Group title="Stocks and ETFs" items={stocks.data?.map(foundStock)} error={stocks.error} />
+      <Group
+        title="Mutual funds"
+        items={funds.data?.items.map((fund) => ({
+          ...foundFund(fund),
+          nav: `${price(fund.latest_nav)} on ${longDate(fund.latest_nav_date)}`,
+        }))}
+        count={funds.data?.total}
+        error={funds.error}
+        pager={funds.pager}
+      />
+    </>
+  );
+}
+
+type GroupProps = { title: string; items: (Found & { nav?: string })[] | undefined; count?: number; error: unknown; pager?: ReactNode };
+
+function Group({ title, items, count, error, pager }: GroupProps) {
+  if (items?.length === 0) return null;
+  return (
+    <section className="card">
+      <div className="section-head">
+        <h2>{title}</h2>
+        {!!count && <span className="hint">{count === 1 ? "1 match" : `${count} matches`}</span>}
+      </div>
+      <ErrorNote error={error} />
+      {!items && !error && <Bone height={8} />}
+      {items && (
+        <Table
+          size="small"
+          rows={items}
+          rowKey={(item) => item.to}
+          columns={[
+            {
+              label: "Name",
+              cell: (item) => (
+                <>
+                  <Link to={item.to}>{item.title}</Link>
+                  <span className="sub">{item.sub}</span>
+                </>
+              ),
+              bare: true,
+            },
+            items.some((item) => item.nav) && { label: "Latest NAV", cell: (item) => item.nav, kind: "code" },
+          ]}
+        />
+      )}
+      {pager}
+    </section>
+  );
+}

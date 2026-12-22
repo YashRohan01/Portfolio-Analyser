@@ -1,22 +1,38 @@
-import { useEffect, useState } from "react";
-import type { ChosenDate, PlannedDate, SipPreview } from "../api/sips";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useState } from "react";
+import type { AddedDate, ChangedDate, PlannedDate, SipPlan, SipPreview } from "../api/sips";
+import { sipsApi } from "../api/sips";
+import { PAGE } from "../api/client";
 import { transactionsApi } from "../api/transactions";
 import { dueText } from "../lib/due";
 import { lowerFirst, longDate, rupees, today, weekday } from "../lib/format";
+import { firstOf, type Gap, lastOf } from "../lib/purchasePlace";
+import { toast } from "../lib/toasts";
 import { useSelection } from "../lib/useSelection";
+import { AddPurchase, InsertButton } from "./AddPurchase";
 import { BulkBar } from "./BulkBar";
 import type { PickedFund } from "./FundPicker";
+import { Pager } from "./Pager";
 import { Table } from "./Table";
-import { Button } from "./ui";
+import { Button, ErrorNote } from "./ui";
 
-const PAGE = 60;
+/** What the user did to the schedule. The rows nobody touched stay on the server. */
+export type SipEdits = {
+  /** By place in the plan, with the row as it was planned. */
+  changed: Record<number, { planned: PlannedDate; row: PlannedDate }>;
+  /** Purchases put in between. Their numbers are below zero, and `after` is the place in the plan they follow. */
+  added: (PlannedDate & { after: number })[];
+};
+
+export const NO_EDITS: SipEdits = { changed: {}, added: [] };
 
 type Props = {
   fund: PickedFund;
-  amount: string;
+  plan: SipPlan;
+  /** The first page of the schedule. */
   preview: SipPreview;
-  dates: PlannedDate[];
-  onChange: (update: (dates: PlannedDate[]) => PlannedDate[]) => void;
+  edits: SipEdits;
+  onChange: (update: (edits: SipEdits) => SipEdits) => void;
 };
 
 const amountOf = (item: PlannedDate, amount: string) => item.own_amount ?? amount;
@@ -28,60 +44,138 @@ function unitsOf(item: PlannedDate, amount: string): string {
   return nav ? String(Number((Number(amountOf(item, amount)) / nav).toFixed(3))) : "";
 }
 
-/** What is sent to the server: only the figures that were typed. */
-export const toChosenDate = (item: PlannedDate): ChosenDate => ({
-  sequence: item.sequence,
+const typed = (item: PlannedDate): AddedDate => ({
   date: item.date,
-  selected: item.selected,
   ...(item.own_amount ? { amount: item.own_amount } : {}),
   ...(item.own_nav ? { nav: item.own_nav } : {}),
   ...(item.own_units ? { units: item.own_units } : {}),
 });
 
-/** Every purchase before anything is saved. All fields can be changed, one by one or many at once. */
-export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
-  const [page, setPage] = useState(0);
-  const selection = useSelection(dates.map((item) => item.sequence));
-  const included = dates.filter((item) => item.selected);
-  const past = included.filter((item) => item.date <= today());
-  const added = past.reduce((sum, item) => sum + Number(amountOf(item, amount)), 0);
-  const pages = Math.ceil(dates.length / PAGE);
-  const repeated = new Set(dates.map((item) => item.date).filter((date, index, all) => all.indexOf(date) !== index));
+/** What is sent to the server: only what differs from the plan, with only the figures that were typed. */
+export const toRequest = ({ changed, added }: SipEdits): { changed: ChangedDate[]; added: AddedDate[] } => ({
+  changed: Object.values(changed).map(({ row }) => ({ sequence: row.sequence, selected: row.selected, ...typed(row) })),
+  added: added.map(typed),
+});
 
-  const update = (sequences: number[], change: Partial<PlannedDate>) => {
-    const wanted = new Set(sequences);
-    onChange((current) => current.map((item) => (wanted.has(item.sequence) ? { ...item, ...change } : item)));
+/** How many purchases are included, and how much of that is added to the portfolio right away. */
+export function countSelected({ changed, added }: SipEdits, preview: SipPreview, amount: string) {
+  const rows = Object.values(changed);
+  const isPast = (item: PlannedDate) => item.selected && item.date <= today();
+  const money = (items: PlannedDate[]) => items.filter(isPast).reduce((sum, item) => sum + Number(amountOf(item, amount)), 0);
+  const untouched = preview.selected_past - rows.filter(({ planned }) => planned.selected && planned.is_past).length;
+  const now = [...rows.map(({ row }) => row), ...added];
+  return {
+    included: preview.selected - rows.filter(({ planned }) => planned.selected).length + now.filter((item) => item.selected).length,
+    past: untouched + now.filter(isPast).length,
+    money: untouched * Number(amount) + money(now),
   };
+}
+
+/** The purchases before anything is saved, a page at a time. All fields can be changed, one by one or many at once. */
+export function SipDates({ fund, plan, preview: firstPage, edits, onChange }: Props) {
+  const { amount } = plan;
+  const [offset, setOffset] = useState(0);
+  const [adding, setAdding] = useState<{ gap: Gap; after: number } | null>(null);
+  const page = useQuery({
+    queryKey: ["sip-preview", plan, offset],
+    queryFn: () => sipsApi.preview(plan, offset),
+    initialData: offset === 0 ? firstPage : undefined,
+    staleTime: Infinity,
+  });
+  const preview = page.data;
+  const follow = (place: number) => edits.added.filter((item) => item.after === place).sort((a, b) => a.date.localeCompare(b.date));
+  const rows: PlannedDate[] = [
+    ...(offset === 0 ? follow(-1) : []),
+    ...(preview?.items ?? []).flatMap((item) => [edits.changed[item.sequence]?.row ?? item, ...follow(item.sequence)]),
+  ];
+  const selection = useSelection(rows.map((item) => item.sequence));
+  const count = countSelected(edits, firstPage, amount);
+  const all = firstPage.total + edits.added.length;
+
+  const known = [...Object.values(edits.changed).map(({ row }) => row.date), ...edits.added.map((item) => item.date)];
+  const lastPlace = firstPage.total - 1;
+  const first = firstOf(edits.changed[0]?.row.date ?? plan.start_date, ...known);
+  const last = lastOf(edits.changed[lastPlace]?.row.date ?? firstPage.last_date, ...known);
+  const shown = new Set(rows.map((item) => item.sequence));
+  const elsewhere = [...Object.values(edits.changed).map(({ row }) => row), ...edits.added].filter((item) => !shown.has(item.sequence));
+  const dates = [...rows, ...elsewhere].map((item) => item.date);
+  const repeated = new Set(dates.filter((date, index) => dates.indexOf(date) !== index));
+
+  /** Changes rows wherever they are kept. A planned row is remembered the first time it is touched. */
+  const revise = (sequences: number[], change: (row: PlannedDate) => PlannedDate) => {
+    const wanted = new Set(sequences);
+    const planned = preview?.items ?? [];
+    onChange((current) => {
+      const changed = { ...current.changed };
+      for (const sequence of wanted) {
+        const before =
+          changed[sequence] ?? planned.filter((item) => item.sequence === sequence).map((item) => ({ planned: item, row: item }))[0];
+        if (before) changed[sequence] = { ...before, row: change(before.row) };
+      }
+      return { changed, added: current.added.map((item) => (wanted.has(item.sequence) ? { ...change(item), after: item.after } : item)) };
+    });
+  };
+  const update = (sequences: number[], change: Partial<PlannedDate>) => revise(sequences, (row) => ({ ...row, ...change }));
   // Units typed earlier no longer fit a new amount or price
   const setAmount = (sequences: number[], value: string | null) => update(sequences, { own_amount: value, own_units: null });
   const setNav = (sequences: number[], value: string | null) => update(sequences, { own_nav: value, own_units: null });
 
-  const move = async (item: PlannedDate, date: string) => {
+  const lookUp = async (sequence: number, date: string) => {
+    try {
+      const quote = await transactionsApi.nav(fund.scheme_code, date);
+      // Only if the date wasn't changed again while waiting
+      revise([sequence], (row) => (row.date === date ? { ...row, nav: quote.nav, nav_date: quote.nav_date } : row));
+    } catch (error) {
+      update([sequence], { note: (error as Error).message });
+    }
+  };
+
+  const move = (item: PlannedDate, date: string) => {
     if (!date) return;
-    const isPast = date <= today();
-    update([item.sequence], {
-      date,
-      is_past: isPast,
+    const is_past = date <= today();
+    update([item.sequence], { date, is_past, selected: true, note: null, nav: null, nav_date: null, units: null, own_units: null });
+    if (is_past) lookUp(item.sequence, date);
+  };
+
+  const add = (purchase: AddedDate, place: "here" | "first" | "last") => {
+    const after = place === "first" ? -1 : place === "last" ? lastPlace : adding!.after;
+    const sequence = Math.min(0, ...edits.added.map((item) => item.sequence)) - 1;
+    const row = {
+      sequence,
+      after,
+      date: purchase.date,
       selected: true,
+      is_past: purchase.date <= today(),
       note: null,
       nav: null,
       nav_date: null,
       units: null,
-      own_units: null,
-    });
-    if (!isPast) return;
-    try {
-      const quote = await transactionsApi.nav(fund.scheme_code, date);
-      // Only if the date wasn't changed again while waiting
-      onChange((current) =>
-        current.map((row) =>
-          row.sequence === item.sequence && row.date === date ? { ...row, nav: quote.nav, nav_date: quote.nav_date } : row,
-        ),
-      );
-    } catch (error) {
-      update([item.sequence], { note: (error as Error).message });
-    }
+      own_amount: purchase.amount === amount ? null : purchase.amount,
+      own_nav: purchase.nav,
+      own_units: purchase.units,
+    };
+    onChange((current) => ({ ...current, added: [...current.added, row] }));
+    if (row.is_past && !row.own_nav) lookUp(sequence, row.date);
+    setAdding(null);
+    setOffset(Math.floor(Math.max(after, 0) / PAGE) * PAGE);
+    toast(place === "first" ? "Added as the first purchase" : place === "last" ? "Added at the end" : "Purchase added");
   };
+
+  const between = (above: PlannedDate | undefined, below: PlannedDate | undefined): ReactNode => {
+    const previous = follow(offset - 1).at(-1) ?? edits.changed[offset - 1]?.row;
+    const next = edits.changed[offset + PAGE]?.row;
+    const gap = {
+      after: above?.date ?? (offset ? (previous?.date ?? preview?.before ?? null) : null),
+      before: below?.date ?? next?.date ?? preview?.after ?? null,
+      first,
+      last,
+    };
+    const after = !above ? offset - 1 : above.sequence >= 0 ? above.sequence : (above as SipEdits["added"][number]).after;
+    return <InsertButton gap={gap} onClick={() => setAdding({ gap, after })} />;
+  };
+
+  /** Added purchases are named by their date, because they have no place in the plan. */
+  const numberOf = (item: PlannedDate) => (item.sequence < 0 ? `on ${longDate(item.date)}` : item.sequence + 1);
 
   const note = (item: PlannedDate) => {
     if (repeated.has(item.date)) return "Same date twice. Change one of them.";
@@ -89,21 +183,22 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
     if (item.own_nav) return "Your own price";
     if (item.note) return item.note;
     if (item.nav_date && item.nav_date !== item.date) return `NAV of ${longDate(item.nav_date)}`;
+    if (item.sequence < 0) return "Added by you";
     return item.is_past ? "" : (dueText(item.date) ?? "Upcoming");
   };
 
   return (
     <>
       <p>
-        {fund.scheme_name}, {rupees(amount)} {lowerFirst(preview.frequency)}.
+        {fund.scheme_name}, {rupees(amount)} {lowerFirst(firstPage.frequency)}.
       </p>
-      {preview.warning && <p className="error-note">{preview.warning}</p>}
+      {firstPage.warning && <p className="error-note">{firstPage.warning}</p>}
       <p aria-live="polite">
         <strong>
-          {included.length} of {dates.length} purchases included.
+          {count.included} of {all} purchases included.
         </strong>{" "}
-        {past.length > 0 &&
-          `${past.length} ${past.length === 1 ? "is in the past and adds" : "are in the past and add"} ${rupees(added)} to your portfolio now.`}
+        {count.past > 0 &&
+          `${count.past} ${count.past === 1 ? "is in the past and adds" : "are in the past and add"} ${rupees(count.money)} to your portfolio now.`}
       </p>
       <BulkBar
         count={selection.selected.length}
@@ -115,7 +210,8 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
       <div className="dates">
         <Table
           size="medium"
-          rows={dates.slice(page * PAGE, (page + 1) * PAGE)}
+          rows={rows}
+          between={between}
           rowKey={(item) => item.sequence}
           rowClass={(item) => [item.selected ? "" : "off", selection.has(item.sequence) ? "chosen" : ""].join(" ")}
           columns={[
@@ -123,7 +219,7 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
               label: "Date",
               head: (
                 <label className="check">
-                  <input type="checkbox" aria-label="Select all" checked={selection.all} onChange={selection.toggleAll} />
+                  <input type="checkbox" aria-label="Select all on this page" checked={selection.all} onChange={selection.toggleAll} />
                   Date
                 </label>
               ),
@@ -138,7 +234,7 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
                   />
                   <input
                     type="date"
-                    aria-label={`Date of purchase ${item.sequence + 1}`}
+                    aria-label={`Date of purchase ${numberOf(item)}`}
                     value={item.date}
                     onChange={(event) => move(item, event.target.value)}
                   />
@@ -151,7 +247,7 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
               label: "Amount (₹)",
               cell: (item) => (
                 <NumberCell
-                  label={`Amount of purchase ${item.sequence + 1}`}
+                  label={`Amount of purchase ${numberOf(item)}`}
                   value={amountOf(item, amount)}
                   min={1}
                   onCommit={(value) => setAmount([item.sequence], value)}
@@ -162,7 +258,7 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
               label: "Price (₹)",
               cell: (item) => (
                 <NumberCell
-                  label={`Price of purchase ${item.sequence + 1}`}
+                  label={`Price of purchase ${numberOf(item)}`}
                   value={navOf(item) ?? ""}
                   placeholder="NAV that day"
                   onCommit={(value) => setNav([item.sequence], value)}
@@ -173,7 +269,7 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
               label: "Units",
               cell: (item) => (
                 <NumberCell
-                  label={`Units of purchase ${item.sequence + 1}`}
+                  label={`Units of purchase ${numberOf(item)}`}
                   value={unitsOf(item, amount)}
                   placeholder="Worked out"
                   onCommit={(value) => update([item.sequence], { own_units: value })}
@@ -184,32 +280,33 @@ export function SipDates({ fund, amount, preview, dates, onChange }: Props) {
             {
               label: "Actions",
               kind: "actions",
-              cell: (item) => (
-                <Button
-                  kind="quiet"
-                  aria-label={`${item.selected ? "Skip" : "Include"} ${longDate(item.date)}`}
-                  onClick={() => update([item.sequence], { selected: !item.selected })}
-                >
-                  {item.selected ? "Skip" : "Include"}
-                </Button>
-              ),
+              cell: (item) =>
+                item.sequence < 0 ? (
+                  <Button
+                    kind="quiet"
+                    aria-label={`Remove ${longDate(item.date)}`}
+                    onClick={() =>
+                      onChange((current) => ({ ...current, added: current.added.filter((row) => row.sequence !== item.sequence) }))
+                    }
+                  >
+                    Remove
+                  </Button>
+                ) : (
+                  <Button
+                    kind="quiet"
+                    aria-label={`${item.selected ? "Skip" : "Include"} ${longDate(item.date)}`}
+                    onClick={() => update([item.sequence], { selected: !item.selected })}
+                  >
+                    {item.selected ? "Skip" : "Include"}
+                  </Button>
+                ),
             },
           ]}
         />
       </div>
-      {pages > 1 && (
-        <div className="actions pager">
-          <Button disabled={page === 0} onClick={() => setPage(page - 1)}>
-            Earlier dates
-          </Button>
-          <span>
-            Page {page + 1} of {pages}
-          </span>
-          <Button disabled={page === pages - 1} onClick={() => setPage(page + 1)}>
-            Later dates
-          </Button>
-        </div>
-      )}
+      <ErrorNote error={page.error} />
+      <Pager offset={offset} total={firstPage.total} onChange={setOffset} />
+      {adding && <AddPurchase gap={adding.gap} amount={amount} onAdd={add} onClose={() => setAdding(null)} />}
     </>
   );
 }

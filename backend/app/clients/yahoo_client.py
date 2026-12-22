@@ -148,3 +148,44 @@ def world_closes(symbol: str, since: date | None = None) -> dict[date, Decimal]:
     """Daily closes of a metal, a coin or the dollar, in its own currency."""
     result = _chart(symbol, since)
     return _closes(result) if result else {}
+
+
+@dataclass(frozen=True)
+class YearlyResult:
+    """What a company reported for one financial year, in rupees."""
+
+    ends: date
+    figures: dict[str, float]
+
+
+# Yahoo leaves some of these empty, so revenue is looked for under two names
+YEARLY = {
+    "annualTotalRevenue": "revenue",
+    "annualOperatingRevenue": "revenue",
+    "annualNetIncome": "profit",
+    "annualStockholdersEquity": "equity",
+    "annualTotalDebt": "debt",
+    "annualOrdinarySharesNumber": "shares",
+}
+
+
+def yearly_results(symbol: str) -> list[YearlyResult]:
+    """The last few financial years, oldest first. Empty for ETFs."""
+    answer = _get(
+        f"/ws/fundamentals-timeseries/v1/finance/timeseries/{quote(symbol, safe='')}",
+        {
+            "symbol": symbol,
+            "type": ",".join(YEARLY),
+            "period1": int(datetime.combine(EARLIEST, datetime.min.time(), tzinfo=UTC).timestamp()),
+            "period2": int(time.time()),
+        },
+    )
+    years: dict[date, dict[str, float]] = {}
+    for series in ((answer or {}).get("timeseries") or {}).get("result") or []:
+        for kind, name in YEARLY.items():
+            for item in series.get(kind) or []:
+                # Some companies report in dollars. Mixed with a price in rupees that would be wrong.
+                if item and (name == "shares" or item.get("currencyCode") == "INR"):
+                    figures = years.setdefault(date.fromisoformat(item["asOfDate"]), {})
+                    figures.setdefault(name, float(item["reportedValue"]["raw"]))
+    return [YearlyResult(ends, figures) for ends, figures in sorted(years.items())]

@@ -1,4 +1,5 @@
-import { request, toQuery } from "./client";
+import { type Paged, type PageFilter, request, toQuery } from "./client";
+import type { MarketDetail, PriceHistory, PricePoint, WhatIf, WhatIfInput } from "./market";
 import type { OpenLot, Sale } from "./portfolio";
 
 export type Stock = { symbol: string; name: string; exchange: string; kind: "STOCK" | "ETF"; sector: string | null };
@@ -41,21 +42,52 @@ export type StockHolding = {
   unrealised_gain: string;
   realised_gain: string;
   dividend_total: string;
-  dividends: { on: string; per_share: string; shares: string; amount: string }[];
-  splits: { on: string; ratio: string }[];
-  open_lots: OpenLot[];
-  sales: Sale[];
 };
+
+export type Dividend = { on: string; per_share: string; shares: string; amount: string };
+
+/** Any stock or ETF, held or not. */
+export type StockDetail = MarketDetail & {
+  stock: Stock;
+  dividend_yield: number | null;
+  dividends: PricePoint[];
+  splits: { on: string; ratio: string }[];
+};
+
+export type StockYear = { ends: string; revenue: number | null; profit: number | null; equity: number | null; debt: number | null };
+
+export type StockFundamentals = {
+  market_cap: number | null;
+  price_to_earnings: number | null;
+  price_to_book: number | null;
+  return_on_equity: number | null;
+  debt_to_equity: number | null;
+  earnings_per_share: number | null;
+  years: StockYear[];
+};
+
+export type HoldingFund = { scheme_code: number; name: string; weight: number; month: string };
+
+const at = (symbol: string) => `/stocks/${encodeURIComponent(symbol)}`;
+const mine = (symbol: string) => `/portfolio/stocks/${encodeURIComponent(symbol)}`;
 
 export const stocksApi = {
   search: (q: string) => request<Stock[]>(`/stocks/search${toQuery({ q })}`),
   quote: (symbol: string, on: string) => request<{ price: string; price_date: string }>(`/stocks/quote${toQuery({ symbol, on })}`),
-  transactions: (filter: { symbol?: string; limit?: number; offset?: number }) =>
-    request<{ total: number; items: StockTransaction[] }>(`/stocks/transactions${toQuery(filter)}`),
+  transactions: (filter: PageFilter & { symbol?: string }) => request<Paged<StockTransaction>>(`/stocks/transactions${toQuery(filter)}`),
   save: (id: number | null, body: StockTransactionInput) =>
     id === null
       ? request<StockTransaction>("/stocks/transactions", { method: "POST", body })
       : request<StockTransaction>(`/stocks/transactions/${id}`, { method: "PUT", body }),
   remove: (id: number) => request<void>(`/stocks/transactions/${id}`, { method: "DELETE" }),
-  holding: (symbol: string) => request<StockHolding>(`/portfolio/stocks/${encodeURIComponent(symbol)}`),
+  holding: (symbol: string) => request<StockHolding>(mine(symbol)),
+  lots: (symbol: string, page: PageFilter) => request<Paged<OpenLot>>(`${mine(symbol)}/lots${toQuery(page)}`),
+  sales: (symbol: string, page: PageFilter) => request<Paged<Sale>>(`${mine(symbol)}/sales${toQuery(page)}`),
+  dividends: (symbol: string, page: PageFilter) => request<Paged<Dividend>>(`${mine(symbol)}/dividends${toQuery(page)}`),
+  details: (symbol: string) => request<StockDetail>(`${at(symbol)}/details`),
+  prices: (symbol: string, period: { since?: string; until?: string }) => request<PriceHistory>(`${at(symbol)}/prices${toQuery(period)}`),
+  whatIf: (symbol: string, input: WhatIfInput) => request<WhatIf>(`${at(symbol)}/what-if${toQuery(input)}`),
+  fundamentals: (symbol: string) => request<StockFundamentals>(`${at(symbol)}/fundamentals`),
+  funds: (symbol: string, page: PageFilter) =>
+    request<Paged<HoldingFund> & { funds_checked: number; credit: string; credit_url: string }>(`${at(symbol)}/funds${toQuery(page)}`),
 };

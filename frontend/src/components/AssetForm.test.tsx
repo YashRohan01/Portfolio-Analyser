@@ -134,3 +134,87 @@ test("closing something that matured suggests the maturity date and amount", () 
   expect(screen.getByLabelText("Closed on")).toHaveValue("2023-06-01");
   expect(screen.getByLabelText("Money received (₹)")).toHaveValue(107185.9);
 });
+
+// ---------- Figures from the receipt ----------
+
+const FD = kind({
+  key: "BANK_FD",
+  name: "Fixed deposit",
+  fields: [
+    field("amount", "Amount deposited (₹)", "money", { required: true }),
+    field("payout", "Interest is paid", "choice", {
+      options: [
+        { value: "0", label: "At maturity" },
+        { value: "4", label: "Every quarter" },
+      ],
+      default: "0",
+    }),
+    field("current_amount", "Amount so far (₹)", "money"),
+    field("current_on", "Amount so far is of", "past_date"),
+    field("maturity_amount", "Maturity amount (₹)", "money"),
+  ],
+});
+const ESTIMATE = {
+  on: "2024-01-31",
+  current_amount: "101000.00",
+  maturity_amount: "107186.00",
+  calculated_current: "101000.00",
+  calculated_maturity: "107186.00",
+  current_differs: false,
+  maturity_differs: false,
+  rules: "Interest is added every quarter.",
+};
+
+async function openDeposit() {
+  const sent = fakeApi({
+    "GET /investments/types": [FD],
+    "POST /investments/estimate": ({ values }: any) => ({ ...ESTIMATE, maturity_differs: Number(values.maturity_amount) > 110000 }),
+    "POST /investments": { id: 1 },
+  });
+  const closed = vi.fn();
+  show(<AssetForm onClose={closed} />);
+  await userEvent.click(await screen.findByRole("button", { name: /Fixed deposit/ }));
+  await userEvent.type(screen.getByLabelText("Amount deposited (₹)"), "100000");
+  const maturity = await screen.findByLabelText("Maturity amount (₹)");
+  await waitFor(() => expect(maturity).toHaveValue(107186));
+  const saved = () => sent.find((item) => item.call === "POST /investments")?.body.values;
+  return { saved, closed, maturity };
+}
+
+test("the amounts are filled in, and stay calculated when nobody changes them", async () => {
+  const { saved, closed } = await openDeposit();
+  expect(screen.getByLabelText("Amount so far (₹)")).toHaveValue(101000);
+  expect(screen.getByText(/added every quarter/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save asset" }));
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(saved()).toMatchObject({ maturity_amount: null, current_amount: null });
+});
+
+test("a close figure of the user's own is saved without a question", async () => {
+  const { saved, closed, maturity } = await openDeposit();
+  fireEvent.change(maturity, { target: { value: "107190" } });
+  expect(screen.getByText(/Worked out: ₹1,07,186.00/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save asset" }));
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(saved()).toMatchObject({ maturity_amount: "107190" });
+});
+
+test.each([
+  ["Keep mine", "120000"],
+  ["Use the worked out ones", null],
+])("a figure that is far off is shown once more: %s", async (choice, expected) => {
+  const { saved, closed, maturity } = await openDeposit();
+  fireEvent.change(maturity, { target: { value: "120000" } });
+  await userEvent.click(screen.getByRole("button", { name: "Save asset" }));
+  expect(await screen.findByRole("dialog", { name: "Check these amounts" })).toHaveTextContent("₹1,20,000.00");
+  expect(saved()).toBeUndefined();
+  await userEvent.click(screen.getByRole("button", { name: choice }));
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(saved()).toMatchObject({ maturity_amount: expected });
+});
+
+test("a deposit that pays its interest out has no such figures", async () => {
+  await openDeposit();
+  await userEvent.selectOptions(screen.getByLabelText("Interest is paid"), "Every quarter");
+  expect(screen.queryByLabelText("Maturity amount (₹)")).not.toBeInTheDocument();
+});

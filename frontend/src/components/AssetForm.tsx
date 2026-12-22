@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { type Asset, type AssetField, type AssetKind, assetsApi, type Values } from "../api/assets";
+import { type Asset, type AssetField, type AssetKind, assetsApi, type Estimate, type Values } from "../api/assets";
 import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { AssetTypePicker } from "./AssetTypePicker";
+import { ConfirmFigures, hasReceipt, RECEIPT, ReceiptFields } from "./ReceiptFields";
 import { Button, Dialog, ErrorNote, Field, Loading } from "./ui";
 
 export const useAssetTypes = () => useQuery({ queryKey: ["asset-types"], queryFn: assetsApi.types, staleTime: Infinity });
@@ -48,11 +49,21 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
     start: fromSalary ? null : undefined,
     without: fromSalary ? "Taken from my salary before I get it" : undefined,
   });
-  const save = useSave<void, unknown>(
-    () => (existing ? assetsApi.change(existing.id, values, account.id) : assetsApi.add(kind.key, values, account.id)),
+  const [doubt, setDoubt] = useState<Estimate | null>(null);
+  const save = useSave<Values, unknown>(
+    (answers) => (existing ? assetsApi.change(existing.id, answers, account.id) : assetsApi.add(kind.key, answers, account.id)),
     onClose,
     existing ? "Changes saved" : `${kind.name} added`,
   );
+
+  /** Figures of the user's own that are far off are shown once more before they are used. */
+  const check = useMutation({
+    mutationFn: () => assetsApi.estimate(kind.key, values),
+    onSuccess: (estimate) => (estimate.current_differs || estimate.maturity_differs ? setDoubt(estimate) : save.mutate(values)),
+  });
+  const withReceipt = hasReceipt(kind);
+  const hasOwn = withReceipt && (values.payout ?? "0") === "0" && !!(values.current_amount || values.maturity_amount);
+  const busy = check.isPending || save.isPending;
 
   function answer(name: string, value: string) {
     if (name === "rate") setOwnRate(true);
@@ -68,13 +79,15 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
       ))}
     </div>
   );
-  const more = fields.filter((field) => !isMain(field));
+  const asked = fields.filter((field) => !RECEIPT.includes(field.name));
+  const more = asked.filter((field) => !isMain(field));
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate();
+        if (hasOwn) check.mutate();
+        else save.mutate(values);
       }}
     >
       <div className="field">
@@ -90,7 +103,8 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
           )}
         </div>
       </div>
-      {inputs(fields.filter(isMain))}
+      {inputs(asked.filter(isMain))}
+      {withReceipt && <ReceiptFields kind={kind} values={values} onChange={(change) => setValues({ ...values, ...change })} />}
       {account.field(fromSalary ? "Your share is paid from" : "Paid from", { hint: "Interest and sales go into it too", date: values.start_date ?? undefined })}
       {more.length > 0 && (
         <details>
@@ -98,8 +112,28 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
           {inputs(more)}
         </details>
       )}
-      <ErrorNote error={save.error} />
-      <Button type="submit" kind="primary" disabled={save.isPending}>
+      <ErrorNote error={check.error ?? save.error} />
+      {doubt && (
+        <ConfirmFigures
+          estimate={doubt}
+          values={values}
+          busy={busy}
+          onMine={() => {
+            setDoubt(null);
+            save.mutate(values);
+          }}
+          onCalculated={() => {
+            const answers = { ...values };
+            if (doubt.current_differs) answers.current_amount = answers.current_on = null;
+            if (doubt.maturity_differs) answers.maturity_amount = null;
+            setValues(answers);
+            setDoubt(null);
+            save.mutate(answers);
+          }}
+          onClose={() => setDoubt(null)}
+        />
+      )}
+      <Button type="submit" kind="primary" disabled={busy}>
         {existing ? "Save changes" : "Save asset"}
       </Button>
     </form>

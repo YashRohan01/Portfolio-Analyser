@@ -76,12 +76,7 @@ class DividendOut(BaseModel):
     amount: Rupees
 
 
-class SplitOut(BaseModel):
-    on: date
-    ratio: Price  # new shares per old share
-
-
-class StockHoldingOut(BaseModel):
+class StockHoldingTotals(BaseModel):
     """Counts and prices are in today's shares, after every split and bonus."""
 
     symbol: str
@@ -97,7 +92,11 @@ class StockHoldingOut(BaseModel):
     unrealised_gain: Rupees
     realised_gain: Rupees
     dividend_total: Rupees
+
+
+class StockHoldingOut(StockHoldingTotals):
+    """With every row behind the totals. These are only sent in pages."""
+
     dividends: list[DividendOut]
-    splits: list[SplitOut]
     open_lots: list[OpenLotOut]
     sales: list[SaleOut]

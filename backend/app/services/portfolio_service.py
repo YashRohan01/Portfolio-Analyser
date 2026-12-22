@@ -3,26 +3,32 @@
 This is the only file that knows about all of them. Each provider returns Positions.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from math import inf
 
 from sqlalchemy.orm import Session
 
 from app.calculations.returns import xirr
 from app.calculations.sampling import sample_dates
 from app.core.errors import InvalidRequest, NotFound
+from app.schemas.pages import PAGE_SIZE, PageRequest, cut
 from app.schemas.portfolio import (
     AllocationOut,
     BenchmarkOut,
     HoldingOut,
+    HoldingPage,
     PeriodOut,
     SliceOut,
     SummaryOut,
     TimelineOut,
     TimelinePoint,
     TotalsOut,
+    UpcomingOut,
+    UpcomingPage,
 )
 from app.services import benchmark_service, holding_service, investment_service, nav_service, sip_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
@@ -36,6 +42,7 @@ PROVIDERS: dict[str, Callable[[Session, int], list[Position]]] = {
 }
 
 ZERO = Decimal(0)
+SOON = timedelta(days=5)  # closer than this, a payment is worth a reminder
 
 
 def positions(db: Session, user_id: int, asset_type: str | None = None, ref: str | None = None) -> list[Position]:
@@ -92,6 +99,50 @@ def summary(db: Session, user_id: int, asset_type: str | None = None) -> Summary
     )
 
 
+def _category(item: Position) -> str:
+    """AMFI writes "Equity Scheme - Large Cap Fund". The second part says enough."""
+    return re.sub(r"^.*? Scheme - ", "", item.groups.get("category", "Other"))
+
+
+SORT_KEYS: dict[str, Callable[[HoldingOut], object]] = {
+    "name": lambda item: item.name.lower(),
+    "invested": lambda item: item.invested,
+    "value": lambda item: item.value,
+    "total_gain": lambda item: item.total_gain,
+    "yearly_return": lambda item: item.yearly_return if item.yearly_return is not None else -inf,
+    "share": lambda item: item.value,
+}
+
+
+def holdings_page(
+    db: Session,
+    user_id: int,
+    paging: PageRequest,
+    asset_type: str | None = None,
+    text: str = "",
+    category: str | None = None,
+    sort: str = "value",
+    ascending: bool = False,
+) -> HoldingPage:
+    """What the user holds, searched and sorted. Whatever is fully sold comes last."""
+    everything = holdings(db, user_id, asset_type)
+    words = text.lower().split()
+    found = [
+        item
+        for item in everything
+        if (not category or item.category == category) and all(word in item.name.lower() for word in words)
+    ]
+    found.sort(key=SORT_KEYS[sort], reverse=not ascending)
+    found.sort(key=lambda item: not item.is_open)
+    page = cut(found, paging)
+    return HoldingPage(
+        total=page.total,
+        items=page.items,
+        held=len(everything),
+        categories=sorted({item.category for item in everything}),
+    )
+
+
 def holdings(db: Session, user_id: int, asset_type: str | None = None) -> list[HoldingOut]:
     items = positions(db, user_id, asset_type)
     total = sum((item.value for item in items), ZERO)
@@ -100,7 +151,7 @@ def holdings(db: Session, user_id: int, asset_type: str | None = None) -> list[H
             asset_type=item.asset_type,
             ref=item.ref,
             name=item.name,
-            category=item.groups.get("category"),
+            category=_category(item),
             units=item.units,
             price=item.price,
             price_date=item.price_date,
@@ -128,7 +179,28 @@ def allocation(db: Session, user_id: int, group: str) -> AllocationOut:
             totals[item.groups.get(group, label)] += item.value
     whole = sum(totals.values(), ZERO)
     slices = sorted(totals.items(), key=lambda pair: -pair[1])
+    if len(slices) > PAGE_SIZE:
+        rest = slices[PAGE_SIZE - 1 :]
+        slices = [*slices[: PAGE_SIZE - 1], (f"{len(rest)} others", sum((value for _, value in rest), ZERO))]
     return AllocationOut(slices=[SliceOut(name=name, value=value, share=value / whole) for name, value in slices])
+
+
+def upcoming(db: Session, user_id: int, paging: PageRequest) -> UpcomingPage:
+    """SIP purchases, instalments, interest and maturities in one list, nearest first."""
+    items = [
+        UpcomingOut(what="SIP", ref=str(sip.id), name=sip.scheme_name, detail=sip.frequency, on=on, amount=sip.amount)
+        for sip in sip_service.list_all(db, user_id)
+        if (on := sip.next_date) is not None
+    ]
+    items += investment_service.upcoming(db, user_id)
+    items.sort(key=lambda item: item.on)
+    page = cut(items, paging)
+    return UpcomingPage(
+        total=page.total,
+        items=page.items,
+        soon=sum(item.what != "INTEREST" and today() <= item.on < today() + SOON for item in items),
+        overdue=sum(item.what == "MATURITY" and item.on < today() for item in items),
+    )
 
 
 # ---------- Graphs ----------

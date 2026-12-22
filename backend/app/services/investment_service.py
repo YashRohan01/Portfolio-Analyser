@@ -1,6 +1,7 @@
 """Adding, changing and listing deposits, accounts, bonds, metals and the other types in investment_types."""
 
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -8,6 +9,7 @@ from dateutil.relativedelta import relativedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.calculations.bank_deposits import Stated
 from app.calculations.ledger import NotEnoughUnits
 from app.calculations.returns import xirr
 from app.calculations.schedule import occurrence
@@ -17,15 +19,19 @@ from app.schemas.investments import (
     ClosingIn,
     EntryIn,
     EntryOut,
+    EstimateOut,
     FieldOut,
+    InterestPage,
+    InterestStep,
     InvestmentChange,
     InvestmentOut,
     OptionOut,
     PayoutOut,
     RatePoint,
     TypeOut,
-    UpcomingOut,
 )
+from app.schemas.pages import PageRequest, cut
+from app.schemas.portfolio import UpcomingOut
 from app.services import account_service, world_price_service
 from app.services.contracts import AccountMovement, DuePayment, Position, Snapshot
 from app.services.investment_types import (
@@ -38,7 +44,7 @@ from app.services.investment_types import (
     Field,
     InvestmentType,
 )
-from app.services.investment_valuation import Valuation, value_of
+from app.services.investment_valuation import Valuation, deposit_of, value_of
 from app.services.lots import open_lots, sales
 from app.services.transaction_service import lock_user
 from app.utils.dates import today
@@ -186,6 +192,22 @@ def _fill(investment: Investments, kind: InvestmentType, answers: dict) -> None:
         investment.maturity_date = _maturity(investment, kind)
     if investment.start_date and investment.maturity_date and investment.maturity_date <= investment.start_date:
         raise InvalidRequest("The maturity date must be after the start")
+    if kind.by_days:
+        _fill_receipt(investment)
+
+
+def _fill_receipt(investment: Investments) -> None:
+    """The user's own figures for a deposit. They have to fit its dates, and mean nothing if interest is paid out."""
+    details = investment.details
+    if investment.payout:
+        details.pop("maturity_amount", None)
+        details.pop("current_amount", None)
+    if "current_amount" not in details:
+        details.pop("current_on", None)
+        return
+    on = date.fromisoformat(details.setdefault("current_on", str(today())))
+    if not investment.start_date < on < investment.maturity_date:
+        raise InvalidRequest("The date of the amount so far must be between the start and the maturity")
 
 
 def _maturity(investment: Investments, kind: InvestmentType) -> date:
@@ -294,6 +316,68 @@ def add(db: Session, user_id: int, key: str, values: dict[str, str | None], acco
     _check(db, investment)
     db.commit()
     return investment.id
+
+
+PERIODS = {12: "month", 4: "quarter", 2: "half year", 1: "year"}
+OFF_BY = Decimal("0.05")  # of the interest
+OFF_AT_LEAST = 100  # rupees
+
+
+def _is_far_off(stated: Decimal | None, calculated: Decimal, paid_in: Decimal) -> bool:
+    allowed = max(abs(calculated - paid_in) * OFF_BY, OFF_AT_LEAST)
+    return stated is not None and abs(stated - calculated) > allowed
+
+
+def _rule(investment: Investments, kind: InvestmentType) -> str:
+    """How the interest is worked out, in words."""
+    if investment.payout:
+        return "Interest is for the actual days, with 366 in a leap year, rounded to the nearest rupee each time."
+    times = kind.compounding if investment.compounding is None else investment.compounding
+    if not times:
+        return "Simple interest for the actual days, with 366 in a leap year, rounded to the nearest rupee."
+    period = PERIODS[times]
+    return (
+        f"Interest is added every {period} for its actual days, with 366 in a leap year, and rounded to the nearest "
+        f"rupee. The days after the last full {period} earn simple interest."
+    )
+
+
+def estimate(key: str, values: dict[str, str | None]) -> EstimateOut:
+    """Work out a deposit from the answers so far, without saving anything."""
+    kind = TYPES.get(key)
+    if kind is None or not kind.by_days:
+        raise InvalidRequest("Only bank and company deposits can be worked out this way")
+    investment = Investments(type=key)
+    _fill(investment, kind, _answers(kind, values, opening=True))
+    deposit = deposit_of(investment, kind)
+    stated, maturity = deposit.stated, investment.maturity_date
+    on = stated.current[0] if stated.current else min(today(), maturity)
+    by_rules = replace(deposit, stated=Stated())
+    current, final = by_rules.worth(on), by_rules.maturity_value
+    paid = {day: sum((amount for when, amount in deposit.cash_in if when <= day), ZERO) for day in (on, maturity)}
+    return EstimateOut(
+        on=on,
+        current_amount=replace(deposit, stated=Stated(maturity=stated.maturity)).worth(on),
+        maturity_amount=replace(deposit, stated=Stated(current=stated.current)).maturity_value,
+        calculated_current=current,
+        calculated_maturity=final,
+        current_differs=_is_far_off(stated.current and stated.current[1], current, paid[on]),
+        maturity_differs=_is_far_off(stated.maturity, final, paid[maturity]),
+        rules=_rule(investment, kind),
+    )
+
+
+def interest_steps(db: Session, user_id: int, investment_id: int, paging: PageRequest) -> InterestPage:
+    """How the interest of a bank deposit adds up, quarter by quarter."""
+    investment = _get(db, user_id, investment_id)
+    kind = TYPES[investment.type]
+    if not kind.by_days:
+        return InterestPage(total=0, items=[], rules="")
+    steps = [
+        InterestStep(days=(step.end - step.begin).days, **vars(step)) for step in deposit_of(investment, kind).steps
+    ]
+    page = cut(steps, paging)
+    return InterestPage(total=page.total, items=page.items, rules=_rule(investment, kind))
 
 
 def change(db: Session, user_id: int, investment_id: int, details: InvestmentChange) -> None:
@@ -522,17 +606,17 @@ def upcoming(db: Session, user_id: int) -> list[UpcomingOut]:
             found.append(("INTEREST", valued.next_payout.on, valued.next_payout.amount))
         result += [
             UpcomingOut(
-                investment_id=investment.id,
-                name=investment.name,
-                type_name=TYPES[investment.type].name,
                 what=what,
+                ref=str(investment.id),
+                name=investment.name,
+                detail=TYPES[investment.type].name,
                 on=on,
                 amount=amount,
             )
             for what, on, amount in found
             if on and on <= today() + SOON
         ]
-    return sorted(result, key=lambda item: item.on)
+    return result
 
 
 def _is_from_outside(entry: InvestmentEntries, kind: InvestmentType) -> bool:

@@ -23,6 +23,7 @@ import { AssetsPage } from "./pages/AssetsPage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
 import { RulesPage } from "./pages/RulesPage";
+import { SearchPage } from "./pages/SearchPage";
 import { SipPage } from "./pages/SipPage";
 import { SipsPage } from "./pages/SipsPage";
 import { SpendingPage } from "./pages/SpendingPage";
@@ -82,6 +83,7 @@ export function App() {
         <Route path="/assets" element={<AssetsPage />} />
         <Route path="/assets/:id" element={<AssetPage />} />
         <Route path="/funds/:scheme" element={<FundPage />} />
+        <Route path="/search" element={<SearchPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

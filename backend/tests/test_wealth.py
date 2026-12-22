@@ -12,7 +12,7 @@ from sqlalchemy import select, update
 
 from app.models import InvestmentEntries, Investments, Transactions
 from app.services import sip_service
-from tests.helpers import TODAY, D, weekday_navs, write_navs
+from tests.helpers import TODAY, D, rows, weekday_navs, write_navs
 from tests.test_stocks import ACME, trade, yahoo  # noqa: F401
 
 FD = {
@@ -43,7 +43,7 @@ def add_sip(api):
             "interval_unit": "MONTH",
             "start_date": days[0],
             "installment_count": len(days),
-            "dates": [{"sequence": index, "date": day} for index, day in enumerate(days)],
+            "changed": [{"sequence": index, "date": day} for index, day in enumerate(days)],
             "account_id": account and account["id"],
         }
         response = api.post("/sips", json=plan)
@@ -127,7 +127,7 @@ def test_another_account_only_pays_from_now_on(api, add_account, add_sip):
     api.patch(f"/sips/{sip['id']}", json={"account_id": second["id"]})
     assert (balance(api, first), balance(api, second)) == (9000, 10000)
     # Correcting an old purchase keeps the account that paid it
-    item = sip["installments"][0]
+    [item] = rows(api, f"/sips/{sip['id']}/installments")
     api.patch(f"/sips/{sip['id']}/installments/{item['id']}", json={"amount": "1500"})
     assert (balance(api, first), balance(api, second)) == (8500, 10000)
 
@@ -144,24 +144,24 @@ def test_an_account_is_optional_for_a_sip(api, add_account, add_sip):
 def test_a_bounced_instalment_gives_the_money_and_the_units_back(api, add_account, add_sip):
     account = add_account()
     sip = add_sip(account)
-    url = f"/sips/{sip['id']}/installments/{sip['installments'][0]['id']}"
+    listed = f"/sips/{sip['id']}/installments"
+    url = f"{listed}/{rows(api, listed)[0]['id']}"
     failed = api.patch(url, json={"failed": True}).json()
-    assert failed["installments"][0]["status"] == "FAILED"
+    assert rows(api, listed)[0]["status"] == "FAILED"
     assert (failed["posted_count"], failed["units"]) == (0, "0.000000")
     assert balance(api, account) == 10000
     assert D(wealth(api)["investments"]) == 0
-    again = api.patch(url, json={"skipped": False}).json()  # it went through after all
-    assert again["installments"][0]["status"] == "POSTED"
+    api.patch(url, json={"skipped": False})  # it went through after all
+    assert rows(api, listed)[0]["status"] == "POSTED"
     assert balance(api, account) == 9000
 
 
 @pytest.mark.parametrize("path", ["/sips", "/transactions", "/stocks/transactions", "/investments", "/loans"])
 def test_somebody_elses_account_is_never_accepted(api, other_api, add_account, path):
     theirs = add_account(client=other_api)["id"]
-    dates = [{"sequence": 0, "date": "2024-01-10"}]
     plan = {"interval_count": 1, "interval_unit": "MONTH", "start_date": "2024-01-10", "installment_count": 1}
     bodies = {
-        "/sips": {"scheme_code": 100, "amount": "1000", "dates": dates, **plan},
+        "/sips": {"scheme_code": 100, "amount": "1000", **plan},
         "/transactions": {"scheme_code": 100, "txn_type": "BUY", "txn_date": "2024-01-10", "amount": "100"},
         "/stocks/transactions": {
             "symbol": ACME,
