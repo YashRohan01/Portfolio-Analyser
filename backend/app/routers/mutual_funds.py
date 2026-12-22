@@ -1,25 +1,30 @@
-import requests
-import pandas as pd
-from fastapi import APIRouter
+from typing import Annotated
 
-router = APIRouter(prefix='/mf', tags=['Mutual Funds'])
+from fastapi import APIRouter, Depends, Query
 
-BASE_MF_API_URL = "https://api.mfapi.in/mf"
+from app.dependencies import DbSession, get_current_user
+from app.schemas.mutual_funds import FundOut, FundPortfolioOut
+from app.services import fund_portfolio_service, fund_service
+
+router = APIRouter(prefix="/mf", tags=["Mutual Funds"], dependencies=[Depends(get_current_user)])
 
 
-@router.get("/all_funds")
-async def get_all_mutual_funds():
-    response = requests.get(BASE_MF_API_URL, timeout=15)
-    response.raise_for_status()
+@router.get("/search", response_model=list[FundOut])
+def search_funds(
+    db: DbSession,
+    q: Annotated[str, Query(min_length=2, max_length=100)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    include_inactive: bool = False,
+):
+    return fund_service.search(db, q, limit, include_inactive)
 
-    return response.json()
 
-@router.get("/search_funds/{mf_name}")
-async def search_mf_by_name(mf_name: str):
-    mf_name = mf_name.lower()
-    response = requests.get(BASE_MF_API_URL+f"/search", params={'q': mf_name}, timeout=30)
-    response.raise_for_status()
-    data = response.json()
+@router.get("/{scheme_code}", response_model=FundOut)
+def get_fund(scheme_code: int, db: DbSession):
+    return fund_service.get(db, scheme_code)
 
-    return data
 
+@router.get("/{scheme_code}/portfolio", response_model=FundPortfolioOut)
+def get_fund_portfolio(scheme_code: int, db: DbSession):
+    """The shares, bonds and other things inside a fund, from its newest monthly disclosure."""
+    return fund_portfolio_service.get(db, scheme_code)

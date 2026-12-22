@@ -1,46 +1,99 @@
-"""
-Reads the env files once and then each file imports from here rather than calling os.getenv()
+"""Reads the environment once. Every other file imports `settings` instead of calling os.getenv()."""
 
-"""
-
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=BASE_DIR/".env",
-        env_file_encoding='utf-8',
-        extra='ignore'
-    )
-    ENVIRONMENT: Literal['dev','prod'] = 'dev'
+    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
+
+    ENVIRONMENT: Literal["dev", "prod"] = "dev"
 
     DATABASE_URL: SecretStr
 
     JWT_SECRET: SecretStr
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
 
     ADMIN_TOKEN: SecretStr
 
+    # --- Google login. Set the first two, or put the client file from Google in GOOGLE_CLIENT_DIR. ---
+    # Without either, the Google button is hidden.
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
+    GOOGLE_CLIENT_DIR: Path = BASE_DIR / "credentials"
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/auth/google/callback"
+    FRONTEND_URL: str = "http://localhost:5173"
+
     MFAPI_BASE_URL: str = "https://api.mfapi.in/mf"
-    NAV_CACHE_DIR: Path = BASE_DIR / "data" / "nav"
+    YAHOO_BASE_URL: str = "https://query1.finance.yahoo.com"
+    AMFI_NAV_URL: str = "https://portal.amfiindia.com/spages/NAVAll.txt"
+    # What each fund holds: open data by Capital Friends (capitalfriends.in), CC BY 4.0
+    FUND_DATA_URL: str = "https://raw.githubusercontent.com/jagadeeshkmanne/capital-friends-india-mf-data/main/docs/v1"
+    # Funds nobody holds are filled in this many schemes at a time, each time the daily job runs
+    FUND_DATA_PER_RUN: int = 150
+    # The folder scripts/update_nav_history.py writes to: one {scheme_code}.csv per fund
+    NAV_HISTORY_DIR: Path = BASE_DIR / "data" / "nav_history"
+
+    # The server itself refreshes NAVs and posts due SIP purchases every few hours
+    ENABLE_SCHEDULER: bool = True
+    SCHEDULER_HOURS: float = 6
 
     # --- Supabase Storage (only needed once deployed) ---
     SUPABASE_URL: str | None = None
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
     NAV_BUCKET: str = "nav-csv"
 
-    # --- CORS (later, for the frontend). In .env write it as JSON: ["http://localhost:3000"] ---
-    CORS_ORIGINS: list[str] = []
+    # In .env write it as JSON: ["http://localhost:5173"]
+    CORS_ORIGINS: list[str] = ["http://localhost:5173"]
+
+    # "none" is needed only when the frontend and the API are deployed on different sites
+    COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+
+    @model_validator(mode="after")
+    def read_google_client_file(self):
+        """Use the file that Google Cloud Console offers for download, if the values are not set."""
+        if self.google_enabled:
+            return self
+        for path in sorted(self.GOOGLE_CLIENT_DIR.glob("*.json")):
+            try:
+                client = json.loads(path.read_text(encoding="utf-8"))["web"]
+                self.GOOGLE_CLIENT_ID, secret = client["client_id"], client["client_secret"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue  # some other JSON file
+            self.GOOGLE_CLIENT_SECRET = SecretStr(secret)
+            break
+        return self
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        """The database URL with the driver named, because SQLAlchemy 2.1 no longer defaults to psycopg2."""
+        url = self.DATABASE_URL.get_secret_value()
+        for prefix in ("postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg2://" + url.removeprefix(prefix)
+        return url
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET.get_secret_value())
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.ENVIRONMENT == "prod" or self.COOKIE_SAMESITE == "none"
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
 
 settings = get_settings()

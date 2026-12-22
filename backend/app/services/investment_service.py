@@ -1,0 +1,498 @@
+"""Adding, changing and listing deposits, accounts, bonds, metals and the other types in investment_types."""
+
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+
+from dateutil.relativedelta import relativedelta
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.calculations.ledger import NotEnoughUnits
+from app.calculations.returns import xirr
+from app.calculations.schedule import occurrence
+from app.core.errors import Conflict, InvalidRequest, NotFound
+from app.models import InvestmentEntries, Investments
+from app.schemas.investments import (
+    ClosingIn,
+    EntryIn,
+    EntryOut,
+    FieldOut,
+    InvestmentOut,
+    OptionOut,
+    PayoutOut,
+    RatePoint,
+    TypeOut,
+    UpcomingOut,
+)
+from app.services import world_price_service
+from app.services.contracts import Position, Snapshot
+from app.services.investment_types import (
+    ACCOUNT,
+    ENTRY_KINDS,
+    KVP_MONTHS,
+    TYPES,
+    UNITS,
+    VALUE,
+    Field,
+    InvestmentType,
+)
+from app.services.investment_valuation import Valuation, value_of
+from app.services.lots import open_lots, sales
+from app.services.transaction_service import lock_user
+from app.utils.dates import today
+
+ASSET_TYPE = "INVESTMENT"
+ZERO = Decimal(0)
+SOON = timedelta(days=60)
+
+COLUMNS = (
+    "name",
+    "institution",
+    "start_date",
+    "maturity_date",
+    "amount",
+    "rate",
+    "compounding",
+    "payout",
+    "face_value",
+)
+# Answers that become the first entries, so they are asked only once
+OPENING = {
+    "bought_on",
+    "quantity",
+    "price",
+    "charges",
+    "balance",
+    "balance_on",
+    "monthly_amount",
+    "monthly_from",
+    "employer_monthly",
+    "invested_on",
+    "first_amount",
+    "current_value",
+}
+
+
+# ---------- The catalogue ----------
+
+
+def types() -> list[TypeOut]:
+    return [
+        TypeOut(
+            key=item.key,
+            name=item.name,
+            group=item.group,
+            method=item.method,
+            about=item.about,
+            unit=item.unit,
+            entry_kinds=list(ENTRY_KINDS[item.method]),
+            labels=list(item.labels),
+            fields=[
+                FieldOut(
+                    name=question.name,
+                    label=question.label,
+                    kind=question.kind,
+                    required=question.required,
+                    hint=question.hint,
+                    options=[OptionOut(value=value, label=label) for value, label in question.options],
+                    default=question.default,
+                    opening=question.name in OPENING,
+                )
+                for question in item.fields
+            ],
+            rates=[RatePoint(since=since, rate=rate) for since, rate in item.rates],
+        )
+        for item in TYPES.values()
+    ]
+
+
+# ---------- Reading the form ----------
+
+PLACES = {"money": 2, "price": 6, "quantity": 6, "percent": 4}
+
+
+def _read(question: Field, text: str | None):
+    """One answer as a date, number or text."""
+    text = (text or "").strip()
+    if not text:
+        if question.required:
+            raise InvalidRequest(f"Fill in: {question.label}")
+        return None
+    if question.kind in ("date", "past_date"):
+        return _read_date(question, text)
+    if question.kind in PLACES:
+        return _read_number(question, text)
+    if question.kind == "choice" and text not in dict(question.options):
+        raise InvalidRequest(f"Choose one of the options: {question.label}")
+    if len(text) > 500:
+        raise InvalidRequest(f"This is too long: {question.label}")
+    return text
+
+
+def _read_date(question: Field, text: str) -> date:
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        raise InvalidRequest(f"This is not a date: {question.label}") from None
+    if question.kind == "past_date" and day > today():
+        raise InvalidRequest(f"This can't be in the future: {question.label}")
+    if not 1950 <= day.year <= 2150:
+        raise InvalidRequest(f"Check the year: {question.label}")
+    return day
+
+
+def _read_number(question: Field, text: str) -> Decimal:
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        number = Decimal("NaN")
+    if not number.is_finite():
+        raise InvalidRequest(f"This is not a number: {question.label}")
+    if question.kind == "percent":
+        if not 0 <= number <= 100:
+            raise InvalidRequest(f"This must be between 0 and 100: {question.label}")
+    elif number < 0 or (number == 0 and question.required):
+        raise InvalidRequest(f"This must be more than 0: {question.label}")
+    elif number >= Decimal("1e12"):
+        raise InvalidRequest(f"This is too large: {question.label}")
+    return round(number, PLACES[question.kind])
+
+
+def _answers(kind: InvestmentType, values: dict[str, str | None], opening: bool) -> dict:
+    questions = [item for item in kind.fields if opening or item.name not in OPENING]
+    unknown = set(values) - {item.name for item in kind.fields}
+    if unknown:
+        raise InvalidRequest(f"{kind.name} has no {', '.join(sorted(unknown))}")
+    return {item.name: _read(item, values.get(item.name)) for item in questions}
+
+
+def _fill(investment: Investments, kind: InvestmentType, answers: dict) -> None:
+    for name in COLUMNS:
+        value = answers.get(name)
+        setattr(investment, name, int(value) if name in ("compounding", "payout") and value is not None else value)
+    investment.details = {
+        name: str(value)
+        for name, value in answers.items()
+        if name not in COLUMNS and name not in OPENING and value is not None
+    }
+    if not investment.name:
+        investment.name = f"{kind.name}, {investment.institution}" if investment.institution else kind.name
+    if investment.maturity_date is None and kind.tenure_months:
+        investment.maturity_date = _maturity(investment, kind)
+    if investment.start_date and investment.maturity_date and investment.maturity_date <= investment.start_date:
+        raise InvalidRequest("The maturity date must be after the start")
+
+
+def _maturity(investment: Investments, kind: InvestmentType) -> date:
+    start, months = investment.start_date, kind.tenure_months
+    if kind.key == "KVP":
+        months = KVP_MONTHS.get(investment.rate.normalize(), months)
+    if kind.tenure_from_march:
+        start = date(start.year + (start.month > 3), 4, 1)
+    return start + relativedelta(months=months)
+
+
+def _opening_entries(kind: InvestmentType, answers: dict) -> list[InvestmentEntries]:
+    if kind.method == UNITS:
+        return [
+            InvestmentEntries(
+                kind="BUY",
+                entry_date=answers["bought_on"],
+                quantity=answers["quantity"],
+                price=answers["price"],
+                charges=answers.get("charges") or ZERO,
+            )
+        ]
+    if kind.method not in (ACCOUNT, VALUE):
+        return []
+    entries, since = [], answers.get("start_date")
+    if kind.method == VALUE:
+        since = answers["invested_on"]
+        entries.append(InvestmentEntries(kind="DEPOSIT", entry_date=since, amount=answers["first_amount"]))
+        if answers["current_value"]:
+            entries.append(InvestmentEntries(kind="VALUE", entry_date=today(), amount=answers["current_value"]))
+        since = occurrence(since, 1, "MONTH", 1)
+    elif answers["balance"]:
+        since = answers["balance_on"]
+        if since is None:
+            raise InvalidRequest("Enter the date of the balance")
+        entries.append(
+            InvestmentEntries(kind="DEPOSIT", entry_date=since, amount=answers["balance"], label="Balance so far")
+        )
+        since = occurrence(since, 1, "MONTH", 1)
+    shares = [(answers.get("monthly_amount"), kind.labels[0] if kind.labels else None)]
+    if kind.labels:
+        shares.append((answers.get("employer_monthly"), kind.labels[1]))
+    for amount, label in shares:
+        if amount:
+            first = answers.get("monthly_from") or since
+            entries.append(
+                InvestmentEntries(kind="DEPOSIT", entry_date=first, amount=amount, label=label, monthly=True)
+            )
+    return entries
+
+
+# ---------- Changes ----------
+
+
+def _get(db: Session, user_id: int, investment_id: int) -> Investments:
+    investment = db.get(Investments, investment_id)
+    if investment is None or investment.user_id != user_id:
+        raise NotFound("Investment not found")
+    return investment
+
+
+def _entries(db: Session, investment_id: int) -> list[InvestmentEntries]:
+    return list(db.scalars(select(InvestmentEntries).where(InvestmentEntries.investment_id == investment_id)))
+
+
+def _check(db: Session, investment: Investments) -> None:
+    """Refuse a change that takes out more than there was, or that falls outside the investment's life."""
+    db.flush()
+    entries = _entries(db, investment.id)
+    first = investment.start_date
+    for entry in entries:
+        # A monthly entry may begin after today when it was filled in from the opening date
+        if first and entry.entry_date < first:
+            raise InvalidRequest(f"The entry on {entry.entry_date:%d %b %Y} is before the opening date")
+        if investment.closed_on and entry.entry_date > investment.closed_on:
+            raise Conflict(f"The entry on {entry.entry_date:%d %b %Y} is after it was closed")
+    if investment.closed_on and first and investment.closed_on < first:
+        raise InvalidRequest("It can't be closed before it was opened")
+    try:
+        value_of(investment, entries, {})
+    except NotEnoughUnits as exc:
+        unit = "₹" if TYPES[investment.type].method != UNITS else ""
+        held, wanted = (f"{unit}{number.quantize(Decimal('0.01')):,}" for number in (exc.held, exc.wanted))
+        raise Conflict(f"On {exc.on:%d %b %Y} this takes out {wanted}, but only {held} is there by then.") from exc
+
+
+def add(db: Session, user_id: int, key: str, values: dict[str, str | None]) -> int:
+    kind = TYPES.get(key)
+    if kind is None:
+        raise NotFound("Unknown type of investment")
+    answers = _answers(kind, values, opening=True)
+    investment = Investments(user_id=user_id, type=key)
+    _fill(investment, kind, answers)
+    entries = _opening_entries(kind, answers)
+    if kind.world:
+        world_price_service.ensure(db, kind.world)
+    lock_user(db, user_id)
+    db.add(investment)
+    db.flush()
+    for entry in entries:
+        entry.investment_id = investment.id
+        db.add(entry)
+    _check(db, investment)
+    db.commit()
+    return investment.id
+
+
+def change(db: Session, user_id: int, investment_id: int, values: dict[str, str | None]) -> None:
+    lock_user(db, user_id)
+    investment = _get(db, user_id, investment_id)
+    kind = TYPES[investment.type]
+    _fill(investment, kind, _answers(kind, values, opening=False))
+    _check(db, investment)
+    db.commit()
+
+
+def delete(db: Session, user_id: int, investment_id: int) -> None:
+    db.delete(_get(db, user_id, investment_id))
+    db.commit()
+
+
+def close(db: Session, user_id: int, investment_id: int, details: ClosingIn) -> None:
+    """Matured, withdrawn or sold: record what came back."""
+    lock_user(db, user_id)
+    investment = _get(db, user_id, investment_id)
+    if TYPES[investment.type].method == UNITS:
+        raise InvalidRequest("Record a sale instead")
+    investment.closed_on, investment.closed_amount = details.closed_on, details.amount
+    _check(db, investment)
+    db.commit()
+
+
+def reopen(db: Session, user_id: int, investment_id: int) -> None:
+    investment = _get(db, user_id, investment_id)
+    investment.closed_on = investment.closed_amount = None
+    db.commit()
+
+
+def _fill_entry(entry: InvestmentEntries, investment: Investments, details: EntryIn) -> None:
+    kind = TYPES[investment.type]
+    if details.kind not in ENTRY_KINDS[kind.method]:
+        raise InvalidRequest(f"{kind.name} can't have this kind of entry")
+    if details.kind == "VALUE" and (details.price is None) == (kind.method == UNITS):
+        raise InvalidRequest("Enter the price per unit" if kind.method == UNITS else "Enter the total value")
+    if details.label and details.label not in kind.labels:
+        raise InvalidRequest("Unknown kind of contribution")
+    for name, value in details.model_dump().items():
+        setattr(entry, name, value)
+
+
+def add_entry(db: Session, user_id: int, investment_id: int, details: EntryIn) -> None:
+    lock_user(db, user_id)
+    investment = _get(db, user_id, investment_id)
+    entry = InvestmentEntries(investment_id=investment.id)
+    _fill_entry(entry, investment, details)
+    db.add(entry)
+    _check(db, investment)
+    db.commit()
+
+
+def _get_entry(db: Session, investment: Investments, entry_id: int) -> InvestmentEntries:
+    entry = db.get(InvestmentEntries, entry_id)
+    if entry is None or entry.investment_id != investment.id:
+        raise NotFound("Entry not found")
+    return entry
+
+
+def change_entry(db: Session, user_id: int, investment_id: int, entry_id: int, details: EntryIn) -> None:
+    lock_user(db, user_id)
+    investment = _get(db, user_id, investment_id)
+    _fill_entry(_get_entry(db, investment, entry_id), investment, details)
+    _check(db, investment)
+    db.commit()
+
+
+def delete_entry(db: Session, user_id: int, investment_id: int, entry_id: int) -> None:
+    lock_user(db, user_id)
+    investment = _get(db, user_id, investment_id)
+    db.delete(_get_entry(db, investment, entry_id))
+    _check(db, investment)
+    db.commit()
+
+
+# ---------- Reading ----------
+
+
+def _all(db: Session, user_id: int) -> list[tuple[Investments, Valuation]]:
+    investments = list(
+        db.scalars(select(Investments).where(Investments.user_id == user_id).order_by(Investments.name, Investments.id))
+    )
+    entries = defaultdict(list)
+    ids = [item.id for item in investments]
+    for entry in db.scalars(select(InvestmentEntries).where(InvestmentEntries.investment_id.in_(ids))):
+        entries[entry.investment_id].append(entry)
+    world = _world(db, investments)
+    return [(item, value_of(item, entries[item.id], world)) for item in investments]
+
+
+def _world(db: Session, investments: list[Investments]):
+    return world_price_service.load(db, {world for item in investments if (world := TYPES[item.type].world)})
+
+
+def positions(db: Session, user_id: int) -> list[Position]:
+    # An account without any money in it yet has nothing to add to the portfolio
+    return [_position(investment, valued) for investment, valued in _all(db, user_id) if valued.flows]
+
+
+def _position(investment: Investments, valued: Valuation) -> Position:
+    kind = TYPES[investment.type]
+    return Position(
+        asset_type=ASSET_TYPE,
+        ref=str(investment.id),
+        name=investment.name,
+        invested=valued.invested,
+        value=valued.value,
+        realised=valued.realised,
+        income=valued.income,
+        units=valued.ledger.units if valued.ledger else None,
+        price=valued.price,
+        price_date=valued.price_date,
+        flows=valued.flows,
+        snapshot_on=lambda day: Snapshot(*valued.snapshot_on(day)),
+        groups={"asset_type": kind.group, "category": kind.name, "issuer": investment.institution or kind.name},
+    )
+
+
+def _values(investment: Investments, kind: InvestmentType) -> dict[str, str | None]:
+    result = {}
+    for question in kind.fields:
+        if question.name in OPENING:
+            continue
+        value = (
+            getattr(investment, question.name) if question.name in COLUMNS else investment.details.get(question.name)
+        )
+        if isinstance(value, Decimal):
+            value = format(value.normalize(), "f")
+        result[question.name] = None if value is None else str(value)
+    return result
+
+
+def detail(db: Session, user_id: int, investment_id: int) -> InvestmentOut:
+    investment = _get(db, user_id, investment_id)
+    kind = TYPES[investment.type]
+    entries = _entries(db, investment.id)
+    valued = value_of(investment, entries, _world(db, [investment]))
+    ledger = valued.ledger
+    gain = valued.value - valued.invested + valued.realised + valued.income
+    put_in = sum((flow.amount for flow in valued.flows if flow.amount > 0), ZERO)
+    known = max((item.entry_date for item in entries if item.price is not None), default=None)
+    return InvestmentOut(
+        id=investment.id,
+        type=kind.key,
+        type_name=kind.name,
+        group=kind.group,
+        method=kind.method,
+        unit=kind.unit,
+        name=investment.name,
+        institution=investment.institution,
+        start_date=investment.start_date,
+        maturity_date=investment.maturity_date,
+        closed_on=investment.closed_on,
+        closed_amount=investment.closed_amount,
+        values=_values(investment, kind),
+        invested=valued.invested,
+        value=valued.value,
+        unrealised_gain=valued.value - valued.invested,
+        realised_gain=valued.realised,
+        income=valued.income,
+        total_gain=gain,
+        gain_ratio=gain / put_in if put_in else None,
+        yearly_return=xirr([*((flow.on, -flow.amount) for flow in valued.flows), (today(), valued.value)]),
+        rate=valued.rate,
+        maturity_value=valued.maturity_value,
+        units=ledger.units if ledger else None,
+        average_cost=ledger.average_cost if ledger else None,
+        price=valued.price,
+        price_date=valued.price_date,
+        price_is_estimate=bool(ledger and valued.price_date and valued.price_date != known),
+        payouts=[PayoutOut(on=item.on, amount=item.amount) for item in reversed(valued.payouts)],
+        credited=[PayoutOut(on=on, amount=amount) for on, amount in reversed(valued.credited)],
+        entries=[
+            EntryOut.model_validate(item)
+            for item in sorted(entries, key=lambda item: (item.entry_date, item.id), reverse=True)
+        ],
+        open_lots=open_lots(ledger, valued.price) if ledger else [],
+        sales=sales(ledger) if ledger else [],
+    )
+
+
+def upcoming(db: Session, user_id: int) -> list[UpcomingOut]:
+    """Maturities, instalments and interest in the next 60 days, and what has matured but is still open."""
+    result = []
+    for investment, valued in _all(db, user_id):
+        if investment.closed_on or not valued.value:
+            continue
+        found = [
+            ("MATURITY", investment.maturity_date, valued.maturity_value),
+            ("INSTALMENT", valued.next_instalment, investment.amount),
+        ]
+        if valued.next_payout:
+            found.append(("INTEREST", valued.next_payout.on, valued.next_payout.amount))
+        result += [
+            UpcomingOut(
+                investment_id=investment.id,
+                name=investment.name,
+                type_name=TYPES[investment.type].name,
+                what=what,
+                on=on,
+                amount=amount,
+            )
+            for what, on, amount in found
+            if on and on <= today() + SOON
+        ]
+    return sorted(result, key=lambda item: item.on)

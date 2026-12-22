@@ -1,0 +1,113 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import { fakeApi, show } from "../test/render";
+import { TransactionForm } from "./TransactionForm";
+
+const FUND = {
+  scheme_code: 100,
+  scheme_name: "Alpha Fund",
+  fund_house: "A",
+  category: "C",
+  latest_nav: "30",
+  latest_nav_date: "2024-01-31",
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("adds a purchase: find a fund, see its NAV, save", async () => {
+  const sent = fakeApi({
+    "GET /mf/search": [FUND],
+    "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" },
+    "POST /transactions": { id: 1 },
+  });
+  const closed = vi.fn();
+  show(<TransactionForm onClose={closed} />);
+  const save = screen.getByRole("button", { name: "Save transaction" });
+  expect(save).toBeDisabled();
+
+  await userEvent.type(screen.getByLabelText("Fund"), "alpha");
+  await userEvent.click(await screen.findByText("Alpha Fund"));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-04" } });
+  expect(await screen.findByText(/NAV 25\.00 from 6 Jan 2020, the next working day/)).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
+  expect(screen.getByText("About 40 units")).toBeInTheDocument();
+  await userEvent.click(save);
+
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(sent.find((item) => item.call === "POST /transactions")?.body).toEqual({
+    scheme_code: 100,
+    txn_type: "BUY",
+    txn_date: "2020-01-04",
+    amount: "1000",
+    units: null,
+    nav: null,
+  });
+});
+
+test("shows why a sale was refused and keeps the form open", async () => {
+  fakeApi({
+    "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" },
+    "POST /transactions": () => new Response(JSON.stringify({ detail: "Only 5 are held" }), { status: 409 }),
+  });
+  const closed = vi.fn();
+  show(<TransactionForm fund={FUND} onClose={closed} />);
+  await userEvent.click(screen.getByRole("button", { name: "Sold" }));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
+  await userEvent.type(screen.getByLabelText("Units"), "9");
+  await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
+  expect(await screen.findByText("Only 5 are held")).toBeInTheDocument();
+  expect(closed).not.toHaveBeenCalled();
+});
+
+test("takes a price of your own and works out the units from it", async () => {
+  const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "POST /transactions": { id: 1 } });
+  show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
+  await userEvent.type(screen.getByLabelText("Price per unit (₹)"), "20");
+  expect(screen.getByText("About 50 units")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "POST /transactions")?.body).toMatchObject({ nav: "20", units: null }));
+});
+
+const EXISTING = {
+  id: 5,
+  scheme_code: 100,
+  scheme_name: "Alpha Fund",
+  txn_type: "BUY" as const,
+  txn_date: "2020-01-06",
+  amount: "1000.00",
+  nav: "25.000000",
+  nav_is_custom: false,
+  nav_date: "2020-01-06",
+  units: "40.000000",
+  sip_id: null,
+};
+
+test("changing the amount of a saved purchase drops its old units", async () => {
+  const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "PUT /transactions/5": { id: 5 } });
+  show(<TransactionForm existing={EXISTING} onClose={vi.fn()} />);
+  expect(screen.getByLabelText("Units (optional)")).toHaveValue(40);
+  await userEvent.clear(screen.getByLabelText("Amount (₹)"));
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "2000");
+  expect(screen.getByLabelText("Units (optional)")).toHaveValue(null);
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PUT /transactions/5")?.body).toMatchObject({ amount: "2000", units: null }),
+  );
+});
+
+test("a purchase can go on to become a SIP without being saved twice", async () => {
+  const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" } });
+  const recurring = vi.fn();
+  show(<TransactionForm fund={FUND} onClose={vi.fn()} onRecurring={recurring} />);
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
+  await userEvent.click(screen.getByRole("checkbox", { name: /Make this a recurring SIP/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Continue to SIP" }));
+  expect(recurring).toHaveBeenCalledWith({ fund: FUND, amount: "1000", date: "2020-01-06", nav: null, units: null });
+  expect(sent.some((item) => item.call.startsWith("POST"))).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Sold" }));
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+});

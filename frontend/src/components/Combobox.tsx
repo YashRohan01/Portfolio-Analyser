@@ -1,0 +1,128 @@
+import { ChevronDown } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ErrorNote } from "./ui";
+
+export type Option = { key: string | number; title: string; sub?: ReactNode };
+
+type Props = {
+  label: string;
+  /** Below the box. It keeps its place while the list is open. */
+  hint: ReactNode;
+  text: string;
+  onText: (text: string) => void;
+  options: Option[] | undefined;
+  onPick: (key: Option["key"]) => void;
+  /** Shown in the list instead of options. */
+  empty: string;
+  error?: unknown;
+};
+
+/** A search box with a list that opens over whatever is below it, so nothing around it moves. */
+export function Combobox({ label, hint, text, onText, options, onPick, empty, error }: Props) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const items = options ?? [];
+
+  useEffect(() => setActive(-1), [options]);
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
+
+  const pick = (key: Option["key"]) => {
+    onPick(key);
+    setOpen(false);
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) return setOpen(true);
+      if (!items.length) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((current) => (current < 0 && step < 0 ? items.length - 1 : (current + step + items.length) % items.length));
+    } else if (event.key === "Enter" && open) {
+      event.preventDefault(); // picks from the list instead of sending the form
+      if (items[active]) pick(items[active].key);
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault(); // closes the list, not the dialog around it
+      event.stopPropagation();
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div
+      className="field combobox"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <label htmlFor={id}>{label}</label>
+      <div className="combobox-box">
+        <input
+          ref={input}
+          id={id}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+          aria-describedby={`${id}-hint`}
+          autoComplete="off"
+          spellCheck={false}
+          value={text}
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => {
+            onText(event.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        <button
+          type="button"
+          className="icon-button combobox-toggle"
+          aria-label={open ? "Close the list" : "Open the list"}
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+            input.current?.focus();
+          }}
+        >
+          <ChevronDown size={18} aria-hidden />
+        </button>
+        {open && (
+          <div className="combobox-list">
+            {!!error && <ErrorNote error={error} />}
+            {!error && !items.length && (
+              <p className="hint" role="status">
+                {empty}
+              </p>
+            )}
+            <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label}>
+              {items.map((item, index) => (
+                <li
+                  key={item.key}
+                  id={`${id}-${index}`}
+                  role="option"
+                  aria-selected={index === active}
+                  onPointerDown={(event) => event.preventDefault()} // the box keeps the focus
+                  onClick={() => pick(item.key)}
+                >
+                  <span className="option-title">{item.title}</span>
+                  {item.sub && <span className="sub">{item.sub}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      <p className="hint one-line" id={`${id}-hint`}>
+        {hint}
+      </p>
+    </div>
+  );
+}

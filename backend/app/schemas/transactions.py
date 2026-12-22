@@ -1,7 +1,66 @@
-from pydantic import BaseModel
+from datetime import date
+from decimal import Decimal
+from typing import Literal
 
-class AddTransaction(BaseModel):
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.numbers import Price, Rupees, Units
+from app.utils.dates import today
+
+
+def not_in_future(value: date) -> date:
+    if value > today():
+        raise ValueError("The date can't be in the future")
+    return value
+
+
+class TransactionIn(BaseModel):
+    """Used for adding and for editing.
+
+    A buy needs the amount. A sale needs the amount or the units. Give both to match a statement,
+    where stamp duty and cut-off times make the units differ slightly from amount / NAV.
+    """
+
     scheme_code: int
+    txn_type: Literal["BUY", "SELL"]
+    txn_date: date
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=2)
+    units: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=6)
+    # A price of your own, used instead of the published NAV
+    nav: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=6)
+
+    _date = field_validator("txn_date")(not_in_future)
+
+    @model_validator(mode="after")
+    def needs_amount_or_units(self):
+        if self.txn_type == "BUY" and self.amount is None:
+            raise ValueError("Enter the amount you invested")
+        if self.amount is None and self.units is None:
+            raise ValueError("Enter the amount or the units you sold")
+        return self
+
+
+class TransactionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    scheme_code: int
+    scheme_name: str | None
+    sip_id: int | None
     txn_type: str
-    txn_date: str
-    amount: float
+    txn_date: date
+    nav_date: date | None
+    amount: Rupees
+    nav: Price
+    nav_is_custom: bool
+    units: Units
+
+
+class TransactionPage(BaseModel):
+    total: int
+    items: list[TransactionOut]
+
+
+class NavQuote(BaseModel):
+    nav: Price
+    nav_date: date

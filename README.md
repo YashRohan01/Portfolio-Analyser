@@ -1,0 +1,75 @@
+# Portfolio Analyser
+
+Tracks mutual funds, SIPs, NSE and BSE stocks, deposits, provident funds, bonds, gold and other assets in one
+place, and compares them with the same money in an index. All figures come from fixed calculations, without AI.
+
+## Start it
+
+You need Docker, and `backend/.env`. Copy `backend/.env.example` and fill it in the first time.
+
+```
+docker compose up --build
+```
+
+- App: http://localhost:5173
+- API documentation: http://localhost:8000/docs
+
+When the backend starts, it adds any missing tables and columns to the database in `DATABASE_URL`. Upgrades never
+remove data.
+
+**Supabase:** use the Session pooler address (Connect > Session pooler) as `DATABASE_URL`. The direct address,
+`db.PROJECT_REF.supabase.co`, usually works over IPv6 only, which Docker containers rarely have.
+
+**If the backend is unhealthy:** `docker compose logs backend --tail 30` says why.
+
+**Google login:** put the client file from Google Cloud Console in `backend/credentials/`, or set `GOOGLE_CLIENT_ID`
+and `GOOGLE_CLIENT_SECRET`. The client's redirect address must be `http://localhost:8000/auth/google/callback`.
+
+**NAV history:** the CSV files in `backend/data/nav_history/` are used when they are there. Other funds are fetched
+from mfapi.in the first time they are needed.
+
+**What each fund holds:** the daily job stores the newest monthly list of holdings, first for funds that somebody owns or
+has a SIP in, then for 150 other schemes each time it runs, every six hours (`FUND_DATA_PER_RUN`). The data comes from
+[Capital Friends](https://capitalfriends.in) under CC BY 4.0, so keep the credit wherever the app shows it.
+
+## Work on it
+
+```
+cd backend
+pip install -r requirements-dev.txt
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+
+cd frontend
+npm install
+npm run dev
+```
+
+**Tests:** `pytest` in `backend` and `npm test` in `frontend`. The backend tests need an empty Postgres database whose
+name ends in `_test`, given as `TEST_DATABASE_URL`. They refuse to run on any other, because they clear every table.
+
+## How the code is split
+
+| Folder | What is in it |
+| --- | --- |
+| `backend/app/calculations` | The maths: cost, returns, SIP dates, splits, interest. No database or network. |
+| `backend/app/clients` | One file per outside source: mfapi.in, AMFI, Capital Friends, Yahoo Finance, Google. |
+| `backend/app/services` | One file per kind of investment. Each reports its holdings in the same shape. |
+| `backend/app/services/portfolio_service.py` | The only file that merges them into one portfolio. |
+| `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
+| `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
+| `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
+| `frontend/src` | The React app: `api`, `components`, `pages`. |
+
+## Publish the images
+
+Every push to `main` runs the tests, then builds both images and pushes them to Docker Hub. This needs two secrets under
+Settings > Secrets and variables > Actions: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+
+To push from your own computer, add `DOCKERHUB_USERNAME=your-name` to a file called `.env` next to `docker-compose.yml`, then:
+
+```
+docker login
+docker compose build
+docker compose push
+```

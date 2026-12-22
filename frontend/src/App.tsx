@@ -1,0 +1,64 @@
+import { ArrowLeftRight, CalendarSync, ChartCandlestick, Landmark, LayoutDashboard, Settings, Wallet } from "lucide-react";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { useAuth } from "./auth/AuthContext";
+import { Layout, type NavItem } from "./components/Layout";
+import { AccountPage } from "./pages/AccountPage";
+import { LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { DashboardPage } from "./pages/DashboardPage";
+import { AssetPage } from "./pages/AssetPage";
+import { AssetsPage } from "./pages/AssetsPage";
+import { PortfolioPage } from "./pages/PortfolioPage";
+import { SipPage } from "./pages/SipPage";
+import { SipsPage } from "./pages/SipsPage";
+import { FundPage } from "./pages/FundPage";
+import { StockPage } from "./pages/StockPage";
+import { StocksPage } from "./pages/StocksPage";
+import { TransactionsPage } from "./pages/TransactionsPage";
+
+const NAV: NavItem[] = [
+  { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/portfolio", label: "My portfolio", icon: Wallet },
+  { to: "/sips", label: "SIPs", icon: CalendarSync },
+  { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
+  { to: "/assets", label: "Other assets", icon: Landmark },
+  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+  { to: "/account", label: "Settings", icon: Settings },
+];
+
+function LoggedIn() {
+  const { user } = useAuth();
+  return user ? <Layout items={NAV} /> : <Navigate to="/login" replace />;
+}
+
+function LoggedOut() {
+  const { user } = useAuth();
+  return user ? <Navigate to="/" replace /> : <Outlet />;
+}
+
+export function App() {
+  const { loading } = useAuth();
+  if (loading) return null;
+  return (
+    <Routes>
+      <Route element={<LoggedOut />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+      </Route>
+      <Route path="/link-google" element={<LinkGooglePage />} />
+      <Route element={<LoggedIn />}>
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/portfolio" element={<PortfolioPage />} />
+        <Route path="/transactions" element={<TransactionsPage />} />
+        <Route path="/sips" element={<SipsPage />} />
+        <Route path="/sips/:id" element={<SipPage />} />
+        <Route path="/stocks" element={<StocksPage />} />
+        <Route path="/stocks/:symbol" element={<StockPage />} />
+        <Route path="/assets" element={<AssetsPage />} />
+        <Route path="/assets/:id" element={<AssetPage />} />
+        <Route path="/funds/:scheme" element={<FundPage />} />
+        <Route path="/account" element={<AccountPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

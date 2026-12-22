@@ -1,0 +1,100 @@
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+
+from app.schemas.holdings import OpenLotOut, SaleOut
+from app.schemas.numbers import Price, Rupees, Units
+from app.schemas.transactions import not_in_future
+
+# As Yahoo writes them: RELIANCE.NS, M&M.NS, BAJAJ-AUTO.NS, RELIANCE.BO
+Symbol = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_upper=True, max_length=40, pattern=r"^[A-Za-z0-9&_-]+\.(?i:NS|BO)$"),
+]
+
+
+class StockOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    symbol: str
+    name: str
+    exchange: str
+    kind: str
+    sector: str | None
+
+
+class StockQuote(BaseModel):
+    """The closing price on a day, in the shares of that day, so it matches a contract note."""
+
+    price: Price
+    price_date: date
+
+
+class StockTransactionIn(BaseModel):
+    symbol: Symbol
+    txn_type: Literal["BUY", "SELL"]
+    trade_date: date
+    quantity: int = Field(gt=0, le=1_000_000_000)
+    price: Decimal = Field(gt=0, max_digits=15, decimal_places=4)
+    charges: Decimal = Field(default=Decimal(0), ge=0, max_digits=15, decimal_places=2)
+
+    _date = field_validator("trade_date")(not_in_future)
+
+    @model_validator(mode="after")
+    def charges_fit_the_trade(self):
+        if self.txn_type == "SELL" and self.charges >= self.quantity * self.price:
+            raise ValueError("The charges can't be more than the sale")
+        return self
+
+
+class StockTransactionOut(BaseModel):
+    id: int
+    symbol: str
+    name: str
+    txn_type: str
+    trade_date: date
+    quantity: int
+    price: Price
+    charges: Rupees
+    amount: Rupees  # paid or received, after charges
+
+
+class StockTransactionPage(BaseModel):
+    total: int
+    items: list[StockTransactionOut]
+
+
+class DividendOut(BaseModel):
+    on: date
+    per_share: Price
+    shares: Units
+    amount: Rupees
+
+
+class SplitOut(BaseModel):
+    on: date
+    ratio: Price  # new shares per old share
+
+
+class StockHoldingOut(BaseModel):
+    """Counts and prices are in today's shares, after every split and bonus."""
+
+    symbol: str
+    name: str
+    exchange: str
+    kind: str
+    units: Units
+    invested: Rupees
+    average_cost: Price
+    price: Price
+    price_date: date | None
+    value: Rupees
+    unrealised_gain: Rupees
+    realised_gain: Rupees
+    dividend_total: Rupees
+    dividends: list[DividendOut]
+    splits: list[SplitOut]
+    open_lots: list[OpenLotOut]
+    sales: list[SaleOut]

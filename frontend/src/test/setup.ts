@@ -1,0 +1,15 @@
+import "@testing-library/jest-dom/vitest";
+
+// jsdom has <dialog> but not its open and close methods.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+};
+// jsdom does no layout, so graphs are never measured.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

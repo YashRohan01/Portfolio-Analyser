@@ -1,0 +1,92 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { type Sip, sipsApi } from "../api/sips";
+import { DueDate } from "../components/DueDate";
+import { HoldingLines } from "../components/HoldingLines";
+import { Page } from "../components/Layout";
+import { SipPerformance } from "../components/SipPerformance";
+import { AddSip } from "../components/AddSip";
+import { Handoff, PageSkeleton } from "../components/Skeleton";
+import { Table } from "../components/Table";
+import { Empty, ErrorNote } from "../components/ui";
+import { lowerFirst, rupees, signedRupees, tone } from "../lib/format";
+
+export const SIP_STATUS: Record<Sip["status"], string> = {
+  ACTIVE: "Running",
+  PAUSED: "Paused",
+  STOPPED: "Stopped",
+  FINISHED: "Finished",
+};
+
+export const SIP_CHIP: Record<Sip["status"], string> = {
+  ACTIVE: "chip-good",
+  PAUSED: "chip-wait",
+  STOPPED: "",
+  FINISHED: "",
+};
+
+const gainOf = (sip: Sip) => Number(sip.value) - Number(sip.invested);
+
+export function SipsPage() {
+  const sips = useQuery({ queryKey: ["sips"], queryFn: sipsApi.list });
+  const started = sips.data?.some((sip) => sip.posted_count > 0);
+  return (
+    <Page title="SIPs" actions={<AddSip />}>
+      <ErrorNote error={sips.error} />
+      {!sips.error && (
+        <Handoff ready={!!sips.data} what="your SIPs" skeleton={<PageSkeleton />}>
+          {() => (
+            <>
+              {sips.data?.length === 0 && (
+                <Empty title="No SIPs yet">
+                  <p>Pick a fund, an amount and how often. You can check and change every purchase date before the SIP is created.</p>
+                </Empty>
+              )}
+              {!!sips.data?.length && (
+                <section className="card">
+                  <h2>Your SIPs</h2>
+                  <Table
+                    rows={sips.data}
+                    rowKey={(sip) => sip.id}
+                    columns={[
+                      {
+                        label: "Fund",
+                        cell: (sip) => (
+                          <>
+                            <Link to={`/sips/${sip.id}`}>{sip.scheme_name}</Link>
+                            <span className="sub">
+                              {rupees(sip.amount)} {lowerFirst(sip.frequency)}
+                            </span>
+                          </>
+                        ),
+                        bare: true,
+                      },
+                      { label: "Status", cell: (sip) => <span className={`chip ${SIP_CHIP[sip.status]}`}>{SIP_STATUS[sip.status]}</span> },
+                      { label: "Next purchase", cell: (sip) => <DueDate date={sip.next_date} /> },
+                      {
+                        label: "Invested",
+                        cell: (sip) => (
+                          <>
+                            {rupees(sip.invested)}
+                            <span className="sub">
+                              {sip.posted_count} {sip.posted_count === 1 ? "purchase" : "purchases"}
+                            </span>
+                          </>
+                        ),
+                        kind: "number",
+                      },
+                      { label: "Worth", cell: (sip) => rupees(sip.value), kind: "number" },
+                      { label: "Gain", cell: (sip) => signedRupees(gainOf(sip)), kind: "number", tone: (sip) => tone(gainOf(sip)) },
+                    ]}
+                  />
+                </section>
+              )}
+              {started && <SipPerformance title="All SIPs together" valueName="Your SIPs" />}
+              {started && <HoldingLines title="Value of each SIP" load={sipsApi.lines} name="sips" />}
+            </>
+          )}
+        </Handoff>
+      )}
+    </Page>
+  );
+}

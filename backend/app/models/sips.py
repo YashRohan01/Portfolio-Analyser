@@ -1,15 +1,63 @@
-from app.database import Base
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Double
-from datetime import datetime
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
+
+from app.db.base import Base
+from app.models.types import MONEY, PRICE, UNITS
+
 
 class SIPS(Base):
-    __tablename__='sips'
-    id=Column(Integer,primary_key=True)
-    user_id=Column(Integer,ForeignKey('users.id'))
-    scheme_code=Column(Integer,ForeignKey('mutual_funds.scheme_code'))
-    amount =Column(Double)
-    frequency=Column(String)
-    sip_day=Column(Integer)
-    start_date=Column(DateTime)
-    end_date=Column(DateTime,nullable=True)
-    status=Column(String)
+    """A plan to invest the same amount again and again."""
+
+    __tablename__ = "sips"
+    __table_args__ = (
+        CheckConstraint("repeat_on IN ('SAME_DAY', 'SAME_WEEKDAY', 'LAST_WEEKDAY')", name="ck_sips_repeat_on"),
+        Index("ix_sips_user_id", "user_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    scheme_code = Column(Integer, ForeignKey("mutual_funds.scheme_code"), nullable=False)
+    amount = Column(MONEY)
+    frequency = Column(String)  # in words, such as "Every 2 weeks"
+    interval_count = Column(Integer, nullable=False, server_default="1")
+    interval_unit = Column(String, nullable=False, server_default="MONTH")  # DAY, WEEK, MONTH or YEAR
+    repeat_on = Column(String, nullable=False, server_default="SAME_DAY")  # for months: a date or a weekday
+    sip_day = Column(Integer)
+    start_date = Column(Date)
+    end_date = Column(Date)  # empty = runs until stopped
+    status = Column(String)  # ACTIVE, PAUSED or STOPPED
+    paused_on = Column(Date)  # purchases up to this day still count
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class SipInstallments(Base):
+    """One purchase date of a SIP. It turns into a transaction once its NAV is published."""
+
+    __tablename__ = "sip_installments"
+    __table_args__ = (
+        UniqueConstraint("sip_id", "purchase_date", name="uq_sip_installments_date"),
+        CheckConstraint("status IN ('SCHEDULED', 'POSTED', 'SKIPPED')", name="ck_sip_installments_status"),
+        CheckConstraint("amount > 0", name="ck_sip_installments_amount"),
+        CheckConstraint("custom_nav > 0 AND custom_units > 0", name="ck_sip_installments_custom"),
+        Index("ix_sip_installments_due", "status", "purchase_date"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    sip_id = Column(Integer, ForeignKey("sips.id", ondelete="CASCADE"), nullable=False)
+    sequence = Column(Integer, nullable=False)  # its place in the plan, kept when the date is changed
+    purchase_date = Column(Date, nullable=False)
+    amount = Column(MONEY)  # only when it differs from the SIP's amount
+    custom_nav = Column(PRICE)  # a price typed by the user, used instead of the published NAV
+    custom_units = Column(UNITS)  # units typed by the user, to match a statement
+    status = Column(String, nullable=False)
+    transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)

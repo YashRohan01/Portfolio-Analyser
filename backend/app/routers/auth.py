@@ -1,18 +1,145 @@
-from fastapi import APIRouter, HTTPException, Depends
+"""Login, token refresh, logout and Google login.
+
+These endpoints are open by design: they are how a user gets a token in the first place.
+"""
+
 from typing import Annotated
+
+from fastapi import APIRouter, Cookie, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm
-from core.security import verify_password, hash_password
-from schemas.auth import LoginForm
-from dependencies import DbSession
-from models.users import Users
-from core.security import create_access_token
 
-router = APIRouter(prefix='/auth', tags=['Auth'])
+from app.clients import google_client
+from app.clients.google_client import LoginAttempt
+from app.core.config import settings
+from app.core.errors import AppError, NotAuthenticated, NotFound
+from app.core.security import TokenError, create_access_token, create_token, decode_token
+from app.dependencies import DbSession
+from app.schemas.auth import AuthConfigOut, LinkGoogle, TokenOut
+from app.services import auth_service, session_service
 
-@router.post("/login")
-async def login(login_form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession):
-    user = db.query(Users).filter(Users.email == login_form.username).first()
-    if user is None or not verify_password(login_form.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Authentication Failed (Invalid Email or password)")
+router = APIRouter(prefix="/auth", tags=["Auth"])
 
-    return {"access_token":create_access_token(user.id), "token_type": "bearer"}
+REFRESH_COOKIE = "refresh_token"
+ATTEMPT_COOKIE = "google_attempt"
+LINK_COOKIE = "google_link"
+GOOGLE_MINUTES = 10
+
+
+def _set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=max_age,
+        httponly=True,  # page scripts can't read it
+        secure=settings.cookie_secure,
+        samesite=settings.COOKIE_SAMESITE,
+    )
+
+
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    _set_cookie(response, REFRESH_COOKIE, token, settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600)
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+@router.get("/config", response_model=AuthConfigOut)
+def auth_config():
+    return AuthConfigOut(google_enabled=settings.google_enabled)
+
+
+@router.post("/login", response_model=TokenOut)
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request, response: Response, db: DbSession):
+    user = auth_service.login_with_password(db, form.username, form.password, _client_ip(request))
+    _set_refresh_cookie(response, session_service.issue(db, user.id))
+    return TokenOut(access_token=create_access_token(user.id))
+
+
+@router.post("/refresh", response_model=TokenOut)
+def refresh(response: Response, db: DbSession, refresh_token: Annotated[str | None, Cookie()] = None):
+    user, new_token = session_service.rotate(db, refresh_token)
+    _set_refresh_cookie(response, new_token)
+    return TokenOut(access_token=create_access_token(user.id))
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response, db: DbSession, refresh_token: Annotated[str | None, Cookie()] = None):
+    session_service.revoke(db, refresh_token)
+    response.delete_cookie(REFRESH_COOKIE)
+
+
+# ---------- Google ----------
+
+
+@router.get("/google/login")
+def google_login():
+    if not settings.google_enabled:
+        raise NotFound("Google login is not set up")
+    attempt = google_client.new_attempt()
+    response = RedirectResponse(google_client.authorize_url(attempt), status_code=302)
+    signed = create_token(
+        "google_attempt", GOOGLE_MINUTES, state=attempt.state, nonce=attempt.nonce, verifier=attempt.verifier
+    )
+    _set_cookie(response, ATTEMPT_COOKIE, signed, GOOGLE_MINUTES * 60)
+    return response
+
+
+def _read_attempt(cookie: str | None, state: str | None) -> LoginAttempt:
+    try:
+        claims = decode_token(cookie or "", "google_attempt")
+    except TokenError as exc:
+        raise NotAuthenticated("The Google login took too long. Try again.") from exc
+    if not state or claims["state"] != state:
+        raise NotAuthenticated("The Google login did not start in this browser. Try again.")
+    return LoginAttempt(claims["state"], claims["nonce"], claims["verifier"])
+
+
+@router.get("/google/callback")
+def google_callback(
+    db: DbSession,
+    code: str | None = None,
+    state: str | None = None,
+    google_attempt: Annotated[str | None, Cookie()] = None,
+):
+    """Google sends the browser here, so every outcome is a redirect back to the app."""
+    try:
+        attempt = _read_attempt(google_attempt, state)
+        if not code:
+            raise NotAuthenticated("The Google login was cancelled")
+        profile = google_client.fetch_profile(code, attempt)
+        result = auth_service.login_with_google(db, profile)
+    except AppError:
+        response = RedirectResponse(f"{settings.FRONTEND_URL}/login?error=google", status_code=302)
+    else:
+        if result.user is not None:
+            response = RedirectResponse(settings.FRONTEND_URL, status_code=302)
+            _set_refresh_cookie(response, session_service.issue(db, result.user.id))
+        else:
+            response = RedirectResponse(f"{settings.FRONTEND_URL}/link-google", status_code=302)
+            link = create_token(
+                "google_link", GOOGLE_MINUTES, sub=str(result.needs_password_for.id), google_sub=profile.sub
+            )
+            _set_cookie(response, LINK_COOKIE, link, GOOGLE_MINUTES * 60)
+    response.delete_cookie(ATTEMPT_COOKIE)
+    return response
+
+
+@router.post("/google/link", response_model=TokenOut)
+def google_link_account(
+    details: LinkGoogle,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    google_link: Annotated[str | None, Cookie()] = None,
+):
+    """Connect Google to an existing password account, after checking that password."""
+    try:
+        claims = decode_token(google_link or "", "google_link")
+    except TokenError as exc:
+        raise NotAuthenticated("The Google login took too long. Start again.") from exc
+    user = auth_service.link_google(db, int(claims["sub"]), claims["google_sub"], details.password, _client_ip(request))
+    _set_refresh_cookie(response, session_service.issue(db, user.id))
+    response.delete_cookie(LINK_COOKIE)
+    return TokenOut(access_token=create_access_token(user.id))

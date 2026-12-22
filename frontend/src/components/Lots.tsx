@@ -1,0 +1,103 @@
+import type { OpenLot, Sale } from "../api/portfolio";
+import { duration, longDate, percent, price, rupees, rupeesExact, share, signedRupees, tone, units } from "../lib/format";
+import { Table } from "./Table";
+
+const plural = (unit: string) => `${unit[0].toUpperCase()}${unit.slice(1)}s`;
+
+/** Every purchase that is still held, and what each unit of it has earned. */
+export function OpenLots({ lots, unit = "unit" }: { lots: OpenLot[]; unit?: string }) {
+  if (!lots.length) return null;
+  return (
+    <section className="card">
+      <h2>What each purchase is contributing</h2>
+      <Table
+        size="large"
+        rows={lots}
+        rowKey={(lot) => lot.transaction_id}
+        columns={[
+          {
+            label: "Bought",
+            cell: (lot) => (
+              <>
+                {longDate(lot.bought_on)}
+                <span className="sub">held {duration(lot.held_days)}</span>
+              </>
+            ),
+            bare: true,
+          },
+          {
+            label: `${plural(unit)} left`,
+            cell: (lot) => (
+              <>
+                {units(lot.units_left)}
+                {Number(lot.units_left) !== Number(lot.units_bought) && <span className="sub">of {units(lot.units_bought)}</span>}
+              </>
+            ),
+            kind: "code",
+          },
+          { label: `Paid per ${unit}`, cell: (lot) => price(lot.buy_price), kind: "code" },
+          { label: "Worth", cell: (lot) => rupees(lot.value), kind: "number" },
+          {
+            label: `Gain per ${unit}`,
+            cell: (lot) => rupeesExact(lot.gain_per_unit),
+            kind: "number",
+            tone: (lot) => tone(lot.gain_per_unit),
+          },
+          { label: "Gain", cell: (lot) => signedRupees(lot.gain), kind: "number", tone: (lot) => tone(lot.gain) },
+          { label: "Share of gain", cell: (lot) => share(lot.share_of_gain), kind: "number" },
+          { label: "Yearly", cell: (lot) => percent(lot.yearly_return), kind: "number" },
+        ]}
+      />
+    </section>
+  );
+}
+
+/** Each sale, matched to the purchases its units came from. */
+export function Sales({ sales, unit = "unit" }: { sales: Sale[]; unit?: string }) {
+  if (!sales.length) return null;
+  return (
+    <section className="card">
+      <h2>Sales, traced to their purchases</h2>
+      <p className="hint">
+        The oldest {unit}s are matched first. The gain in each heading uses average cost, so it can differ from the sum of the rows below
+        it.
+      </p>
+      {sales.map((sale) => (
+        <div key={sale.transaction_id} className="sale">
+          <h3>
+            {units(sale.units)} {unit}s sold on {longDate(sale.sold_on)} for {rupees(sale.amount)}{" "}
+            <span className={tone(sale.average_cost_gain)}>({signedRupees(sale.average_cost_gain)})</span>
+          </h3>
+          <Table
+            size="large"
+            rows={sale.parts}
+            rowKey={(part) => `${part.bought_on}-${part.units}-${part.buy_price}`}
+            columns={[
+              {
+                label: "Bought",
+                cell: (part) => (
+                  <>
+                    {longDate(part.bought_on)}
+                    <span className="sub">held {duration(part.held_days)}</span>
+                  </>
+                ),
+                bare: true,
+              },
+              { label: plural(unit), cell: (part) => units(part.units), kind: "code" },
+              { label: `Paid per ${unit}`, cell: (part) => price(part.buy_price), kind: "code" },
+              { label: `Sold per ${unit}`, cell: (part) => price(part.sell_price), kind: "code" },
+              {
+                label: `Gain per ${unit}`,
+                cell: (part) => rupeesExact(part.gain_per_unit),
+                kind: "number",
+                tone: (part) => tone(part.gain_per_unit),
+              },
+              { label: "Gain", cell: (part) => signedRupees(part.gain), kind: "number", tone: (part) => tone(part.gain) },
+              { label: "Yearly", cell: (part) => percent(part.yearly_return), kind: "number" },
+            ]}
+          />
+        </div>
+      ))}
+    </section>
+  );
+}
