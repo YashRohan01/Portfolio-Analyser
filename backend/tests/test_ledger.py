@@ -81,3 +81,11 @@ def test_selling_more_than_held_on_that_date_is_refused_even_if_bought_later():
     with pytest.raises(NotEnoughUnits) as error:
         replay([buy(1, "2020-01-01", 5, 50), sell(2, "2020-06-01", 6, 60), buy(3, "2020-07-01", 5, 50)])
     assert (error.value.held, error.value.wanted) == (5, 6)
+
+
+def test_rounding_after_a_merger_of_shares_does_not_block_selling_everything():
+    third = D(1) / D(3)
+    bought = [Trade(n, "BUY", date(2024, 1, n), third, D(100)) for n in (1, 2, 3)]
+    ledger = replay([*bought, Trade(4, "SELL", date(2024, 1, 4), D("1.0000000001"), D(330))])
+    assert (ledger.units, ledger.cost, ledger.open_lots) == (0, 0, [])
+    assert ledger.realised == 30

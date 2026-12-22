@@ -64,6 +64,8 @@ def clean_state(schema):
 USES_TODAY = [
     "app.schemas.transactions",
     "app.services.holding_service",
+    "app.services.lots",
+    "app.services.stock_service",
     "app.services.portfolio_service",
     "app.services.sip_service",
     "app.services.daily_service",
