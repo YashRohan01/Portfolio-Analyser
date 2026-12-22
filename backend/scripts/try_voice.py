@@ -5,8 +5,8 @@
     python -m scripts.try_voice --from 61         only the sentences from number 61
     python -m scripts.try_voice recordings        also speech to text, from recordings/1.wav, recordings/2.wav and so on
 
-It asks one company once for each sentence, without the tries and the fallback of the app, to see how good its models are.
-It uses the keys from .env and made-up accounts. It reads and changes nothing in the database.
+It asks one company once for each sentence, without the tries and the fallback of the app, to see how
+good its models are. It uses the keys from .env and made-up accounts. It reads and changes nothing in the database.
 """
 
 import argparse
