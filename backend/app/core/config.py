@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
 
     MFAPI_BASE_URL: str = "https://api.mfapi.in/mf"
+    YAHOO_BASE_URL: str = "https://query1.finance.yahoo.com"
     # The folder scripts/update_nav_history.py writes to: one {scheme_code}.csv per fund
     NAV_HISTORY_DIR: Path = BASE_DIR / "data" / "nav_history"
 

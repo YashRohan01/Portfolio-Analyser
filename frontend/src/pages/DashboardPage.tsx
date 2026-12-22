@@ -52,7 +52,7 @@ export function DashboardPage() {
       {ready && tab === "upcoming" && <Upcoming sips={upcoming} />}
       {ready && tab === "holdings" && !holdings.data.length && (
         <Empty title="Your portfolio is empty">
-          <p>Add a mutual fund purchase from any date. The NAV of that day is filled in for you.</p>
+          <p>Add a mutual fund or stock you bought, from any date. The price of that day is looked up for you.</p>
         </Empty>
       )}
       {ready && tab === "holdings" && holdings.data.length > 0 && (

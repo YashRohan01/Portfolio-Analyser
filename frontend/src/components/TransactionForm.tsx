@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Transaction, transactionsApi } from "../api/transactions";
 import { longDate, price, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
 
-type Props = { existing?: Transaction; fund?: PickedFund; onClose: () => void };
+type Props = { existing?: Transaction; fund?: PickedFund; onClose: () => void; top?: ReactNode };
 
-export function TransactionForm({ existing, fund: startFund, onClose }: Props) {
+export function TransactionForm({ existing, fund: startFund, onClose, top }: Props) {
   const [fund, setFund] = useState<PickedFund | null>(existing ?? startFund ?? null);
   const [type, setType] = useState<"BUY" | "SELL">(existing?.txn_type ?? "BUY");
   const [date, setDate] = useState(existing?.txn_date ?? "");
@@ -43,6 +43,7 @@ export function TransactionForm({ existing, fund: startFund, onClose }: Props) {
           save.mutate(undefined);
         }}
       >
+        {top}
         <div className="segments" role="group" aria-label="Type">
           <button type="button" aria-pressed={type === "BUY"} onClick={() => setType("BUY")}>
             Bought

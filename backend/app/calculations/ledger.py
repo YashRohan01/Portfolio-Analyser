@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal
 
 ZERO = Decimal(0)
+DUST = Decimal("0.0000001")  # what rounding can leave behind, for example after a 3:1 merger of shares
 
 
 @dataclass(frozen=True)
@@ -115,19 +116,22 @@ def _buy(ledger: Ledger, trade: Trade) -> None:
 
 
 def _sell(ledger: Ledger, trade: Trade) -> None:
-    if trade.units > ledger.units:
+    if trade.units - ledger.units > DUST:
         raise NotEnoughUnits(trade.on, ledger.units, trade.units)
+    sells_all = abs(trade.units - ledger.units) <= DUST
     price = trade.amount / trade.units
-    cost = ledger.cost if trade.units == ledger.units else ledger.average_cost * trade.units
+    cost = ledger.cost if sells_all else ledger.average_cost * trade.units
     parts, wanted = [], trade.units
     for lot in ledger.open_lots:
         taken = min(lot.units_left, wanted)
         lot.units_left -= taken
         wanted -= taken
         parts.append(LotSale(lot.trade_id, lot.bought_on, (trade.on - lot.bought_on).days, taken, lot.price, price))
-        if not wanted:
+        if lot.units_left <= DUST:
+            lot.units_left = ZERO
+        if wanted <= DUST:
             break
-    ledger.units -= trade.units
+    ledger.units = ZERO if sells_all else ledger.units - trade.units
     ledger.cost -= cost
     ledger.realised += trade.amount - cost
     ledger.sales.append(Sale(trade.id, trade.on, trade.units, trade.amount, trade.amount - cost, parts))

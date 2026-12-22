@@ -1,0 +1,128 @@
+"""End of day prices, splits and dividends for NSE and BSE shares from Yahoo Finance.
+
+Yahoo has no official API, so everything that depends on its format stays in this file.
+"""
+
+import time
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from urllib.parse import quote
+
+import requests
+
+from app.core.config import settings
+from app.core.errors import SourceUnavailable
+from app.utils.dates import INDIA
+
+EXCHANGES = {"NSI": "NSE", "BSE": "BSE"}
+KINDS = {"EQUITY": "STOCK", "ETF": "ETF"}
+MARKET_CLOSED_HOUR = 16  # trading ends at 15:30, leave time for the closing price to settle
+EARLIEST = date(1995, 1, 1)
+
+
+@dataclass(frozen=True)
+class Listing:
+    symbol: str
+    name: str
+    exchange: str
+    kind: str
+    sector: str | None = None
+
+
+@dataclass(frozen=True)
+class History:
+    listing: Listing
+    closes: dict[date, Decimal]  # already divided by later splits
+    splits: dict[date, Decimal]  # new shares per old share
+    dividends: dict[date, Decimal]  # rupees per share, already divided by later splits
+
+
+def _get(path: str, params: dict) -> dict | None:
+    """The answer as JSON, or None if Yahoo doesn't know the symbol."""
+    try:
+        response = requests.get(
+            f"{settings.YAHOO_BASE_URL}{path}",
+            params=params,
+            headers={"User-Agent": "Mozilla/5.0"},  # Yahoo refuses clients that don't look like a browser
+            timeout=15,
+        )
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise SourceUnavailable("Yahoo Finance is not answering. Try again in a few minutes.") from exc
+
+
+def search(text: str) -> list[Listing]:
+    """Shares and ETFs on NSE and BSE whose name or symbol matches."""
+    answer = _get("/v1/finance/search", {"q": text, "quotesCount": 20, "newsCount": 0, "region": "IN"}) or {}
+    return [
+        Listing(
+            symbol=item["symbol"],
+            name=item.get("longname") or item.get("shortname") or item["symbol"],
+            exchange=EXCHANGES[item["exchange"]],
+            kind=KINDS[item["quoteType"]],
+            sector=item.get("sectorDisp") or item.get("sector"),
+        )
+        for item in answer.get("quotes", [])
+        if item.get("symbol") and item.get("exchange") in EXCHANGES and item.get("quoteType") in KINDS
+    ]
+
+
+def _decimal(value: float) -> Decimal:
+    """Yahoo sends floats with noise in the last digits, such as 1234.5999755859375."""
+    return Decimal(str(round(value, 4)))
+
+
+def history(symbol: str, since: date | None = None) -> History | None:
+    """Daily closes since a date (all of them if empty), or None if there is no such rupee share."""
+    start = datetime.combine(since or EARLIEST, datetime.min.time(), tzinfo=UTC)
+    params = {
+        "period1": int(start.timestamp()),
+        "period2": int(time.time()) + 86_400,
+        "interval": "1d",
+        "events": "div,splits",
+    }
+    answer = _get(f"/v8/finance/chart/{quote(symbol, safe='')}", params)
+    results = ((answer or {}).get("chart") or {}).get("result")
+    if not results:
+        return None
+    result = results[0]
+    meta = result.get("meta") or {}
+    exchange, kind = EXCHANGES.get(meta.get("exchangeName")), KINDS.get(meta.get("instrumentType"))
+    if exchange is None or kind is None or meta.get("currency") != "INR":
+        return None
+
+    def day_of(timestamp: int) -> date:
+        return datetime.fromtimestamp(timestamp, INDIA).date()
+
+    last_day = _last_finished_day()
+    quotes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    closes = {
+        day_of(at): _decimal(close)
+        for at, close in zip(result.get("timestamp") or [], quotes, strict=False)
+        if close and close > 0 and day_of(at) <= last_day
+    }
+    events = result.get("events") or {}
+    return History(
+        listing=Listing(symbol, meta.get("longName") or meta.get("shortName") or symbol, exchange, kind),
+        closes=closes,
+        splits={
+            day_of(item["date"]): Decimal(str(item["numerator"])) / Decimal(str(item["denominator"]))
+            for item in (events.get("splits") or {}).values()
+            if item.get("numerator") and item.get("denominator") and item["numerator"] != item["denominator"]
+        },
+        dividends={
+            day_of(item["date"]): Decimal(str(round(item["amount"], 6)))
+            for item in (events.get("dividends") or {}).values()
+            if item.get("amount") and item["amount"] > 0
+        },
+    )
+
+
+def _last_finished_day() -> date:
+    """While the market is open, today's price is still moving, so it is left out."""
+    now = datetime.now(INDIA)
+    return now.date() if now.hour >= MARKET_CLOSED_HOUR else now.date() - timedelta(days=1)

@@ -6,7 +6,8 @@ from fastapi import APIRouter, Query
 from app.dependencies import CurrentUser, DbSession
 from app.schemas.holdings import FundHoldingOut
 from app.schemas.portfolio import AllocationOut, BenchmarkInfo, HoldingLine, HoldingOut, SummaryOut, TimelineOut
-from app.services import holding_service, portfolio_service
+from app.schemas.stocks import StockHoldingOut, Symbol
+from app.services import holding_service, portfolio_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
 
 router = APIRouter(prefix="/portfolio", tags=["Portfolio"])
@@ -26,6 +27,12 @@ def get_holdings(user: CurrentUser, db: DbSession, asset_type: str | None = None
 def get_fund_holding(scheme_code: int, user: CurrentUser, db: DbSession):
     """Every purchase still held, and every sale matched to the purchases it came from."""
     return holding_service.detail(db, user.id, scheme_code)
+
+
+@router.get("/stocks/{symbol}", response_model=StockHoldingOut)
+def get_stock_holding(symbol: Symbol, user: CurrentUser, db: DbSession):
+    """The same detail for a stock or ETF, plus its dividends and splits."""
+    return stock_service.detail(db, user.id, symbol)
 
 
 @router.get("/allocation", response_model=AllocationOut)

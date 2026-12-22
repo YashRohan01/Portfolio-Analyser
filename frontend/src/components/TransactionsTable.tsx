@@ -3,14 +3,14 @@ import { Link } from "react-router-dom";
 import { type Transaction, transactionsApi } from "../api/transactions";
 import { longDate, price, rupeesExact, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { RowActions } from "./RowActions";
 import { Table } from "./Table";
 import { TransactionForm } from "./TransactionForm";
-import { Button, ErrorNote } from "./ui";
+import { ErrorNote } from "./ui";
 
 export function TransactionsTable({ items, showFund = true }: { items: Transaction[]; showFund?: boolean }) {
   const [editing, setEditing] = useState<Transaction | null>(null);
-  const [confirming, setConfirming] = useState<number | null>(null);
-  const remove = useSave(transactionsApi.remove, () => setConfirming(null));
+  const remove = useSave(transactionsApi.remove);
   return (
     <>
       <ErrorNote error={remove.error} />
@@ -47,26 +47,7 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
           {
             label: "Actions",
             kind: "actions",
-            cell: (item) =>
-              confirming === item.id ? (
-                <>
-                  <Button kind="danger" onClick={() => remove.mutate(item.id)} disabled={remove.isPending}>
-                    Delete
-                  </Button>
-                  <Button kind="quiet" onClick={() => setConfirming(null)}>
-                    Keep
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button kind="quiet" onClick={() => setEditing(item)}>
-                    Edit
-                  </Button>
-                  <Button kind="quiet" onClick={() => setConfirming(item.id)}>
-                    Delete
-                  </Button>
-                </>
-              ),
+            cell: (item) => <RowActions onEdit={() => setEditing(item)} onDelete={() => remove.mutate(item.id)} busy={remove.isPending} />,
           },
         ]}
       />

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CalendarSync, LayoutDashboard, Settings, Wallet } from "lucide-react";
+import { ArrowLeftRight, CalendarSync, ChartCandlestick, LayoutDashboard, Settings, Wallet } from "lucide-react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
@@ -9,12 +9,15 @@ import { PortfolioPage } from "./pages/PortfolioPage";
 import { SipPage } from "./pages/SipPage";
 import { SipsPage } from "./pages/SipsPage";
 import { FundPage } from "./pages/FundPage";
+import { StockPage } from "./pages/StockPage";
+import { StocksPage } from "./pages/StocksPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
 
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/portfolio", label: "My portfolio", icon: Wallet },
   { to: "/sips", label: "SIPs", icon: CalendarSync },
+  { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
   { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
   { to: "/account", label: "Settings", icon: Settings },
 ];
@@ -45,6 +48,8 @@ export function App() {
         <Route path="/transactions" element={<TransactionsPage />} />
         <Route path="/sips" element={<SipsPage />} />
         <Route path="/sips/:id" element={<SipPage />} />
+        <Route path="/stocks" element={<StocksPage />} />
+        <Route path="/stocks/:symbol" element={<StockPage />} />
         <Route path="/funds/:scheme" element={<FundPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

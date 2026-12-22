@@ -6,13 +6,14 @@ import { rupees, share } from "../lib/format";
 import { ErrorNote } from "./ui";
 
 const GROUPS: { key: AllocationGroup; label: string }[] = [
+  { key: "asset_type", label: "Type" },
   { key: "category", label: "Category" },
-  { key: "issuer", label: "Fund house" },
+  { key: "issuer", label: "Company" },
   { key: "holding", label: "Holding" },
 ];
 
 export function Allocation() {
-  const [group, setGroup] = useState<AllocationGroup>("category");
+  const [group, setGroup] = useState<AllocationGroup>("asset_type");
   const allocation = useQuery({
     queryKey: ["allocation", group],
     queryFn: () => portfolioApi.allocation(group),
