@@ -132,6 +132,15 @@ def test_another_account_only_pays_from_now_on(api, add_account, add_sip):
     assert (balance(api, first), balance(api, second)) == (8500, 10000)
 
 
+def test_an_account_is_optional_for_a_sip(api, add_account, add_sip):
+    account = add_account()
+    sip = add_sip(account)
+    api.patch(f"/sips/{sip['id']}", json={"amount": "1200"})
+    assert api.get(f"/sips/{sip['id']}").json()["account_id"] == account["id"]
+    assert api.patch(f"/sips/{sip['id']}", json={"account_id": None}).json()["account_id"] is None
+    assert balance(api, account) == 9000  # what it paid stays paid
+
+
 def test_a_bounced_instalment_gives_the_money_and_the_units_back(api, add_account, add_sip):
     account = add_account()
     sip = add_sip(account)

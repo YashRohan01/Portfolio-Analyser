@@ -51,7 +51,7 @@ test("a purchase starts on the account used last and is saved with it", async ()
   show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
   expect(await screen.findByRole("option", { name: "HDFC, ₹1,25,000" })).toBeInTheDocument();
   expect(screen.getByLabelText("Paid from")).toHaveValue("1");
-  expect(names(screen.getByLabelText("Paid from"))).toEqual(["ICICI, ₹1,25,000", "HDFC, ₹1,25,000"]);
+  expect(names(screen.getByLabelText("Paid from"))).toEqual(["ICICI, ₹1,25,000", "HDFC, ₹1,25,000", "No account"]);
   await userEvent.selectOptions(screen.getByLabelText("Paid from"), "3");
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2023-12-31" } });
   expect(screen.getByText("ICICI starts on 1 Jan 2024, so this doesn't change its balance")).toBeInTheDocument();
@@ -60,6 +60,23 @@ test("a purchase starts on the account used last and is saved with it", async ()
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
   await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
   await waitFor(() => expect(sent.find((item) => item.call === "POST /transactions")?.body.account_id).toBe(3));
+});
+
+test("an account is optional, with a warning about the figures", async () => {
+  const sent = fakeApi({
+    "GET /accounts": [ACCOUNT],
+    "GET /transactions/nav": { nav: "25", nav_date: "2024-03-04" },
+    "POST /transactions": { id: 1 },
+  });
+  show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
+  await screen.findByRole("option", { name: /HDFC/ });
+  expect(screen.queryByText(/less accurate/)).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText("Paid from"), "No account");
+  expect(screen.getByLabelText("Paid from")).toHaveAccessibleDescription(/total wealth and financial health will be less accurate/);
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2024-03-04" } });
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
+  await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "POST /transactions")?.body.account_id).toBeNull());
 });
 
 test("the money of a sale is paid into an account", async () => {
