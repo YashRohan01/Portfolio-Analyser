@@ -37,7 +37,7 @@ from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Mutual_Funds, Users  # noqa: E402
 from app.services import fund_portfolio_service, nav_service  # noqa: E402
-from app.services.rate_limiter import login_limiter  # noqa: E402
+from app.services.rate_limiter import entry_throttle, login_limiter  # noqa: E402
 from tests.helpers import TODAY  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -59,16 +59,20 @@ def clean_state(schema):
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
     login_limiter.reset()
+    entry_throttle.reset()
 
 
 # Every module that asks for today's date. Fixing it keeps results the same on any day.
 USES_TODAY = [
     "app.schemas.transactions",
+    "app.services.balance_service",
+    "app.services.entry_check_service",
     "app.services.holding_service",
     "app.services.insight_service",
     "app.services.investment_service",
     "app.services.investment_valuation",
     "app.services.lots",
+    "app.services.spending_service",
     "app.services.stock_service",
     "app.services.portfolio_service",
     "app.services.sip_service",
@@ -148,6 +152,39 @@ def api(user):
 def other_api(make_user):
     """A client that is logged in as somebody else."""
     return TestClient(app, headers=auth_headers(make_user("other@example.com")))
+
+
+@pytest.fixture
+def add_account(api):
+    """Adds an account and answers with it. HDFC with ₹10,000 since 1 January unless told otherwise."""
+
+    def add(name="HDFC", balance="10000", client=api, **fields) -> dict:
+        details = {"type": "SAVINGS", "name": name, "opening_balance": balance, "opened_on": "2024-01-01", **fields}
+        response = client.post("/accounts", json=details)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return add
+
+
+@pytest.fixture
+def add_entry(api):
+    """Adds a transaction without waiting five seconds between two of them."""
+
+    def add(account: dict, amount="100", client=api, **fields) -> dict:
+        details = {
+            "kind": "EXPENSE",
+            "account_id": account["id"],
+            "amount": amount,
+            "entry_date": "2024-01-31",
+            **fields,
+        }
+        entry_throttle.reset()
+        response = client.post("/entries", json=details)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return add
 
 
 @pytest.fixture
