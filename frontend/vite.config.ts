@@ -8,6 +8,7 @@ const api = {
 
 export default defineConfig({
   plugins: [react()],
+  build: { assetsDir: "static" }, // /assets is a page of the app
   // The browser only ever talks to port 5173. /api is passed on to the backend on port 8000.
   server: { port: 5173, strictPort: true, proxy: { "/api": api } },
   test: { environment: "jsdom", globals: true, setupFiles: "./src/test/setup.ts", css: false },

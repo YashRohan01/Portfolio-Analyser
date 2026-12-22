@@ -1,10 +1,11 @@
 """Reads the environment once. Every other file imports `settings` instead of calling os.getenv()."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -24,9 +25,11 @@ class Settings(BaseSettings):
 
     ADMIN_TOKEN: SecretStr
 
-    # --- Google login. Leave the first two empty to hide the Google button. ---
+    # --- Google login. Set the first two, or put the client file from Google in GOOGLE_CLIENT_DIR. ---
+    # Without either, the Google button is hidden.
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
+    GOOGLE_CLIENT_DIR: Path = BASE_DIR / "credentials"
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/auth/google/callback"
     FRONTEND_URL: str = "http://localhost:5173"
 
@@ -49,6 +52,21 @@ class Settings(BaseSettings):
 
     # "none" is needed only when the frontend and the API are deployed on different sites
     COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+
+    @model_validator(mode="after")
+    def read_google_client_file(self):
+        """Use the file that Google Cloud Console offers for download, if the values are not set."""
+        if self.google_enabled:
+            return self
+        for path in sorted(self.GOOGLE_CLIENT_DIR.glob("*.json")):
+            try:
+                client = json.loads(path.read_text(encoding="utf-8"))["web"]
+                self.GOOGLE_CLIENT_ID, secret = client["client_id"], client["client_secret"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue  # some other JSON file
+            self.GOOGLE_CLIENT_SECRET = SecretStr(secret)
+            break
+        return self
 
     @property
     def sqlalchemy_url(self) -> str:

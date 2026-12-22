@@ -1,0 +1,25 @@
+# Start everything:  docker compose up --build
+# The app is then on http://localhost:5173 and the API on http://localhost:8000/docs
+# Both ports are open to this computer only.
+
+services:
+  backend:
+    build: ./backend
+    image: ${DOCKERHUB_USERNAME:-local}/portfolio-analyser-backend:latest
+    env_file: ./backend/.env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backend/data/nav_history:/srv/data/nav_history
+      - ./backend/credentials:/srv/credentials:ro
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: ${DOCKERHUB_USERNAME:-local}/portfolio-analyser-frontend:latest
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

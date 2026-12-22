@@ -1,0 +1,7 @@
+# Only what the server needs. Secrets and data are mounted when it runs and never become part of an image.
+*
+!requirements.txt
+!alembic.ini
+!alembic
+!app
+**/__pycache__
