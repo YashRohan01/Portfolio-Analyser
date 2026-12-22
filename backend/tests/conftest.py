@@ -35,7 +35,9 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Mutual_Funds, Users  # noqa: E402
+from app.services import nav_service  # noqa: E402
 from app.services.rate_limiter import login_limiter  # noqa: E402
+from tests.helpers import TODAY  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
 PASSWORD = "correct horse battery"
@@ -56,6 +58,28 @@ def clean_state(schema):
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
     login_limiter.reset()
+
+
+# Every module that asks for today's date. Fixing it keeps results the same on any day.
+USES_TODAY = [
+    "app.schemas.transactions",
+    "app.services.holding_service",
+    "app.services.portfolio_service",
+]
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch):
+    for module in USES_TODAY:
+        monkeypatch.setattr(f"{module}.today", lambda: TODAY)
+
+
+@pytest.fixture(autouse=True)
+def nav_folder(monkeypatch, tmp_path):
+    """An empty NAV folder per test."""
+    monkeypatch.setattr("app.core.config.settings.NAV_HISTORY_DIR", tmp_path)
+    nav_service.forget_fetches()
+    return tmp_path
 
 
 @pytest.fixture(autouse=True)

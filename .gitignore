@@ -3,3 +3,6 @@ __pycache__
 .env
 
 backend/data/nav_history/
+.coverage
+.pytest_cache
+.ruff_cache
