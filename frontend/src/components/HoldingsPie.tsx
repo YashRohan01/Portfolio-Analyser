@@ -24,7 +24,7 @@ export function HoldingsPie() {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>What you really own</h2>
+        <h2>Asset mix</h2>
         <Link to="/analysis">Holdings analysis</Link>
       </div>
       <ErrorNote error={error} />
@@ -32,7 +32,8 @@ export function HoldingsPie() {
       {data && (
         <>
           {views.length > 1 && <Segments label="Split by" options={views} value={view} onChange={setView} />}
-          <Donut pie slices={toSlices(data[view])} label="What you really own" />
+          {data[view].length > 0 && <Donut lead slices={toSlices(data[view])} label="Asset mix" />}
+          <p className="hint">Looks through your funds to what is inside them.</p>
         </>
       )}
     </section>

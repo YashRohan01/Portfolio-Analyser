@@ -42,6 +42,7 @@ class HoldingOut(BaseModel):
     yearly_return: float | None
     share: Ratio | None
     is_open: bool
+    trend: list[float] = []  # the gain on what was held, over the last year. Only in lists
 
 
 class HoldingPage(Page[HoldingOut]):

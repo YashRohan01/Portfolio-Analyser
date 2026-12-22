@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowUpRight, Landmark, Plus } from "lucide-react";
+import { Landmark, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { entriesApi } from "../api/entries";
@@ -17,7 +17,7 @@ import { Segments } from "../components/Segments";
 import { Bone, DashboardSkeleton, Handoff } from "../components/Skeleton";
 import { SpendingBars } from "../components/SpendingBars";
 import { Button, Empty, ErrorNote } from "../components/ui";
-import { ACCOUNT_TYPES, useAccounts } from "../lib/accounts";
+import { ACCOUNT_TYPES, accountColors, useAccounts } from "../lib/accounts";
 import { ASSET_NAMES } from "../lib/assets";
 import { useKept } from "../lib/place";
 import { monthYear, rupees, share, signedRupees, tone } from "../lib/format";
@@ -31,6 +31,7 @@ export function WealthPage() {
   return (
     <Page
       title="Wealth"
+      lead="Everything you own less everything you owe."
       actions={
         hasAccounts ? (
           <AddMoney />
@@ -95,40 +96,35 @@ function Everything({ wealth, hasAccounts }: { wealth: Wealth; hasAccounts: bool
 function Total({ wealth }: { wealth: Wealth }) {
   const change = Number(wealth.change);
   const added = Number(wealth.newly_added);
-  const Arrow = change < 0 ? ArrowDownRight : ArrowUpRight;
   const owed = Number(wealth.cards) + Number(wealth.loans);
   return (
-    <section className="card">
-      <dl className="totals">
-        <div className="lead">
+    <div className="stack">
+      <dl className="stats">
+        <div>
           <dt>Total wealth</dt>
           <dd>{rupees(wealth.total)}</dd>
+          <dd>Everything you own less what you owe</dd>
         </div>
         <div>
           <dt>This month</dt>
-          <dd className={tone(change)}>
-            {change !== 0 && <Arrow size={18} aria-hidden />} {change ? signedRupees(change) : "No change"}
-          </dd>
-        </div>
-        <div>
-          <dt>In your accounts</dt>
-          <dd>{rupees(wealth.accounts)}</dd>
+          <dd className={tone(change)}>{change ? signedRupees(change) : "No change"}</dd>
+          <dd>Change in your total wealth</dd>
         </div>
         <div>
           <dt>Investments</dt>
           <dd>{rupees(wealth.investments)}</dd>
+          <dd>Funds, stocks, deposits and more</dd>
         </div>
         <div>
-          <dt>Owed</dt>
-          <dd>{owed ? rupees(owed) : "Nothing"}</dd>
+          <dt>In your accounts</dt>
+          <dd>{rupees(wealth.accounts)}</dd>
+          <dd className={owed ? "warn" : undefined}>{owed ? `You owe ${rupees(owed)}` : "You owe nothing"}</dd>
         </div>
       </dl>
       {added !== 0 && (
-        <p className="hint">
-          Accounts and loans that you added to the app this month ({signedRupees(added)}) aren't counted as a change.
-        </p>
+        <p className="hint">Accounts and loans that you added to the app this month ({signedRupees(added)}) aren't counted as a change.</p>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -177,9 +173,9 @@ function ToDo({ items }: { items: Attention[] }) {
 }
 
 const LINES: Series[] = [
-  { key: "total", name: "Total wealth", color: "var(--ink)" },
-  { key: "accounts", name: "Accounts", color: "var(--series-1)" },
-  { key: "investments", name: "Investments", color: "var(--series-2)" },
+  { key: "total", name: "Total wealth", color: "var(--primary)" },
+  { key: "accounts", name: "Accounts", color: "var(--series-3)" },
+  { key: "investments", name: "Investments", color: "var(--series-1)" },
   { key: "owed", name: "Owed", color: "var(--series-7)", dashed: true },
 ];
 
@@ -316,6 +312,7 @@ function Spent() {
     enabled: isValid,
     placeholderData: keepPreviousData,
   });
+  const accounts = useAccounts();
   const parts = spending.data?.[group].filter((part) => Number(part.amount)).slice(0, FEW) ?? [];
   return (
     <section className="card">
@@ -326,8 +323,10 @@ function Spent() {
       {picker}
       <ErrorNote error={spending.error} />
       {spending.isPending && <Bone height={12} />}
-      {spending.data && !parts.length && <p className="hint">No expenses in this period. Add one with the buttons at the top, or by speaking.</p>}
-      <SpendingBars parts={parts} />
+      {spending.data && !parts.length && (
+        <p className="hint">No expenses in this period. Add one with the buttons at the top, or by speaking.</p>
+      )}
+      <SpendingBars parts={parts} colors={group === "by_account" ? accountColors(parts, accounts.data) : undefined} />
       <p>
         <Link to="/spending">See all spending</Link>
       </p>

@@ -1,8 +1,10 @@
 import { useState } from "react";
+import type { Category } from "../api/categories";
 import { type Entry, entriesApi } from "../api/entries";
 import { longDate, rupeesExact } from "../lib/format";
 import { useSave } from "../lib/useSave";
-import { MoneyForm } from "./MoneyForm";
+import { AccountName } from "./AccountCards";
+import { MoneyForm, useCategories } from "./MoneyForm";
 import { RowActions } from "./RowActions";
 import { Table } from "./Table";
 import { ErrorNote } from "./ui";
@@ -36,6 +38,42 @@ export function useEntryActions() {
   };
 }
 
+const QUICK = 4;
+
+/** Asks what an unknown payment was for. The answer is remembered for its payee. */
+function AskCategory({ entry }: { entry: Entry }) {
+  const categories = useCategories();
+  const save = useSave(
+    (category: Category) =>
+      entriesApi.save(entry.id, {
+        kind: category.kind,
+        account_id: entry.account_id,
+        to_account_id: null,
+        entry_date: entry.entry_date,
+        amount: entry.amount,
+        payee: entry.payee,
+        category_id: category.id,
+        note: entry.note,
+        remember: entry.payee ? "ALWAYS" : "ONCE",
+      }),
+    undefined,
+    (category: Category) => (entry.payee ? `${entry.payee} is ${category.name} from now on` : `Saved as ${category.name}`),
+  );
+  const choices = (categories.data ?? []).filter((item) => item.kind === entry.kind && !item.is_hidden).slice(0, QUICK);
+  if (!choices.length) return null;
+  return (
+    <span className="ask" role="group" aria-label={`What was ${entryTitle(entry)} for?`}>
+      What was this for?
+      {choices.map((item) => (
+        <button key={item.id} type="button" className="pick" disabled={save.isPending} onClick={() => save.mutate(item)}>
+          {item.name}
+        </button>
+      ))}
+      <ErrorNote error={save.error} />
+    </span>
+  );
+}
+
 const NAMES = { TRANSFER: "Transfer", CORRECTION: "Correction" };
 
 export function MoneyTable({ items }: { items: Entry[] }) {
@@ -55,10 +93,11 @@ export function MoneyTable({ items }: { items: Entry[] }) {
               <>
                 {entryTitle(item)}
                 {item.note && item.payee && <span className="sub">{item.note}</span>}
+                {(item.kind === "EXPENSE" || item.kind === "INCOME") && !item.category_id && <AskCategory entry={item} />}
               </>
             ),
           },
-          { label: "Date", cell: (item) => longDate(item.entry_date) },
+          { label: "Date", cell: (item) => <span className="date-cell">{longDate(item.entry_date)}</span> },
           {
             label: "Category",
             cell: (item) => {
@@ -66,16 +105,16 @@ export function MoneyTable({ items }: { items: Entry[] }) {
               if (item.category_name) return item.category_name;
               return (
                 <button type="button" className="text-button" onClick={() => edit(item)}>
-                  Choose a category
+                  More categories
                 </button>
               );
             },
           },
-          { label: "Account", cell: (item) => item.account_name },
+          { label: "Account", cell: (item) => <AccountName id={item.account_id} name={item.account_name} /> },
           {
             label: "Amount",
             kind: "number",
-            tone: (item) => (item.kind === "INCOME" ? "up" : ""),
+            tone: (item) => (item.kind === "INCOME" ? "income" : ""),
             cell: (item) => `${item.kind === "INCOME" ? "+" : ""}${rupeesExact(item.amount)}`,
           },
           { label: "Actions", kind: "actions", cell: actions },

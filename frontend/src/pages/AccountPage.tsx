@@ -4,6 +4,7 @@ import { useState } from "react";
 import { authApi } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { Page } from "../components/Layout";
+import { PasswordInput } from "../components/PasswordInput";
 import { toast } from "../lib/toasts";
 import { Field } from "../components/ui";
 
@@ -25,7 +26,7 @@ export function AccountPage() {
   });
   if (!user) return null;
   return (
-    <Page title="Settings">
+    <Page title="Settings" lead="Your login and password.">
       <section className="card">
         <h2>Account</h2>
         <dl className="facts">
@@ -41,10 +42,9 @@ export function AccountPage() {
           {user.has_password && (
             <Field label="Current password">
               {(field) => (
-                <input
+                <PasswordInput
                   {...field}
                   placeholder="The one you use now"
-                  type="password"
                   autoComplete="current-password"
                   required
                   value={current}
@@ -55,10 +55,9 @@ export function AccountPage() {
           )}
           <Field label="New password" hint="Your other devices will be logged out.">
             {(field) => (
-              <input
+              <PasswordInput
                 {...field}
                 placeholder="At least 8 characters"
-                type="password"
                 autoComplete="new-password"
                 minLength={8}
                 required

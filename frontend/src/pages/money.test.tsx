@@ -21,8 +21,10 @@ test("accounts show what is there and what is owed separately", async () => {
   show(<AccountsPage />);
   expect(await screen.findByText("In your accounts")).toBeInTheDocument();
   expect(screen.getAllByText("₹1,25,000")).toHaveLength(2);
-  expect(screen.getByText("₹2,500 owed")).toBeInTheDocument();
-  expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual(["In the bank", "Cards"]);
+  expect(screen.getAllByText("₹2,500")).toHaveLength(2);
+  expect(screen.getByText("₹1,22,500")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View spending from HDFC" })).toHaveAttribute("href", "/spending?account=1");
+  expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual(["Bank accounts", "Credit cards"]);
   expect(screen.getByRole("link", { name: "HDFC" }).closest("details")).toBeNull();
   expect(screen.getByText("Closed accounts").closest("details")).not.toHaveAttribute("open");
 });
@@ -40,14 +42,22 @@ test("a credit card is added with what is owed and its own questions", async () 
   await userEvent.selectOptions(screen.getByLabelText("Type"), "Credit card");
   await userEvent.type(screen.getByLabelText("Name"), "Regalia");
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
+  expect(screen.getByText("Step 2 of 4")).toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Amount owed (₹)"), "2500");
   expect(screen.queryByLabelText(/Warn below/)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   await userEvent.type(screen.getByLabelText("Due day, optional"), "25");
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await userEvent.click(screen.getByRole("button", { name: "Yellow" }));
   await userEvent.click(screen.getByRole("button", { name: "Save account" }));
   await waitFor(() =>
-    expect(sent.at(0)?.body).toMatchObject({ type: "CREDIT_CARD", opening_balance: "2500", due_day: 25, statement_day: null }),
+    expect(sent.find((item) => item.call === "POST /accounts")?.body).toMatchObject({
+      type: "CREDIT_CARD",
+      color: "#F5D90A",
+      opening_balance: "2500",
+      due_day: 25,
+      statement_day: null,
+    }),
   );
 });
 
@@ -65,15 +75,15 @@ test("a wrong UPI ID or ending is explained when the box is left", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Invalid number. Enter exactly 4 digits.");
   await userEvent.type(screen.getByLabelText("Name"), "HDFC");
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
+  expect(screen.getByText("Step 1 of 3")).toBeInTheDocument();
 });
 
-test("cash has few enough questions for one step", async () => {
+test("cash is asked about in one step, and the colour in the next", async () => {
   fakeApi({});
   show(<AccountForm onClose={vi.fn()} />);
   await userEvent.selectOptions(screen.getByLabelText("Type"), "Cash");
-  expect(screen.queryByText(/Step/)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Save account" })).toHaveAccessibleDescription("Still needed: name and balance");
+  expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Continue" })).toHaveAccessibleDescription("Still needed: name and balance");
 });
 
 test("closing and deleting an account are folded away, below its statement", async () => {
@@ -123,7 +133,7 @@ const SPENDING = {
 test("spending is compared with the period before, and a part opens its transactions", async () => {
   const sent = fakeApi({ "GET /entries/spending": SPENDING, "GET /entries": { total: 0, items: [] } });
   show(<SpendingPage />);
-  expect(await screen.findByText("₹500 less now")).toBeInTheDocument();
+  expect(await screen.findByText("₹500 less than before")).toBeInTheDocument();
   const food = screen.getByRole("button", { name: "Food" });
   await userEvent.click(food);
   expect(await screen.findByRole("heading", { name: "Food" })).toBeInTheDocument();

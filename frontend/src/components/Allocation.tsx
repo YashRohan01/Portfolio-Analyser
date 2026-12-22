@@ -4,6 +4,7 @@ import { type AllocationGroup, portfolioApi, type Slice } from "../api/portfolio
 import { ASSET_NAMES } from "../lib/assets";
 import { drawingOf } from "../lib/drawing";
 import { rupees, share } from "../lib/format";
+import { barColors } from "../lib/partColors";
 import { Donut } from "./Donut";
 import { Segments } from "./Segments";
 import { Bone } from "./Skeleton";
@@ -46,15 +47,16 @@ export function Allocation({ title = "How it is spread", start = "asset_type", r
 
 /** One bar for each part. The amounts can be left out where only the share matters. */
 export function ShareBars({ slices, amounts = true }: { slices: Slice[]; amounts?: boolean }) {
+  const colors = barColors(slices.map((slice) => slice.name));
   return (
     <ul key={drawingOf(slices)} className="bars">
-      {slices.map((slice) => (
+      {slices.map((slice, index) => (
         <li key={slice.name}>
           <span className="bar-name">{slice.name}</span>
           {amounts ? <span className="num bar-value">{rupees(slice.value)}</span> : <span />}
           <span className="num">{share(slice.share)}</span>
           <span className="bar-track">
-            <i style={{ width: `${Number(slice.share) * 100}%` }} />
+            <i style={{ width: `${Number(slice.share) * 100}%`, background: colors[index] }} />
           </span>
         </li>
       ))}

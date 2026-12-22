@@ -27,7 +27,8 @@ import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Dialog, Ending, ErrorNote, Field, Fold } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
-import { lowerFirst, longDate, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
+import { lowerFirst, longDate, percent, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
+import { counted } from "../lib/parts";
 import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
@@ -124,21 +125,23 @@ export function SipPage() {
             </>
           )}
         </p>
-        <dl className="totals">
-          <div>
-            <dt>Invested</dt>
-            <dd>{rupees(data.invested)}</dd>
-          </div>
-          <div>
-            <dt>Worth</dt>
-            <dd>{rupees(data.value)}</dd>
-          </div>
-          <div>
-            <dt>Gain</dt>
-            <dd className={tone(gain)}>{signedRupees(gain)}</dd>
-          </div>
-        </dl>
       </section>
+      <dl className="stats">
+        <div>
+          <dt>Worth</dt>
+          <dd>{rupees(data.value)}</dd>
+          <dd>{counted(data.posted_count, "purchase")} so far</dd>
+        </div>
+        <div>
+          <dt>Invested</dt>
+          <dd>{rupees(data.invested)}</dd>
+        </div>
+        <div>
+          <dt>Gain</dt>
+          <dd className={tone(gain)}>{signedRupees(gain)}</dd>
+          {Number(data.invested) > 0 && <dd>{percent(gain / Number(data.invested))} of what you put in</dd>}
+        </div>
+      </dl>
       {data.posted_count > 0 && <SipPerformance title="Growth of this SIP" valueName="This SIP" sipId={data.id} />}
       <Installments sip={data} />
       <Fold card title={running ? "Stop or delete this SIP" : "Delete this SIP"}>

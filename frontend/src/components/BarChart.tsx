@@ -8,7 +8,7 @@ export type BarRow = { date: string; amount: number };
 
 type Props = { label: string; name: string; rows: BarRow[]; step: "DAY" | "WEEK" | "MONTH"; height?: number };
 
-const AXIS = { fill: "var(--ink-soft)", fontSize: 12, fontWeight: 500 };
+const AXIS = { fill: "var(--ink-soft)", fontSize: 14, fontWeight: 500 };
 
 /** One amount per day, week or month. */
 export function BarChart({ label, name, rows, step, height = 240 }: Props) {
@@ -55,7 +55,7 @@ export function BarChart({ label, name, rows, step, height = 240 }: Props) {
                   ) : null;
                 }}
               />
-              <Bar dataKey="amount" name={name} fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+              <Bar dataKey="amount" name={name} fill="var(--primary)" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
             </Chart>
           </ResponsiveContainer>
         </div>

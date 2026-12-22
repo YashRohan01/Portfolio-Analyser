@@ -48,7 +48,7 @@ export function PriceGraph({ title, name, of, load }: Props) {
         <LineChart
           label={title}
           rows={data.points}
-          series={[{ key: "price", name, color: "var(--series-1)" }]}
+          series={[{ key: "price", name, color: "var(--primary)" }]}
           prices
           waiting={history.isPlaceholderData}
         />

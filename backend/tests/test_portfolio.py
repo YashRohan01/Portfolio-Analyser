@@ -51,6 +51,28 @@ def test_holdings_are_sorted_by_value_and_shares_add_up(api, two_funds):
     assert float(alpha["share"]) + float(beta["share"]) == pytest.approx(1)
 
 
+def test_each_holding_shows_how_its_gain_went_in_the_last_year(api, two_funds):
+    write_navs(
+        100, {"2019-01-31": "10", "2021-01-29": "20", "2023-01-31": "25", "2023-08-01": "28", "2024-01-31": "30"}
+    )
+    alpha, beta = rows(api, "/portfolio/holdings")
+    assert (alpha["trend"][0], alpha["trend"][-1]) == (900.0, 1200.0)  # 60 units bought at 10, worth 25 and then 30
+    assert alpha["trend"] == sorted(alpha["trend"])
+    assert beta["trend"][-1] == -200.0
+    assert len(alpha["trend"]) <= 25
+
+
+def test_what_is_fully_sold_has_no_trend(api, make_fund):
+    make_fund(100, "Alpha Fund", nav="30")
+    write_navs(100, {"2023-06-01": "10", "2024-01-31": "30"})
+    buy = {"scheme_code": 100, "txn_type": "BUY", "txn_date": "2023-06-01", "amount": "1000"}
+    sale = {"scheme_code": 100, "txn_type": "SELL", "txn_date": "2024-01-31", "units": "100"}
+    for details in (buy, sale):
+        assert api.post("/transactions", json=details).status_code == 201
+    [alpha] = rows(api, "/portfolio/holdings")
+    assert (alpha["is_open"], alpha["trend"]) == (False, [])
+
+
 def test_fund_page_traces_the_sale_and_each_lot(api, two_funds):
     [lot] = rows(api, "/portfolio/mutual-funds/100/lots")
     assert (lot["units_left"], lot["units_bought"], lot["gain_per_unit"]) == ("60.000000", "100.000000", "20.000000")

@@ -8,6 +8,8 @@ export type AccountInput = {
   name: string;
   bank: string | null;
   last4: string | null;
+  /** Picked by the user, such as #E5484D. */
+  color: string | null;
   upi_ids: string[];
   /** For a credit card, what was owed. */
   opening_balance: string;

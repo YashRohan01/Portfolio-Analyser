@@ -18,7 +18,11 @@ const KINDS = [
 export function TransactionsPage() {
   const [kind, setKind] = useKept<"fund" | "stock">("tab", "fund");
   return (
-    <Page title="Transactions" actions={<AddTransaction key={kind} start={kind} />}>
+    <Page
+      title="Transactions"
+      lead="Every purchase and sale of your funds, stocks and ETFs."
+      actions={<AddTransaction key={kind} start={kind} />}
+    >
       <Segments tabs label="Transactions" options={KINDS} value={kind} onChange={setKind} />
       {kind === "fund" ? <FundTransactions /> : <StockTransactions />}
     </Page>

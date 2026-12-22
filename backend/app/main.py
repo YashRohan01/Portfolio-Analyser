@@ -41,7 +41,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     scheduler.stop()
 
 
-app = FastAPI(title="Portfolio Analyser", lifespan=lifespan)
+app = FastAPI(title="Kosha", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

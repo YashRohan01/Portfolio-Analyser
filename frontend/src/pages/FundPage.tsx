@@ -84,34 +84,27 @@ function Fund({ scheme }: { scheme: string }) {
 
 function Position({ data }: { data: FundHolding }) {
   return (
-    <section className="card">
-      <dl className="totals">
-        <div className="lead">
-          <dt>Your holding is worth</dt>
-          <dd>{rupees(data.value)}</dd>
-        </div>
-        <div>
-          <dt>Invested</dt>
-          <dd>{rupees(data.invested)}</dd>
-        </div>
-        <div>
-          <dt>Gain on what you hold</dt>
-          <dd className={tone(data.unrealised_gain)}>{signedRupees(data.unrealised_gain)}</dd>
-        </div>
-        <div>
-          <dt>Gain from sales</dt>
-          <dd className={tone(data.realised_gain)}>{signedRupees(data.realised_gain)}</dd>
-        </div>
-        <div>
-          <dt>Units</dt>
-          <dd>{units(data.units)}</dd>
-        </div>
-        <div>
-          <dt>Average cost</dt>
-          <dd>{price(data.average_cost)}</dd>
-        </div>
-      </dl>
-    </section>
+    <dl className="stats">
+      <div>
+        <dt>Your holding is worth</dt>
+        <dd>{rupees(data.value)}</dd>
+        <dd>{units(data.units)} units</dd>
+      </div>
+      <div>
+        <dt>Invested</dt>
+        <dd>{rupees(data.invested)}</dd>
+        <dd>{price(data.average_cost)} each, on average</dd>
+      </div>
+      <div>
+        <dt>Gain on what you hold</dt>
+        <dd className={tone(data.unrealised_gain)}>{signedRupees(data.unrealised_gain)}</dd>
+        {Number(data.invested) > 0 && <dd>{percent(Number(data.unrealised_gain) / Number(data.invested))} of what you put in</dd>}
+      </div>
+      <div>
+        <dt>Gain from sales</dt>
+        <dd className={tone(data.realised_gain)}>{signedRupees(data.realised_gain)}</dd>
+      </div>
+    </dl>
   );
 }
 

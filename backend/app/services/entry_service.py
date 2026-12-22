@@ -126,7 +126,7 @@ def list_page(
     user_id: int,
     *,
     kind: str | None = None,
-    account_id: int | None = None,
+    account_ids: list[int] | None = None,
     category_id: int | None = None,
     uncategorised: bool = False,
     q: str | None = None,
@@ -138,8 +138,10 @@ def list_page(
     conditions = [AccountEntries.user_id == user_id]
     if kind is not None:
         conditions.append(AccountEntries.kind == kind)
-    if account_id is not None:
-        conditions.append(or_(AccountEntries.account_id == account_id, AccountEntries.to_account_id == account_id))
+    if account_ids:
+        conditions.append(
+            or_(AccountEntries.account_id.in_(account_ids), AccountEntries.to_account_id.in_(account_ids))
+        )
     if category_id is not None:
         conditions.append(AccountEntries.category_id == category_id)
     if uncategorised:

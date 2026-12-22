@@ -68,15 +68,13 @@ export function CardSkeleton({ rows = 5, chart }: { rows?: number; chart?: boole
 export function PageSkeleton() {
   return (
     <>
-      <div className="card">
-        <div className="bone-facts">
-          {[1, 2, 3, 4].map((item) => (
-            <div key={item}>
-              <Bone width={5} height={0.9} />
-              <Bone width={7} height={1.4} />
-            </div>
-          ))}
-        </div>
+      <div className="stats">
+        {[1, 2, 3, 4].map((item) => (
+          <div key={item}>
+            <Bone width={5} height={1} />
+            <Bone width={8} height={2} />
+          </div>
+        ))}
       </div>
       <CardSkeleton chart />
       <CardSkeleton />
@@ -89,13 +87,10 @@ export function DashboardSkeleton() {
     <>
       <div className="stats">
         {[1, 2, 3, 4].map((item) => (
-          <div className="card stat" key={item}>
-            <Bone width={2.75} height={2.75} round />
-            <div className="bone-lines">
-              <Bone width={6} height={0.9} />
-              <Bone width={8} height={1.6} />
-              <Bone width={5} height={0.9} />
-            </div>
+          <div key={item}>
+            <Bone width={6} height={1} />
+            <Bone width={9} height={2} />
+            <Bone width={7} height={1} />
           </div>
         ))}
       </div>

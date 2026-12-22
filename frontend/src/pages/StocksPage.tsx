@@ -16,7 +16,7 @@ export function StocksPage() {
   const failed = summary.error;
   const any = !!summary.data?.by_asset_type[STOCK];
   return (
-    <Page title="Stocks and ETFs" actions={<AddTransaction start="stock" />}>
+    <Page title="Stocks and ETFs" lead="NSE and BSE, with the closing price of each day." actions={<AddTransaction start="stock" />}>
       <ErrorNote error={failed} />
       {!failed && (
         <Handoff ready={!!summary.data} what="your stocks" skeleton={<PageSkeleton />}>
@@ -24,9 +24,8 @@ export function StocksPage() {
             <>
               {summary.data && any && (
                 <>
-                  <Performance title="All stocks and ETFs" valueName="Your stocks" assetType={STOCK}>
-                    <Totals totals={summary.data.total} />
-                  </Performance>
+                  <Totals totals={summary.data.total} />
+                  <Performance title="All stocks and ETFs" valueName="Your stocks" assetType={STOCK} />
                   <section className="card">
                     <HoldingsTable assetType={STOCK} detailed />
                   </section>

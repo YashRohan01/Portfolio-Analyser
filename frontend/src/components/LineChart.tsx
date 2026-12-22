@@ -146,7 +146,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
                 domain={["dataMin", "dataMax"]}
                 ticks={pickTicks(data)}
                 tickFormatter={tick}
-                tick={{ fill: "var(--ink-soft)", fontSize: 12, fontWeight: 500 }}
+                tick={{ fill: "var(--ink-soft)", fontSize: 14, fontWeight: 500 }}
                 tickLine={false}
                 axisLine={false}
                 interval="preserveStartEnd"
@@ -157,7 +157,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
                 tickCount={4}
                 domain={againstInvested || prices ? ["auto", "auto"] : [0, "auto"]}
                 tickFormatter={compactRupees}
-                tick={{ fill: "var(--ink-soft)", fontSize: 12, fontWeight: 500 }}
+                tick={{ fill: "var(--ink-soft)", fontSize: 14, fontWeight: 500 }}
                 tickLine={false}
                 axisLine={false}
               />

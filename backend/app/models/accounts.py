@@ -27,6 +27,7 @@ class Accounts(Base):
         ),
         CheckConstraint("statement_day BETWEEN 1 AND 31 AND due_day BETWEEN 1 AND 31", name="ck_accounts_days"),
         CheckConstraint("credit_limit > 0", name="ck_accounts_limit"),
+        CheckConstraint("color ~ '^#[0-9A-F]{6}$'", name="ck_accounts_color"),
         Index("ix_accounts_user_id", "user_id"),
     )
 
@@ -36,6 +37,7 @@ class Accounts(Base):
     name = Column(String, nullable=False)
     bank = Column(String)
     last4 = Column(String(4))
+    color = Column(String(7))  # picked by the user, such as #E5484D; empty = the app picks one
     upi_ids = Column(JSON, nullable=False, server_default="[]")
     opening_balance = Column(MONEY, nullable=False)  # less than zero when it is owed, as on a credit card
     opened_on = Column(Date, nullable=False)  # the day of the opening balance; earlier movements don't change it

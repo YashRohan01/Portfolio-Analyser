@@ -33,7 +33,7 @@ export function SipsPage() {
   const sips = usePages(["sips"], sipsApi.list);
   const started = sips.data?.any_bought;
   return (
-    <Page title="SIPs" actions={<AddSip />}>
+    <Page title="SIPs" lead="What you invest regularly, with past and upcoming purchases." actions={<AddSip />}>
       <ErrorNote error={sips.error} />
       {!sips.error && (
         <Handoff ready={!!sips.data} what="your SIPs" skeleton={<PageSkeleton />}>

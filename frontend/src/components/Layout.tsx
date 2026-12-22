@@ -1,19 +1,29 @@
-import { ChartNoAxesColumn, ChevronRight, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Check, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useCameFrom, useScrollMemory } from "../lib/place";
 import { Search } from "./Search";
 import { useAuth } from "../auth/AuthContext";
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; /** The heading it is listed under. */ group?: string };
+export type NavItem = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  /** The heading it is listed under. Without one it sits at the bottom. */ group?: string;
+};
 
 export function Brand() {
   return (
     <p className="brand">
-      <span className="brand-mark">
-        <ChartNoAxesColumn size={18} aria-hidden />
-      </span>
-      <span className="brand-name">Portfolio Analyser</span>
+      <svg className="brand-mark" viewBox="0 0 512 512" aria-hidden>
+        <rect x="8" y="8" width="496" height="496" rx="108" fill="var(--raised)" stroke="var(--line)" strokeWidth="16" />
+        <g fill="var(--primary)">
+          <rect x="132" y="272" width="56" height="128" rx="28" />
+          <rect x="228" y="192" width="56" height="208" rx="28" />
+          <rect x="324" y="112" width="56" height="288" rx="28" />
+        </g>
+      </svg>
+      <span className="brand-name">Kosha</span>
     </p>
   );
 }
@@ -39,7 +49,17 @@ export function Layout({ items }: { items: NavItem[] }) {
   const { user, logout } = useAuth();
   const names = [user?.first_name, user?.last_name].filter(Boolean) as string[];
   const initials = (names.length ? names.map((name) => name[0]).join("") : (user?.email[0] ?? "")).toUpperCase();
-  const groups = [...new Set(items.map((item) => item.group))];
+  const groups = [...new Set(items.flatMap((item) => item.group ?? []))];
+  const links = (group?: string) =>
+    items
+      .filter((item) => item.group === group)
+      .map(({ to, label, icon: Icon }) => (
+        <NavLink key={to} to={to} end={to === "/"} className="side-link" title={folded ? label : undefined} onClick={leave}>
+          <Icon size={18} aria-hidden />
+          <span className="side-text">{label}</span>
+          <Check size={16} className="side-check" aria-hidden />
+        </NavLink>
+      ));
   useScrollMemory();
   return (
     <div className={folded ? "shell folded" : "shell"}>
@@ -62,24 +82,16 @@ export function Layout({ items }: { items: NavItem[] }) {
         </div>
         <nav aria-label="Main">
           {groups.map((group) => (
-            <div key={group ?? ""} className="side-group" role={group && "group"} aria-label={group}>
-              {group && (
-                <p className="side-group-name" aria-hidden>
-                  {group}
-                </p>
-              )}
-              {items
-                .filter((item) => item.group === group)
-                .map(({ to, label, icon: Icon }) => (
-                  <NavLink key={to} to={to} end={to === "/"} className="side-link" title={folded ? label : undefined} onClick={leave}>
-                    <Icon size={18} aria-hidden />
-                    <span className="side-text">{label}</span>
-                  </NavLink>
-                ))}
+            <div key={group} className="side-group" role="group" aria-label={group}>
+              <p className="side-group-name" aria-hidden>
+                {group}
+              </p>
+              {links(group)}
             </div>
           ))}
         </nav>
         <div className="holder">
+          {links()}
           <div className="person">
             <span className="avatar" aria-hidden>
               {initials}
@@ -104,14 +116,16 @@ export function Layout({ items }: { items: NavItem[] }) {
 
 type PageProps = {
   title: string;
+  /** One line on what the page is for. */
+  lead?: ReactNode;
   /** The page this one belongs to. */
   parent?: { to: string; label: string };
   actions?: ReactNode;
   children: ReactNode;
 };
 
-/** The bar at the top with the title and main actions, then the page itself. */
-export function Page({ title, parent, actions, children }: PageProps) {
+/** The title and main actions at the top, then the page itself. */
+export function Page({ title, lead, parent, actions, children }: PageProps) {
   const navigate = useNavigate();
   const cameFrom = useCameFrom();
   return (
@@ -119,7 +133,7 @@ export function Page({ title, parent, actions, children }: PageProps) {
       <header className="topbar">
         <div className="topbar-title">
           {parent && (
-            <nav className="crumbs" aria-label="Breadcrumb">
+            <p className="crumbs">
               <Link
                 to={parent.to}
                 onClick={(event) => {
@@ -128,12 +142,13 @@ export function Page({ title, parent, actions, children }: PageProps) {
                   navigate(-1); // to the same place on that page
                 }}
               >
-                {parent.label}
+                <ArrowLeft size={16} aria-hidden />
+                Back to {parent.label}
               </Link>
-              <ChevronRight size={12} aria-hidden />
-            </nav>
+            </p>
           )}
           <h1>{title}</h1>
+          {lead && <p className="hint">{lead}</p>}
         </div>
         <Search />
         {actions && <div className="actions">{actions}</div>}
