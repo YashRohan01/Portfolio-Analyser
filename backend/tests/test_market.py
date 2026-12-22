@@ -268,7 +268,7 @@ def test_no_list_ever_sends_more_than_thirty_rows(api, make_fund):
         assert api.get(url, params={"q": "many", "limit": 31}).status_code == 422
     second = read(api, "/portfolio/holdings", offset=30)
     assert len(second["items"]) == 10
-    slices = read(api, "/portfolio/allocation", group="holding")["slices"]
+    slices = read(api, "/portfolio/allocation")["holding"]
     assert len(slices) <= 31
     assert sum(D(item["share"]) for item in slices) == pytest.approx(1, abs=1e-4)
 

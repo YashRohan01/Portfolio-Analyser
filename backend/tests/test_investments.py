@@ -111,6 +111,13 @@ SAMPLE = {
 }
 
 
+def test_every_field_to_type_in_shows_an_example():
+    typed = [
+        field for kind in TYPES.values() for field in kind.fields if field.kind not in ("choice", "date", "past_date")
+    ]
+    assert [field.label for field in typed if not field.example] == []
+
+
 @pytest.mark.parametrize("key", TYPES)
 def test_every_type_can_be_added_shown_edited_and_drawn(api, key, network):
     network.get(re.compile("https://query1.*"), status=503)  # metals work without a world price too
@@ -442,9 +449,8 @@ def test_an_empty_account_does_not_break_the_portfolio(api):
 def test_portfolio_is_split_by_group(api):
     add(api, "BANK_FD", FD)
     add(api, "PPF", {**PPF, "balance": "100000", "balance_on": "2024-01-31"})
-    names = lambda group: [  # noqa: E731
-        item["name"] for item in api.get("/portfolio/allocation", params={"group": group}).json()["slices"]
-    ]
+    splits = api.get("/portfolio/allocation").json()
+    names = lambda group: [item["name"] for item in splits[group]]  # noqa: E731
     assert names("asset_type") == ["Bank deposits", "Retirement and long-term savings"]
     assert names("issuer") == ["HDFC Bank", "SBI"]
     lines = api.get("/portfolio/timeline/by-holding", params={"asset_type": "INVESTMENT"}).json()

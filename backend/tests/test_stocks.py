@@ -434,7 +434,7 @@ def test_stocks_and_funds_add_up(api, make_fund):
     assert (summary["total"]["value"], summary["total"]["invested"]) == ("4200.00", "2000.00")
     assert summary["by_asset_type"]["STOCK"]["income"] == "175.00"  # 50 x 2 + 50 x 1.5
     assert summary["by_asset_type"]["MUTUAL_FUND"]["value"] == "3000.00"
-    split = api.get("/portfolio/allocation", params={"group": "asset_type"}).json()["slices"]
+    split = api.get("/portfolio/allocation").json()["asset_type"]
     assert [item["name"] for item in split] == ["MUTUAL_FUND", "STOCK"]
     only_stocks = rows(api, "/portfolio/holdings", asset_type="STOCK")
     assert [(item["ref"], item["category"]) for item in only_stocks] == [(ACME, "Industrials")]

@@ -13,6 +13,7 @@ const field = (name: string, label: string, kind: AssetField["kind"], more: Part
   kind,
   required: false,
   hint: null,
+  example: "e.g. 5000",
   options: [],
   default: null,
   opening: false,
