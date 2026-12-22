@@ -1,7 +1,4 @@
-"""
-Reads the env files once and then each file imports from here rather than calling os.getenv()
-
-"""
+"""Reads the environment once. Every other file imports `settings` instead of calling os.getenv()."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -12,35 +9,63 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=BASE_DIR/".env",
-        env_file_encoding='utf-8',
-        extra='ignore'
-    )
-    ENVIRONMENT: Literal['dev','prod'] = 'dev'
+    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
+
+    ENVIRONMENT: Literal["dev", "prod"] = "dev"
 
     DATABASE_URL: SecretStr
 
     JWT_SECRET: SecretStr
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
 
     ADMIN_TOKEN: SecretStr
 
+    # --- Google login. Leave the first two empty to hide the Google button. ---
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
+    GOOGLE_REDIRECT_URI: str = "http://localhost:5173/api/auth/google/callback"
+    FRONTEND_URL: str = "http://localhost:5173"
+
     MFAPI_BASE_URL: str = "https://api.mfapi.in/mf"
-    NAV_CACHE_DIR: Path = BASE_DIR / "data" / "nav"
+    # The folder scripts/update_nav_history.py writes to: one {scheme_code}.csv per fund
+    NAV_HISTORY_DIR: Path = BASE_DIR / "data" / "nav_history"
 
     # --- Supabase Storage (only needed once deployed) ---
     SUPABASE_URL: str | None = None
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
     NAV_BUCKET: str = "nav-csv"
 
-    # --- CORS (later, for the frontend). In .env write it as JSON: ["http://localhost:3000"] ---
-    CORS_ORIGINS: list[str] = []
+    # In .env write it as JSON: ["http://localhost:5173"]
+    CORS_ORIGINS: list[str] = ["http://localhost:5173"]
+
+    # "none" is needed only when the frontend and the API are deployed on different sites
+    COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        """The database URL with the driver named, because SQLAlchemy 2.1 no longer defaults to psycopg2."""
+        url = self.DATABASE_URL.get_secret_value()
+        for prefix in ("postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg2://" + url.removeprefix(prefix)
+        return url
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET.get_secret_value())
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.ENVIRONMENT == "prod" or self.COOKIE_SAMESITE == "none"
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
 
 settings = get_settings()

@@ -16,38 +16,31 @@ from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from core.security import TokenError, decode_access_token, verify_admin_token
-from database import get_db
-from models.users import Users
+from app.core.security import TokenError, decode_access_token, verify_admin_token
+from app.db.session import get_db
+from app.models import Users
 
 # The login endpoint must exist at this path and accept form data.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
-
-# ---------- Database session ----------
-
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-# ---------- Logged-in user ----------
-
-def get_current_user(token: Annotated[str, Depends(oauth2_scheme)],db: DbSession,) -> Users:
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSession) -> Users:
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = decode_access_token(token)
-        user_id = int(payload["sub"])
-        print(user_id)
-    except (TokenError, KeyError, ValueError):
-        raise credentials_error
+        user_id = int(decode_access_token(token)["sub"])
+    except (TokenError, KeyError, ValueError) as exc:
+        raise credentials_error from exc
 
     user = db.get(Users, user_id)
     if user is None:
         raise credentials_error
-    if not Users.is_active:
+    if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
     return user
 
@@ -55,10 +48,7 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)],db: DbSession
 CurrentUser = Annotated[Users, Depends(get_current_user)]
 
 
-# ---------- Admin-only endpoints (called by GitHub Actions) ----------
-
-def require_admin(
-    x_admin_token: Annotated[str | None, Header()] = None,   # reads the "X-Admin-Token" header
-) -> None:
+def require_admin(x_admin_token: Annotated[str | None, Header()] = None) -> None:
+    """Guards endpoints that scheduled jobs call. Reads the X-Admin-Token header."""
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")

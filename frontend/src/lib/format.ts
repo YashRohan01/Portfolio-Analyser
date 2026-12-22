@@ -1,0 +1,73 @@
+/** Numbers and dates the way they are written in India. The API sends decimals as strings. */
+
+export type Num = string | number | null | undefined;
+
+const toNumber = (value: Num) => (value === null || value === undefined || value === "" ? null : Number(value));
+
+function format(value: Num, options: Intl.NumberFormatOptions, scale = 1): string {
+  const number = toNumber(value);
+  if (number === null || Number.isNaN(number)) return "–";
+  const text = new Intl.NumberFormat("en-IN", options).format(number / scale);
+  return text.replace("-", "−");
+}
+
+export const rupees = (value: Num) =>
+  format(value, { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+
+export const rupeesExact = (value: Num) =>
+  format(value, { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const signedRupees = (value: Num) =>
+  format(value, { style: "currency", currency: "INR", maximumFractionDigits: 0, signDisplay: "exceptZero" });
+
+export const price = (value: Num) => format(value, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+export const units = (value: Num) => format(value, { maximumFractionDigits: 3 });
+
+/** The API sends ratios: 0.12 means 12%. */
+export const percent = (value: Num) =>
+  format(value, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
+
+export const share = (value: Num) => format(value, { style: "percent", maximumFractionDigits: 1 });
+
+/** Short axis labels: 45K, 1.2L, 3.4Cr. */
+export function compactRupees(value: number): string {
+  const size = Math.abs(value);
+  const sign = value < 0 ? "−" : "";
+  const short = (scale: number, suffix: string) => `${sign}₹${Number((size / scale).toFixed(2))}${suffix}`;
+  if (size >= 1e7) return short(1e7, "Cr");
+  if (size >= 1e5) return short(1e5, "L");
+  if (size >= 1e3) return short(1e3, "K");
+  return short(1, "");
+}
+
+const parse = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`);
+
+export const longDate = (iso: string | null | undefined) =>
+  iso ? parse(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "–";
+
+export const monthYear = (iso: string) =>
+  parse(iso).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+export const weekday = (iso: string) => parse(iso).toLocaleDateString("en-IN", { weekday: "short" });
+
+/** Today in the user's own time zone, as yyyy-mm-dd. */
+export function today(): string {
+  const now = new Date();
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export function duration(days: number): string {
+  if (days < 31) return `${days} ${days === 1 ? "day" : "days"}`;
+  const months = Math.floor(days / 30.44);
+  if (months < 12) return `${months} ${months === 1 ? "month" : "months"}`;
+  const years = Math.floor(days / 365.25);
+  const rest = Math.floor((days - years * 365.25) / 30.44);
+  return `${years} ${years === 1 ? "year" : "years"}${rest > 0 ? ` ${rest} mo` : ""}`;
+}
+
+export const tone = (value: Num) => {
+  const number = toNumber(value) ?? 0;
+  return number > 0 ? "up" : number < 0 ? "down" : "";
+};

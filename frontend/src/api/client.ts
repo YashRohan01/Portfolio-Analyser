@@ -1,0 +1,100 @@
+/** Every request goes through here: it adds the access token and renews it once when it expires. */
+
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
+
+let accessToken: string | null = null;
+let refreshing: Promise<boolean> | null = null;
+let onLoggedOut: () => void = () => {};
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
+export function setLoggedOutHandler(handler: () => void) {
+  onLoggedOut = handler;
+}
+
+/** Swap the refresh cookie for a new access token. Calls made at the same time share one request. */
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch(`${BASE_URL}/auth/refresh`, { method: "POST", credentials: "include" })
+    .then(async (response) => {
+      accessToken = response.ok ? (await response.json()).access_token : null;
+      return response.ok;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+type ValidationIssue = { loc: (string | number)[]; msg: string };
+
+async function readError(response: Response): Promise<ApiError> {
+  let message = "Something went wrong on the server. Try again.";
+  try {
+    const { detail } = (await response.json()) as { detail: string | ValidationIssue[] };
+    if (typeof detail === "string") message = detail;
+    else message = detail.map((issue) => describeIssue(issue)).join(" ");
+  } catch {
+    if (response.status === 502 || response.status === 504) message = "The server is not running.";
+  }
+  return new ApiError(response.status, message);
+}
+
+function describeIssue({ loc, msg }: ValidationIssue): string {
+  const text = msg.replace(/^Value error, /, "");
+  const field = loc.filter((part) => typeof part === "string" && part !== "body" && part !== "query").at(-1);
+  if (!field || msg.startsWith("Value error")) return `${text}.`.replace(/\.\.$/, ".");
+  const name = String(field).replaceAll("_", " ");
+  return `${name[0].toUpperCase()}${name.slice(1)}: ${text}.`;
+}
+
+type Options = { method?: string; body?: unknown; form?: Record<string, string> };
+
+export async function request<T>(path: string, options: Options = {}): Promise<T> {
+  const send = () => {
+    const headers: Record<string, string> = {};
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    let body: BodyInit | undefined;
+    if (options.form) body = new URLSearchParams(options.form);
+    else if (options.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(options.body);
+    }
+    return fetch(`${BASE_URL}${path}`, { method: options.method ?? "GET", headers, body, credentials: "include" });
+  };
+
+  let response: Response;
+  try {
+    const hadToken = accessToken !== null;
+    response = await send();
+    if (response.status === 401 && hadToken && !path.startsWith("/auth/") && !path.startsWith("/users/me/")) {
+      if (await refreshSession()) response = await send();
+      else onLoggedOut();
+    }
+  } catch {
+    throw new ApiError(0, "Can't reach the server. Check that the backend is running.");
+  }
+  if (!response.ok) throw await readError(response);
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+export function toQuery(params: Record<string, string | number | boolean | string[] | null | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === null || value === undefined || value === "") continue;
+    if (Array.isArray(value)) value.forEach((item) => query.append(key, item));
+    else query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text ? `?${text}` : "";
+}

@@ -1,0 +1,38 @@
+"""Errors that services raise. main.py turns them into HTTP responses.
+
+Services stay free of FastAPI, so they can also be used from scripts and jobs.
+"""
+
+
+class AppError(Exception):
+    status_code = 400
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+class InvalidRequest(AppError):
+    status_code = 422
+
+
+class NotAuthenticated(AppError):
+    status_code = 401
+
+
+class NotFound(AppError):
+    status_code = 404
+
+
+class Conflict(AppError):
+    status_code = 409
+
+
+class TooManyAttempts(AppError):
+    status_code = 429
+
+
+class SourceUnavailable(AppError):
+    """An outside service, such as mfapi.in, did not answer."""
+
+    status_code = 503

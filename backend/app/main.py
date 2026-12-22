@@ -1,8 +1,31 @@
-from fastapi import FastAPI
-from routers import mutual_funds, users, auth
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-app = FastAPI()
+from app.core.config import settings
+from app.core.errors import AppError
+from app.routers import auth, mutual_funds, users
 
-app.include_router(auth.router)
-app.include_router(mutual_funds.router)
-app.include_router(users.router)
+app = FastAPI(title="Portfolio Analyser")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(AppError)
+def handle_app_error(_: Request, error: AppError) -> JSONResponse:
+    return JSONResponse(status_code=error.status_code, content={"detail": error.message})
+
+
+@app.get("/health", tags=["Health"])
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+for router in (auth.router, users.router, mutual_funds.router):
+    app.include_router(router)
