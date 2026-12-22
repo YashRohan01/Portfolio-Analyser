@@ -1,3 +1,4 @@
+import { ChartBarBig } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type AllocationGroup, portfolioApi, type Slice } from "../api/portfolio";
@@ -8,7 +9,7 @@ import { barColors } from "../lib/partColors";
 import { Donut } from "./Donut";
 import { Segments } from "./Segments";
 import { Bone } from "./Skeleton";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Title } from "./ui";
 
 const GROUPS = [
   { value: "asset_type", label: "Type" },
@@ -34,7 +35,7 @@ export function Allocation({ title = "How it is spread", start = "asset_type", r
   return (
     <section className="card">
       <div className="section-head">
-        <h2>{title}</h2>
+        <Title icon={ChartBarBig}>{title}</Title>
         <Segments label="Split by" options={GROUPS} value={group} onChange={setGroup} />
       </div>
       <ErrorNote error={allocation.error} />

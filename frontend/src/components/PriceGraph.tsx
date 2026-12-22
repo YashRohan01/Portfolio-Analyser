@@ -1,10 +1,11 @@
+import { ChartLine } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { PriceHistory } from "../api/market";
 import { percent, tone } from "../lib/format";
 import { LineChart } from "./LineChart";
 import { useRange } from "./RangePicker";
 import { Bone } from "./Skeleton";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Title } from "./ui";
 
 type Props = {
   title: string;
@@ -31,7 +32,7 @@ export function PriceGraph({ title, name, of, load }: Props) {
     <section className="card">
       <div className="section-head">
         <div>
-          <h2>{title}</h2>
+          <Title icon={ChartLine}>{title}</Title>
           {data && data.change !== null && (
             <p>
               <strong className={tone(data.change)}>{percent(data.change)}</strong> <span className="hint">in this period</span>

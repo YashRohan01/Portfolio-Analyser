@@ -1,8 +1,9 @@
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Account } from "../api/accounts";
-import { balanceText, useAccounts } from "../lib/accounts";
+import { balanceText, colorOf, useAccounts } from "../lib/accounts";
 import { longDate } from "../lib/format";
+import { type Choice, Choose } from "./Choose";
 import { ErrorNote, Field } from "./ui";
 
 /** An investment is usually paid from a bank account, so a card is never the first choice. */
@@ -10,6 +11,12 @@ export function usualAccount(accounts: Account[]): number | null {
   const own = accounts.filter((item) => !item.closed_on && item.type !== "CREDIT_CARD");
   return (own.find((item) => item.last_used) ?? own[0])?.id ?? null;
 }
+
+/** Accounts for a list to choose from, with their colour and what is in them. */
+export const accountChoices = (accounts: Account[]): Choice[] =>
+  accounts.map((item) => ({ value: String(item.id), label: item.name, sub: balanceText(item), color: colorOf(item) }));
+
+const NONE = "none";
 
 type Options = {
   /** What was saved before: an account, or null when none was chosen. Left out for something new. */
@@ -52,20 +59,17 @@ export function useAccountChoice({ saved, start, without }: Options) {
     return (
       <Field label={label} hint={text} check={accounts.data && id === null && !without ? NO_ACCOUNT : undefined}>
         {(props) => (
-          <select
+          <Choose
             {...props}
             // Nothing is saved without an account by accident
             data-problem={accounts.isPending ? "Your accounts are still loading. Try again in a moment." : undefined}
-            value={id ?? ""}
-            onChange={(event) => setPicked(event.target.value ? Number(event.target.value) : null)}
-          >
-            {usable.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}, {balanceText(item)}
-              </option>
-            ))}
-            <option value="">{accounts.isPending ? "Loading your accounts…" : (without ?? "No account")}</option>
-          </select>
+            value={id === null ? NONE : String(id)}
+            choices={[
+              ...accountChoices(usable),
+              { value: NONE, label: accounts.isPending ? "Loading your accounts…" : (without ?? "No account") },
+            ]}
+            onChange={(value) => setPicked(value === NONE ? null : Number(value))}
+          />
         )}
       </Field>
     );

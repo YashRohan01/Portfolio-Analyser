@@ -1,10 +1,11 @@
+import { Calculator } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WhatIf, WhatIfInput } from "../api/market";
 import { longDate, percent, rupees, signedRupees, tone } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
 import { Segments } from "./Segments";
-import { ErrorNote, Field } from "./ui";
+import { ErrorNote, Field, Title } from "./ui";
 
 const YEARS = ["1", "3", "5", "10"].map((value) => ({ value, label: value === "1" ? "1 year" : `${value} years` }));
 const WAYS = [
@@ -32,7 +33,7 @@ export function ReturnCalculator({ of, load }: Props) {
   const gain = result.data && Number(result.data.value) - Number(result.data.invested);
   return (
     <section className="card">
-      <h2>If you had invested</h2>
+      <Title icon={Calculator}>If you had invested</Title>
       <div className="toolbar">
         <Segments label="How often" options={WAYS} value={way} onChange={setWay} />
         <Segments label="How long ago" options={YEARS} value={years} onChange={setYears} />

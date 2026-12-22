@@ -52,6 +52,14 @@ const parse = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`);
 export const longDate = (iso: string | null | undefined) =>
   iso ? parse(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "–";
 
+/** "Today" and "Yesterday", then the date. This year's dates don't need the year. */
+export function nearDate(iso: string): string {
+  const days = Math.round((Date.parse(today()) - Date.parse(iso)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return iso.slice(0, 4) === today().slice(0, 4) ? longDate(iso).replace(/ \d{4}$/, "") : longDate(iso);
+}
+
 export const monthYear = (iso: string) => parse(iso).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 
 export const weekday = (iso: string) => parse(iso).toLocaleDateString("en-IN", { weekday: "short" });

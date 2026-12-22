@@ -25,9 +25,10 @@
   --primary-hover: oklch(from #00c278 calc(l + 0.06) c h);
   --on-primary: #000;
   --accent: #00c278;
-  /* What is chosen: a lighter surface with a white line around it, never colour alone */
+  /* What is chosen: a lighter surface with a soft grey line around it, never colour alone */
   --chosen: #262626;
-  --chosen-line: inset 0 0 0 1px var(--ink);
+  --chosen-edge: #8a8a8a;
+  --chosen-line: inset 0 0 0 1px var(--chosen-edge);
 
   /* Green and red only mean gain and loss, and always come with an arrow or a sign. */
   --up: #00c278;
@@ -272,6 +273,8 @@ samp {
 .insert,
 .options button,
 button.progress-step,
+button.record,
+.choose-button,
 .segments button {
   &:active:not(:disabled, [aria-disabled="true"]) {
     scale: 0.97;
@@ -516,7 +519,7 @@ button.progress-step,
   min-width: 0;
 }
 .toolbar input,
-.toolbar select {
+.toolbar .choose {
   width: auto;
   max-width: min(24rem, 100%);
 }
@@ -586,32 +589,55 @@ form {
 }
 .progress ol {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-  gap: 0.5rem;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.35rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .progress li {
   display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+.progress-bar {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line);
+}
+.done > .progress-bar::before,
+.now > .progress-bar::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.now > .progress-bar::before {
+  transform-origin: left;
+  animation: fill-up 320ms var(--ease);
+}
+@keyframes fill-up {
+  from {
+    transform: scaleX(0);
+  }
 }
 .progress-step {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
   min-width: 0;
-  padding: 0.5rem 0.75rem;
+  padding: 0.25rem 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink-soft);
   font: inherit;
   text-align: left;
 }
 .progress-step b {
-  display: block;
   font-weight: 600;
 }
 .progress-step svg {
@@ -622,18 +648,12 @@ form {
 .now > .progress-step b {
   color: var(--ink);
 }
-.now > .progress-step {
-  background: var(--chosen);
-  box-shadow: var(--chosen-line);
-}
 button.progress-step {
+  padding: 0.25rem 0.5rem;
   cursor: pointer;
 }
 button.progress-step:hover {
   background: var(--raised);
-}
-.now > button.progress-step:hover {
-  background: var(--chosen);
 }
 .field {
   display: grid;
@@ -683,7 +703,7 @@ legend {
 }
 /* Something in it needs a look, said in words below it too. */
 .field-check input,
-.field-check select {
+.field-check .choose-button {
   background: var(--warn-wash);
 }
 .field-check .hint {
@@ -691,8 +711,8 @@ legend {
 }
 
 input,
-select,
-textarea {
+textarea,
+.choose-button {
   width: 100%;
   min-width: 0;
   min-height: 2.6rem;
@@ -712,12 +732,91 @@ input::placeholder {
   opacity: 1;
 }
 input:hover,
-select:hover {
+.choose-button:hover {
   background: var(--raised-2);
 }
-select {
+.choose {
+  min-width: 0;
+}
+.choose-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-align: left;
   cursor: pointer;
+}
+.choose-button > span {
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choose-button > svg {
+  flex: none;
+  color: var(--ink-soft);
+  transition: transform 160ms var(--ease);
+}
+.choose-button[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.choose-none {
+  color: var(--ink-soft);
+}
+/* Above everything, also above a dialog, so nothing around it moves */
+.choose-list {
+  position: fixed;
+  inset: auto;
+  z-index: 20;
+  width: max-content;
+  overflow: hidden auto;
+  margin: 0;
+  padding: 0.35rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--raised-2);
+  box-shadow: inset 0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / 0.6);
+  color: inherit;
+  list-style: none;
+  transform-origin: top;
+  animation: unfold 160ms var(--ease);
+}
+.choose-list[data-side="above"] {
+  transform-origin: bottom;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: scaleY(0.92);
+  }
+}
+.choose-list > li {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.choose-list > li[data-active] {
+  background: var(--raised);
+}
+/* Drawn like the real radio buttons and checkboxes */
+.mark {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.75rem;
+  border-radius: 50%;
+  background: var(--raised) center / 0.8rem no-repeat;
+  box-shadow: inset 0 0 0 1px var(--box);
+}
+.mark-check {
+  border-radius: 5px;
+}
+.choose-list > [aria-selected="true"] > .mark:not(.mark-check),
+.mark-on {
+  background: radial-gradient(circle, var(--on-primary) 32%, var(--primary) 36%);
+  box-shadow: none;
 }
 input[type="checkbox"],
 input[type="radio"] {
@@ -735,8 +834,10 @@ input[type="radio"] {
 input[type="radio"] {
   border-radius: 50%;
 }
-input[type="checkbox"]:checked {
-  background-color: var(--primary);
+input[type="checkbox"]:checked,
+[aria-selected="true"] > .mark-check,
+[aria-pressed="true"] > .mark-check {
+  background: var(--primary) center / 0.8rem no-repeat;
   box-shadow: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5 6.5 12 13 4.5'/%3E%3C/svg%3E");
 }
@@ -947,6 +1048,9 @@ p,
   background: var(--raised-2);
   clip-path: inset(50%); /* its place is set once the buttons are measured */
 }
+.pill-line {
+  background: var(--chosen-edge);
+}
 .segments button {
   position: relative;
   display: inline-flex;
@@ -966,9 +1070,6 @@ p,
 .segments button:hover,
 .segments button[data-chosen] {
   color: var(--ink);
-}
-.segments button[data-chosen] {
-  box-shadow: var(--chosen-line);
 }
 .tabs button {
   padding: 0.5rem 1rem;
@@ -1625,23 +1726,6 @@ tbody tr.between:hover td {
   color: var(--ink-soft);
   white-space: nowrap;
 }
-.search-button span {
-  display: none;
-}
-@media (min-width: 72rem) {
-  .topbar:not(:has(.button-pair ~ .button)) .search-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-    width: 17rem;
-    padding-inline: 0.75rem;
-    box-shadow: inset 0 0 0 1px var(--box);
-    font: inherit;
-  }
-  .topbar:not(:has(.button-pair ~ .button)) .search-button span {
-    display: inline;
-  }
-}
 .search-box {
   position: absolute;
   top: 50%;
@@ -1691,7 +1775,8 @@ tbody tr.between:hover td {
 }
 .search-results a {
   display: block;
-  padding: 0.5rem 0.75rem;
+  padding: 0.35rem 0.75rem;
+  line-height: 1.4;
   border-radius: 8px;
 }
 .search-results a:hover,
@@ -1738,6 +1823,9 @@ tbody tr.between:hover td {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   align-content: start;
+}
+.thirds:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(min(max(19rem, 34%), 100%), 1fr)); /* two and two, never three and one */
 }
 .halves > .stack {
   align-content: start;
@@ -1790,8 +1878,8 @@ tbody tr.between:hover td {
 }
 
 .donut-block {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1.25rem 2rem;
   align-items: center;
 }
@@ -1807,7 +1895,12 @@ tbody tr.between:hover td {
   display: grid;
   place-content: center;
   text-align: center;
+  text-wrap: balance;
   pointer-events: none;
+}
+.donut-middle > * {
+  max-width: 6.5rem;
+  margin-inline: auto;
 }
 .donut-middle strong {
   font-size: 1.25rem;
@@ -1815,6 +1908,7 @@ tbody tr.between:hover td {
 }
 .donut-legend {
   display: grid;
+  flex: 1 1 18rem; /* names need room beside their amounts, or they go below the ring */
   gap: 0.75rem;
   margin: 0;
   padding: 0;
@@ -2508,6 +2602,103 @@ td.income {
   }
 }
 
+.title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.title > svg {
+  flex: none;
+  color: var(--accent);
+}
+.title + .hint {
+  display: block;
+}
+
+/* ---------- The dashboard ---------- */
+
+.big-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+.big-figure strong {
+  font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.records {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 -0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.record {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.record {
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    scale 160ms var(--ease);
+}
+button.record:disabled {
+  cursor: default;
+}
+button.record:hover:not(:disabled) {
+  background: var(--raised);
+}
+.record b,
+.record a {
+  font-weight: 600;
+}
+.record-what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.record-what > b {
+  display: block;
+}
+.record-money {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  max-width: 45%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.record-money b::before {
+  content: none !important; /* the sign says it already */
+}
+.record-money .due {
+  justify-content: flex-end;
+  color: var(--ink-soft);
+}
+.round-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--color) 22%, var(--card));
+  color: color-mix(in oklab, var(--color) 70%, white);
+}
+
 /* ---------- Accounts and their colours ---------- */
 
 .dot {
@@ -2602,11 +2793,6 @@ td.income {
   text-decoration: underline;
 }
 
-.picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
 .pick {
   display: inline-flex;
   align-items: center;
@@ -2668,11 +2854,11 @@ td.income {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.account-pick svg {
+.account-pick .mark {
   position: absolute;
   top: 1.35rem;
   right: 1rem;
-  color: var(--accent);
+  margin: 0;
 }
 .account-pick .urgent {
   color: var(--warn-ink);
@@ -2911,7 +3097,7 @@ td.income {
 .checks label:has(:checked),
 .choice:has(:checked) {
   background: var(--chosen);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  box-shadow: var(--chosen-line);
 }
 .checks label {
   display: inline-flex;
@@ -3216,6 +3402,8 @@ summary > svg {
   list-style: none;
 }
 .combobox-list li {
+  display: flex;
+  align-items: center;
   padding: 0.5rem 0.75rem;
   border-radius: 8px;
   cursor: pointer;

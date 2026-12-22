@@ -43,7 +43,7 @@ export function AddTransaction({ start = "fund", fund, stock }: Props) {
         {start === "asset" ? "Add asset" : "Add transaction"}
       </Button>
       {open && kind === "fund" && !sip && <TransactionForm fund={fund} onClose={close} top={choice} onRecurring={setSip} />}
-      {open && kind === "stock" && <StockForm stock={stock} onClose={close} top={choice} />}
+      {open && kind === "stock" && !sip && <StockForm stock={stock} onClose={close} top={choice} onRecurring={setSip} />}
       {open && kind === "asset" && <AssetForm onClose={close} top={choice} />}
       {sip && <SipForm start={sip} onClose={close} onCreated={(created) => navigate(`/sips/${created.id}`)} />}
     </>

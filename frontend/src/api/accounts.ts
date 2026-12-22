@@ -1,4 +1,4 @@
-import { request, toQuery } from "./client";
+import { type Paged, type PageFilter, request, toQuery } from "./client";
 import type { Entry } from "./entries";
 
 export type AccountType = "SAVINGS" | "SALARY" | "CURRENT" | "CREDIT_CARD" | "WALLET" | "CASH";
@@ -41,10 +41,34 @@ export type StatementLine = {
   entry: Entry | null;
 };
 
+/** Several accounts added up. */
+export type Trend = {
+  points: { date: string; balance: number }[];
+  now: string;
+  before: string;
+  /** Opening balances of accounts that start within the period. */
+  added: string;
+  change: string;
+};
+
+/** The next payment of one plan. */
+export type Planned = {
+  kind: "SIP" | "INSTALMENT" | "EMI" | "CARD_BILL";
+  name: string;
+  on: string;
+  amount: string;
+  ref: string;
+  account_id: number | null;
+  account_name: string | null;
+};
+
 const at = (id: number) => `/accounts/${id}`;
 
 export const accountsApi = {
   list: () => request<Account[]>("/accounts"),
+  trend: (filter: { account_id: number[]; since?: string; until?: string }) => request<Trend>(`/accounts/trend${toQuery(filter)}`),
+  planned: (filter: PageFilter & { account_id: number[] }) =>
+    request<Paged<Planned> & { month: string }>(`/accounts/planned${toQuery(filter)}`),
   get: (id: number) => request<Account>(at(id)),
   save: (id: number | null, body: AccountInput) =>
     id === null ? request<Account>("/accounts", { method: "POST", body }) : request<Account>(at(id), { method: "PUT", body }),

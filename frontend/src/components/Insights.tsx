@@ -1,3 +1,4 @@
+import { Title } from "./ui";
 import { Building2, CircleGauge, Factory, Layers, Scale, TrendingDown, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -196,13 +197,13 @@ export function InsideFunds({ data }: { data: InsightData }) {
   return (
     <div className="halves">
       <section className="card">
-        <h2>Largest companies</h2>
+        <Title icon={Building2}>Largest companies</Title>
         <ShareBars slices={data.companies} />
         <p className="hint">Counts what your funds hold and your own stocks. {data.funds_known > 0 && <Credit />}</p>
       </section>
       {data.sectors.length > 0 && (
         <section className="card">
-          <h2>Largest industries</h2>
+          <Title icon={Factory}>Largest industries</Title>
           <ShareBars slices={data.sectors} />
         </section>
       )}

@@ -1,3 +1,5 @@
+import { Title } from "./ui";
+import { ShieldAlert, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import type { MarketDetail, Period } from "../api/market";
 import { decimal, percent, share, tone } from "../lib/format";
@@ -53,7 +55,7 @@ export function Returns({ data, name }: { data: MarketDetail; name: string }) {
   const compared = data.compared_with !== null && rows.some((row) => row.index != null);
   return (
     <section className="card">
-      <h2>Returns</h2>
+      <Title icon={TrendingUp}>Returns</Title>
       <Table
         size="small"
         rows={rows}
@@ -82,7 +84,7 @@ export function Risk({ data }: { data: MarketDetail }) {
   const { risk, compared_with: index } = data;
   return (
     <section className="card">
-      <h2>Risk</h2>
+      <Title icon={ShieldAlert}>Risk</Title>
       {!risk && <p className="hint">Needs at least two years of prices.</p>}
       {risk && (
         <>

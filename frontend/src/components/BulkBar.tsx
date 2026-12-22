@@ -73,7 +73,7 @@ export function BulkBar({ count, onAmount, onPrice, onSkip, onInclude, busy }: P
           )}
         </Field>
         <Button disabled={off} onClick={applyPrice}>
-          {price ? "Set price" : "Use NAV"}
+          {price ? "Set price" : "Use that day's price"}
         </Button>
       </span>
       <Button disabled={off} onClick={onSkip}>

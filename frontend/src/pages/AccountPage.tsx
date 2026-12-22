@@ -1,3 +1,4 @@
+import { CircleUser, KeyRound } from "lucide-react";
 import { Form } from "../components/Form";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Page } from "../components/Layout";
 import { PasswordInput } from "../components/PasswordInput";
 import { toast } from "../lib/toasts";
-import { Field } from "../components/ui";
+import { Field, Title } from "../components/ui";
 
 export function AccountPage() {
   const { user, startSession } = useAuth();
@@ -28,7 +29,7 @@ export function AccountPage() {
   return (
     <Page title="Settings" lead="Your login and password.">
       <section className="card">
-        <h2>Account</h2>
+        <Title icon={CircleUser}>Account</Title>
         <dl className="facts">
           <dt>Email</dt>
           <dd>{user.email}</dd>
@@ -37,7 +38,7 @@ export function AccountPage() {
         </dl>
       </section>
       <section className="card">
-        <h2>{user.has_password ? "Change password" : "Set a password"}</h2>
+        <Title icon={KeyRound}>{user.has_password ? "Change password" : "Set a password"}</Title>
         <Form className="narrow" submit="Save password" onSubmit={() => change.mutate()} busy={change.isPending} error={change.error}>
           {user.has_password && (
             <Field label="Current password">

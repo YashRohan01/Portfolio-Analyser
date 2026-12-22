@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+from app.calculations.price_series import PriceSeries
+
 
 @dataclass(frozen=True)
 class CashFlow:
@@ -41,6 +43,7 @@ class Position:
     price_date: date | None = None
     income: Decimal = Decimal(0)  # interest or dividends already paid out
     groups: dict[str, str] = field(default_factory=dict)  # for the diversification split
+    prices: PriceSeries | None = None  # only for SIPs, to compare with buying it all on day one
 
     @property
     def gain(self) -> Decimal:

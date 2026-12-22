@@ -19,12 +19,14 @@ type Props = {
   /** Shown in the list instead of options. Left out where any text will do: the list then opens only when it has some. */
   empty?: string;
   error?: unknown;
+  /** The one that is picked now. */
+  chosen?: Option["key"];
   /** What to do while nothing is picked yet. */
   missing?: string;
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing }: Props) {
+export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing, chosen }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -120,8 +122,12 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
                     onPointerDown={(event) => event.preventDefault()} // the box keeps the focus
                     onClick={() => pick(item.key)}
                   >
-                    <span className="option-title">{item.title}</span>
-                    {item.sub && <span className="sub">{item.sub}</span>}
+                    {/* One of these has to be picked. Suggestions for a free text don't need a mark. */}
+                    {empty !== undefined && <i className={item.key === chosen ? "mark mark-on" : "mark"} aria-hidden />}
+                    <span>
+                      <span className="option-title">{item.title}</span>
+                      {item.sub && <span className="sub">{item.sub}</span>}
+                    </span>
                   </li>
                 ))}
               </ul>

@@ -17,6 +17,7 @@ from app.services import (
     entry_service,
     investment_service,
     loan_service,
+    planned_service,
     portfolio_service,
     sip_service,
     spending_service,
@@ -29,6 +30,7 @@ from app.utils.money import rupees
 
 ZERO = Decimal(0)
 SOON = timedelta(days=5)
+WORDS = {"SIP": "SIP in", "INSTALMENT": "for", "EMI": "EMI for"}
 
 
 @dataclass
@@ -155,16 +157,6 @@ def timeline(db: Session, user_id: int, since: date | None = None, until: date |
 # ---------- What needs attention ----------
 
 
-@dataclass
-class _Payment:
-    kind: str
-    what: str
-    on: date
-    amount: Decimal
-    account_id: int | None
-    ref: str
-
-
 def _attention(db: Session, user_id: int, everything: Everything) -> list[AttentionOut]:
     result = [
         *_payments(db, user_id, everything),
@@ -179,33 +171,11 @@ def _attention(db: Session, user_id: int, everything: Everything) -> list[Attent
 
 def _payments(db: Session, user_id: int, everything: Everything) -> list[AttentionOut]:
     """SIPs, instalments and EMIs of the next five days, checked in order against what the account has."""
-    until = today() + SOON
-    coming = [
-        _Payment("SIP", f"{rupees(item.amount)} SIP in {item.name}", item.on, item.amount, item.account_id, item.ref)
-        for item in sip_service.due_until(db, user_id, until)
-    ]
-    coming += [
-        _Payment(
-            "INSTALMENT", f"{rupees(item.amount)} for {item.name}", item.on, item.amount, item.account_id, item.ref
-        )
-        for item in investment_service.instalments_until(db, user_id, until)
-    ]
-    coming += [
-        _Payment(
-            "EMI",
-            f"{rupees(loan.details.emi)} EMI for {loan.details.name}",
-            loan.next_due,
-            loan.details.emi,
-            loan.details.account_id,
-            str(loan.details.id),
-        )
-        for loan in everything.loans
-        if loan.next_due and loan.next_due <= until
-    ]
+    coming = planned_service.payments(db, user_id, everything.loans, today() + SOON)
     left = {key: everything.book.available(key) for key in everything.book.accounts}
     result = []
-    for item in sorted(coming, key=lambda item: item.on):
-        text = f"Your {item.what} is due {in_days(item.on, today())}"
+    for item in coming:
+        text = f"Your {rupees(item.amount)} {WORDS[item.kind]} {item.name} is due {in_days(item.on, today())}"
         is_short = item.account_id is not None and left[item.account_id] < item.amount
         if item.account_id is not None:
             if is_short:
@@ -216,14 +186,16 @@ def _payments(db: Session, user_id: int, everything: Everything) -> list[Attenti
 
 
 def _card_bills(everything: Everything) -> list[AttentionOut]:
-    result = []
-    for account in everything.book.accounts.values():
-        balance = everything.book.balance(account.id)
-        due = balance_service.next_due(account, today())
-        if account.closed_on is None and balance < 0 and due and due <= today() + SOON:
-            text = f"The {account.name} bill is due {in_days(due, today())}. {rupees(-balance)} is owed."
-            result.append(AttentionOut(kind="CARD_BILL", text=text, is_urgent=True, ref=str(account.id)))
-    return result
+    return [
+        AttentionOut(
+            kind=item.kind,
+            text=f"The {item.name} bill is due {in_days(item.on, today())}. {rupees(item.amount)} is owed.",
+            is_urgent=True,
+            ref=item.ref,
+        )
+        for item in planned_service.card_bills(everything.book)
+        if item.on <= today() + SOON
+    ]
 
 
 def _low_balances(everything: Everything) -> list[AttentionOut]:
@@ -251,7 +223,7 @@ def _without_account(db: Session, user_id: int, everything: Everything) -> list[
     return [
         AttentionOut(
             kind="NO_ACCOUNT",
-            text=f"Which account pays your SIP in {item.scheme_name}?",
+            text=f"Which account pays your SIP in {item.name}?",
             is_urgent=False,
             ref=str(item.id),
         )

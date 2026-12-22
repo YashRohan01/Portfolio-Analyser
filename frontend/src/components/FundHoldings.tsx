@@ -1,3 +1,4 @@
+import { ChartPie, Factory, Layers, Target } from "lucide-react";
 import { WithLogo } from "./Logo";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
@@ -8,10 +9,11 @@ import { ShareBars } from "./Allocation";
 import { Donut } from "./Donut";
 import { Credit } from "./Insights";
 import { Facts } from "./MarketFigures";
+import { FundSharePie } from "./SharePie";
 import { usePages } from "./Pager";
 import { CardSkeleton } from "./Skeleton";
 import { Table } from "./Table";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Title } from "./ui";
 
 /** "2026-11" as "November 2026". */
 export const monthName = (month: string) => {
@@ -55,7 +57,7 @@ export function FundHoldings({ scheme }: { scheme: string }) {
   if (inside.error instanceof ApiError && inside.error.status === 404)
     return (
       <section className="card">
-        <h2>What this fund holds</h2>
+        <Title icon={Layers}>What this fund holds</Title>
         <p className="hint">No list of holdings is published for this fund.</p>
       </section>
     );
@@ -70,14 +72,15 @@ function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
   const industries = toSlices(data.industries.map((item) => [item.name, item.weight]));
   return (
     <>
-      <div className="halves">
+      <div className="thirds">
         {assets.length > 0 && <Spread title="Kinds of investment" slices={assets} />}
         {caps.length > 0 && <Spread title="Company size" slices={caps} />}
+        <FundSharePie scheme={scheme} />
       </div>
       <div className="split">
         <section className="card">
           <div className="section-head">
-            <h2>What this fund holds</h2>
+            <Title icon={Layers}>What this fund holds</Title>
             <span className="hint">
               {data.holding_count} holdings, {monthName(data.month)}
             </span>
@@ -109,7 +112,7 @@ function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
         </section>
         <div className="column">
           <section className="card">
-            <h2>Concentration</h2>
+            <Title icon={Target}>Concentration</Title>
             <Facts
               items={[
                 { name: "Top 5 holdings", value: share(data.top_5 / 100) },
@@ -119,7 +122,7 @@ function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
           </section>
           {industries.length > 0 && (
             <section className="card">
-              <h2>Industries</h2>
+              <Title icon={Factory}>Industries</Title>
               <ShareBars slices={industries.slice(0, 12)} amounts={false} />
               {industries.length > 12 && <p className="hint">And {industries.length - 12} smaller ones.</p>}
             </section>
@@ -133,7 +136,7 @@ function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
 function Spread({ title, slices }: { title: string; slices: Slice[] }) {
   return (
     <section className="card">
-      <h2>{title}</h2>
+      <Title icon={ChartPie}>{title}</Title>
       <Donut
         slices={slices}
         label={title}

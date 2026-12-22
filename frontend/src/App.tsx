@@ -36,8 +36,8 @@ import { TransactionsPage } from "./pages/TransactionsPage";
 import { WealthPage } from "./pages/WealthPage";
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Wealth", icon: Wallet, group: "Overview" },
-  { to: "/investments", label: "Dashboard", icon: LayoutDashboard, group: "Overview" },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, group: "Overview" },
+  { to: "/wealth", label: "Wealth", icon: Wallet, group: "Overview" },
   { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
   { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money" },
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
@@ -71,8 +71,9 @@ export function App() {
       </Route>
       <Route path="/link-google" element={<LinkGooglePage />} />
       <Route element={<LoggedIn />}>
-        <Route path="/" element={<WealthPage />} />
-        <Route path="/investments" element={<DashboardPage />} />
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/wealth" element={<WealthPage />} />
+        <Route path="/investments" element={<Navigate to="/portfolio" replace />} />
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/accounts/:id" element={<MoneyAccountPage />} />
         <Route path="/spending" element={<SpendingPage />} />

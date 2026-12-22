@@ -1,4 +1,4 @@
-import { ChartCandlestick } from "lucide-react";
+import { ArrowLeftRight, ChartCandlestick } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { type StockTransaction, stocksApi } from "../api/stocks";
@@ -9,7 +9,7 @@ import { usePages } from "./Pager";
 import { RowActions } from "./RowActions";
 import { StockForm } from "./StockForm";
 import { Table } from "./Table";
-import { Empty, ErrorNote, Loading } from "./ui";
+import { Empty, ErrorNote, Loading, Title } from "./ui";
 
 /** Trades exactly as they were entered, of one stock or of all. */
 export function StockTransactions({ symbol }: { symbol?: string }) {
@@ -34,7 +34,7 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>{symbol ? "Transactions" : "Stocks and ETFs"}</h2>
+        <Title icon={ArrowLeftRight}>{symbol ? "Transactions" : "Stocks and ETFs"}</Title>
         <span className="hint">{page.data.total} in total</span>
       </div>
       <ErrorNote error={remove.error} />

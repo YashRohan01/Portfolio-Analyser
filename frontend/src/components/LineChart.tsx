@@ -26,6 +26,8 @@ type Props = {
   againstInvested?: boolean;
   /** For prices: paise matter, and the axis starts near the lowest one. */
   prices?: boolean;
+  /** One line with its surface filled in, on an axis that starts near the lowest value. */
+  area?: boolean;
   /** Something else was chosen and is still on its way. */
   waiting?: boolean;
 };
@@ -34,6 +36,15 @@ const GAIN_LEGEND: LegendItem[] = [
   { name: "Above invested", color: GAIN_COLORS.above },
   { name: "Close to invested", color: GAIN_COLORS.near },
   { name: "Below invested", color: GAIN_COLORS.below },
+];
+
+/** Fades out without an edge. */
+const EASED = [
+  [0, 0.42],
+  [0.25, 0.29],
+  [0.5, 0.15],
+  [0.75, 0.05],
+  [1, 0],
 ];
 
 const toTime = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
@@ -82,7 +93,7 @@ function ChartTooltip({
   );
 }
 
-export function LineChart({ label, rows, series, height = 320, againstInvested, prices, waiting }: Props) {
+export function LineChart({ label, rows, series, height = 320, againstInvested, prices, area, waiting }: Props) {
   const gradient = useId();
   const [asTable, setAsTable] = useState(false);
   const data = useMemo(
@@ -129,11 +140,20 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
         <div className={waiting ? "plot waiting" : "plot"}>
           <ResponsiveContainer width="100%" height={height}>
             <Chart key={drawing} data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-              {!oneColor && (
+              {!oneColor && !area && (
                 <defs>
                   <linearGradient id={gradient}>
                     {stops.map((stop) => (
                       <stop key={stop.offset} offset={stop.offset} style={{ stopColor: stop.color }} />
+                    ))}
+                  </linearGradient>
+                </defs>
+              )}
+              {area && (
+                <defs>
+                  <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+                    {EASED.map(([offset, opacity]) => (
+                      <stop key={offset} offset={offset} style={{ stopColor: series[0].color, stopOpacity: opacity }} />
                     ))}
                   </linearGradient>
                 </defs>
@@ -155,7 +175,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
               <YAxis
                 width={62}
                 tickCount={4}
-                domain={againstInvested || prices ? ["auto", "auto"] : [0, "auto"]}
+                domain={againstInvested || prices || area ? ["auto", "auto"] : [0, "auto"]}
                 tickFormatter={compactRupees}
                 tick={{ fill: "var(--ink-soft)", fontSize: 14, fontWeight: 500 }}
                 tickLine={false}
@@ -165,6 +185,17 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
                 cursor={{ stroke: "var(--ink-soft)" }}
                 content={(props) => <ChartTooltip {...(props as object)} series={series} prices={prices} />}
               />
+              {area && (
+                <Area
+                  dataKey={series[0].key}
+                  type="linear"
+                  stroke="none"
+                  fill={`url(#${gradient})`}
+                  baseValue="dataMin"
+                  activeDot={false}
+                  isAnimationActive={false}
+                />
+              )}
               {againstInvested && (
                 <Area
                   dataKey="gap"

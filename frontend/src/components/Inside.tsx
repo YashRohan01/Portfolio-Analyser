@@ -1,3 +1,4 @@
+import { List } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { type InsideGroup, type Inside as Item, type OwnerFund, portfolioApi } from "../api/portfolio";
@@ -12,7 +13,8 @@ import { usePages } from "./Pager";
 import { Segments } from "./Segments";
 import { Bone } from "./Skeleton";
 import { Table } from "./Table";
-import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { Choose } from "./Choose";
+import { Button, Dialog, ErrorNote, Field, Title } from "./ui";
 
 const GROUPS = [
   { value: "equity", label: "Stocks" },
@@ -44,7 +46,7 @@ export function Inside() {
     <section className="card">
       <div className="section-head">
         <div>
-          <h2>Everything you own</h2>
+          <Title icon={List}>Everything you own</Title>
           <span className="hint">{total === held ? held : `${total} of ${held}`}, largest first</span>
         </div>
         <div className="toolbar">
@@ -60,17 +62,7 @@ export function Inside() {
             )}
           </Field>
           {group === "equity" && (
-            <Field label="Company size">
-              {(field) => (
-                <select {...field} value={size} onChange={(event) => setSize(event.target.value)}>
-                  {SIZES.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
+            <Field label="Company size">{(field) => <Choose {...field} value={size} choices={SIZES} onChange={setSize} />}</Field>
           )}
         </div>
       </div>

@@ -7,6 +7,7 @@ import { useAccountChoice } from "./AccountField";
 import { AssetTypePicker } from "./AssetTypePicker";
 import { Form, type Step } from "./Form";
 import { ConfirmFigures, hasReceipt, RECEIPT, ReceiptFields } from "./ReceiptFields";
+import { Choose } from "./Choose";
 import { Button, Dialog, ErrorNote, Field, Fold, Loading } from "./ui";
 
 export const useAssetTypes = () => useQuery({ queryKey: ["asset-types"], queryFn: assetsApi.types, staleTime: Infinity });
@@ -200,15 +201,7 @@ function Question({ field, value, after, onChange }: QuestionProps) {
         const shared = { ...props, value, required: field.required };
         const placeholder = field.example ?? undefined;
         if (field.kind === "choice") {
-          return (
-            <select {...shared} onChange={(event) => onChange(event.target.value)}>
-              {field.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          );
+          return <Choose {...shared} choices={field.options} onChange={onChange} />;
         }
         if (field.kind === "date" || field.kind === "past_date") {
           return (

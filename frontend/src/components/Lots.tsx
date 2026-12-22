@@ -1,9 +1,10 @@
+import { HandCoins, ShoppingCart } from "lucide-react";
 import type { Paged, PageFilter } from "../api/client";
 import type { OpenLot, Sale } from "../api/portfolio";
 import { duration, longDate, percent, price, rupees, rupeesExact, share, signedRupees, tone, units } from "../lib/format";
 import { usePages } from "./Pager";
 import { Table } from "./Table";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Title } from "./ui";
 
 const plural = (unit: string) => `${unit[0].toUpperCase()}${unit.slice(1)}s`;
 
@@ -21,7 +22,7 @@ export function OpenLots({ of, load, unit = "unit" }: Props<OpenLot>) {
   if (!lots.data?.total) return null;
   return (
     <section className="card">
-      <h2>What each purchase is contributing</h2>
+      <Title icon={ShoppingCart}>What each purchase is contributing</Title>
       <Table
         size="large"
         rows={lots.data.items}
@@ -72,7 +73,7 @@ export function Sales({ of, load, unit = "unit" }: Props<Sale>) {
   if (!sales.data?.total) return null;
   return (
     <section className="card">
-      <h2>Sales, traced to their purchases</h2>
+      <Title icon={HandCoins}>Sales, traced to their purchases</Title>
       <p className="hint">
         The oldest {unit}s are matched first. The gain in each heading uses average cost, so it can differ from the sum of the rows below
         it.

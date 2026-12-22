@@ -1,8 +1,9 @@
+import { ChartLine } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type AssetType, type HoldingLine, portfolioApi } from "../api/portfolio";
 import { LineChart, type Row, type Series } from "./LineChart";
 import { useRange } from "./RangePicker";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Title } from "./ui";
 
 type Props = {
   title: string;
@@ -39,7 +40,7 @@ export function HoldingLines({ title, assetType, load = portfolioApi.byHolding, 
   return (
     <section className="card">
       <div className="section-head">
-        <h2>{title}</h2>
+        <Title icon={ChartLine}>{title}</Title>
         {range.picker}
       </div>
       {rows.length ? (

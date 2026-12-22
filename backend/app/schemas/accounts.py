@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 
 from app.schemas.entries import EntryOut
 from app.schemas.numbers import Rupees
+from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
 
 AccountType = Literal["SAVINGS", "SALARY", "CURRENT", "CREDIT_CARD", "WALLET", "CASH"]
@@ -95,3 +96,29 @@ class StatementPage(BaseModel):
 class BalancePoint(BaseModel):
     date: date
     balance: float
+
+
+class BalanceTrend(BaseModel):
+    """Several accounts added up, from the first day of a period to the last."""
+
+    points: list[BalancePoint]
+    now: Rupees
+    before: Rupees  # on the first day
+    added: Rupees  # opening balances of accounts that start within the period, which nobody earned in it
+    change: Rupees  # what really came in or went out
+
+
+class PlannedOut(BaseModel):
+    """The next payment of a SIP, a recurring deposit, a loan or a card."""
+
+    kind: Literal["SIP", "INSTALMENT", "EMI", "CARD_BILL"]
+    name: str
+    on: date
+    amount: Rupees
+    ref: str
+    account_id: int | None
+    account_name: str | None
+
+
+class PlannedPage(Page[PlannedOut]):
+    month: Rupees  # everything that is due within 30 days

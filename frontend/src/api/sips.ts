@@ -5,8 +5,8 @@ export type IntervalUnit = "DAY" | "WEEK" | "MONTH" | "YEAR";
 
 export type RepeatOn = "SAME_DAY" | "SAME_WEEKDAY" | "LAST_WEEKDAY";
 
-export type SipPlan = {
-  scheme_code: number;
+/** A fund by its scheme code, or a stock or ETF by its symbol. */
+export type SipPlan = ({ scheme_code: number } | { symbol: string }) & {
   amount: string;
   interval_count: number;
   interval_unit: IntervalUnit;
@@ -50,8 +50,10 @@ export type SipPreview = Paged<PlannedDate> & {
 
 export type Sip = {
   id: number;
-  scheme_code: number;
-  scheme_name: string | null;
+  kind: "FUND" | "STOCK" | "ETF";
+  name: string | null;
+  scheme_code: number | null;
+  symbol: string | null;
   amount: string;
   frequency: string;
   interval_count: number;
@@ -109,7 +111,8 @@ type SipFilter = { sip_id?: number; benchmark?: string[]; since?: string; until?
 
 export const sipsApi = {
   preview: (plan: SipPlan, offset = 0) => request<SipPreview>(`/sips/preview${toQuery({ offset })}`, { method: "POST", body: plan }),
-  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[]; account_id: number | null }) => request<Sip>("/sips", { method: "POST", body: plan }),
+  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[]; account_id: number | null }) =>
+    request<Sip>("/sips", { method: "POST", body: plan }),
   list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
   get: (id: string) => request<Sip>(`/sips/${id}`),
   change: (id: number, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),

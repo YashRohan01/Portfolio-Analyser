@@ -28,3 +28,27 @@ export function sinceDate(key: RangeKey): string | undefined {
   const months = MONTHS[key];
   return months ? monthsBefore(today(), months) : undefined;
 }
+
+/** How far back the dashboard looks. */
+export type Period = "7D" | "30D" | "90D" | "MONTH" | "YEAR";
+
+export const PERIODS = [
+  { value: "7D", label: "Last 7 days" },
+  { value: "30D", label: "Last 30 days" },
+  { value: "90D", label: "Last 90 days" },
+  { value: "MONTH", label: "This month" },
+  { value: "YEAR", label: "This year" },
+] as const satisfies readonly { value: Period; label: string }[];
+
+const DAYS: Partial<Record<Period, number>> = { "7D": 7, "30D": 30, "90D": 90 };
+
+/** The first and last day of a period. Today is the last of its days. */
+export function periodDates(period: Period, until = today()): { since: string; until: string } {
+  const days = DAYS[period];
+  if (days) {
+    const day = new Date(`${until}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - days + 1);
+    return { since: day.toISOString().slice(0, 10), until };
+  }
+  return { since: period === "YEAR" ? `${until.slice(0, 4)}-01-01` : `${until.slice(0, 8)}01`, until };
+}

@@ -30,7 +30,7 @@ from app.schemas.portfolio import (
     UpcomingOut,
     UpcomingPage,
 )
-from app.services import benchmark_service, holding_service, investment_service, nav_service, sip_service, stock_service
+from app.services import benchmark_service, holding_service, investment_service, sip_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
 from app.services.contracts import CashFlow, Position
 from app.utils.dates import today
@@ -212,7 +212,7 @@ def _split(items: list[Position], group: str) -> list[SliceOut]:
 def upcoming(db: Session, user_id: int, paging: PageRequest) -> UpcomingPage:
     """SIP purchases, instalments, interest and maturities in one list, nearest first."""
     items = [
-        UpcomingOut(what="SIP", ref=str(sip.id), name=sip.scheme_name, detail=sip.frequency, on=on, amount=sip.amount)
+        UpcomingOut(what="SIP", ref=str(sip.id), name=sip.name, detail=sip.frequency, on=on, amount=sip.amount)
         for sip in sip_service.list_all(db, user_id)
         if (on := sip.next_date) is not None
     ]
@@ -398,11 +398,12 @@ def sip_timeline(
 
 
 def _all_on_day_one(item: Position) -> list[CashFlow]:
-    return [CashFlow(min(flow.on for flow in item.flows), sum((flow.amount for flow in item.flows), ZERO))]
+    paid = [flow for flow in item.flows if flow.amount > 0]  # dividends came back, nobody put them in
+    return [CashFlow(min(flow.on for flow in paid), sum((flow.amount for flow in paid), ZERO))]
 
 
 def _lump_sum(item: Position) -> benchmark_service.IndexCopy | None:
-    prices = nav_service.history_or_empty(int(item.groups["scheme_code"]))
+    prices = item.prices
     flows = _all_on_day_one(item)
     if not prices or prices.first_date > flows[0].on:
         return None

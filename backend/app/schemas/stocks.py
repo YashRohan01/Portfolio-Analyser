@@ -62,6 +62,7 @@ class StockTransactionOut(BaseModel):
     charges: Rupees
     amount: Rupees  # paid or received, after charges
     account_id: int | None
+    sip_id: int | None
 
 
 class StockTransactionPage(BaseModel):

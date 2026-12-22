@@ -183,16 +183,20 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
             {type === "BUY" && unitsField}
           </div>
         </Fold>
-        {canRecur && (
-          <label className="check">
-            <input type="checkbox" checked={recurring} onChange={(event) => setRecurring(event.target.checked)} />
-            <span>
-              Make this a recurring SIP
-              <span className="sub">This becomes its first purchase. You choose how often on the next screen</span>
-            </span>
-          </label>
-        )}
+        {canRecur && <MakeSip checked={recurring} onChange={setRecurring} />}
       </Form>
     </Dialog>
+  );
+}
+
+export function MakeSip({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <span>
+        Make this a recurring SIP
+        <span className="sub">This becomes its first purchase. You choose how often on the next screen</span>
+      </span>
+    </label>
   );
 }

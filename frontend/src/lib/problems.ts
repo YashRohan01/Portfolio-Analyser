@@ -1,8 +1,8 @@
 /** What is wrong with an answer, always with how to put it right. The rules are the ones on the input itself. */
 import { longDate, lowerFirst, today } from "./format";
 
-export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-export const CONTROLS = "input, select, textarea";
+export type Control = HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement;
+export const CONTROLS = "input, textarea, button[data-choice]"; // the button of a list to choose from
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
@@ -29,13 +29,15 @@ export const isTyped = (target: EventTarget) => target instanceof HTMLInputEleme
 export function problemOf(input: Control, name = nameOf(input)): string | null {
   if (input.disabled) return null;
   if (input.dataset.problem) return input.dataset.problem;
+  if (input instanceof HTMLButtonElement)
+    return input.getAttribute("aria-required") === "true" && !input.value ? "Choose one from the list." : null;
   const { validity, value } = input;
   const { type, min, max, step, minLength } = input as HTMLInputElement;
   const isDate = type === "date";
   if (validity.badInput) return isDate ? "This date is not complete. Fill in the day, month and year." : "Invalid number. Use digits only.";
   if (validity.valueMissing) {
     if (isDate) return "Pick a date.";
-    return input instanceof HTMLSelectElement ? "Choose one from the list." : `Enter the ${name}.`;
+    return `Enter the ${name}.`;
   }
   if (!value) return null;
   if (type === "email" && !EMAIL.test(value)) return "Invalid email. Write it like name@example.com.";

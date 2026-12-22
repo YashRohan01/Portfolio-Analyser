@@ -3,9 +3,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.core.errors import InvalidRequest
 from app.dependencies import DbSession, get_current_user
 from app.schemas.market import FundDetail, FundFacts, PriceHistory, RelatedFund, WhatIfAmount, WhatIfOut, WhatIfYears
-from app.schemas.mutual_funds import FundHoldingRow, FundOut, FundPage, FundPortfolioOut
+from app.schemas.mutual_funds import FundHoldingRow, FundHouse, FundOut, FundPage, FundPortfolioOut
 from app.schemas.pages import Page, Paging
 from app.services import fund_detail_service, fund_portfolio_service, fund_service
 
@@ -16,10 +17,19 @@ router = APIRouter(prefix="/mf", tags=["Mutual Funds"], dependencies=[Depends(ge
 def search_funds(
     db: DbSession,
     paging: Paging,
-    q: Annotated[str, Query(min_length=2, max_length=100)],
+    q: Annotated[str | None, Query(min_length=2, max_length=100)] = None,
+    house: Annotated[str | None, Query(max_length=100)] = None,
     include_inactive: bool = False,
 ):
-    return fund_service.search(db, q, paging, include_inactive)
+    """By words from the name, within one fund house, or everything of that house."""
+    if q is None and house is None:
+        raise InvalidRequest("Type a few letters, or pick a fund house")
+    return fund_service.search(db, q or "", paging, include_inactive, house)
+
+
+@router.get("/houses", response_model=list[FundHouse])
+def search_houses(db: DbSession, q: Annotated[str, Query(min_length=2, max_length=100)]):
+    return fund_service.houses(db, q)
 
 
 @router.get("/{scheme_code}", response_model=FundOut)

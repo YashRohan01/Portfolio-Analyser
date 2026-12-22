@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useStat
 import { afterPress, isTyped, problemsIn, whyNot } from "../lib/problems";
 import { Button, ErrorNote, Tried } from "./ui";
 
-/** Where someone is in a longer form. Steps can be opened directly when everything was filled in before. */
+/** Where someone is in a longer form: a bar with one section for each step, filled up to this one. Steps can be opened directly when everything was filled in before. */
 export function Progress({ titles, at, onPick }: { titles: string[]; at: number; onPick?: (step: number) => void }) {
   return (
     <nav className="progress" aria-label="Steps">
@@ -15,6 +15,7 @@ export function Progress({ titles, at, onPick }: { titles: string[]; at: number;
           const state = index === at ? "now" : index < at ? "done" : "";
           return (
             <li key={title} className={state} aria-current={index === at ? "step" : undefined}>
+              <i className="progress-bar" aria-hidden />
               {onPick ? (
                 <button type="button" className="progress-step" onClick={() => onPick(index)}>
                   <b>{title}</b>
@@ -78,7 +79,7 @@ export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack,
   };
   useEffect(() => {
     if (!moved.current) return;
-    form.current?.querySelector<HTMLElement>(".form-body input, .form-body select")?.focus();
+    form.current?.querySelector<HTMLElement>(".form-body input, .form-body [data-choice]")?.focus();
   }, [at]);
 
   const send = () => {

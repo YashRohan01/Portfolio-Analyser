@@ -7,17 +7,18 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, union
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.calculations.price_series import PriceSeries
 from app.clients import yahoo_client
 from app.core.errors import AppError, NotFound
-from app.models import StockEvents, StockPrices, Stocks, StockTransactions
+from app.models import SIPS, StockEvents, StockPrices, Stocks, StockTransactions
 
 log = logging.getLogger(__name__)
 
+ASK_AGAIN = timedelta(hours=3)
 OVERLAP = timedelta(days=10)  # fetched again each time, to notice corrections and new splits
 TOLERANCE = Decimal("0.02")
 BATCH = 2000
@@ -110,6 +111,19 @@ def refresh(db: Session, stock: Stocks) -> bool:
     return last is None or max(history.closes) > last
 
 
+def catch_up(db: Session, stock: Stocks, until: date) -> None:
+    """Fetch newer prices if a day is missing, at most once every few hours. The saved ones still do without."""
+    last = db.scalar(select(func.max(StockPrices.price_date)).where(StockPrices.stock_id == stock.id))
+    if last and last >= until or stock.checked_at and datetime.now(UTC) - stock.checked_at < ASK_AGAIN:
+        return
+    try:
+        refresh(db, stock)
+        db.commit()
+    except AppError as exc:
+        db.rollback()
+        log.warning("No new price for %s: %s", stock.symbol, exc.message)
+
+
 def _older_prices_changed(db: Session, stock: Stocks, history: yahoo_client.History) -> bool:
     known_splits = set(
         db.scalars(select(StockEvents.ex_date).where(StockEvents.stock_id == stock.id, StockEvents.kind == "SPLIT"))
@@ -125,9 +139,10 @@ def _older_prices_changed(db: Session, stock: Stocks, history: yahoo_client.Hist
 
 
 def refresh_traded(db: Session) -> int:
-    """For the daily job: update every stock that somebody has traded."""
+    """For the daily job: update every stock that somebody has traded or has a SIP in."""
     updated = 0
-    for stock_id in db.scalars(select(StockTransactions.stock_id).distinct()).all():
+    used = union(select(StockTransactions.stock_id), select(SIPS.stock_id).where(SIPS.stock_id.is_not(None)))
+    for stock_id in db.scalars(used).all():
         stock = db.get(Stocks, stock_id)
         try:
             updated += refresh(db, stock)

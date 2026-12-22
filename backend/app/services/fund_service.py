@@ -10,6 +10,7 @@ from app.calculations.fund_plans import missing_variants
 from app.clients import amfi_client
 from app.core.errors import NotFound
 from app.models import Mutual_Funds
+from app.schemas.mutual_funds import FundHouse
 from app.schemas.pages import Page, PageRequest, cut
 
 # Enough to hold every plan of every scheme that a useful search can match
@@ -18,6 +19,7 @@ STALE_AFTER = timedelta(days=30)
 
 # Words that say which plan a row is, not which scheme
 PLAN_WORDS = {"direct", "regular", "plan", "growth", "option", "idcw", "payout", "reinvestment", "dividend", "bonus"}
+HOUSE_WORDS = {"mutual", "fund", "funds", "amc", "mf"}
 FILLER = {"fund", "scheme", "the", "of", "an", "a"}
 
 
@@ -66,12 +68,42 @@ def _closeness(fund: Mutual_Funds, wanted: list[str], newest) -> tuple:
     )
 
 
-def search(db: Session, query: str, paging: PageRequest, include_inactive: bool = False) -> Page:
+def _by_name(fund: Mutual_Funds, newest) -> tuple:
+    """For everything one fund house offers: from A to Z, the plan most people compare first."""
+    words = _words(fund.full_name)
+    is_old = fund.latest_nav_date is None or newest is None or newest - fund.latest_nav_date > STALE_AFTER
+    scheme = " ".join(scheme_words(fund.full_name))
+    return is_old, scheme, "direct" not in words, "growth" not in words, fund.full_name, fund.scheme_code
+
+
+def houses(db: Session, query: str, limit: int = 3) -> list[FundHouse]:
+    """Fund houses that the words so far can still mean. One word too many, such as "small", means a fund."""
+    wanted = [word for word in _words(query) if word not in HOUSE_WORDS]
+    if not wanted:
+        return []
+    counts = db.execute(
+        select(Mutual_Funds.fund_house, func.count())
+        .where(Mutual_Funds.latest_nav.is_not(None), Mutual_Funds.fund_house.is_not(None))
+        .group_by(Mutual_Funds.fund_house)
+    )
+    found = [
+        FundHouse(name=name, count=count)
+        for name, count in counts
+        if _words(name)[0].startswith(wanted[0])
+        and all(any(word.startswith(part) for word in _words(name)) for part in wanted)
+    ]
+    return sorted(found, key=lambda house: -house.count)[:limit]
+
+
+def search(
+    db: Session, query: str, paging: PageRequest, include_inactive: bool = False, house: str | None = None
+) -> Page:
     """Find funds whose name contains every word of the query, in any order, closest match first.
 
-    Funds without a NAV are closed or merged, so they are left out unless asked for.
+    Funds without a NAV are closed or merged, so they are left out unless asked for. With a fund house and no
+    query it is everything they offer.
     """
-    if not query.split():
+    if not query.split() and not house:
         return Page(total=0, items=[])
     wanted = _words(query)
     # Compared without spaces and hyphens, so "midcap" also finds "Mid Cap"
@@ -82,8 +114,14 @@ def search(db: Session, query: str, paging: PageRequest, include_inactive: bool 
         statement = statement.where(packed.ilike(f"%{_escape_like(word)}%"))
     if not include_inactive:
         statement = statement.where(Mutual_Funds.latest_nav.is_not(None))
-    funds = db.scalars(statement.order_by(func.length(name), Mutual_Funds.scheme_code).limit(CANDIDATES)).all()
+    if house:
+        statement = statement.where(Mutual_Funds.fund_house == house)
+    if wanted:
+        statement = statement.order_by(func.length(name), Mutual_Funds.scheme_code).limit(CANDIDATES)
+    funds = db.scalars(statement).all()
     newest = max((fund.latest_nav_date for fund in funds if fund.latest_nav_date), default=None)
+    if not wanted:
+        return cut(sorted(funds, key=lambda fund: _by_name(fund, newest)), paging)
     return cut(sorted(funds, key=lambda fund: _closeness(fund, wanted, newest)), paging)
 
 

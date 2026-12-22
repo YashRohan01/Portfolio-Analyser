@@ -1,4 +1,4 @@
-"""The daily job: newest NAVs and share prices first, then the SIP purchases that were waiting for a NAV."""
+"""The daily job: newest NAVs and share prices first, then the SIP purchases that were waiting for a price."""
 
 import logging
 from collections.abc import Callable
