@@ -416,3 +416,18 @@ def test_etfs_have_their_own_category(api, network):
     network.get(chart_url("ACMEETF.NS"), json=chart({date(2023, 1, 2): 10.0}, instrumentType="ETF"))
     trade(api, symbol="ACMEETF.NS")
     assert api.get("/portfolio/holdings").json()[0]["category"] == "ETFs"
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("Nippon India ETF Nifty 50 BeES", "ETF"),
+        ("BHARAT 22 ETF", "ETF"),
+        ("NIPPON INDIA GOLD BEES", "ETF"),
+        ("Bees Farming Limited", "STOCK"),
+        ("Netfield Limited", "STOCK"),
+    ],
+)
+def test_etfs_are_recognised_by_name_because_yahoo_calls_them_shares(network, name, kind):
+    network.upsert("GET", chart_url(), json=chart({date(2024, 1, 2): 10.0}, longName=name))
+    assert yahoo_client.history(ACME).listing.kind == kind
