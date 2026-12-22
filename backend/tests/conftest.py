@@ -1,0 +1,131 @@
+"""Test setup. Tests run on their own Postgres database and never touch the network."""
+
+import os
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy.engine import make_url
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@localhost:5432/portfolio_test")
+
+# Tests empty every table, so refuse any database that isn't clearly a test database.
+if not (make_url(TEST_DATABASE_URL).database or "").endswith("_test"):
+    raise RuntimeError("TEST_DATABASE_URL must name a database that ends in _test")
+
+os.environ.update(
+    DATABASE_URL=TEST_DATABASE_URL,
+    JWT_SECRET="test-secret-that-is-long-enough-for-hs256",
+    ADMIN_TOKEN="test-admin-token",
+    ENVIRONMENT="dev",
+    GOOGLE_CLIENT_ID="test-client-id",
+    GOOGLE_CLIENT_SECRET="test-client-secret",
+    FRONTEND_URL="http://frontend.test",
+    COOKIE_SAMESITE="lax",
+)
+
+import pytest  # noqa: E402
+import responses  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+from alembic import command  # noqa: E402
+from app.core.security import create_access_token, hash_password  # noqa: E402
+from app.db.base import Base  # noqa: E402
+from app.db.session import SessionLocal, engine  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import Mutual_Funds, Users  # noqa: E402
+from app.services.rate_limiter import login_limiter  # noqa: E402
+
+BACKEND = Path(__file__).resolve().parents[1]
+PASSWORD = "correct horse battery"
+PASSWORD_HASH = hash_password(PASSWORD)  # hashing is slow on purpose, so do it once
+
+
+@pytest.fixture(scope="session", autouse=True)
+def schema():
+    """Build the tables with the real migrations, so the migrations are tested too."""
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    command.upgrade(Config(str(BACKEND / "alembic.ini")), "head")
+
+
+@pytest.fixture(autouse=True)
+def clean_state(schema):
+    names = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+    login_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def network():
+    """Any outside request fails unless the test registers an answer for it."""
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
+        yield mock
+
+
+@pytest.fixture
+def db():
+    with SessionLocal() as session:
+        yield session
+
+
+@pytest.fixture
+def client():
+    return TestClient(app, follow_redirects=False)
+
+
+@pytest.fixture
+def make_user(db):
+    def make(email="asha@example.com", **fields) -> Users:
+        user = Users(**{"email": email, "password_hash": PASSWORD_HASH, "first_name": "Asha", **fields})
+        db.add(user)
+        db.commit()
+        return user
+
+    return make
+
+
+def auth_headers(user: Users) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user.id)}"}
+
+
+@pytest.fixture
+def user(make_user):
+    return make_user()
+
+
+@pytest.fixture
+def api(user):
+    """A client that is logged in as `user`."""
+    return TestClient(app, headers=auth_headers(user))
+
+
+@pytest.fixture
+def other_api(make_user):
+    """A client that is logged in as somebody else."""
+    return TestClient(app, headers=auth_headers(make_user("other@example.com")))
+
+
+@pytest.fixture
+def make_fund(db):
+    def make(
+        scheme_code=100, name="Test Flexi Cap Fund - Direct Plan - Growth", nav="20", on=date(2024, 1, 31), **fields
+    ):
+        fund = Mutual_Funds(
+            **{
+                "scheme_code": scheme_code,
+                "scheme_name": name,
+                "fund_house": "Test Mutual Fund",
+                "category": "Equity Scheme - Flexi Cap Fund",
+                "latest_nav": nav,
+                "latest_nav_date": on,
+                **fields,
+            }
+        )
+        db.add(fund)
+        db.commit()
+        return fund
+
+    return make
