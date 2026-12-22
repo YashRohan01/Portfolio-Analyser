@@ -108,6 +108,12 @@ class SharedLimit:
         with self._lock:
             return self._wait(requests, per_minute)
 
+    def room(self, per_minute: int) -> int:
+        """How many more requests fit right now."""
+        with self._lock:
+            self._wait(0, per_minute)
+            return max(0, per_minute - len(self._taken))
+
     def take(self, per_minute: int) -> bool:
         """Use one request, if there is room."""
         with self._lock:

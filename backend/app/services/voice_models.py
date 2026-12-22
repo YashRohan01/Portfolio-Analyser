@@ -1,4 +1,4 @@
-"""Which hosted model answers: NVIDIA's first, then Groq's.
+"""Which hosted model answers: Groq's first for the speech, NVIDIA's first for the details, and the other as backup.
 
 A request that fails is tried again after 0.5 and then 1 second. When that doesn't help, the next company gets it, and
 the one that failed is left alone for 30 seconds, then a minute, then two, up to 15 minutes, until it answers again.
@@ -74,7 +74,10 @@ class Company:
         return getattr(settings, f"{self.prefix}_REQUESTS_PER_MINUTE")
 
 
-COMPANIES = [Company(nvidia_client, "NVIDIA"), Company(groq_client, "GROQ")]
+NVIDIA = Company(nvidia_client, "NVIDIA")
+GROQ = Company(groq_client, "GROQ")
+COMPANIES = [NVIDIA, GROQ]
+ORDER = {"transcribe": [GROQ, NVIDIA], "extract": [NVIDIA, GROQ]}
 
 
 def reset() -> None:
@@ -93,9 +96,10 @@ def names() -> list[str]:
 
 
 def refuse_when_busy() -> None:
-    """Refuses when no company has room for a whole recording."""
-    waits = [company.limit.wait(REQUESTS_PER_RECORDING, company.per_minute) for company in _usable()]
-    if waits and min(waits):
+    """Refuses when the companies together have no room for a whole recording, as each can do both steps."""
+    rooms = {company.prefix: company.limit.room(company.per_minute) for company in _usable()}
+    if sum(rooms.values()) < REQUESTS_PER_RECORDING:
+        waits = [company.limit.wait(rooms[company.prefix] + 1, company.per_minute) for company in _usable()]
         raise TooManyAttempts(BUSY, retry_after=min(waits))
 
 
@@ -116,7 +120,7 @@ def _try(company: Company, call: Callable, seconds: float):
 
 
 def _ask(step: str, *details):
-    usable = _usable()
+    usable = [company for company in ORDER[step] if company.has_key]
     # Someone who is resting is asked only when nobody else is left
     ready = [company for company in usable if not company.rests[step].is_on] or usable
     problem: Exception = SourceUnavailable(UNAVAILABLE)
