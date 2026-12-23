@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+import { open, pages, problems, useRecording } from "./app";
+
+const TOUCH = [
+  [320, 640],
+  [344, 882], // Galaxy Z Fold, closed
+  [360, 740],
+  [393, 852],
+  [430, 932],
+  [540, 720], // Surface Duo, one screen
+  [667, 375],
+  [719, 820], // Galaxy Z Fold, open
+  [768, 1024],
+  [834, 1194],
+  [915, 412],
+  [1024, 768],
+  [1366, 1024],
+];
+const MOUSE = [
+  [1280, 720],
+  [1440, 900],
+  [1920, 1080],
+  [2560, 1440],
+];
+
+let missing: string[];
+test.beforeEach(async ({ page }) => {
+  missing = await useRecording(page);
+});
+// A page that shows an error instead of its content would fit any screen
+test.afterEach(() => expect(missing, "Requests without a recorded answer").toEqual([]));
+
+for (const [kind, sizes, hasTouch] of [
+  ["phones and tablets", TOUCH, true],
+  ["laptops and desktops", MOUSE, false],
+] as const) {
+  test.describe(kind, () => {
+    test.use({ hasTouch });
+    for (const path of pages) {
+      test(`${path || "the dashboard"} fits`, async ({ page }) => {
+        await open(page, path);
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height });
+          await expect.poll(() => problems(page), { message: `${width} by ${height}`, timeout: 3000 }).toEqual([]);
+        }
+      });
+    }
+  });
+}
+
+test.describe("on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+  test("the bar at the bottom leads around and stays in view", async ({ page }) => {
+    await open(page, "");
+    const bar = page.locator(".phone-bar");
+    await bar.getByRole("link", { name: "Spending" }).tap();
+    await expect(page.getByRole("heading", { level: 1, name: "Spending" })).toBeVisible();
+    await page.evaluate(() => scrollTo(0, 1500));
+    await expect(bar).toBeInViewport({ ratio: 1 });
+  });
+
+  for (const form of ["Add expense", "Add purchase or sale", "Set up a SIP"]) {
+    test(`"${form}" fits`, async ({ page }) => {
+      await open(page, "");
+      await page.locator(".phone-bar").getByRole("button", { name: "Add" }).tap();
+      await page.getByRole("dialog").getByRole("button", { name: form, exact: true }).tap();
+      await expect(page.locator("dialog[open] .form-foot").last()).toBeInViewport();
+      expect(await problems(page)).toEqual([]);
+    });
+  }
+
+  test("a row opens to show the rest of it", async ({ page }) => {
+    await open(page, "/transactions");
+    const units = page.locator("tbody tr").first().getByText("42.425");
+    await expect(units).toBeHidden();
+    await page
+      .getByRole("button", { name: /details/ })
+      .first()
+      .tap();
+    await expect(units).toBeVisible();
+    expect(await problems(page)).toEqual([]);
+  });
+
+  test("everything to press is large enough for a finger", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Only Chromium pretends to have a coarse pointer");
+    await open(page, "/spending");
+    const small = await page.locator(".button, .icon-button, .segments button, .bar-item, input").evaluateAll((all) =>
+      all
+        .filter((one) => one.checkVisibility({ visibilityProperty: true }) && !one.matches("[type=checkbox], [type=radio]"))
+        .filter((one) => one.getBoundingClientRect().height < 44)
+        .map((one) => one.outerHTML.slice(0, 80)),
+    );
+    expect(small).toEqual([]);
+  });
+});
+
+test("nothing lies under the hinge of a phone with two screens", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium knows about hinges");
+  await page.setViewportSize({ width: 1114, height: 720 });
+  await open(page, "");
+  const devtools = await context.newCDPSession(page);
+  await devtools.send("Emulation.setDeviceMetricsOverride", {
+    width: 1114,
+    height: 720,
+    deviceScaleFactor: 1,
+    mobile: true,
+    displayFeature: { orientation: "vertical", offset: 540, maskLength: 34 },
+  });
+  for (const path of ["", "/spending", "/portfolio", "/transactions"]) {
+    await open(page, path);
+    expect(await page.evaluate(() => matchMedia("(horizontal-viewport-segments: 2)").matches)).toBe(true);
+    const hidden = () =>
+      page.locator(".page-body .card, .page-body button, .topbar button, h1").evaluateAll((all) =>
+        all
+          .filter((one) => one.checkVisibility({ visibilityProperty: true }))
+          .filter((one) => one.getBoundingClientRect().left < 574 && one.getBoundingClientRect().right > 540)
+          .map((one) => one.textContent),
+      );
+    await expect.poll(hidden, { message: path }).toEqual([]);
+  }
+});
