@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Backdrop } from "./Backdrop";
 import { Ghost } from "./Skeleton";
 import { useCameFrom, useScrollMemory } from "../lib/place";
@@ -62,8 +62,6 @@ function useFolded() {
 export function Layout({ items }: { items: NavItem[] }) {
   const { folded, toggle, leave } = useFolded();
   const { user, logout } = useAuth();
-  const { pathname } = useLocation();
-  const here = items.find(({ to }) => to === pathname || (to !== "/" && pathname.startsWith(`${to}/`)));
   const names = [user?.first_name, user?.last_name].filter(Boolean) as string[];
   const initials = (names.length ? names.map((name) => name[0]).join("") : (user?.email[0] ?? "")).toUpperCase();
   const groups = [...new Set(items.flatMap((item) => item.group ?? []))];
@@ -95,7 +93,7 @@ export function Layout({ items }: { items: NavItem[] }) {
   useScrollMemory();
   return (
     <div className={folded ? "shell folded" : "shell"}>
-      <Backdrop group={here?.group} />
+      <Backdrop />
       <a className="skip" href="#main">
         Skip to content
       </a>

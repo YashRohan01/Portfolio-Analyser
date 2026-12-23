@@ -14,9 +14,8 @@
   --background: #000;
   --side: #0d0d0d;
   --card: #0d0d0d;
-  /* A card on the page: the same grey, but the light behind the page comes through a little. Its top is lit softly. */
-  --glass: linear-gradient(to bottom, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.02) 2.5rem, rgb(255 255 255 / 0.007) 5.5rem, transparent 9rem)
-    rgb(16 16 16 / 0.8);
+  /* A card on the page, with its top lit softly */
+  --lit-card: linear-gradient(to bottom, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.02) 2.5rem, rgb(255 255 255 / 0.007) 5.5rem, transparent 9rem) var(--card);
   --raised: #1a1a1a;
   --raised-2: #262626;
   --line: #333;
@@ -56,7 +55,7 @@
   --series-8: #ededed;
   --series-other: var(--box);
 
-  /* The green light behind pages, menu and dialogs. It fades in slow steps, so no edge shows. */
+  /* The green light in the menu, in dialogs and under the mouse. It fades in slow steps, so no edge shows. */
   --light: radial-gradient(
     closest-side,
     rgb(0 194 120 / 0.18) 0%,
@@ -331,55 +330,29 @@ button.record,
   }
 }
 
-/* ---------- The light behind every page ---------- */
+/* ---------- A light under the mouse, where the page is empty ---------- */
 
 .backdrop {
   position: fixed;
-  inset: 0 0 0 var(--side-width);
+  inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
 }
-/* As large as the screen, so moving it by a share of itself moves it by the same share of the screen */
-.backdrop-place {
-  position: absolute;
-  inset: 0;
-  transform: translate(calc(var(--x) * 100%), calc(var(--y) * 100%));
-  transition: transform 1600ms cubic-bezier(0.3, 0, 0.1, 1);
-}
 .backdrop-light {
-  --size: max(95vw, 105svh);
   position: absolute;
-  top: calc(var(--size) / -2);
-  left: calc(var(--size) / -2);
-  width: var(--size);
-  height: var(--size);
-  background: var(--light), var(--light); /* twice, as the sheet in front takes some of it away */
+  top: -18rem;
+  left: -18rem;
+  width: 36rem;
+  height: 36rem;
+  background: var(--light);
+  opacity: 0;
+  transition: opacity 700ms ease-out;
+  will-change: transform, opacity;
 }
-/* The sheet in front of the light: dark, with the logo's three bars left open */
-.backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88'%3E%3Cpath fill-opacity='.3' fill-rule='evenodd' d='M0 0h88v88H0zM8 27a2.5 2.5 0 0 1 5 0v6a2.5 2.5 0 0 1-5 0zM17 20a2.5 2.5 0 0 1 5 0v13a2.5 2.5 0 0 1-5 0zM26 13a2.5 2.5 0 0 1 5 0v20a2.5 2.5 0 0 1-5 0zM52 71a2.5 2.5 0 0 1 5 0v6a2.5 2.5 0 0 1-5 0zM61 64a2.5 2.5 0 0 1 5 0v13a2.5 2.5 0 0 1-5 0zM70 57a2.5 2.5 0 0 1 5 0v20a2.5 2.5 0 0 1-5 0z'/%3E%3C/svg%3E");
-}
-/* With a mouse the light also drifts by itself. Without one this is a phone or tablet, where that would cost battery. */
-@media (hover: hover) and (pointer: fine) {
-  .backdrop-light {
-    animation: drift 24s ease-in-out infinite alternate;
-  }
-  /* What lies under a dialog rests */
-  html:has(dialog[open]) .backdrop-light {
-    animation-play-state: paused;
-  }
-}
-@keyframes drift {
-  from {
-    transform: translate(-9%, -4%) scale(0.92);
-  }
-  to {
-    transform: translate(9%, 8%) scale(1.1);
-  }
+.backdrop-light[data-lit] {
+  opacity: 1;
+  transition-duration: 200ms;
 }
 
 /* ---------- Frame ---------- */
@@ -615,7 +588,7 @@ button.record,
   align-content: start;
   padding: 1.5rem;
   border-radius: 12px;
-  background: var(--glass);
+  background: var(--lit-card);
 }
 .section-head {
   display: flex;
@@ -1144,7 +1117,7 @@ input:disabled {
 }
 .empty {
   padding: 2rem 1.25rem;
-  background: var(--glass);
+  background: var(--lit-card);
   border-radius: 12px;
   display: grid;
   gap: 0.75rem;
@@ -1943,7 +1916,7 @@ tbody tr.between:hover td {
   animation: leave 260ms var(--ease) forwards;
   pointer-events: none;
 }
-/* Both are see-through, so one comes while the other goes */
+/* The page shows between the cards of both, so one comes while the other goes */
 .handoff-page:has(+ .leaving) {
   animation: appear 260ms var(--ease);
 }
@@ -3010,7 +2983,7 @@ td.down > div::before {
   align-content: start;
   padding: 1.5rem;
   border-radius: 12px;
-  background: var(--glass);
+  background: var(--lit-card);
 }
 /* Five or six go on two rows of three, so none is left alone */
 .stats:has(> :nth-child(5)) > div {
@@ -3190,7 +3163,7 @@ button.record:hover:not(:disabled) {
   height: 100%;
   padding: 1.75rem 1.5rem 1.25rem;
   border-radius: 12px;
-  background: var(--glass);
+  background: var(--lit-card);
   overflow: hidden;
 }
 .account-card::before,
@@ -3295,7 +3268,7 @@ button.record:hover:not(:disabled) {
   padding: 1.35rem 1rem 1rem;
   border: 0;
   border-radius: 12px;
-  background: var(--glass);
+  background: var(--lit-card);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
   font: inherit;
@@ -4357,9 +4330,6 @@ input[type="file"]::file-selector-button {
   }
   .side {
     display: none;
-  }
-  .backdrop {
-    left: 0;
   }
   .topbar::before {
     content: none; /* it does not stay at the top here */
