@@ -339,7 +339,11 @@ def due_until(db: Session, user_id: int, until: date, since: date | None = None)
             plan.start_date, plan.interval_count, plan.interval_unit, last, plan.next_index, plan.repeat_on
         ):
             if day >= (since or today()):
-                result.append(DuePayment(plan.public_id, plan.name, day, plan.amount, plan.account_id))
+                result.append(
+                    DuePayment(
+                        plan.public_id, plan.name, day, plan.amount, plan.account_id, category_id=plan.category_id
+                    )
+                )
     return result
 
 

@@ -1,5 +1,7 @@
 import { CalendarSync, CreditCard, Landmark, type LucideIcon, PiggyBank, Repeat } from "lucide-react";
 import type { Planned } from "../api/accounts";
+import type { Category } from "../api/categories";
+import { categoryColor, categoryIcon } from "./categoryIcons";
 
 type Look = { icon: LucideIcon; what: string; color: string; /** Where it is changed. */ to: (ref: string) => string };
 
@@ -11,3 +13,10 @@ export const PAYMENT_KINDS: Record<Planned["kind"], Look> = {
   EMI: { icon: Landmark, what: "Loan EMI", color: "var(--series-5)", to: () => "/wealth" },
   CARD_BILL: { icon: CreditCard, what: "Card bill", color: "var(--series-4)", to: (ref) => `/accounts/${ref}` },
 };
+
+/** What stands beside a planned payment without a logo: what it is for, such as a key for rent. A SIP keeps its first letters. */
+export function paymentIcon(item: Planned, categories: Category[]): Pick<Look, "icon" | "color"> | undefined {
+  if (item.kind === "SIP") return undefined;
+  const category = categories.find((one) => one.id === item.category_id);
+  return category ? { icon: categoryIcon(category, categories), color: categoryColor(category, categories) } : PAYMENT_KINDS[item.kind];
+}
