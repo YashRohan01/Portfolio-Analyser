@@ -245,7 +245,7 @@ function Everything({ statement, onOpen }: ListProps) {
           rowKey={(line) => line.id}
           rowClass={(line) => (isOpen(line) ? "wants" : "")}
           columns={[
-            { label: "Date", cell: (line) => longDate(line.line_date).replaceAll(" ", "\u00a0") },
+            { label: "Date", cell: (line) => <span className="one-line">{longDate(line.line_date)}</span> },
             {
               label: "Payee",
               bare: true,
@@ -253,6 +253,7 @@ function Everything({ statement, onOpen }: ListProps) {
                 <>
                   {line.payee ?? "No name given"}
                   <span className="sub bank-text">{line.description}</span>
+                  {line.note && <span className="sub">Note: {line.note}</span>}
                 </>
               ),
             },
@@ -333,6 +334,7 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
                   <>
                     {group.payee ?? "No name given"}
                     <span className="sub bank-text">{part === "KNOWN" ? `Same as ${group.same_as}` : group.sample}</span>
+                    {group.note && <span className="sub">Note: {group.note}</span>}
                   </>
                 ),
               },

@@ -51,6 +51,8 @@ class StatementGroup(BaseModel):
     category_name: str | None
     subcategory_name: str | None
     is_mixed: bool  # its lines were sorted differently
+    note: str | None
+    notes_differ: bool  # its lines have different notes, so there is no single one to show
     other_account_id: int | None
     reason: str
     same_as: str | None
@@ -68,6 +70,7 @@ class StatementLineOut(BaseModel):
     category_name: str | None
     subcategory_name: str | None
     other_account_id: int | None
+    note: str | None
     same_as: str | None
     is_left_out: bool
 
@@ -91,6 +94,7 @@ class LineChoice(BaseModel):
     category_id: int | None = None
     other_account_id: int | None = None
     is_left_out: bool | None = None
+    note: Annotated[str, Field(max_length=200)] | None = None  # empty = as it was; an empty text takes it away
     remember: bool = False  # use the category for this payee from now on
 
     @model_validator(mode="after")

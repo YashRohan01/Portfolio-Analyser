@@ -68,6 +68,7 @@ class StatementLines(Base):
     payee_key = Column(String, nullable=False, server_default="")
     category_id = Column(Integer, ForeignKey("categories.id"))
     other_account_id = Column(Integer, ForeignKey("accounts.id"))  # the other side of a transfer
+    note = Column(String)  # what the user wrote about it
     reason = Column(String, nullable=False)  # where the category came from
     same_as = Column(String)  # what is already in the app for this line
     is_left_out = Column(Boolean, nullable=False, server_default="false", default=False)

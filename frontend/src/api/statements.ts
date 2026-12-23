@@ -41,6 +41,7 @@ type Answer = {
   category_name: string | null;
   subcategory_name: string | null;
   other_account_id: number | null;
+  note: string | null;
   same_as: string | null;
 };
 
@@ -53,6 +54,8 @@ export type StatementGroup = Answer & {
   since: string;
   until: string;
   is_mixed: boolean;
+  /** Its lines have different notes, so `note` is empty. */
+  notes_differ: boolean;
   reason: string;
   /** One of them as the bank wrote it. */
   sample: string;
@@ -79,6 +82,8 @@ export type LineChoice = {
   category_id?: number | null;
   other_account_id?: number | null;
   is_left_out?: boolean;
+  /** Left out to keep what is there. An empty text takes it away. */
+  note?: string;
   remember?: boolean;
 };
 
@@ -102,8 +107,7 @@ export const statementsApi = {
   all: (id: number, filter: PageFilter) => request<Paged<PrintedLine>>(`${at(id)}/all${toQuery(filter)}`),
   lines: (id: number, filter: PageFilter & { part: Part; key: string; is_in: boolean }) =>
     request<Paged<BankLine>>(`${at(id)}/lines${toQuery(filter)}`),
-  choose: (id: number, choice: LineChoice) =>
-    request<{ changed: number }>(`${at(id)}/lines`, { method: "PATCH", body: choice }),
+  choose: (id: number, choice: LineChoice) => request<{ changed: number }>(`${at(id)}/lines`, { method: "PATCH", body: choice }),
   save: (id: number, start_here: boolean) => request<StatementImport>(`${at(id)}/save`, { method: "POST", body: { start_here } }),
   remove: (id: number) => request<void>(at(id), { method: "DELETE" }),
   download: (account_id: number, period: { since?: string; until?: string }) =>

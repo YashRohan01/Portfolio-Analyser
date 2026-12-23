@@ -13,6 +13,7 @@ import { CategoryChoices, fullName } from "./CategoryChoices";
 import { CategoryFields, useCategories } from "./CategoryFields";
 import { Choose } from "./Choose";
 import { Form } from "./Form";
+import { NoteField } from "./NoteField";
 import { Pager } from "./Pager";
 import { Segments } from "./Segments";
 import { Button, Dialog, ErrorNote, Field, Fold, Loading } from "./ui";
@@ -33,6 +34,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
   const [kind, setKind] = useState<EntryKind>(group.kind);
   const [categoryId, setCategoryId] = useState(group.category_id);
   const [otherId, setOtherId] = useState(group.other_account_id);
+  const [note, setNote] = useState<string | null>(null); // empty until the user types, so other notes stay
   const [remember, setRemember] = useState<boolean | null>(null);
   const categories = useCategories();
   const accounts = useAccounts();
@@ -61,8 +63,10 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
     choose.mutate(choice, {
       onSuccess: () => {
         // What is left of the group stays open, so the rest can be sorted too
-        if (some && lines.selected.length < group.count) lines.clear();
-        else onDone();
+        if (some && lines.selected.length < group.count) {
+          lines.clear();
+          setNote(null);
+        } else onDone();
       },
     });
   const others = (accounts.data ?? []).filter((item) => item.id !== statement.account_id && !item.closed_on);
@@ -78,6 +82,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
             kind,
             category_id: isTransfer ? null : categoryId,
             other_account_id: isTransfer ? otherId : null,
+            note: note ?? undefined,
             remember: !isTransfer && !some && always && !!group.key,
           })
         }
@@ -151,6 +156,11 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
             )}
           </>
         )}
+        <NoteField
+          value={note ?? group.note ?? ""}
+          onChange={setNote}
+          hint={group.notes_differ ? "These payments have different notes now. What you write here replaces them" : undefined}
+        />
         {group.count > 1 && (
           <Fold
             title="Sort single payments"
@@ -199,6 +209,7 @@ function useLines(statement: StatementImport, group: StatementGroup, part: Part)
                 <b className={group.is_in ? "up" : "down"}>{rupeesExact(Math.abs(Number(line.amount)))}</b> on{" "}
                 {longDate(line.line_date)}
                 <span className="sub">{fullName(line.category_name, line.subcategory_name) ?? line.description}</span>
+                {line.note && <span className="sub">{line.note}</span>}
               </span>
             </label>
           </li>
