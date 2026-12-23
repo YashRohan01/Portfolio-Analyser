@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.calculations.payees import plain
 from app.models import AccountEntries
 from app.schemas.entries import EntryDraft, Warning
-from app.services import balance_service, entry_service, sip_service
+from app.services import balance_service, entry_service, recurring_service, sip_service
 from app.services.account_service import CARD
 from app.services.balance_service import Book
 from app.utils.dates import today
@@ -36,7 +36,7 @@ def check(db: Session, user_id: int, draft: EntryDraft, entry_id: int | None = N
         return warnings
     if draft.kind != "INCOME" and not warnings:
         warnings += _short(found, draft, editing)
-    return warnings + (_duplicates(db, user_id, draft, entry_id) or _instalment(db, user_id, draft, found))
+    return warnings + (_duplicates(db, user_id, draft, entry_id) or _instalment(db, user_id, draft, found, entry_id))
 
 
 def _short(found: Book, draft: EntryDraft, editing: AccountEntries | None) -> list[Warning]:
@@ -83,20 +83,27 @@ def _duplicates(db: Session, user_id: int, draft: EntryDraft, entry_id: int | No
     return []
 
 
-def _instalment(db: Session, user_id: int, draft: EntryDraft, found: Book) -> list[Warning]:
-    """A SIP or an investment that is counted by itself, and is now also being typed as an expense."""
+def _instalment(db: Session, user_id: int, draft: EntryDraft, found: Book, entry_id: int | None) -> list[Warning]:
+    """What is counted by itself, such as a SIP or a recurring payment, and is now also being typed as an expense."""
     if draft.kind != "EXPENSE":
         return []
     day = draft.entry_date or today()
     for item in found.movements[draft.account_id]:
-        if item.source != entry_service.SOURCE and item.amount == -draft.amount and abs(item.on - day) <= NEAR:
+        counts_itself = item.source != entry_service.SOURCE or item.is_recurring
+        if (
+            counts_itself
+            and item.entry_id != (entry_id or 0)
+            and item.amount == -draft.amount
+            and abs(item.on - day) <= NEAR
+        ):
             text = f"{rupees(draft.amount)} on {item.on:%d %b %Y} is already counted: {item.label}. Is this the same?"
             return [Warning(kind="DUPLICATE", text=text)]
-    for due in sip_service.due_until(db, user_id, day + NEAR, day - NEAR):
-        if due.account_id == draft.account_id and due.amount == draft.amount:
-            text = (
-                f"Your {rupees(due.amount)} SIP in {due.name} on {due.on:%d %b %Y} will be counted by itself. "
-                "Is this the same?"
-            )
-            return [Warning(kind="DUPLICATE", text=text)]
+    for what, waiting in (("SIP in", sip_service), ("payment for", recurring_service)):
+        for due in waiting.due_until(db, user_id, day + NEAR, day - NEAR):
+            if due.account_id == draft.account_id and due.amount == draft.amount:
+                text = (
+                    f"Your {rupees(due.amount)} {what} {due.name} on {due.on:%d %b %Y} will be counted by itself. "
+                    "Is this the same?"
+                )
+                return [Warning(kind="DUPLICATE", text=text)]
     return []

@@ -66,6 +66,7 @@ class AccountMovement:
     ref: str  # the public id of the entry or the investment, or the scheme code or symbol of what was bought
     order: int = 0  # keeps movements of one day in the order they were added
     entry_id: int | None = None  # only for an ENTRY
+    is_recurring: bool = False  # made by a SIP, a recurring payment or a deposit that repeats
 
 
 @dataclass(frozen=True)

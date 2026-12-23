@@ -87,6 +87,7 @@ class StatementLine(BaseModel):
     source: str
     ref: Ref
     entry: EntryOut | None = None
+    is_recurring: bool = False  # a SIP, a recurring payment or a deposit that repeats
 
 
 class StatementPage(BaseModel):
@@ -110,9 +111,9 @@ class BalanceTrend(BaseModel):
 
 
 class PlannedOut(BaseModel):
-    """The next payment of a SIP, a recurring deposit, a loan or a card."""
+    """The next payment of a SIP, a recurring payment, a recurring deposit, a loan or a card."""
 
-    kind: Literal["SIP", "INSTALMENT", "EMI", "CARD_BILL"]
+    kind: Literal["PAYMENT", "SIP", "INSTALMENT", "EMI", "CARD_BILL"]
     name: str
     on: date
     amount: Rupees

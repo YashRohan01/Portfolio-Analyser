@@ -60,7 +60,7 @@ test.describe("on a phone", () => {
     await expect(bar).toBeInViewport({ ratio: 1 });
   });
 
-  for (const form of ["Add expense", "Add purchase or sale", "Set up a SIP"]) {
+  for (const form of ["Add expense", "Add purchase or sale", "Set up a SIP", "Add recurring payment"]) {
     test(`"${form}" fits`, async ({ page }) => {
       await open(page, "");
       await page.locator(".phone-bar").getByRole("button", { name: "Add" }).tap();

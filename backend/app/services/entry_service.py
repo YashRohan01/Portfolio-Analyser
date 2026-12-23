@@ -15,6 +15,7 @@ from app.services import account_service, category_service, voice_request_servic
 from app.services.contracts import AccountMovement
 
 SOURCE = "ENTRY"
+RECURRING = "RECURRING"
 CORRECTED = "Balance correction"
 
 ToAccounts = aliased(Accounts)
@@ -226,7 +227,17 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
             account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry, order: int = order
         ) -> None:
             result.append(
-                AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, entry.public_id, order, entry.id)
+                AccountMovement(
+                    account_id,
+                    entry.entry_date,
+                    amount,
+                    label,
+                    SOURCE,
+                    entry.public_id,
+                    order,
+                    entry.id,
+                    is_recurring=entry.source == RECURRING,
+                )
             )
 
         if entry.kind == "TRANSFER":

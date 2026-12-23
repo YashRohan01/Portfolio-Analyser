@@ -22,7 +22,7 @@ export type Entry = {
   /** Those that fit, while it has none. Only in lists. */
   category_options: Id[];
   note: string | null;
-  source: "TYPED" | "VOICE" | "STATEMENT";
+  source: "TYPED" | "VOICE" | "STATEMENT" | "RECURRING";
 };
 
 export type EntryInput = {

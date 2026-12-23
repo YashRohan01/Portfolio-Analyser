@@ -16,8 +16,16 @@ from sqlalchemy.sql import func, select
 
 from app.core.errors import Conflict, NotFound
 from app.db.base import Base
-from app.models import Accounts, ActivityChanges, InvestmentEntries, Investments, StockTransactions, Transactions
-from app.services import holding_service, investment_service, stock_service
+from app.models import (
+    Accounts,
+    ActivityChanges,
+    InvestmentEntries,
+    Investments,
+    RecurringPayments,
+    StockTransactions,
+    Transactions,
+)
+from app.services import holding_service, investment_service, recurring_service, stock_service
 
 INSERT, UPDATE, DELETE = "INSERT", "UPDATE", "DELETE"
 FOREIGN_KEY, UNIQUE = "23503", "23505"  # what Postgres calls these problems
@@ -200,6 +208,8 @@ def _settle(db: Session, user_id: int, activity_ids: Sequence[int]) -> None:
     for investment_id in investments | _values(db, activity_ids, InvestmentEntries.__tablename__, "investment_id"):
         with suppress(NotFound):  # it was added by what is undone now
             investment_service.check(db, user_id, investment_id)
+    if any(_values(db, activity_ids, table.__tablename__, "id") for table in (RecurringPayments, InvestmentEntries)):
+        recurring_service.check(db, user_id)
     if _values(db, activity_ids, Accounts.__tablename__, "id"):
         _refuse_twins(db, user_id)
 

@@ -172,15 +172,27 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
     market = stock_price_service.load(db, linked)
     for key, (stock, transactions) in linked.items():
 
-        def move(account_id: int, on: date, amount: Decimal, label: str, order: int, stock: Stocks = stock) -> None:
-            result.append(AccountMovement(account_id, on, amount, label, ASSET_TYPE, stock.symbol, order))
+        def move(
+            account_id: int,
+            on: date,
+            amount: Decimal,
+            label: str,
+            order: int,
+            is_recurring: bool = False,
+            stock: Stocks = stock,
+        ) -> None:
+            result.append(
+                AccountMovement(
+                    account_id, on, amount, label, ASSET_TYPE, stock.symbol, order, is_recurring=is_recurring
+                )
+            )
 
         for txn in transactions:
             if txn.account_id is not None:
                 is_buy = txn.txn_type == "BUY"
                 amount = -amount_of(txn) if is_buy else amount_of(txn)
                 what = "SIP in" if txn.sip_id else "Bought" if is_buy else "Sold"
-                move(txn.account_id, txn.trade_date, amount, f"{what} {stock.name}", txn.id)
+                move(txn.account_id, txn.trade_date, amount, f"{what} {stock.name}", txn.id, txn.sip_id is not None)
         for item in _holding(transactions, market[key]).dividends:
             into = [txn.account_id for txn in transactions if txn.account_id is not None and txn.trade_date <= item.on]
             if into:

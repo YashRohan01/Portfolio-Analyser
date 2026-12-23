@@ -6,7 +6,7 @@ export type WealthGroup = "ACCOUNTS" | "INVESTMENTS" | "CARDS" | "LOANS";
 export type WealthPart = { group: WealthGroup; kind: string; ref: string; name: string; value: string };
 
 export type Attention = {
-  kind: "CATEGORY" | "SIP" | "INSTALMENT" | "EMI" | "CARD_BILL" | "LOW_BALANCE" | "NO_ACCOUNT" | "SAVINGS";
+  kind: "CATEGORY" | "PAYMENT" | "SIP" | "INSTALMENT" | "EMI" | "CARD_BILL" | "LOW_BALANCE" | "NO_ACCOUNT" | "SAVINGS";
   text: string;
   is_urgent: boolean;
   ref: string | null;

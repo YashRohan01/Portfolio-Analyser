@@ -387,7 +387,16 @@ def everything_a_user_can_do(api, add_account, add_entry):
     yield lambda: ok(api.put(f"/loans/{car}", json={**loan, "emi": "9000"}))
     yield lambda: ok(api.put(f"/loans/{car}/owed", json={"owed": "85000", "on": "2024-01-20"}))
     yield lambda: ok(api.put(f"/loans/{car}/owed", json={"owed": "84000", "on": "2024-01-20"}))
+    rent = {"name": "Rent", "amount": "500", "account_id": hdfc["id"], "interval_count": 1, "interval_unit": "MONTH"}
+    yield lambda: ok(api.post("/recurring", json={**rent, "start_date": "2024-01-05", "add_past": True}))
+    paid = next(item for item in api.get("/recurring").json()["items"] if item["kind"] == "PAYMENT")
+    plan = f"/recurring/{paid['ref']}"
+    yield lambda: ok(api.put(plan, json={**rent, "start_date": "2024-02-09", "loan_id": car}))
+    yield lambda: ok(api.post(f"{plan}/skip"))
+    yield lambda: ok(api.put(f"{plan}/paused", json={"paused": True}))
+    yield lambda: ok(api.put(f"{plan}/paused", json={"paused": False}))
     yield lambda: ok(api.delete(f"/loans/{car}"))
+    yield lambda: ok(api.delete(plan))
     coin = {"bought_on": "2023-01-31", "quantity": "10", "price": "5500", "charges": "1650", "purity": "24K"}
     made, asset = [], {"type": "GOLD_COIN", "values": coin, "account_id": hdfc["id"]}
     yield lambda: made.append(ok(api.post("/investments", json=asset)))

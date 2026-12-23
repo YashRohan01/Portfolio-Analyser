@@ -10,6 +10,7 @@ import {
   type LucideIcon,
   PiggyBank,
   ReceiptIndianRupee,
+  Repeat,
   Tags,
   Undo2,
 } from "lucide-react";
@@ -42,6 +43,7 @@ const ICONS: Record<About, LucideIcon> = {
   LOAN: HandCoins,
   ACCOUNT: CreditCard,
   PAYMENT: ReceiptIndianRupee,
+  RECURRING: Repeat,
   CATEGORY: Tags,
   STATEMENT: FileText,
   UNDO: Undo2,

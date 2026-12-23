@@ -73,7 +73,7 @@ def _to_undo(db: Session, user_id: int, ids: Sequence[int]) -> tuple[list[int], 
     if any(item.undone_by_id for item in chosen):
         raise Conflict("Some of this is undone already. Reload the page.")
     if any(item.kind != USER for item in chosen):
-        raise Conflict("Only what you did yourself can be chosen. Undo the SIP to take its purchases back.")
+        raise Conflict("Only what you did yourself can be chosen. Undo the SIP or recurring payment behind it.")
     mine = [item.id for item in chosen]
     return mine, sorted(activity_undo.builds_on(db, user_id, mine), reverse=True)
 

@@ -78,7 +78,7 @@ class AccountEntries(HasPublicId, Base):
     __tablename__ = "account_entries"
     __table_args__ = (
         CheckConstraint("kind IN ('EXPENSE', 'INCOME', 'TRANSFER', 'CORRECTION')", name="ck_account_entries_kind"),
-        CheckConstraint("source IN ('TYPED', 'VOICE', 'STATEMENT')", name="ck_account_entries_source"),
+        CheckConstraint("source IN ('TYPED', 'VOICE', 'STATEMENT', 'RECURRING')", name="ck_account_entries_source"),
         CheckConstraint("amount > 0 OR (kind = 'CORRECTION' AND amount <> 0)", name="ck_account_entries_amount"),
         CheckConstraint(
             "(kind = 'TRANSFER') = (to_account_id IS NOT NULL) AND to_account_id <> account_id",
@@ -87,6 +87,7 @@ class AccountEntries(HasPublicId, Base):
         Index("ix_account_entries_user_date", "user_id", "entry_date"),
         Index("ix_account_entries_account_id", "account_id"),
         Index("ix_account_entries_to_account_id", "to_account_id"),
+        Index("ix_account_entries_recurring_id", "recurring_id"),
         Index("ix_account_entries_payee", "user_id", "payee_key"),
     )
 
@@ -102,6 +103,7 @@ class AccountEntries(HasPublicId, Base):
     category_id = Column(Integer, ForeignKey("categories.id"))
     note = Column(String)
     source = Column(String, nullable=False, server_default="TYPED", default="TYPED")
+    recurring_id = Column(Integer, ForeignKey("recurring_payments.id", ondelete="SET NULL"))  # what made it
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

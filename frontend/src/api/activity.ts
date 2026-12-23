@@ -1,6 +1,18 @@
 import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 
-export type About = "FUND" | "STOCK" | "SIP" | "ASSET" | "LOAN" | "ACCOUNT" | "PAYMENT" | "CATEGORY" | "STATEMENT" | "UNDO" | "OTHER";
+export type About =
+  | "FUND"
+  | "STOCK"
+  | "SIP"
+  | "ASSET"
+  | "LOAN"
+  | "ACCOUNT"
+  | "PAYMENT"
+  | "RECURRING"
+  | "CATEGORY"
+  | "STATEMENT"
+  | "UNDO"
+  | "OTHER";
 export type Area = "INVESTMENTS" | "MONEY";
 
 export type Activity = {

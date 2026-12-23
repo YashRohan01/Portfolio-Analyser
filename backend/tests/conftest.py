@@ -98,6 +98,7 @@ USES_TODAY = [
     "app.services.stock_service",
     "app.services.planned_service",
     "app.services.portfolio_service",
+    "app.services.recurring_service",
     "app.services.sip_assets",
     "app.services.sip_service",
     "app.services.daily_service",

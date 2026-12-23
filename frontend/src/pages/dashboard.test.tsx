@@ -30,7 +30,7 @@ const entry = (id: Id, values: object) => ({
   ...values,
 });
 const PLANS = Array.from({ length: 7 }, (_, index) => ({
-  kind: index ? "SIP" : "EMI",
+  kind: index > 1 ? "SIP" : index ? "PAYMENT" : "EMI",
   name: `Plan ${index}`,
   on: "2099-01-01",
   amount: "500",
