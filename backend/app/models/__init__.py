@@ -7,6 +7,7 @@ from app.models.holdings import Holdings
 from app.models.investments import InvestmentEntries, Investments, WorldPrices
 from app.models.loans import LoanBalances, Loans
 from app.models.mutual_funds import Mutual_Funds
+from app.models.recurring import RecurringPayments
 from app.models.refresh_tokens import RefreshTokens
 from app.models.sips import SIPS, SipInstallments
 from app.models.statements import StatementImports, StatementLines
@@ -33,6 +34,7 @@ __all__ = [
     "Loans",
     "Mutual_Funds",
     "PayeeRules",
+    "RecurringPayments",
     "RefreshTokens",
     "SipInstallments",
     "StatementImports",

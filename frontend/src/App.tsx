@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   PiggyBank,
   ReceiptIndianRupee,
+  Repeat,
   Settings,
   Tags,
   Users,
@@ -29,6 +30,7 @@ import { AssetsPage } from "./pages/AssetsPage";
 import { InvitePage } from "./pages/InvitePage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
+import { RecurringPage } from "./pages/RecurringPage";
 import { RulesPage } from "./pages/RulesPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SipPage } from "./pages/SipPage";
@@ -48,6 +50,7 @@ const NAV: NavItem[] = [
   { to: "/wealth", label: "Wealth", icon: Wallet, group: "Overview" },
   { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
   { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money", bar: 2 },
+  { to: "/recurring", label: "Recurring payments", icon: Repeat, group: "Money" },
   { to: "/statements", label: "Statements", icon: FileText, group: "Money" },
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
   { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments", bar: 3, short: "Portfolio" },
@@ -93,6 +96,7 @@ export function App() {
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/accounts/:id" element={<MoneyAccountPage />} />
         <Route path="/spending" element={<SpendingPage />} />
+        <Route path="/recurring" element={<RecurringPage />} />
         <Route path="/statements" element={<StatementsPage />} />
         <Route path="/statements/:id" element={<StatementPage />} />
         <Route path="/rules" element={<RulesPage />} />

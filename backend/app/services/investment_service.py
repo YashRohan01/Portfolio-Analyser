@@ -14,7 +14,7 @@ from app.calculations.ledger import NotEnoughUnits
 from app.calculations.returns import xirr
 from app.calculations.schedule import occurrence
 from app.core.errors import Conflict, InvalidRequest, NotFound
-from app.models import InvestmentEntries, Investments
+from app.models import InvestmentEntries, Investments, RecurringPayments
 from app.schemas.investments import (
     ClosingIn,
     EntryIn,
@@ -32,12 +32,14 @@ from app.schemas.investments import (
 )
 from app.schemas.pages import PageRequest, cut
 from app.schemas.portfolio import UpcomingOut
+from app.schemas.recurring import LinkOut
 from app.services import account_service, world_price_service
-from app.services.contracts import AccountMovement, DuePayment, Position, Snapshot
+from app.services.contracts import AccountMovement, CashFlow, DuePayment, Position, Snapshot
 from app.services.investment_types import (
     ACCOUNT,
     ENTRY_KINDS,
     KVP_MONTHS,
+    RECURRING,
     TYPES,
     UNITS,
     VALUE,
@@ -447,8 +449,60 @@ def _fill_entry(db: Session, entry: InvestmentEntries, investment: Investments, 
     if details.label and details.label not in kind.labels:
         raise InvalidRequest("Unknown kind of contribution")
     account_service.check_link(db, investment.user_id, details.account_id, entry.account_id)
+    if details.monthly and not entry.monthly and _has_recurring(db, investment.id):
+        raise Conflict(f"A recurring payment already goes into {investment.name}. Change that one instead.")
     for name, value in details.model_dump().items():
         setattr(entry, name, value)
+
+
+def _has_recurring(db: Session, investment_id: int) -> bool:
+    return db.scalar(select(RecurringPayments.id).where(RecurringPayments.investment_id == investment_id)) is not None
+
+
+def _pays_itself(entry: InvestmentEntries, investment: Investments) -> bool:
+    """A deposit of the user's own money that repeats every month and hasn't ended."""
+    return (
+        entry.kind == "DEPOSIT"
+        and entry.monthly
+        and (entry.until is None or entry.until > today())
+        and not _is_from_outside(entry, TYPES[investment.type])
+    )
+
+
+def _takes_deposits(investment: Investments) -> bool:
+    kind = TYPES[investment.type]
+    return "DEPOSIT" in ENTRY_KINDS[kind.method] and not kind.retired
+
+
+def check_takes_recurring(db: Session, user_id: int, investment_id: int) -> None:
+    """Refuse an investment that can't get deposits, or that already gets the same one every month by itself."""
+    investment = _get(db, user_id, investment_id)
+    if not _takes_deposits(investment):
+        raise InvalidRequest(f"{investment.name} doesn't take regular deposits")
+    if investment.closed_on:
+        raise Conflict(f"{investment.name} is closed")
+    if any(_pays_itself(entry, investment) for entry in _entries(db, investment_id)):
+        raise Conflict(f"{investment.name} already has a deposit that repeats every month. End that one first.")
+
+
+def deposit(
+    db: Session, user_id: int, investment_id: int, on: date, amount: Decimal, account_id: int, recurring_id: int
+) -> None:
+    """A recurring payment goes into the investment. The caller has locked the user, and commits."""
+    investment = _get(db, user_id, investment_id)
+    labels = TYPES[investment.type].labels
+    db.add(
+        InvestmentEntries(
+            investment_id=investment.id,
+            kind="DEPOSIT",
+            entry_date=on,
+            amount=amount,
+            label=labels[0] if labels else None,
+            account_id=account_id,
+            recurring_id=recurring_id,
+        )
+    )
+    _check(db, investment)
 
 
 def add_entry(db: Session, user_id: int, investment_id: int, details: EntryIn) -> None:
@@ -630,6 +684,12 @@ def _is_from_outside(entry: InvestmentEntries, kind: InvestmentType) -> bool:
     return entry.label == BALANCE_SO_FAR or entry.label in kind.labels[1:]
 
 
+def _repeats(flow: CashFlow, entry: InvestmentEntries | None, kind: InvestmentType) -> bool:
+    if flow.amount <= 0 or flow.is_closing:
+        return False
+    return kind.method == RECURRING if entry is None else entry.monthly or entry.recurring_id is not None
+
+
 def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """What was paid in from the user's accounts, and the interest, sales and maturities that came back."""
     result = []
@@ -646,18 +706,72 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
             label = f"{'Into' if flow.amount > 0 else 'From'} {investment.name}"
             ref = investment.public_id
             result.append(
-                AccountMovement(account_id, flow.on, -flow.amount, label, ASSET_TYPE, ref, flow.entry_id or 0)
+                AccountMovement(
+                    account_id,
+                    flow.on,
+                    -flow.amount,
+                    label,
+                    ASSET_TYPE,
+                    ref,
+                    flow.entry_id or 0,
+                    is_recurring=_repeats(flow, entry, kind),
+                )
             )
     return result
 
 
+def _next_monthly(entry: InvestmentEntries) -> date | None:
+    """After today, because today's is counted already."""
+    index = 0
+    while (day := occurrence(entry.entry_date, 1, "MONTH", index)) <= today():
+        index += 1
+    return None if entry.until and day > entry.until else day
+
+
 def instalments_until(db: Session, user_id: int, until: date) -> list[DuePayment]:
-    """Instalments of recurring deposits from today on."""
-    return [
-        DuePayment(item.public_id, item.name, valued.next_instalment, item.amount, item.account_id)
-        for item, valued, _ in _all(db, user_id)
-        if valued.next_instalment and today() <= valued.next_instalment <= until
-    ]
+    """The next instalment of each recurring deposit, and of each deposit that repeats every month."""
+    result = []
+    for item, valued, entries in _all(db, user_id):
+        if valued.next_instalment:
+            due = DuePayment(item.public_id, item.name, valued.next_instalment, item.amount, item.account_id)
+            result.append(due)
+        for entry in entries:
+            account_id = entry.account_id or item.account_id
+            # Without an account it is taken from a salary, and never was the user's to plan
+            if item.closed_on is None and account_id and _pays_itself(entry, item) and (day := _next_monthly(entry)):
+                result.append(DuePayment(item.public_id, item.name, day, entry.amount, account_id))
+    return [due for due in result if today() <= due.on <= until]
+
+
+def recurring_links(db: Session, user_id: int) -> list[LinkOut]:
+    """Recurring deposits, whose account can be chosen, and what a recurring payment can go into."""
+    result = []
+    for item, valued, entries in _all(db, user_id):
+        kind = TYPES[item.type]
+        if valued.next_instalment:
+            result.append(
+                LinkOut(
+                    kind="INSTALMENT",
+                    ref=item.public_id,
+                    name=item.name,
+                    detail=kind.name,
+                    amount=item.amount,
+                    frequency="Every month",
+                    next_date=valued.next_instalment,
+                    account_id=item.account_id,
+                )
+            )
+        elif _takes_deposits(item) and not item.closed_on and not any(_pays_itself(entry, item) for entry in entries):
+            result.append(
+                LinkOut(
+                    kind="INVESTMENT",
+                    ref=item.public_id,
+                    name=item.name,
+                    detail=kind.name,
+                    account_id=item.account_id,
+                )
+            )
+    return result
 
 
 def savings_to_move(db: Session, user_id: int) -> list[Investments]:

@@ -4,6 +4,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useAccounts } from "../lib/accounts";
 import { AccountForm } from "./AccountForm";
 import { AddMoney } from "./AddMoney";
+import { AddRecurring } from "./AddRecurring";
 import { AddSip } from "./AddSip";
 import { AddTransaction } from "./AddTransaction";
 import type { NavItem } from "./Layout";
@@ -64,6 +65,7 @@ function AddSheet({ onClose }: { onClose: () => void }) {
         <ErrorNote error={accounts.error} />
         {accounts.isPending && <Loading what="your accounts" />}
         {hasAccount && <AddMoney onDone={onClose} />}
+        {hasAccount && <AddRecurring look="plain" onDone={onClose} />}
         {accounts.data && !hasAccount && (
           <>
             <p className="hint">Expenses and income need an account first: a bank account, card, wallet or cash.</p>

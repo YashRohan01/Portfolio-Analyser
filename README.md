@@ -42,6 +42,10 @@ key everything can still be typed. Browsers allow the microphone on `localhost` 
 the other company gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
 again, so nobody waits for it each time. `voice_models.py` holds these numbers.
 
+**Recurring payments:** rent, subscriptions and other bills are taken from an account on their days, on their own or into a PPF account,
+another investment or a loan. The daily job records each one once. SIPs and recurring deposits are listed with them but take their
+own money, so choosing one there only sets the account that pays it.
+
 **Families:** under Family portfolio somebody starts a family and invites others by their full username or email. They get an email
 with a link and join only when they accept, logged in with the account that was invited. From then on everybody in the family sees each
 other's holdings, added up. Accounts, spending, statements and loans are never shared. A person is in one family at a time, a family has
@@ -109,6 +113,7 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
 | `backend/app/services/balance_service.py` | Balances: every payment in or out of an account, whichever service it comes from. |
+| `backend/app/services/recurring_service.py` | Payments that repeat: recording those that are due, and the list with SIPs, deposits and EMIs. |
 | `backend/app/services/wealth_service.py` | The only file that adds up accounts, investments and loans. |
 | `backend/app/services/voice_models.py` | Which company's model answers: the tries, the waits and the fallback. |
 | `backend/app/services/voice_workflow.py` | The fixed steps from a recording to a filled-in form, in LangGraph. |

@@ -25,7 +25,7 @@ _WORDS = """
     contact dashboard delete docs edit entries export families family favicon funds google health help home
     import index insights investments invitations invite invites kosh kosha link-google loans login logos logout mail
     me members mf mutual-funds new node_modules notifications null official openapi password payments planned
-    portfolio portfolios privacy profile public register reports robots root rules search security session
+    portfolio portfolios privacy profile public recurring register reports robots root rules search security session
     settings sign-in sign-out sign-up signin signout signup sips spending src statements static stocks support
     system team terms transactions undefined user username users v1 v2 v3 v4 voice wealth webhooks www
 """

@@ -132,6 +132,7 @@ def statement(db: Session, user_id: int, account_id: int, limit: int, offset: in
                 source=item.source,
                 ref=item.ref,
                 entry=entries.get(item.entry_id),
+                is_recurring=item.is_recurring,
             )
             for item, after in shown
         ],

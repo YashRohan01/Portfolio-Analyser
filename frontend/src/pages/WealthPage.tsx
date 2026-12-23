@@ -135,6 +135,7 @@ function Total({ wealth }: { wealth: Wealth }) {
 
 const DO: Record<Attention["kind"], { label: string; to: (ref: string | null) => string | null }> = {
   CATEGORY: { label: "Sort them", to: () => "/spending" },
+  PAYMENT: { label: "Open payments", to: () => "/recurring" },
   SIP: { label: "Open SIP", to: (ref) => `/sips/${ref}` },
   NO_ACCOUNT: { label: "Choose account", to: (ref) => `/sips/${ref}` },
   INSTALMENT: { label: "Open deposit", to: (ref) => `/assets/${ref}` },

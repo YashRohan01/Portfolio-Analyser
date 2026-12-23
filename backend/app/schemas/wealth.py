@@ -30,7 +30,9 @@ class MonthOut(BaseModel):
 class AttentionOut(BaseModel):
     """Something to do or to know soon, in words."""
 
-    kind: Literal["CATEGORY", "SIP", "INSTALMENT", "EMI", "CARD_BILL", "LOW_BALANCE", "NO_ACCOUNT", "SAVINGS"]
+    kind: Literal[
+        "CATEGORY", "PAYMENT", "SIP", "INSTALMENT", "EMI", "CARD_BILL", "LOW_BALANCE", "NO_ACCOUNT", "SAVINGS"
+    ]
     text: str
     is_urgent: bool
     ref: Ref | None = None

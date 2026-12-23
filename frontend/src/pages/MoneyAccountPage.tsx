@@ -10,6 +10,7 @@ import { AddMoney } from "../components/AddMoney";
 import { fullName } from "../components/CategoryChoices";
 import { DownloadStatement } from "../components/DownloadStatement";
 import { ImportStatement } from "../components/ImportStatement";
+import { RecurringMark } from "../components/RecurringMark";
 import { DueDate } from "../components/DueDate";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
@@ -296,6 +297,7 @@ function Statement({ account }: { account: Account }) {
                   cell: (line) => (
                     <>
                       {holdingLink(line.source, line.ref) ? <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link> : line.label}
+                      {line.is_recurring && <RecurringMark />}
                       {(line.entry?.category_name || line.entry?.note) && (
                         <span className="sub">
                           {[

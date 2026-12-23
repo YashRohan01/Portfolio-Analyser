@@ -20,7 +20,14 @@ from app.calculations.narrations import (
 )
 from app.calculations.payees import plain
 from app.models import Accounts, StatementImports, StatementLines
-from app.services import account_service, balance_service, category_service, entry_service, sip_service
+from app.services import (
+    account_service,
+    balance_service,
+    category_service,
+    entry_service,
+    recurring_service,
+    sip_service,
+)
 from app.services.account_service import CARD
 from app.services.contracts import AccountMovement
 from app.services.merchant_list import ALL
@@ -108,7 +115,7 @@ def _imported(db: Session, account_id: int) -> set[int]:
 def _is_same(line: StatementLines, item: AccountMovement, imported: set[int]) -> bool:
     """The amount is the same already. This looks at the dates, and at the names when the dates differ."""
     apart = abs(item.on - line.line_date)
-    if item.source == entry_service.SOURCE:
+    if item.source == entry_service.SOURCE and not item.is_recurring:
         if item.entry_id in imported:
             return not apart
         if item.label.startswith("Transfer "):
@@ -127,10 +134,11 @@ def mark_known(db: Session, user_id: int, account: Accounts, lines: Sequence[Sta
     for item in balance_service.movements(db, user_id):
         if item.account_id == account.id and item.label != entry_service.CORRECTED:
             known[item.amount].append(item)
-    for due in sip_service.due_until(db, user_id, last + OTHER_NEAR, first - OTHER_NEAR):
-        if due.account_id == account.id:
-            label = f"SIP in {due.name}, which is added by itself"
-            known[-due.amount].append(AccountMovement(account.id, due.on, -due.amount, label, "SIP", due.ref))
+    for what, waiting in (("SIP in ", sip_service), ("", recurring_service)):
+        for due in waiting.due_until(db, user_id, last + OTHER_NEAR, first - OTHER_NEAR):
+            if due.account_id == account.id:
+                label = f"{what}{due.name}, which is added by itself"
+                known[-due.amount].append(AccountMovement(account.id, due.on, -due.amount, label, "SIP", due.ref))
 
     imported = _imported(db, account.id)
     pairs = sorted(

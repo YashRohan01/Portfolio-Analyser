@@ -155,6 +155,7 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
                 source=holding_service.ASSET_TYPE,
                 ref=str(txn.scheme_code),
                 order=txn.id,
+                is_recurring=txn.sip_id is not None,
             )
         )
     return result

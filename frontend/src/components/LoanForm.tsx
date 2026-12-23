@@ -136,7 +136,9 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
               )}
             </Field>
           </div>
-          {account.field("EMI is paid from", { hint: "You are told when it has too little. The EMI itself isn't taken out" })}
+          {account.field("EMI is paid from", {
+            hint: "You are told when it has too little. To have the EMI taken out by itself, add a recurring payment for this loan",
+          })}
         </>
       ),
     },

@@ -1,4 +1,4 @@
-"""The daily job: newest NAVs and share prices first, then the SIP purchases that were waiting for a price."""
+"""The daily job: recurring payments, the newest NAVs and share prices, then the SIP purchases waiting for them."""
 
 import logging
 from collections.abc import Callable
@@ -14,6 +14,7 @@ from app.services import (
     fund_portfolio_service,
     fund_service,
     nav_service,
+    recurring_service,
     sip_service,
     stock_price_service,
     world_price_service,
@@ -53,6 +54,7 @@ def _optional(db: Session, what: str, step: Callable[[Session], int]) -> int:
 
 def run() -> None:
     with SessionLocal() as db:
+        paid = recurring_service.run_all(db)  # first, because it needs nothing from outside
         updated = refresh_navs(db)
         stocks = stock_price_service.refresh_traded(db)
         world_price_service.refresh_used(db)
@@ -60,7 +62,9 @@ def run() -> None:
         _optional(db, "plan names", fund_service.name_plans)
         portfolios = _optional(db, "fund holdings", fund_portfolio_service.refresh)
     log.info(
-        "Daily job: %s NAVs and %s stocks updated, %s SIP purchases posted, holdings of %s funds stored",
+        "Daily job: %s recurring payments made, %s NAVs and %s stocks updated, %s SIP purchases posted, "
+        "holdings of %s funds stored",
+        paid,
         updated,
         stocks,
         posted,

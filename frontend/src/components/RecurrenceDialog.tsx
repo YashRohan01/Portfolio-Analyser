@@ -5,16 +5,23 @@ import { Form } from "./Form";
 import { Choose } from "./Choose";
 import { Dialog, Field } from "./ui";
 
-type Props = { value: Recurrence; start: string; onDone: (value: Recurrence) => void; onClose: () => void };
+type Props = {
+  value: Recurrence;
+  start: string;
+  /** What repeats. */
+  of?: "purchase" | "payment";
+  onDone: (value: Recurrence) => void;
+  onClose: () => void;
+};
 
-/** How often a SIP repeats and when it ends. Nothing changes until OK. */
-const ENDS = [
+const endings = (of: string): { value: Recurrence["end"]; label: string }[] => [
   { value: "never", label: "Never, until you stop it" },
   { value: "date", label: "On a date" },
-  { value: "count", label: "After a number of purchases" },
-] as const;
+  { value: "count", label: `After a number of ${of}s` },
+];
 
-export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
+/** How often something repeats and when it ends. Nothing changes until OK. */
+export function RecurrenceDialog({ value, start, of = "purchase", onDone, onClose }: Props) {
   const [draft, setDraft] = useState({ ...value, repeatOn: repeatOnFor(value, start) });
   const [count, setCount] = useState(String(value.count));
   const [times, setTimes] = useState(String(value.times));
@@ -59,7 +66,7 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
           </Field>
         </div>
         {draft.unit === "WEEK" && (
-          <Field label="Day of the week" hint="On a market holiday it buys on the next working day">
+          <Field label="Day of the week" hint={of === "purchase" ? "On a market holiday it buys on the next working day" : undefined}>
             {(field) => (
               <Choose {...field} value={String(weekday)} choices={WEEKDAYS} onChange={(value) => change({ weekday: Number(value) })} />
             )}
@@ -79,12 +86,12 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
                 {choice.label}
               </label>
             ))}
-            {!start && <p className="hint">Pick the first purchase date to repeat on a weekday.</p>}
+            {!start && <p className="hint">Pick the first {of} date to repeat on a weekday.</p>}
           </fieldset>
         )}
         <div className="field-row">
           <Field label="Ends">
-            {(field) => <Choose {...field} value={draft.end} choices={ENDS} onChange={(end) => change({ end })} />}
+            {(field) => <Choose {...field} value={draft.end} choices={endings(of)} onChange={(end) => change({ end })} />}
           </Field>
           {draft.end === "date" && (
             <Field label="End date">
@@ -101,7 +108,7 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
             </Field>
           )}
           {draft.end === "count" && (
-            <Field label="Number of purchases">
+            <Field label={`Number of ${of}s`}>
               {(field) => (
                 <input
                   {...field}
