@@ -130,6 +130,7 @@ def nav_folder(monkeypatch, tmp_path):
     monkeypatch.setattr("app.core.config.settings.NAV_HISTORY_DIR", tmp_path)
     nav_service.forget_fetches()
     fund_portfolio_service.forget_catalogue()
+    fund_portfolio_service.forget_isins()
     fund_facts_service.forget()
     stock_detail_service.forget()
     monkeypatch.setattr(fund_portfolio_service, "PAUSE_SECONDS", 0)

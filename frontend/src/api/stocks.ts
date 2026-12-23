@@ -2,7 +2,7 @@ import { type Id, type Paged, type PageFilter, request, toQuery } from "./client
 import type { MarketDetail, PriceHistory, PricePoint, WhatIf, WhatIfInput } from "./market";
 import type { OpenLot, Sale } from "./portfolio";
 
-export type Stock = { symbol: string; name: string; exchange: string; kind: "STOCK" | "ETF"; sector: string | null };
+export type Stock = { symbol: string; name: string; exchange: string; kind: "STOCK" | "ETF"; sector: string | null; isin?: string | null };
 
 /** The price when the market opens, when it closes, or at a time in between. */
 export type PriceAt = "OPEN" | "CLOSE" | "CUSTOM";

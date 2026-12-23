@@ -593,6 +593,7 @@ def due_until(db: Session, user_id: int, until: date, since: date | None = None)
                 _expected(sip, item, latest.get(sip.id)),
                 sip.account_id,
                 _is_estimate(sip, item),
+                fund.fund_house if fund else stock.name,
             )
         )
     return result

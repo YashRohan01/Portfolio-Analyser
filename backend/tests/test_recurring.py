@@ -432,3 +432,23 @@ def test_an_undo_never_makes_two_plans_pay_one_loan(api, add_account, add):
     done = undo(api, "Deleted the recurring payment Netflix")
     assert done["status"] == 409 and "same loan" in done["detail"]
     assert [item["name"] for item in found(api)] == ["Car EMI"]
+
+
+def test_planned_payments_say_whose_logo_they_get(api, add_account, add, add_sip):  # noqa: F811
+    account = add_account(bank="HDFC Bank")
+    card = add_account("Zen", "900", type="CREDIT_CARD", bank="Kotak Mahindra Bank", statement_day=5, due_day=25)
+    category = next(item for item in api.get("/categories").json() if item["name"] == "Rent")
+    add(account, name="Flat", category_id=category["id"])
+    add_sip(account)
+    add_investment(api, account, "BANK_RD", RD)
+    add_loan(api, emi="8000", emi_day=3, account_id=account["id"])
+    items = {item["kind"]: item for item in api.get("/accounts/planned").json()["items"]}
+    assert {kind: item["issuer"] for kind, item in items.items()} == {
+        "PAYMENT": None,
+        "SIP": "Test Mutual Fund",
+        "INSTALMENT": "SBI",
+        "EMI": "SBI",
+        "CARD_BILL": "Kotak Mahindra Bank",
+    }
+    assert items["PAYMENT"]["category_id"] == category["id"]
+    assert items["CARD_BILL"]["ref"] == card["id"]

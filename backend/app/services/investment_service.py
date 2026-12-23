@@ -766,13 +766,23 @@ def instalments_until(db: Session, user_id: int, until: date) -> list[DuePayment
     result = []
     for item, valued, entries in all_of(db, user_id):
         if valued.next_instalment:
-            due = DuePayment(item.public_id, item.name, valued.next_instalment, item.amount, item.account_id)
-            result.append(due)
+            result.append(
+                DuePayment(
+                    item.public_id,
+                    item.name,
+                    valued.next_instalment,
+                    item.amount,
+                    item.account_id,
+                    issuer=item.institution,
+                )
+            )
         for entry in entries:
             account_id = entry.account_id or item.account_id
             # Without an account it is taken from a salary, and never was the user's to plan
             if item.closed_on is None and account_id and _pays_itself(entry, item) and (day := _next_monthly(entry)):
-                result.append(DuePayment(item.public_id, item.name, day, entry.amount, account_id))
+                result.append(
+                    DuePayment(item.public_id, item.name, day, entry.amount, account_id, issuer=item.institution)
+                )
     return [due for due in result if today() <= due.on <= until]
 
 

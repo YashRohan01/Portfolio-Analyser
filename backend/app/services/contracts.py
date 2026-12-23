@@ -96,3 +96,5 @@ class DuePayment:
     amount: Decimal
     account_id: int | None
     is_estimate: bool = False  # the amount depends on a price that isn't known yet
+    issuer: str | None = None  # whose logo it gets: the fund house, company or bank
+    category_id: int | None = None

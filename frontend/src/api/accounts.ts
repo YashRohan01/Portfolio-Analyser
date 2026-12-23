@@ -69,6 +69,10 @@ export type Planned = {
   ref: string;
   account_id: Id | null;
   account_name: string | null;
+  /** The fund house, company or bank, for its logo. */
+  issuer: string | null;
+  isin: string | null;
+  category_id: Id | null;
 };
 
 const at = (id: Id) => `/accounts/${id}`;

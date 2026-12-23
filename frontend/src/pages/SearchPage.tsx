@@ -6,6 +6,7 @@ import { type Fund, fundsApi } from "../api/funds";
 import { portfolioApi } from "../api/portfolio";
 import { stocksApi } from "../api/stocks";
 import { Page } from "../components/Layout";
+import { WithLogo } from "../components/Logo";
 import { usePages } from "../components/Pager";
 import { Handoff } from "../components/Skeleton";
 import { Table } from "../components/Table";
@@ -101,7 +102,7 @@ function Results({ query }: { query: string }) {
         icon={Wallet}
         title="You hold"
         outline={foundOutline("mine", query, 0, false)}
-        items={mine.data?.items.map(foundHolding)}
+        items={mine.data?.items.map((item) => foundHolding(item, stocks.data))}
         error={mine.error}
         pager={mine.pager}
       />
@@ -162,10 +163,10 @@ function Group({ icon, title, outline, items, count, error, pager }: GroupProps)
                 {
                   label: "Name",
                   cell: (item) => (
-                    <>
+                    <WithLogo {...item.logo}>
                       <Link to={item.to}>{item.title}</Link>
                       <span className="sub">{item.sub}</span>
-                    </>
+                    </WithLogo>
                   ),
                   bare: true,
                 },

@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 SHARES = ("Equity", "Foreign Equity")
 PAUSE_SECONDS = 0.3  # between two files, to go easy on a free service
 GIVE_UP_AFTER = 3  # failures in a row
+KEEP_ISINS_SECONDS = 6 * 3600  # new companies are rare
 
 _catalogue: tuple[str, list[ListedScheme]] | None = None
 
@@ -232,6 +233,34 @@ def companies_named(db: Session, names: list[str]) -> dict[str, FundHoldings]:
     )
     found = dict(rows.tuples().all())
     return {name: found[_plain(name)] for name in names if _plain(name) in found}
+
+
+_isins: tuple[float, dict[str, str]] | None = None  # when it was read, and the ISINs by plain name
+
+
+def isins_of(db: Session, names: list[str]) -> dict[str, str]:
+    """The ISIN of each of these companies that a stored fund holds. The whole list is kept in memory, because
+    the search asks for it at every word and comparing names in the database reads every holding."""
+    global _isins
+    if not names:
+        return {}
+    if _isins is None or time.monotonic() - _isins[0] > KEEP_ISINS_SECONDS:
+        rows = db.execute(
+            select(FundHoldings.name, FundHoldings.isin)
+            .where(FundHoldings.isin.is_not(None), FundHoldings.asset.in_(SHARES))
+            .group_by(FundHoldings.name, FundHoldings.isin)
+            .order_by(func.count(), FundHoldings.isin)  # the one that most funds write wins
+        )
+        known = {_plain(name): isin for name, isin in rows}
+        if not known:
+            return {}  # nothing is stored yet, so ask again next time
+        _isins = (time.monotonic(), known)
+    return {name: _isins[1][_plain(name)] for name in names if _plain(name) in _isins[1]}
+
+
+def forget_isins() -> None:
+    global _isins
+    _isins = None
 
 
 @dataclass(frozen=True)

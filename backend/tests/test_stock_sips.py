@@ -9,7 +9,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import func, select
 
-from app.models import SIPS, SipInstallments, StockPrices, Stocks, StockTransactions
+from app.models import SIPS, FundHoldings, FundPortfolios, SipInstallments, StockPrices, Stocks, StockTransactions
 from app.services import daily_service, sip_service, stock_price_service
 from tests.helpers import TODAY, D, rows
 from tests.test_stocks import ACME, chart, chart_url, trade, weekdays, yahoo  # noqa: F401
@@ -293,3 +293,23 @@ def test_a_new_price_keeps_the_quantity_and_a_typed_amount_replaces_it(api):
     change(api, sip, item, amount="400")
     item = past(api, sip)["2023-11-10"]
     assert (item["units"], item["amount"]) == ("8.000000", "400.00")
+
+
+def test_search_and_planned_payments_know_the_isin_of_a_company(api, db, add_account):
+    def known():
+        [acme, *others] = api.get("/stocks/search", params={"q": "acme"}).json()
+        planned = api.get("/accounts/planned").json()["items"][0]
+        assert planned["issuer"] == planned["name"] == acme["name"]
+        assert {item["isin"] for item in others if item["kind"] == "ETF"} == {None}
+        return acme["isin"], planned["isin"]
+
+    create(api, account_id=add_account()["id"])
+    assert known() == (None, None)
+    portfolio = FundPortfolios(source_id="a", name="Alpha", month="2023-12", mark="1", assets={}, market_cap={})
+    db.add(portfolio)
+    db.flush()
+    name = api.get("/stocks/search", params={"q": "acme"}).json()[0]["name"].upper().replace("LIMITED", "Ltd.")
+    for position, (asset, isin) in enumerate([("Debt", "BOND"), ("Equity", "INE1"), ("Equity", None)]):
+        db.add(FundHoldings(portfolio_id=portfolio.id, position=position, name=name, isin=isin, asset=asset, weight=1))
+    db.commit()
+    assert known() == ("INE1", "INE1")

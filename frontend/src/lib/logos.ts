@@ -56,6 +56,7 @@ const BANK_MARKS: [RegExp, string][] = [
   [/\bhsbc\b/i, "hsbc"],
 ];
 
+/** A folder of thesvg, with the picture in it unless that is the default one. */
 const BRAND_MARKS: [RegExp, string][] = [
   [/\b(tata consultancy|tcs)\b/i, "tata-consultancy-services"],
   [/\btata\b/i, "tata"],
@@ -65,10 +66,32 @@ const BRAND_MARKS: [RegExp, string][] = [
   [/\binfosys\b/i, "infosys"],
   [/\bwipro\b/i, "wipro"],
   [/\bhcl tech/i, "hcl"],
-  [/\bbharti airtel\b/i, "airtel"],
+  [/\bairtel\b/i, "airtel"],
   [/\bmaruti suzuki\b/i, "maruti-suzuki"],
   [/\bbajaj auto\b/i, "bajaj-auto"],
   [/\bzerodha\b/i, "zerodha"],
+  [/\bjio\b(?! ?(blackrock|financial))/i, "jio"],
+  [/\bvodafone\b/i, "vodafone"],
+  // What people pay for every month
+  [/\bnetflix\b/i, "netflix"],
+  [/\bspotify\b/i, "spotify"],
+  [/\byoutube\b/i, "youtube"],
+  [/\b(amazon )?prime( video)?$/i, "amazon-prime"],
+  [/\baudible\b/i, "audible"],
+  [/\bamazon\b/i, "amazon/icon"],
+  [/\bicloud\b/i, "icloud"],
+  [/\bapple\b/i, "apple/dark"],
+  [/\bgoogle one\b/i, "google-one"],
+  [/\bgoogle\b/i, "google"],
+  [/\bmicrosoft\b/i, "microsoft"],
+  [/\b(openai|chatgpt)\b/i, "openai"],
+  [/\bclaude\b/i, "claude"],
+  [/\badobe\b/i, "adobe"],
+  [/\bcanva\b/i, "canva"],
+  [/\blinkedin\b/i, "linkedin"],
+  [/\bplaystation\b/i, "playstation"],
+  [/\bxbox\b/i, "xbox"],
+  [/\bswiggy\b/i, "swiggy"],
 ];
 
 /** Fund houses by the website that AMFI lists for them. */
@@ -106,7 +129,7 @@ const FUND_HOUSES: [RegExp, string][] = [
   [/\babakkus\b/i, "abakkusmf.com"],
   [/\bangel one\b/i, "angelonemf.com"],
   [/\balphagrep\b/i, "alphagrepmf.ai"],
-  [/\bchoice\b/i, "choicemf.com"],
+  [/^choice\b/i, "choicemf.com"],
   [/\bcapitalmind\b/i, "capitalmindmf.com"],
   [/\bold bridge\b/i, "oldbridgemf.com"],
   [/\bcarnelian\b/i, "carnelianmf.com"],
@@ -125,7 +148,7 @@ export function logoAddresses(name: string, isin?: string | null, clientId?: str
   const picture = (what: string) => `${BRANDFETCH}/${what}/w/96/h/96/fallback/404/icon?c=${encodeURIComponent(clientId!)}`;
   return [
     bank && `${BANKS}/${bank}/symbol.svg`,
-    brand && `${BRANDS}/${brand}/default.svg`,
+    brand && `${BRANDS}/${brand.includes("/") ? brand : `${brand}/default`}.svg`,
     clientId && isin && picture(`isin/${isin}`),
     clientId && site && picture(`domain/${site}`),
   ].filter((address): address is string => !!address);

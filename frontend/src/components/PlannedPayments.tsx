@@ -1,15 +1,17 @@
 import type { Id } from "../api/client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { accountsApi } from "../api/accounts";
 import { rupees } from "../lib/format";
-import { PAYMENT_KINDS } from "../lib/recurring";
+import { PAYMENT_KINDS, paymentIcon } from "../lib/recurring";
 import { roughly } from "../lib/sipSize";
 import { AddRecurring } from "./AddRecurring";
 import { AccountName } from "./AccountCards";
+import { useCategories } from "./CategoryFields";
 import { DueDate } from "./DueDate";
+import { Logo } from "./Logo";
 import { plannedOutline } from "../lib/outlines";
 import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { Button, ErrorNote, Title } from "./ui";
@@ -24,6 +26,7 @@ export function PlannedPayments({ accounts }: { accounts: Id[] }) {
     queryFn: () => accountsApi.planned({ account_id: accounts }),
     placeholderData: keepPreviousData,
   });
+  const categories = useCategories();
   const { month, total } = useKnown(planned.data, plannedOutline);
   return (
     <section className="card">
@@ -44,12 +47,10 @@ export function PlannedPayments({ accounts }: { accounts: Id[] }) {
           <>
             <ul className="records">
               {(all ? items : items.slice(0, FEW)).map((item) => {
-                const { icon: Icon, what, color, to } = PAYMENT_KINDS[item.kind];
+                const { what, to } = PAYMENT_KINDS[item.kind];
                 return (
                   <li key={`${item.kind}-${item.ref}`} className="record">
-                    <span className="round-icon" style={{ "--color": color } as CSSProperties}>
-                      <Icon size={18} aria-hidden />
-                    </span>
+                    <Logo name={item.issuer ?? item.name} isin={item.isin} icon={paymentIcon(item, categories.data ?? [])} />
                     <span className="record-what">
                       <Link to={to(item.ref)}>{item.name}</Link>
                       <span className="sub">{what}</span>
