@@ -12,12 +12,12 @@ from fastapi.security import OAuth2PasswordRequestForm
 from app.clients import google_client
 from app.clients.google_client import LoginAttempt
 from app.core.config import settings
-from app.core.errors import AppError, NotAuthenticated, NotFound
+from app.core.errors import AppError, NotAllowed, NotAuthenticated, NotFound
 from app.core.protection import client_ip
 from app.core.security import TokenError, create_access_token, create_token, decode_token
 from app.dependencies import DbSession
-from app.schemas.auth import AuthConfigOut, LinkGoogle, TokenOut
-from app.services import auth_service, session_service
+from app.schemas.auth import AppLogin, AppSession, AppTokenOut, AuthConfigOut, ConfirmEmail, LinkGoogle, TokenOut
+from app.services import auth_service, session_service, user_service
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -44,7 +44,17 @@ def _set_refresh_cookie(response: Response, token: str) -> None:
 
 @router.get("/config", response_model=AuthConfigOut)
 def auth_config():
-    return AuthConfigOut(google_enabled=settings.google_enabled)
+    return AuthConfigOut(
+        google_enabled=settings.google_enabled,
+        sign_up_open=settings.sign_up_open,
+        password_sign_up=settings.password_sign_up,
+    )
+
+
+@router.post("/confirm-email", status_code=204)
+def confirm_email(details: ConfirmEmail, db: DbSession):
+    """The link in the email that a new account gets."""
+    user_service.confirm_email(db, details.token)
 
 
 @router.post("/login", response_model=TokenOut)
@@ -65,6 +75,29 @@ def refresh(response: Response, db: DbSession, refresh_token: Annotated[str | No
 def logout(response: Response, db: DbSession, refresh_token: Annotated[str | None, Cookie()] = None):
     session_service.revoke(db, refresh_token)
     response.delete_cookie(REFRESH_COOKIE)
+
+
+# ---------- The phone app ----------
+# It has no cookie that its widgets could share, so it gets the refresh token itself. Nothing here reads a cookie.
+
+
+@router.post("/app/login", response_model=AppTokenOut)
+def app_login(details: AppLogin, request: Request, db: DbSession):
+    user = auth_service.login_with_password(db, details.email, details.password, client_ip(request))
+    return AppTokenOut(
+        access_token=create_access_token(user.public_id), refresh_token=session_service.issue(db, user.id)
+    )
+
+
+@router.post("/app/refresh", response_model=AppTokenOut)
+def app_refresh(session: AppSession, db: DbSession):
+    user, new_token = session_service.rotate(db, session.refresh_token)
+    return AppTokenOut(access_token=create_access_token(user.public_id), refresh_token=new_token)
+
+
+@router.post("/app/logout", status_code=204)
+def app_logout(session: AppSession, db: DbSession):
+    session_service.revoke(db, session.refresh_token)
 
 
 # ---------- Google ----------
@@ -107,6 +140,8 @@ def google_callback(
             raise NotAuthenticated("The Google login was cancelled")
         profile = google_client.fetch_profile(code, attempt)
         result = auth_service.login_with_google(db, profile)
+    except NotAllowed:
+        response = RedirectResponse(f"{settings.FRONTEND_URL}/login?error=closed", status_code=302)
     except AppError:
         response = RedirectResponse(f"{settings.FRONTEND_URL}/login?error=google", status_code=302)
     else:

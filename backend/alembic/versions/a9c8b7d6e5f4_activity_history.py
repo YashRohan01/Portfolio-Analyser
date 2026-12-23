@@ -8,7 +8,7 @@ Another table joins with one line in its own migration: SELECT track_activity('t
 Only new tables, functions and triggers. No row that is already there changes.
 
 Revision ID: a9c8b7d6e5f4
-Revises: e8b7a6f5d4c2
+Revises: a1c2e3f4b5d6
 Create Date: 2026-12-23 20:30:00
 
 """
@@ -18,7 +18,7 @@ from typing import Sequence, Union
 from alembic import op
 
 revision: str = "a9c8b7d6e5f4"
-down_revision: Union[str, Sequence[str], None] = "e8b7a6f5d4c2"
+down_revision: Union[str, Sequence[str], None] = "a1c2e3f4b5d6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

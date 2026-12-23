@@ -212,6 +212,8 @@ export function Dialog({ title, onClose, children, wide, narrow, steady, form, s
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+    const root = document.documentElement;
+    if (!document.querySelector("dialog[open]")) root.style.setProperty("--scrollbar", `${window.innerWidth - root.clientWidth}px`);
     if (!dialog.open) dialog.showModal?.();
     const release = hostToasts(dialog);
     return () => {
