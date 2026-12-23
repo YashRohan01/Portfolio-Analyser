@@ -91,7 +91,7 @@ def test_a_successful_login_resets_the_failure_count(client, user):
     "token",
     [
         "garbage",
-        create_access_token(1, expires_minutes=-1),
+        create_access_token("someone", expires_minutes=-1),
         create_token("google_link", 5, sub="1"),
         jwt.encode(
             {"sub": "1", "purpose": "access", "iat": 0, "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
@@ -107,12 +107,12 @@ def test_bad_tokens_are_refused(client, user, token):
 
 
 def test_token_of_a_missing_user_is_refused(client):
-    assert client.get("/users/me", headers=bearer(create_access_token(999))).status_code == 401
+    assert client.get("/users/me", headers=bearer(create_access_token("nobody"))).status_code == 401
 
 
 def test_disabled_account_is_refused_with_an_old_token_and_at_login(client, make_user):
     disabled = make_user(is_active=False)
-    assert client.get("/users/me", headers=bearer(create_access_token(disabled.id))).status_code == 403
+    assert client.get("/users/me", headers=bearer(create_access_token(disabled.public_id))).status_code == 403
     assert login(client).status_code == 401
 
 
@@ -190,7 +190,7 @@ def test_change_password_needs_the_current_one_and_ends_sessions(client, api, us
 
 def test_google_account_can_set_its_first_password(client, make_user):
     account = make_user("g@example.com", password_hash=None, google_sub="1")
-    headers = bearer(create_access_token(account.id))
+    headers = bearer(create_access_token(account.public_id))
     assert (
         client.post("/users/me/password", json={"new_password": "first password"}, headers=headers).status_code == 204
     )

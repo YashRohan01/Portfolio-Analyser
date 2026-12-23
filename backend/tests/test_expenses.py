@@ -13,7 +13,7 @@ from app.services.rate_limiter import entry_throttle
 def categories(api):
     """The id of each category by its name, for names that several have the main one or the first."""
     listed = api.get("/categories").json()
-    return {item["name"]: item["id"] for item in sorted(listed, key=lambda item: -item["id"])}
+    return {item["name"]: item["id"] for item in reversed(listed)}
 
 
 def suggest(api, payee, **more) -> dict:
@@ -155,8 +155,9 @@ def test_answers_belong_to_one_user(api, other_api, categories, add_account, add
     add_entry(add_account(), payee="Ramesh", category_id=categories["Home"], remember="ALWAYS")
     assert suggest(other_api, "Ramesh")["reason"] == "UNKNOWN"
     assert other_api.get("/rules").json()["items"] == []
-    assert other_api.put("/rules/1", json={"match": "PAYEE", "text": "x"}).status_code == 404
-    assert other_api.delete("/rules/1").status_code == 404
+    rule = api.get("/rules").json()["items"][0]["id"]
+    assert other_api.put(f"/rules/{rule}", json={"match": "PAYEE", "text": "x"}).status_code == 404
+    assert other_api.delete(f"/rules/{rule}").status_code == 404
     assert other_api.patch(f"/categories/{categories['Home']}", json={"name": "x"}).status_code == 404
     rule = {"match": "PAYEE", "text": "x", "category_id": categories["Home"]}
     assert other_api.post("/rules", json=rule).status_code == 404
@@ -189,8 +190,9 @@ def test_changing_a_rule_can_update_past_transactions(api, categories, add_accou
     word = {"match": "KEYWORD", "text": "Ramesh", "category_id": gifts}
     created = api.post("/rules", json={**word, "apply_to": "UNCATEGORISED"}).json()
     assert (created["used"], created["changed"]) == (2, 1)
-    assert api.put("/rules/1", json={**word, "category_id": health}).json()["changed"] == 0
-    assert api.put("/rules/1", json={**word, "category_id": health, "apply_to": "ALL"}).json()["changed"] == 2
+    rule = f"/rules/{created['id']}"
+    assert api.put(rule, json={**word, "category_id": health}).json()["changed"] == 0
+    assert api.put(rule, json={**word, "category_id": health, "apply_to": "ALL"}).json()["changed"] == 2
     assert api.get("/entries", params={"category_id": health}).json()["total"] == 2
 
 
@@ -206,9 +208,10 @@ def test_rules_are_checked_and_can_be_deleted(api, categories):
     assert api.post("/rules", json={**word, "category_id": None}).status_code == 422
     assert api.post("/rules", json={**word, "text": "?!"}).status_code == 422
     assert api.post("/rules", json={**word, "category_id": categories["Wage and invoices"]}).status_code == 422
-    assert api.post("/rules", json=word).status_code == 201
+    created = api.post("/rules", json=word)
+    assert created.status_code == 201
     assert api.post("/rules", json={**word, "text": "GULAB "}).status_code == 409
-    assert api.delete("/rules/1").status_code == 204
+    assert api.delete(f"/rules/{created.json()['id']}").status_code == 204
     assert suggest(api, "gulab")["reason"] == "UNKNOWN"
 
 
@@ -267,16 +270,16 @@ def test_a_second_transaction_within_five_seconds_is_refused(api, other_api, clo
 
 
 def test_a_refused_transaction_does_not_use_up_the_turn(api, clock, add_account):
-    details = {"kind": "EXPENSE", "account_id": 99, "amount": "5", "entry_date": "2024-01-31"}
+    details = {"kind": "EXPENSE", "account_id": "unknown", "amount": "5", "entry_date": "2024-01-31"}
     assert api.post("/entries", json=details).status_code == 404
     assert api.post("/entries", json={**details, "account_id": add_account()["id"]}).status_code == 201
 
 
 def test_editing_and_deleting_do_not_wait(api, clock, add_account):
     details = {"kind": "EXPENSE", "account_id": add_account()["id"], "amount": "5", "entry_date": "2024-01-31"}
-    api.post("/entries", json=details)
-    assert api.put("/entries/1", json=details).status_code == 200
-    assert api.delete("/entries/1").status_code == 204
+    entry = api.post("/entries", json=details).json()["id"]
+    assert api.put(f"/entries/{entry}", json=details).status_code == 200
+    assert api.delete(f"/entries/{entry}").status_code == 204
 
 
 def test_two_requests_at_the_same_moment_get_one_turn():
@@ -384,10 +387,13 @@ def test_spending_is_split_and_compared_with_the_month_before(api, set_today, ad
         ("Restaurants and food delivery", "400.00", 0.4, "1000.00"),
     ]
     assert [part["amount"] for part in report["by_payee"]] == ["600.00", "400.00"]
-    assert [(part["name"], part["ref"]) for part in report["by_account"]] == [("ICICI", 2), ("HDFC", 1)]
+    assert [(part["name"], part["ref"]) for part in report["by_account"]] == [
+        ("ICICI", icici["id"]),
+        ("HDFC", hdfc["id"]),
+    ]
     assert len(report["points"]) == 31
     assert sum(point["amount"] for point in report["points"]) == 1000
-    assert api.get("/entries/spending", params={"account_id": 1}).json()["total"] == "400.00"
+    assert api.get("/entries/spending", params={"account_id": hdfc["id"]}).json()["total"] == "400.00"
 
 
 def test_small_payees_are_added_up(api, add_account, add_entry):

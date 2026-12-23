@@ -57,6 +57,11 @@ def test_the_list_keeps_its_order_when_something_is_added_later(api, categories,
 # ---------- What was there before ----------
 
 
+def public(db) -> dict[str, str]:
+    """The public id of every category by its key, or by its name when the user made it."""
+    return {item.key or item.name: item.public_id for item in db.scalars(select(Categories))}
+
+
 @pytest.fixture
 def before(user, db):
     """A user from before there were subcategories."""
@@ -86,7 +91,7 @@ def before(user, db):
             values = {"kind": "EXPENSE", "match": "PAYEE", "pattern": plain(text), "label": text}
             db.add(PayeeRules(user_id=user.id, category_id=ids[category], **values))
         db.commit()
-        return ids
+        return public(db)
 
     return build
 
@@ -195,7 +200,7 @@ def old_list(user, db):
         )
         db.add(PayeeRules(match="PAYEE", pattern=plain(key), label=key, **about))
     db.commit()
-    return ids
+    return {**public(db), "OWN_FOOD": public(db)["Organic box"], "OWN_PAY": public(db)["Overtime"]}
 
 
 def test_payments_and_rules_follow_a_changed_list(api, old_list):
@@ -224,7 +229,7 @@ def test_payments_and_rules_follow_a_changed_list(api, old_list):
 
 def test_a_changed_list_removes_no_rows_and_shows_none_twice(api, db, old_list):
     listed = api.get("/categories").json()
-    assert set(old_list.values()) <= set(db.scalars(select(Categories.id)))
+    assert set(old_list.values()) <= set(db.scalars(select(Categories.public_id)))
     assert [item["key"] for item in listed if item["key"]] == [item.key for item, _, _ in ALL]
     mains = {item["id"] for item in listed if item["parent_id"] is None}
     assert {item["parent_id"] for item in listed} - {None} <= mains  # two levels
@@ -234,7 +239,8 @@ def test_a_changed_list_removes_no_rows_and_shows_none_twice(api, db, old_list):
 def test_an_older_version_of_the_app_does_no_harm(api, db, user, old_list):
     """It adds back what it misses, and the next look tidies that up again."""
     listed = api.get("/categories").json()
-    db.add(Categories(user_id=user.id, key="DAIRY", kind="EXPENSE", name="Milk", parent_id=old_list["GROCERIES"]))
+    groceries = db.scalar(select(Categories.id).where(Categories.public_id == old_list["GROCERIES"]))
+    db.add(Categories(user_id=user.id, key="DAIRY", kind="EXPENSE", name="Milk", parent_id=groceries))
     db.commit()
     assert api.get("/categories").json() == listed
 

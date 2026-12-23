@@ -43,10 +43,12 @@ from app.services import (  # noqa: E402
     fund_facts_service,
     fund_portfolio_service,
     nav_service,
+    rate_limiter,
     stock_detail_service,
+    username_service,
     voice_models,
 )
-from app.services.rate_limiter import entry_throttle, login_limiter, voice_throttle  # noqa: E402
+from app.services.rate_limiter import entry_throttle, voice_throttle  # noqa: E402
 from tests.helpers import TODAY  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -67,7 +69,9 @@ def clean_state(schema):
     names = ", ".join(table.name for table in Base.metadata.sorted_tables)
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
-    login_limiter.reset()
+    for limiter in rate_limiter.LIMITERS:
+        limiter.reset()
+    username_service.known.forget()
     entry_throttle.reset()
     voice_throttle.reset()
     voice_models.reset()
@@ -156,7 +160,7 @@ def make_user(db):
 
 
 def auth_headers(user: Users) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    return {"Authorization": f"Bearer {create_access_token(user.public_id)}"}
 
 
 @pytest.fixture

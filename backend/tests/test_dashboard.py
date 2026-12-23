@@ -46,7 +46,7 @@ def test_a_trend_without_accounts_or_of_someone_else(api, add_account, other_api
     assert trend(api) == {"points": [], "now": "0.00", "before": "0.00", "added": "0.00", "change": "0.00"}
     theirs = add_account(client=other_api)
     assert api.get("/accounts/trend", params={"account_id": theirs["id"]}).status_code == 404
-    assert planned(api, account_id=theirs["id"])["items"] == []
+    assert api.get("/accounts/planned", params={"account_id": theirs["id"]}).status_code == 404
 
 
 def test_planned_payments_show_the_next_of_each(api, add_account, add_sip):  # noqa: F811

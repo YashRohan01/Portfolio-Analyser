@@ -349,7 +349,7 @@ def test_a_spoken_expense_fills_the_form(api, add_account, nvidia, network, db):
     assert response.status_code == 200, response.text
     draft = response.json()
     assert draft == {
-        "request_id": 1,
+        "request_id": db.scalar(select(VoiceRequests.public_id)),
         "transcript": "Paid 4,500 to Swiggy from HDFC yesterday",
         "kind": "EXPENSE",
         "kind_said": None,
