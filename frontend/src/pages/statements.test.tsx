@@ -268,17 +268,20 @@ test("single payments can get their own answer, which is not remembered for all"
   expect(onDone).not.toHaveBeenCalled(); // the other payment is still open
 });
 
-test("a payee that fits several categories shows them, and isn't remembered by itself", async () => {
+test("a cab says which one it is, and the switch isn't remembered by itself", async () => {
   const party = { id: 30, parent_id: null, key: "PARTY", kind: "EXPENSE", name: "Party", is_hidden: false };
+  const twin = { ...party, id: 31, parent_id: 30, key: "PARTY_FOOD", name: CATEGORIES.find((item) => item.id === 11)!.name };
   const sent = fakeApi({
     ...BASE,
-    "GET /categories": [...CATEGORIES, party, { ...party, id: 31, parent_id: 30, key: "PARTY_FOOD", name: "Food and drinks" }],
-    "GET /categories/suggestion": { category_id: null, reason: "CLASH", options: [11, 31] },
+    "GET /categories": [...CATEGORIES, party, twin],
+    "GET /categories/suggestion": { category_id: 11, reason: "MERCHANT", options: [11, 31] },
   });
-  const group = { ...GROUP, reason: "CLASH" };
-  show(<StatementQuestion statement={STATEMENT} group={group} part="ASK" onDone={vi.fn()} onClose={vi.fn()} hasNext={false} />);
-  await userEvent.click(await screen.findByRole("button", { name: "Party: Food and drinks" }));
-  expect(screen.getByLabelText(/^Always use this/)).not.toBeChecked();
+  const group = { ...GROUP, category_id: 11, reason: "MERCHANT" };
+  show(
+    <StatementQuestion statement={STATEMENT} group={group} part="SORTED" onDone={vi.fn()} onClose={vi.fn()} hasNext={false} />,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: `Party: ${twin.name}` }));
+  await waitFor(() => expect(screen.getByLabelText(/^Always use this/)).not.toBeChecked());
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PATCH /statements/5/lines")?.body).toMatchObject({

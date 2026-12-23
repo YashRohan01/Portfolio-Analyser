@@ -330,12 +330,13 @@ def test_an_answer_covers_the_group_and_is_remembered(api, add_account, read):
     )
 
 
-def test_a_payee_that_fits_several_categories_is_asked_about(api, add_account, read):
+def test_a_cab_is_transport_until_the_user_says_party(api, add_account, read):
     statement = read(add_account(balance="5000"), files.workbook())
-    group = part(api, statement, "ASK")["uber"]
-    assert (group["reason"], group["category_id"]) == ("CLASH", None)
+    group = part(api, statement, "SORTED")["uber"]
+    assert group["category_id"] == category(api, "CABS")
     party = category(api, "PARTY_CABS")
-    choose(api, statement, group, kind="EXPENSE", category_id=party)
+    where = {"part": "SORTED", "key": group["key"], "is_in": False}
+    api.patch(f"/statements/{statement['id']}/lines", json={**where, "kind": "EXPENSE", "category_id": party})
     assert part(api, statement, "SORTED")["uber"]["category_id"] == party
 
 
