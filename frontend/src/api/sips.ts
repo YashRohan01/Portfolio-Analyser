@@ -7,7 +7,9 @@ export type RepeatOn = "SAME_DAY" | "SAME_WEEKDAY" | "LAST_WEEKDAY";
 
 /** A fund by its scheme code, or a stock or ETF by its symbol. */
 export type SipPlan = ({ scheme_code: number } | { symbol: string }) & {
-  amount: string;
+  /** One of these: the same money or the same number of units each time. */
+  amount: string | null;
+  quantity: string | null;
   interval_count: number;
   interval_unit: IntervalUnit;
   repeat_on: RepeatOn;
@@ -38,8 +40,12 @@ export type ChangedDate = AddedDate & { sequence: number; selected: boolean };
 /** One page of the planned purchases. The counts are for all of them. */
 export type SipPreview = Paged<PlannedDate> & {
   frequency: string;
+  /** A whole number for a stock or ETF, also when a fraction was typed. */
+  quantity: string | null;
   selected: number;
   selected_past: number;
+  /** What the selected past ones cost. */
+  past_amount: string;
   last_date: string;
   /** The planned dates next to this page. */
   before: string | null;
@@ -54,6 +60,8 @@ export type Sip = {
   name: string | null;
   scheme_code: number | null;
   symbol: string | null;
+  /** Bought each time. Then the amount is an estimate at the latest price. */
+  quantity: string | null;
   amount: string;
   frequency: string;
   interval_count: number;
@@ -86,6 +94,8 @@ export type Installment = {
   units_are_custom: boolean;
   nav_date: string | null;
   units: string | null;
+  /** The amount isn't known until the price is. */
+  is_estimate: boolean;
 };
 
 /** `before` and `after` are the dates next to this page, `first` and `last` those of the whole SIP. */
@@ -95,7 +105,13 @@ export type InstallmentPage = Paged<Installment> & {
   first: string | null;
   last: string | null;
 };
-export type SipChange = { amount?: string; end_date?: string | null; status?: "ACTIVE" | "PAUSED" | "STOPPED"; account_id?: number | null };
+export type SipChange = {
+  amount?: string;
+  quantity?: string;
+  end_date?: string | null;
+  status?: "ACTIVE" | "PAUSED" | "STOPPED";
+  account_id?: number | null;
+};
 /** A null NAV or units goes back to the published figures. */
 export type InstallmentValues = {
   amount?: string;

@@ -1,0 +1,18 @@
+import type { Sip } from "../api/sips";
+import { rupees, units } from "./format";
+
+/** How large each purchase of a SIP is: the same money, or the same number of units. */
+export type SizeBy = "amount" | "quantity";
+
+/** Stocks and ETFs can't be bought in parts. The server rounds the same way. */
+export const wholeOf = (count: number) => Math.floor(count + 0.5);
+
+const unitName = (kind: Sip["kind"], count: number) => `${kind === "STOCK" ? "share" : "unit"}${count === 1 ? "" : "s"}`;
+
+/** "₹5,000" or "50 units". */
+export const sizeText = ({ kind, amount, quantity }: Pick<Sip, "kind" | "amount" | "quantity">) =>
+  quantity ? `${units(quantity)} ${unitName(kind, Number(quantity))}` : rupees(amount);
+
+/** What a quantity will cost is only known on the day. */
+export const roughly = (item: { amount: string | null; is_estimate?: boolean }) =>
+  item.is_estimate ? (Number(item.amount) ? `about ${rupees(item.amount)}` : "price not known yet") : rupees(item.amount);

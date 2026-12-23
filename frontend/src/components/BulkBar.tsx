@@ -1,9 +1,12 @@
 import { type KeyboardEvent, useState } from "react";
+import type { SizeBy } from "../lib/sipSize";
 import { Button, Field } from "./ui";
 
 type Props = {
+  /** What each purchase of this SIP is for. */
+  by: SizeBy;
   count: number;
-  onAmount: (amount: string) => void;
+  onSize: (value: string) => void;
   /** Empty goes back to the published NAV. */
   onPrice: (price: string | null) => void;
   onSkip: () => void;
@@ -12,14 +15,16 @@ type Props = {
 };
 
 /** Changes for all selected purchases at once. Always in place, so selecting a row moves nothing. */
-export function BulkBar({ count, onAmount, onPrice, onSkip, onInclude, busy }: Props) {
-  const [amount, setAmount] = useState("");
+export function BulkBar({ by, count, onSize, onPrice, onSkip, onInclude, busy }: Props) {
+  const [size, setSize] = useState("");
   const [price, setPrice] = useState("");
   const off = !count || !!busy;
-  const applyAmount = () => {
-    if (off || !(Number(amount) >= 1)) return;
-    onAmount(amount);
-    setAmount("");
+  const isAmount = by === "amount";
+  const fits = isAmount ? Number(size) >= 1 : Number(size) > 0;
+  const applySize = () => {
+    if (off || !fits) return;
+    onSize(size);
+    setSize("");
   };
   const applyPrice = () => {
     if (off || (price && !(Number(price) > 0))) return;
@@ -35,24 +40,24 @@ export function BulkBar({ count, onAmount, onPrice, onSkip, onInclude, busy }: P
     <div className="bulk" data-aside role="group" aria-label="Change selected purchases">
       <strong aria-live="polite">{count ? `${count} selected` : "Select purchases to change them together"}</strong>
       <span className="bulk-part">
-        <Field label="New amount (₹)">
+        <Field label={isAmount ? "New amount (₹)" : "New quantity"}>
           {(field) => (
             <input
               {...field}
-              placeholder="e.g. 5000"
+              placeholder={isAmount ? "e.g. 5000" : "e.g. 50"}
               type="number"
               inputMode="decimal"
-              min="1"
-              step="0.01"
+              min={isAmount ? "1" : "0.000001"}
+              step={isAmount ? "0.01" : "0.000001"}
               disabled={off}
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              onKeyDown={onEnter(applyAmount)}
+              value={size}
+              onChange={(event) => setSize(event.target.value)}
+              onKeyDown={onEnter(applySize)}
             />
           )}
         </Field>
-        <Button disabled={off || !(Number(amount) >= 1)} onClick={applyAmount}>
-          Set amount
+        <Button disabled={off || !fits} onClick={applySize}>
+          {isAmount ? "Set amount" : "Set quantity"}
         </Button>
       </span>
       <span className="bulk-part">

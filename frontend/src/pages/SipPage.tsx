@@ -22,6 +22,7 @@ import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
 import { usePages } from "../components/Pager";
+import { useSipSize } from "../components/SipSize";
 import { SipPerformance } from "../components/SipPerformance";
 import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
@@ -29,6 +30,7 @@ import { Button, Dialog, Ending, ErrorNote, Field, Fold, Title } from "../compon
 import { useAccounts } from "../lib/accounts";
 import { lowerFirst, longDate, percent, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import { counted } from "../lib/parts";
+import { roughly, sizeText } from "../lib/sipSize";
 import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
@@ -109,8 +111,8 @@ export function SipPage() {
       )}
       <section className="card">
         <p>
-          <span className={`chip ${SIP_CHIP[data.status]}`}>{SIP_STATUS[data.status]}</span> {rupees(data.amount)}{" "}
-          {lowerFirst(data.frequency)} from {longDate(data.start_date)}
+          <span className={`chip ${SIP_CHIP[data.status]}`}>{SIP_STATUS[data.status]}</span> {sizeText(data)} {lowerFirst(data.frequency)}
+          {data.quantity && ` (${roughly({ ...data, is_estimate: true })} each time)`} from {longDate(data.start_date)}
           {data.end_date ? ` to ${longDate(data.end_date)}` : " until you stop it"}.
           {data.account_id !== null && (
             <>
@@ -180,12 +182,12 @@ export function SipPage() {
 const PAST_TOO = "Purchases since the account's starting date come out of it too";
 
 function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
-  const [amount, setAmount] = useState(sip.amount);
+  const size = useSipSize(sip.quantity ? { quantity: sip.quantity } : sip, sip.quantity ? "quantity" : "amount");
   const [end, setEnd] = useState(sip.end_date ?? "");
   const account = useAccountChoice({ saved: sip.account_id });
   const save = useSave(
     () => {
-      const body: SipChange = { amount };
+      const body: SipChange = size.by === "quantity" ? { quantity: size.quantity! } : { amount: size.amount! };
       if (end !== (sip.end_date ?? "")) body.end_date = end || null;
       if (account.id !== sip.account_id) body.account_id = account.id;
       return sipsApi.change(sip.id, body);
@@ -196,20 +198,8 @@ function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   return (
     <Dialog title="Edit SIP" onClose={onClose}>
       <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} error={save.error}>
-        <Field label="Amount each time (₹)" hint="Applies from the next purchase. Past purchases keep their amount.">
-          {(field) => (
-            <input
-              {...field}
-              placeholder="e.g. 5000"
-              type="number"
-              min="1"
-              step="0.01"
-              required
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          )}
-        </Field>
+        {size.fields(sip.kind !== "FUND")}
+        <p className="hint">A change applies from the next purchase. Past purchases stay as they are.</p>
         <Field label="End date" hint="Leave empty to run until you stop it">
           {(field) => <input {...field} type="date" min={today()} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
@@ -349,7 +339,7 @@ function Installments({ sip }: { sip: Sip }) {
           bare: true,
         },
         { label: "Status", cell: (item) => <span className={`chip ${CHIP[item.status]}`}>{STATUS[item.status]}</span> },
-        { label: "Amount", cell: (item) => rupeesExact(item.amount), kind: "number" },
+        { label: "Amount", cell: (item) => (item.is_estimate ? roughly(item) : rupeesExact(item.amount)), kind: "number" },
         {
           label: "Price",
           cell: (item) => (
@@ -402,9 +392,10 @@ function Installments({ sip }: { sip: Sip }) {
           </label>
         </div>
         <BulkBar
+          by={sip.quantity ? "quantity" : "amount"}
           count={selection.selected.length}
           busy={change.isPending}
-          onAmount={(amount) => changeSelected({ amount })}
+          onSize={(value) => changeSelected(sip.quantity ? { units: value } : { amount: value })}
           onPrice={(nav) => changeSelected({ nav })}
           onSkip={() => changeSelected({ skipped: true })}
           onInclude={() => changeSelected({ skipped: false })}
@@ -428,7 +419,8 @@ function Installments({ sip }: { sip: Sip }) {
       {adding && (
         <AddPurchase
           gap={adding}
-          amount={sip.amount}
+          amount={sip.quantity ? "" : sip.amount}
+          quantity={sip.quantity}
           error={add.error}
           busy={add.isPending}
           onAdd={(purchase, place) => add.mutate({ purchase, place })}
@@ -443,21 +435,21 @@ function Installments({ sip }: { sip: Sip }) {
 function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; onClose: () => void }) {
   const given = {
     date: item.date,
-    amount: item.amount,
+    amount: item.is_estimate ? "" : item.amount,
     nav: item.nav_is_custom ? String(Number(item.nav)) : "",
     units: item.units_are_custom ? String(Number(item.units)) : "",
   };
   const [values, setValues] = useState(given);
   const set = (key: keyof typeof given) => (event: { target: { value: string } }) => {
     const next = { ...values, [key]: event.target.value };
-    if (key !== "units" && values.units === given.units) next.units = ""; // they no longer fit
+    if ((sip.quantity ? key === "amount" : key !== "units") && values.units === given.units) next.units = ""; // they no longer fit
     setValues(next);
   };
   const save = useSave(
     () => {
       const body: InstallmentChange = {};
       if (values.date !== given.date) body.date = values.date;
-      if (values.amount !== given.amount) body.amount = values.amount;
+      if (values.amount !== given.amount && values.amount) body.amount = values.amount;
       if (values.nav !== given.nav) body.nav = values.nav || null;
       if (values.units !== given.units) body.units = values.units || null;
       if (isOff(item)) body.skipped = false;
@@ -483,11 +475,11 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
             {(field) => (
               <input
                 {...field}
-                placeholder="e.g. 5000"
+                placeholder={sip.quantity ? "Worked out" : "e.g. 5000"}
                 {...number}
                 min="1"
                 step="0.01"
-                required
+                required={!sip.quantity}
                 value={values.amount}
                 onChange={set("amount")}
               />

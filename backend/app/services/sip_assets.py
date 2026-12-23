@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
@@ -16,13 +16,15 @@ from sqlalchemy.orm import Session
 from app.calculations.corporate_actions import split_factor
 from app.calculations.price_series import PriceSeries
 from app.core.errors import InvalidRequest
-from app.models import SIPS, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
+from app.models import SIPS, Mutual_Funds, SipInstallments, StockPrices, Stocks, StockTransactions, Transactions
 from app.schemas.sips import SipPlan
 from app.services import fund_service, holding_service, nav_service, stock_price_service, stock_service
 from app.services.contracts import Position
 from app.services.transaction_service import UNIT
 from app.utils.dates import today
 from app.utils.money import rupees
+
+PAISA = Decimal("0.01")
 
 
 @dataclass(frozen=True)
@@ -78,9 +80,19 @@ class Asset(ABC):
     def settle(self, user_id: int) -> None:
         """Bring the holding in line after a change. Refuses a change that leaves a sale short."""
 
-    def check_units(self, units: Decimal | None) -> None:
-        """Refuse a number of units that can't be bought."""
-        return None
+    @property
+    @abstractmethod
+    def latest_price(self) -> Decimal | None: ...
+
+    def closest(self, units: Decimal | None) -> Decimal | None:
+        """The nearest number of units that can be bought. Refuses one that rounds to nothing."""
+        return units
+
+    def order(self, sip: SIPS, item: SipInstallments, price: Decimal) -> tuple[Decimal, Decimal]:
+        """The amount and units of one purchase. What the user typed for it wins over the plan."""
+        units = item.custom_units or (sip.quantity if item.amount is None else None)
+        amount = item.amount or (sip.amount if sip.quantity is None else cost(units, price))
+        return amount, units or self.units(amount, price)
 
     def take_back(self, ids: list[int]) -> None:
         if ids:
@@ -106,7 +118,7 @@ class Fund(Asset):
 
     def __init__(self, db: Session, fund: Mutual_Funds):
         super().__init__(db)
-        self.scheme_code, self.name = fund.scheme_code, fund.full_name
+        self.fund, self.scheme_code, self.name = fund, fund.scheme_code, fund.full_name
 
     @property
     def link(self) -> dict[str, int]:
@@ -119,7 +131,7 @@ class Fund(Asset):
         return (amount / price).quantize(UNIT)
 
     def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
-        amount = item.amount or sip.amount
+        amount, units = self.order(sip, item, price)
         txn = Transactions(
             user_id=sip.user_id,
             scheme_code=self.scheme_code,
@@ -130,13 +142,17 @@ class Fund(Asset):
             amount=amount,
             nav=price,
             nav_is_custom=item.custom_nav is not None,
-            units=item.custom_units or self.units(amount, price),
+            units=units,
             account_id=account_id,
         )
         self.db.add(txn)
         self.db.flush()
         item.transaction_id = txn.id
         return True
+
+    @property
+    def latest_price(self) -> Decimal | None:
+        return self.fund.latest_nav
 
     def bought(self, items: Iterable[SipInstallments]) -> dict[int, Bought]:
         places = {item.transaction_id: item.id for item in items if item.transaction_id is not None}
@@ -160,7 +176,7 @@ class Fund(Asset):
 
 
 class Share(Asset):
-    """A stock or ETF. Only whole ones can be bought, so what is left of the amount isn't spent."""
+    """A stock or ETF. Only whole ones can be bought, so an amount buys the nearest whole number."""
 
     trades = StockTransactions
     price_noun, price_title = "price", "Price"
@@ -182,15 +198,22 @@ class Share(Asset):
         return PriceSeries((day, close * split_factor(market.splits, day)) for day, close in saved)
 
     def units(self, amount: Decimal, price: Decimal) -> Decimal:
-        return (amount / price).quantize(Decimal(1), rounding=ROUND_DOWN)
+        return (amount / price).quantize(Decimal(1), rounding=ROUND_HALF_UP)
 
-    def check_units(self, units: Decimal | None) -> None:
-        if units is not None and units != units.to_integral_value():
-            raise InvalidRequest(f"Only whole {self.one.removeprefix('one ')}s can be bought. Enter a number like 3.")
+    def closest(self, units: Decimal | None) -> Decimal | None:
+        if units is None:
+            return None
+        if not (whole := units.quantize(Decimal(1), rounding=ROUND_HALF_UP)):
+            raise InvalidRequest(f"Enter at least {self.one}. A part of one can't be bought.")
+        return whole
+
+    @property
+    def latest_price(self) -> Decimal | None:
+        newest = select(StockPrices.close).where(StockPrices.stock_id == self.stock.id)
+        return self.db.scalar(newest.order_by(StockPrices.price_date.desc()).limit(1))
 
     def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
-        budget = item.amount or sip.amount
-        count = item.custom_units or self.units(budget, price)
+        amount, count = self.order(sip, item, price)
         if not count:
             return False
         txn = StockTransactions(
@@ -207,7 +230,8 @@ class Share(Asset):
         self.db.add(txn)
         self.db.flush()
         item.stock_transaction_id = txn.id
-        item.amount = budget  # the purchase only shows what the whole shares cost
+        if sip.quantity is None:
+            item.amount = amount  # the purchase only shows what the whole shares cost
         return True
 
     def bought(self, items: Iterable[SipInstallments]) -> dict[int, Bought]:
@@ -242,6 +266,11 @@ def of_sip(db: Session, sip: SIPS) -> Asset:
     if sip.scheme_code is not None:
         return Fund(db, db.get(Mutual_Funds, sip.scheme_code))
     return Share(db, db.get(Stocks, sip.stock_id))
+
+
+def cost(units: Decimal, price: Decimal | None) -> Decimal:
+    """Zero while no price is known."""
+    return max((units * price).quantize(PAISA), PAISA) if price else Decimal(0)
 
 
 def too_little(asset: Asset, amount: Decimal, price: Decimal) -> str:

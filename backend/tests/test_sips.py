@@ -667,3 +667,56 @@ def test_the_last_weekday_rule_needs_a_last_weekday(api):
     assert api.post("/sips/preview", json=body).status_code == 422
     weekly = plan(interval_unit="WEEK", repeat_on="SAME_WEEKDAY")  # weeks always keep their weekday
     assert api.post("/sips/preview", json=weekly).json()["frequency"] == "Every week"
+
+
+# ---------- The same quantity each time ----------
+
+
+def edit_first(api, sip, **body):
+    item = show(api, sip["id"])["installments"][0]
+    assert api.patch(f"/sips/{sip['id']}/installments/{item['id']}", json=body).status_code == 200
+    return show(api, sip["id"])["installments"][0]
+
+
+def test_a_fixed_quantity_costs_what_the_day_asks(api):
+    write_navs(100, {**weekday_navs(date(2023, 1, 2), TODAY), "2023-12-11": "12"})
+    found = preview(api, amount=None, quantity="50.5")
+    assert (found["quantity"], found["items"][0]["units"]) == ("50.500000", "50.500000")  # a fund has fractions
+    sip = create(api, amount=None, quantity="50.5")
+    items = show(api, sip["id"])["installments"]
+    assert [(item["amount"], item["units"]) for item in items[:3]] == [
+        ("505.00", "50.500000"),
+        ("606.00", "50.500000"),
+        ("505.00", "50.500000"),
+    ]
+    assert (items[3]["amount"], items[3]["is_estimate"]) == ("505.00", True)
+
+
+def test_a_sip_has_an_amount_or_a_quantity(api):
+    for sizes in ({"quantity": "5"}, {"amount": None}, {"amount": None, "quantity": "0"}):
+        assert api.post("/sips/preview", json=plan(**sizes)).status_code == 422
+    sip = create(api)
+    assert api.patch(f"/sips/{sip['id']}", json={"amount": "10", "quantity": "1"}).status_code == 422
+
+
+def test_changing_from_amount_to_quantity_and_back_leaves_the_past_alone(api):
+    sip = create(api)
+    url = f"/sips/{sip['id']}"
+    changed = api.patch(url, json={"quantity": "20"}).json()
+    assert (changed["quantity"], changed["amount"], changed["invested"]) == ("20.000000", "200.00", "3000.00")
+    items = show(api, sip["id"])["installments"]
+    assert (items[0]["amount"], items[-1]["units"], items[-1]["amount"]) == ("1000.00", "20.000000", "200.00")
+    # A correction still knows that this one was for 1,000
+    assert edit_first(api, sip, nav="8")["units"] == "125.000000"
+
+    changed = api.patch(url, json={"amount": "700"}).json()
+    assert (changed["quantity"], changed["amount"]) == (None, "700.00")
+    last = show(api, sip["id"])["installments"][-1]
+    assert (last["amount"], last["units"], last["is_estimate"]) == ("700.00", None, False)
+
+
+def test_a_purchase_by_quantity_keeps_it_after_the_quantity_changes(api):
+    sip = create(api, amount=None, quantity="20")
+    api.patch(f"/sips/{sip['id']}", json={"quantity": "30"})
+    first = edit_first(api, sip, nav="8")
+    assert (first["units"], first["amount"]) == ("20.000000", "160.00")

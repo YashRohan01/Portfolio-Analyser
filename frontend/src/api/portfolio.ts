@@ -116,6 +116,7 @@ export type UpcomingEvent = {
   detail: string;
   on: string;
   amount: string | null;
+  is_estimate: boolean;
 };
 
 export type Slice = { name: string; value: string; share: string };
