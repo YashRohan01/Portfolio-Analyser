@@ -162,7 +162,24 @@ def test_disabled_account_cannot_use_google(client, network, make_user):
 
 
 def test_google_is_hidden_when_not_set_up(client, monkeypatch):
-    assert client.get("/auth/config").json() == {"google_enabled": True}
+    assert client.get("/auth/config").json()["google_enabled"] is True
     monkeypatch.setattr("app.core.config.settings.GOOGLE_CLIENT_ID", "")
-    assert client.get("/auth/config").json() == {"google_enabled": False}
+    assert client.get("/auth/config").json()["google_enabled"] is False
     assert client.get("/auth/google/login").status_code == 404
+
+
+def test_google_cannot_get_around_the_list(client, network, monkeypatch, db):
+    monkeypatch.setattr("app.core.config.settings.SIGN_UP_EMAILS", "someone@example.com")
+    sent = start(client)
+    answer(network, sent)
+    assert finish(client, sent).headers["location"].endswith("/login?error=closed")
+    assert db.scalar(select(Users)) is None
+
+
+def test_google_takes_over_an_address_nobody_confirmed(client, network, make_user, db):
+    make_user(awaits_confirmation=True)
+    sent = start(client)
+    answer(network, sent)
+    assert finish(client, sent).headers["location"] == "http://frontend.test"
+    user = db.scalar(select(Users))
+    assert (user.google_sub, user.has_password, user.awaits_confirmation) == ("google-123", False, False)

@@ -15,6 +15,7 @@ import type { MarketDetail, Period, PriceHistory, WhatIf } from "../api/market";
 import type {
   AllocationGroup,
   Analysis,
+  ComparedHolding,
   FundHolding,
   Holding,
   HoldingLine,
@@ -722,6 +723,20 @@ export const timelineOutline: Outline<Timeline> = {
 };
 
 /** One investment alone has no such graph, so the first time there is none. */
+export const comparedOutline: Outline<ComparedHolding[]> = {
+  name: "compared",
+  first: { count: 2 },
+  measure: (data) => ({ count: data.length, ...looksOf(data, byName) }),
+  make: ({ count, ...shape }) =>
+    many(count, (index) => ({
+      name: named(only(`${index}`, shape), index, fund(index)),
+      ref: `${index}`,
+      asset_type: "",
+      points: [{ date: today(), value: 1, gain: Number(RATIO) }],
+      period: timelineOutline.make({ any: 1 }).period,
+    })),
+};
+
 export const linesOfHoldings: Outline<HoldingLine[]> = {
   name: "by-holding",
   first: { count: 0 },

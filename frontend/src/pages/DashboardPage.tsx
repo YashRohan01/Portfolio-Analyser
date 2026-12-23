@@ -71,47 +71,51 @@ export function DashboardPage() {
 
 function Everyday({ accounts }: { accounts: Account[] }) {
   const [kept, setChosen] = useKept<Id[]>("accounts", []);
-  const [period, setPeriod] = useKept<Period>("period", "30D");
   const chosen = kept.filter((id) => accounts.some((item) => item.id === id));
-  const { since, until } = periodDates(period);
-  const name = PERIODS.find((item) => item.value === period)!.label;
   const looked = accounts.filter((item) => !chosen.length || chosen.includes(item.id));
   return (
     <>
       <section className="stack">
-        <div className="section-head">
-          <p className="hint">
-            {chosen.length
-              ? `Showing ${looked.map((item) => item.name).join(", ")}.`
-              : "Showing all accounts. Tick one or more to see only those."}{" "}
-            {chosen.length > 0 && (
-              <button type="button" className="text-button" onClick={() => setChosen([])}>
-                Show all accounts
-              </button>
-            )}
-          </p>
-          <div className="toolbar">
-            <Field label="Period">{(field) => <Choose {...field} value={period} choices={PERIODS} onChange={setPeriod} />}</Field>
-          </div>
-        </div>
+        <p className="hint">
+          {chosen.length
+            ? `Showing ${looked.map((item) => item.name).join(", ")}.`
+            : "Showing all accounts. Tick one or more to see only those."}{" "}
+          {chosen.length > 0 && (
+            <button type="button" className="text-button" onClick={() => setChosen([])}>
+              Show all accounts
+            </button>
+          )}
+        </p>
         <AccountPickCards accounts={accounts} chosen={chosen} onChange={setChosen} />
       </section>
       <div className="split">
-        <Balance accounts={looked} since={since} until={until} />
-        <Expenses accounts={chosen} since={since} until={until} period={name} />
+        <Balance accounts={looked} />
+        <Expenses accounts={chosen} />
       </div>
       <div className="halves">
-        <LastRecords accounts={chosen} since={since} until={until} period={name} />
+        <LastRecords accounts={chosen} />
         <PlannedPayments accounts={chosen} />
       </div>
     </>
   );
 }
 
-type PartProps = { since: string; until: string };
+/** The time frame of one graph. Every card has its own. */
+function useTimeFrame(card: string) {
+  const [period, setPeriod] = useKept<Period>(`${card} period`, "30D");
+  return {
+    ...periodDates(period),
+    picker: (
+      <div className="toolbar">
+        <Field label="Period">{(field) => <Choose {...field} value={period} choices={PERIODS} onChange={setPeriod} />}</Field>
+      </div>
+    ),
+  };
+}
 
 /** What the accounts hold together. A card is owed, not held, so it is said beside the balance and never mixed in. */
-function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }) {
+function Balance({ accounts }: { accounts: Account[] }) {
+  const { since, until, picker } = useTimeFrame("balance");
   const cards = accounts.filter((item) => item.type === "CREDIT_CARD");
   const own = accounts.filter((item) => item.type !== "CREDIT_CARD");
   const isOwed = !own.length;
@@ -130,9 +134,10 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
           <Title icon={TrendingUp}>{isOwed ? "Owed on cards" : "Balance"}</Title>
           <span className="hint">
             Today, in {accounts.length === 1 ? accounts[0].name : counted((isOwed ? cards : own).length, isOwed ? "card" : "account")}
+            {!isOwed && owed > 0 && `. You owe ${rupees(owed)} on cards`}
           </span>
         </div>
-        {!isOwed && owed > 0 && <span className="hint">You owe {rupees(owed)} on cards</span>}
+        {picker}
       </div>
       <ErrorNote error={trend.error} />
       <Handoff data={trend.data} outline={trendOutline} error={trend.error}>
@@ -152,7 +157,7 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
                 </span>
               </p>
               <LineChart
-                label="Balance over time"
+                label="Balance at the end of each day"
                 rows={data.points.map((point) => ({ date: point.date, balance: sign * point.balance }))}
                 series={[{ key: "balance", name: isOwed ? "Owed" : "Balance", color: "var(--series-1)" }]}
                 height={Math.min(window.innerWidth < 900 ? 260 : 430, Math.max(200, window.innerHeight * 0.6))}
@@ -171,7 +176,8 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
 }
 
 /** What was spent, next to the period before, and as a ring that opens into subcategories. */
-function Expenses({ accounts, since, until, period }: PartProps & { accounts: Id[]; period: string }) {
+function Expenses({ accounts }: { accounts: Id[] }) {
+  const { since, until, picker } = useTimeFrame("expenses");
   const spending = useQuery({
     queryKey: ["spending", since, until, accounts],
     queryFn: () => entriesApi.spending({ since, until, account_id: accounts }),
@@ -179,9 +185,9 @@ function Expenses({ accounts, since, until, period }: PartProps & { accounts: Id
   });
   return (
     <section className="card">
-      <div>
+      <div className="section-head">
         <Title icon={ChartPie}>Expenses</Title>
-        <span className="hint">{period}</span>
+        {picker}
       </div>
       <ErrorNote error={spending.error} />
       <Handoff data={spending.data} outline={of(spendingOutline, "dashboard", accounts)} error={spending.error}>

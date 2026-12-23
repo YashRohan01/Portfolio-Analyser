@@ -14,7 +14,8 @@ type FieldProps = { id?: string; "aria-describedby"?: string; "aria-invalid"?: t
 
 const GAP = 6;
 const EDGE = 8;
-const TALLEST = 336;
+const SHORT = 32; // letters of names that fit in a button
+const TALLEST = 354; // ends in the middle of a row, so it shows that there is more below
 
 /** Where a list fits under or above its button, and how tall it may be there. */
 export function placeList(button: DOMRect, wanted: number, screen: { width: number; height: number }) {
@@ -27,12 +28,12 @@ export function placeList(button: DOMRect, wanted: number, screen: { width: numb
 }
 
 /** Puts an open list over everything else, also over a dialog, and closes it when the page moves under it. */
-function useList(open: boolean, close: () => void, root: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>) {
+function useList(open: boolean, close: () => void, root: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, value: string) {
   useLayoutEffect(() => {
     const popup = list.current;
     const button = root.current?.querySelector("button");
     if (!open || !popup || !button) return;
-    popup.showPopover?.();
+    if (!popup.matches(":popover-open")) popup.showPopover?.();
     const box = button.getBoundingClientRect();
     const width = document.documentElement.clientWidth;
     popup.style.minWidth = `${Math.min(box.width, width - 2 * EDGE)}px`;
@@ -42,7 +43,7 @@ function useList(open: boolean, close: () => void, root: RefObject<HTMLElement |
     popup.style.top = `${place.top}px`;
     popup.style.left = `${Math.max(EDGE, Math.min(box.left, width - popup.offsetWidth - EDGE))}px`;
     popup.dataset.side = place.isBelow ? "below" : "above";
-  }, [open, root, list]);
+  }, [open, root, list, value]); // a tick can move the button, when the page around it changes
 
   useEffect(() => {
     if (!open) return;
@@ -69,12 +70,14 @@ type ListProps = FieldProps & {
   onPick: (index: number) => void;
   required?: boolean;
   many?: boolean;
+  /** Can't be picked now. */
+  isOff?: (index: number) => boolean;
   "aria-label"?: string;
   "data-problem"?: string;
 };
 
 /** The button and its list. The focus stays on the button, and the arrow keys move through the list. */
-function Dropdown({ choices, isChosen, shown, value, onPick, required, many, ...field }: ListProps) {
+function Dropdown({ choices, isChosen, shown, value, onPick, required, many, isOff, ...field }: ListProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -83,7 +86,7 @@ function Dropdown({ choices, isChosen, shown, value, onPick, required, many, ...
   const list = useRef<HTMLUListElement>(null);
   const typed = useRef({ text: "", at: 0 });
   const close = () => setOpen(false);
-  useList(open, close, root, list);
+  useList(open, close, root, list, value);
 
   useEffect(() => {
     if (open) list.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
@@ -99,6 +102,7 @@ function Dropdown({ choices, isChosen, shown, value, onPick, required, many, ...
     setOpen(true);
   };
   const pick = (index: number) => {
+    if (isOff?.(index)) return;
     onPick(index);
     if (!many) close();
   };
@@ -174,12 +178,13 @@ function Dropdown({ choices, isChosen, shown, value, onPick, required, many, ...
               id={`${id}-${index}`}
               role="option"
               aria-selected={isChosen(index)}
+              aria-disabled={isOff?.(index) || undefined}
               data-active={index === active || undefined}
               onPointerMove={() => setActive(index)}
               onPointerDown={(event) => event.preventDefault()} // the button keeps the focus
               onClick={() => pick(index)}
             >
-              <i className={many ? "mark mark-check" : "mark"} aria-hidden />
+              <i className={many && item.value ? "mark mark-check" : "mark"} aria-hidden />
               {item.color && <i className="dot" style={{ background: item.color }} aria-hidden />}
               {item.icon && <item.icon size={18} aria-hidden />}
               <span>
@@ -230,11 +235,16 @@ type ManyProps = FieldProps & {
   onChange: (values: string[]) => void;
   /** Names the state in which nothing is left out, such as "All accounts". */
   all: string;
+  /** How many can be ticked at once. */
+  most?: number;
   "aria-label"?: string;
 };
 
-/** Any number of several, each with a checkbox. None ticked means all of them. */
-export function ChooseMany({ values, choices, onChange, all, ...rest }: ManyProps) {
+/**
+ * Any number of several, each with a checkbox. "All" is a radio button above them: it is chosen while nothing is
+ * ticked, and choosing it clears every tick.
+ */
+export function ChooseMany({ values, choices, onChange, all, most = Infinity, ...rest }: ManyProps) {
   const items: Choice[] = [{ value: "", label: all }, ...choices];
   const names = choices.filter((item) => values.includes(item.value)).map((item) => item.label);
   return (
@@ -243,7 +253,8 @@ export function ChooseMany({ values, choices, onChange, all, ...rest }: ManyProp
       many
       choices={items}
       value={values.join() || "all"}
-      shown={names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(" and ") || all}
+      shown={names.length > 1 && names.join().length > SHORT ? `${names.length} chosen` : names.join(" and ") || all}
+      isOff={(index) => index > 0 && values.length >= most && !values.includes(items[index].value)}
       isChosen={(index) => (index ? values.includes(items[index].value) : !values.length)}
       onPick={(index) => {
         const { value } = items[index];

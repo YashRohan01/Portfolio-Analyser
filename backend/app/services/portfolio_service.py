@@ -19,6 +19,8 @@ from app.schemas.pages import PAGE_SIZE, PageRequest, cut
 from app.schemas.portfolio import (
     AllocationOut,
     BenchmarkOut,
+    ComparedHolding,
+    ComparedPoint,
     HoldingOut,
     HoldingPage,
     PeriodOut,
@@ -385,6 +387,46 @@ def _lines(items: list[Position], since: date | None, until: date | None = None,
         for index, day in enumerate(dates)
     ]
     return [*lines[:top], {"name": f"{len(rest)} others", "ref": None, "asset_type": None, "points": other}]
+
+
+def side_by_side(
+    db: Session, user_id: int, keys: list[str], since: date | None = None, until: date | None = None
+) -> list[ComparedHolding]:
+    """Chosen holdings in one graph, in the order they were asked for. A key is such as MUTUAL_FUND:122639."""
+    end = _end(since, until)
+    wanted = [key.partition(":")[::2] for key in dict.fromkeys(keys)]
+    owned = {
+        (item.asset_type, item.ref): item
+        for asset_type in dict.fromkeys(kind for kind, _ in wanted)
+        for item in positions(db, user_id, asset_type)
+        if item.flows
+    }
+    if missing := [key for key in wanted if key not in owned]:
+        raise NotFound(f"You don't have {'these investments' if len(missing) > 1 else 'this investment'}")
+    chosen = [owned[key] for key in wanted]
+    dates = sample_dates(_start(_flows(chosen), since), end)
+    return [
+        ComparedHolding(
+            name=item.name,
+            ref=item.ref,
+            asset_type=item.asset_type,
+            points=[_compared_point(item, day) for day in dates],
+            period=_period([item], start, end) if (start := _start(item.flows, since)) <= end else None,
+        )
+        for item in chosen
+    ]
+
+
+def _compared_point(item: Position, day: date) -> ComparedPoint:
+    if day < min(flow.on for flow in item.flows):
+        return ComparedPoint(date=day, value=None, gain=None)
+    snapshot = item.snapshot_on(day)
+    gain = _ratio(snapshot.value - snapshot.invested, snapshot.invested)
+    return ComparedPoint(
+        date=day,
+        value=round(float(snapshot.value), 2),
+        gain=None if gain is None else round(float(gain), 6),
+    )
 
 
 # ---------- SIPs ----------

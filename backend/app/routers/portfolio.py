@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
+from pydantic import Field
 
 from app.dependencies import CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
@@ -13,6 +14,7 @@ from app.schemas.pages import Page, Paging, cut
 from app.schemas.portfolio import (
     AllocationOut,
     BenchmarkInfo,
+    ComparedHolding,
     HoldingLine,
     HoldingPage,
     SummaryOut,
@@ -154,6 +156,18 @@ def get_timeline_by_holding(
     until: date | None = None,
 ):
     return portfolio_service.timeline_by_holding(db, user.id, asset_type, since, until)
+
+
+@router.get("/timeline/compare", response_model=list[ComparedHolding])
+def compare_holdings(
+    user: CurrentUser,
+    db: DbSession,
+    holding: Annotated[list[Annotated[str, Field(max_length=100)]], Query(min_length=1, max_length=8)],
+    since: date | None = None,
+    until: date | None = None,
+):
+    """What the chosen holdings were worth and gained, side by side. Each is given as type:ref."""
+    return portfolio_service.side_by_side(db, user.id, holding, since, until)
 
 
 @router.get("/sips/timeline", response_model=TimelineOut)

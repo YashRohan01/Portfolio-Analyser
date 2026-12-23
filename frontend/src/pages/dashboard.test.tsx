@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCOUNT } from "../test/accounts";
 import { choose } from "../test/choose";
 import { fakeApi, show } from "../test/render";
+import { periodDates } from "../lib/range";
 import { DashboardPage } from "./DashboardPage";
 
 beforeEach(() => sessionStorage.clear());
@@ -75,7 +76,7 @@ test("the dashboard is about the money in the accounts, and nothing on it is abo
   show(<DashboardPage />);
   expect(await screen.findByText("₹9,000", { selector: ".big-figure strong" })).toBeInTheDocument();
   expect(screen.getByText(/^₹1,000 more than on .*\+12\.5%$/)).toBeInTheDocument();
-  expect(screen.getByText("You owe ₹2,500 on cards")).toBeInTheDocument();
+  expect(screen.getByText(/You owe ₹2,500 on cards$/)).toBeInTheDocument();
   expect(await screen.findByText("20% more than the period before")).toBeInTheDocument();
   expect(screen.getByText("50% more")).toBeInTheDocument(); // the largest category, in the ring
   expect(screen.getByText("−₹450.00")).toBeInTheDocument();
@@ -86,7 +87,7 @@ test("the dashboard is about the money in the accounts, and nothing on it is abo
   expect(sent.some((item) => item.call.includes("/portfolio"))).toBe(false);
 });
 
-test("ticking an account and picking a period changes every card", async () => {
+test("ticking an account changes every card", async () => {
   const sent = fakeApi(API);
   show(<DashboardPage />);
   const zen = await screen.findByRole("button", { name: /^Zen/ });
@@ -98,10 +99,33 @@ test("ticking an account and picking a period changes every card", async () => {
     await waitFor(() => expect(sent.filter((item) => item.call === call).at(-1)?.url).toMatch(/account_id=2(&|$)/));
   }
   expect(screen.getByRole("link", { name: "Show more" })).toHaveAttribute("href", "/spending?account=2");
-  await choose(screen.getByLabelText("Period"), "This year");
-  await waitFor(() => expect(sent.filter((item) => item.call === "GET /entries").at(-1)?.url).toMatch(/since=\d{4}-01-01/));
   await userEvent.click(screen.getByRole("button", { name: "Show all accounts" }));
   expect(zen).toHaveAttribute("aria-pressed", "false");
+});
+
+test("each graph has its own time frame, and the last records are always the newest", async () => {
+  const sent = fakeApi(API);
+  show(<DashboardPage />);
+  const card = async (name: string) => within((await screen.findByRole("heading", { name })).closest("section")!);
+  const periodOf = async (name: string) => (await card(name)).getByLabelText("Period");
+  const last = (call: string) => sent.filter((item) => item.call === call).at(-1)?.url;
+  await choose(await periodOf("Balance"), "This year");
+  await waitFor(() => expect(last("GET /accounts/trend")).toMatch(/since=\d{4}-01-01/));
+  expect(await periodOf("Expenses")).toHaveTextContent("Last 30 days");
+  expect(last("GET /entries/spending")).not.toMatch(/since=\d{4}-01-01/);
+  await choose(await periodOf("Expenses"), "6 months");
+  await waitFor(() => expect(last("GET /entries/spending")).toContain(`since=${periodDates("6M").since}`));
+  expect(await periodOf("Balance")).toHaveTextContent("This year");
+  expect((await card("Last records")).queryByLabelText("Period")).not.toBeInTheDocument();
+  expect(last("GET /entries")).not.toContain("since");
+});
+
+test("the logo of the bank stands beside the name of the account", async () => {
+  fakeApi({ ...API, "GET /accounts": [{ ...KOTAK, name: "Salary", bank: "Kotak Mahindra Bank" }, { ...ZEN, bank: null }] });
+  show(<DashboardPage />);
+  const account = await screen.findByRole("button", { name: /^Salary/ });
+  expect(account.querySelector(".logo img")).toHaveAttribute("src", expect.stringContaining("/kkbk/symbol.svg"));
+  expect(screen.getByRole("button", { name: /^Zen/ }).querySelector(".logo")).toHaveTextContent("ZE");
 });
 
 test("planned payments start short and say what the next 30 days take", async () => {

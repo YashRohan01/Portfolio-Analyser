@@ -1,7 +1,7 @@
 /** Which address a page has. Every page of a user is under their username, such as /asha/accounts. */
 
 /** Pages that anybody can be sent to, whoever is signed in. They keep their address. */
-const OUTSIDE = ["link-google", "invites"];
+const OUTSIDE = ["link-google", "invites", "confirm-email"];
 
 /** The first word of every page under a username. Keep it in step with App.tsx. */
 export const PAGES = [

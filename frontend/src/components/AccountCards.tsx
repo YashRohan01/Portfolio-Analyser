@@ -107,8 +107,13 @@ export function AccountPickCards({ accounts, chosen, onChange }: PickProps) {
             aria-pressed={isChosen}
             onClick={() => onChange(toggled(chosen, item.id))}
           >
-            <b>{item.name}</b>
-            <span className="sub">{typeName(item.type)}</span>
+            <span className="account-pick-name">
+              <Logo name={item.bank ?? item.name} />
+              <span>
+                <b>{item.name}</b>
+                <span className="sub">{typeName(item.type)}</span>
+              </span>
+            </span>
             <strong>{balanceText(item)}</strong>
             <i className="mark mark-check" aria-hidden />
           </button>
