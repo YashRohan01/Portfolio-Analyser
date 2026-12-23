@@ -1,24 +1,47 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { Backdrop } from "./Backdrop";
 
-const place = (container: HTMLElement) => container.querySelector(".backdrop")!.getAttribute("style");
+const setup = () => {
+  const { container } = render(
+    <>
+      <Backdrop />
+      <aside>Menu</aside>
+      <main className="page">
+        <h1>Title</h1>
+        <div style={{ backgroundColor: "rgb(13, 13, 13)" }}>
+          <p>In a card</p>
+        </div>
+      </main>
+    </>,
+  );
+  return container.querySelector<HTMLElement>(".backdrop-light")!;
+};
+const over = (name: string, init = {}) => fireEvent.pointerOver(screen.getByText(name), { pointerType: "mouse", ...init });
 
-test("the light has a place of its own in every group of the menu", () => {
-  const groups = ["Overview", "Money", "Investments", "Analysis", "Records", undefined];
-  const places = groups.map((group) => place(render(<Backdrop group={group} />).container));
-  expect(new Set(places).size).toBe(groups.length);
+test("the light is on over the empty page, and off over cards and the menu", () => {
+  const light = setup();
+  expect(light).not.toHaveAttribute("data-lit");
+  over("Title");
+  expect(light).toHaveAttribute("data-lit");
+  over("In a card");
+  expect(light).not.toHaveAttribute("data-lit");
+  over("Title");
+  over("Menu");
+  expect(light).not.toHaveAttribute("data-lit");
 });
 
-test("the light stays the same element when it moves, so it glides there", () => {
-  const { container, rerender } = render(<Backdrop group="Money" />);
-  const [light, before] = [container.querySelector(".backdrop-place"), place(container)];
-  rerender(<Backdrop group="Records" />);
-  expect(container.querySelector(".backdrop-place")).toBe(light);
-  expect(place(container)).not.toBe(before);
+test("it goes out when the mouse leaves the window", () => {
+  const light = setup();
+  over("Title");
+  fireEvent.pointerLeave(document.documentElement);
+  expect(light).not.toHaveAttribute("data-lit");
 });
 
-test("it is only decoration", () => {
-  const { container } = render(<Backdrop />);
-  expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+test("on a touch screen it goes out when the finger is lifted", () => {
+  const light = setup();
+  over("Title", { pointerType: "touch" });
+  expect(light).toHaveAttribute("data-lit");
+  fireEvent.pointerUp(screen.getByText("Title"), { pointerType: "touch" });
+  expect(light).not.toHaveAttribute("data-lit");
 });
