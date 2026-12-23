@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Layers } from "lucide-react";
 import { Link } from "react-router-dom";
-import { type AssetType, type Holding, type HoldingSort, portfolioApi } from "../api/portfolio";
+import { type AssetType, type Holding, type HoldingFilter, type HoldingPage, type HoldingSort, portfolioApi } from "../api/portfolio";
 import { ASSET_NAMES, holdingLink } from "../lib/assets";
 import { decimal, longDate, percent, price, rupees, share, signedRupees, tone, units } from "../lib/format";
 import { useKept } from "../lib/place";
@@ -18,9 +18,29 @@ type Props = {
   assetType?: AssetType;
   /** Adds units, latest price, yearly return and a small graph. */
   detailed?: boolean;
+  /** Another source for the list, with a name that tells its data apart. */
+  load?: (filter: HoldingFilter) => Promise<HoldingPage>;
+  name?: unknown;
+  /** Adds who holds it. */
+  holders?: boolean;
 };
 
-export const holdingKey = (item: Pick<Holding, "asset_type" | "ref">) => `${item.asset_type}:${item.ref}`;
+export const holdingKey = (item: Pick<Holding, "asset_type" | "ref" | "key">) => item.key ?? `${item.asset_type}:${item.ref}`;
+
+/** Who has how much of a holding. With one holder, the worth beside it already says the amount. */
+export function Holders({ item }: { item: Holding }) {
+  const { holders = [] } = item;
+  if (holders.length < 2) return holders[0]?.name;
+  return (
+    <ul className="holders">
+      {holders.map((holder) => (
+        <li key={holder.member_id}>
+          {holder.name} <span className="soft">{rupees(holder.value)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** The name with a link to its page, and below it what kind of thing it is. */
 export function HoldingName({ item }: { item: Holding }) {
@@ -36,12 +56,12 @@ export function HoldingName({ item }: { item: Holding }) {
   );
 }
 
-export function HoldingsTable({ assetType, detailed }: Props) {
+export function HoldingsTable({ assetType, detailed, load = portfolioApi.holdings, name, holders }: Props) {
   const [text, setText] = useKept("filter", "");
   const [category, setCategory] = useKept("category", "");
   const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>("sort", { key: "value", up: false });
   const filter = { asset_type: assetType, q: useDebounced(text.trim()), category, sort: sort.key, ascending: sort.up };
-  const holdings = usePages(["holdings", filter], (page) => portfolioApi.holdings({ ...filter, ...page }));
+  const holdings = usePages(["holdings", filter, name], (page) => load({ ...filter, ...page }));
   const { total = 0, held = 0, categories = [], items = [] } = holdings.data ?? {};
 
   const sortable = (key: HoldingSort, label: string): Pick<Column<Holding>, "label" | "head" | "sorted"> => {
@@ -98,6 +118,7 @@ export function HoldingsTable({ assetType, detailed }: Props) {
             cell: (item) => <HoldingName item={item} />,
             bare: true,
           },
+          holders && { label: "Held by", cell: (item) => <Holders item={item} /> },
           detailed && { label: "Units", cell: (item) => units(item.units), kind: "code" },
           detailed && {
             label: "Latest price",
@@ -130,7 +151,7 @@ export function HoldingsTable({ assetType, detailed }: Props) {
       {holdings.data && !total && (
         <div className="stack">
           <p>
-            None of your {held} investments matches {text.trim() ? `“${text.trim()}”` : "this"}
+            None of {holders ? "the" : "your"} {held} investments matches {text.trim() ? `“${text.trim()}”` : "this"}
             {category && ` in ${category}`}. Try fewer letters or another category.
           </p>
           <div>

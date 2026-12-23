@@ -45,9 +45,10 @@ type ViewProps = {
   label: string;
   indexes: string[];
   onIndexes: (chosen: string[]) => void;
+  who: "You" | "Together";
 };
 
-function TimelineView({ waiting, timeline, valueName, label, indexes, onIndexes }: ViewProps) {
+function TimelineView({ waiting, timeline, valueName, label, indexes, onIndexes, who }: ViewProps) {
   const available = timeline.benchmarks.filter((item) => item.available);
   const missing = timeline.benchmarks.filter((item) => !item.available);
   const shown = [...INDEXES, LUMP_SUM].filter((index) => available.some((item) => item.key === index.key));
@@ -68,14 +69,14 @@ function TimelineView({ waiting, timeline, valueName, label, indexes, onIndexes 
         remember="compare"
         summary={
           first
-            ? `You are ${rupees(Math.abs(ahead))} ${ahead < 0 ? "behind" : "ahead of"} the same money in ${first.name}`
+            ? `${who === "You" ? "You are" : "Together you are"} ${rupees(Math.abs(ahead))} ${ahead < 0 ? "behind" : "ahead of"} the same money in ${first.name}`
             : "Nothing chosen"
         }
       >
         <IndexPicker chosen={indexes} onChange={onIndexes} />
         {missing.length > 0 && (
           <p className="hint">
-            No fund tracking {missing.map((item) => item.name).join(" or ")} is as old as your first investment here, so that comparison
+            No fund tracking {missing.map((item) => item.name).join(" or ")} is as old as the first investment here, so that comparison
             would not be fair.
           </p>
         )}
@@ -89,7 +90,7 @@ function TimelineView({ waiting, timeline, valueName, label, indexes, onIndexes 
               { label: "Would be worth", cell: (item) => rupees(item.value), kind: "number" },
               { label: "Yearly return", cell: (item) => percent(item.yearly_return), kind: "number" },
               {
-                label: "Your difference",
+                label: who === "You" ? "Your difference" : "Your difference together",
                 cell: (item) => signedRupees(mine - Number(item.value)),
                 kind: "number",
                 tone: (item) => tone(mine - Number(item.value)),
@@ -103,7 +104,7 @@ function TimelineView({ waiting, timeline, valueName, label, indexes, onIndexes 
 }
 
 /** What happened between the two ends of the graph. */
-function PeriodFacts({ period }: { period: Timeline["period"] }) {
+function PeriodFacts({ period, who }: { period: Timeline["period"]; who: ViewProps["who"] }) {
   if (!period) return null;
   const added = Number(period.added);
   return (
@@ -113,7 +114,7 @@ function PeriodFacts({ period }: { period: Timeline["period"] }) {
         <dd>{rupees(period.start_value)}</dd>
       </div>
       <div>
-        <dt>{added < 0 ? "You took out" : "You added"}</dt>
+        <dt>{who === "You" && "You "}{who === "You" ? (added < 0 ? "took out" : "added") : added < 0 ? "Taken out" : "Added"}</dt>
         <dd>{rupees(Math.abs(added))}</dd>
       </div>
       <div>
@@ -138,6 +139,8 @@ type Props = {
   /** Another source for the graph, with a name that tells its data apart. */
   load?: (filter: TimelineFilter) => Promise<Timeline>;
   name?: string;
+  /** Whose money it is: one person's, or that of several. */
+  who?: ViewProps["who"];
   /** Sits beside the title, to choose what the graph shows. */
   picker?: ReactNode;
   children?: ReactNode;
@@ -151,6 +154,7 @@ export function Performance({
   refId,
   load = portfolioApi.timeline,
   name = "",
+  who = "You",
   picker,
   children,
 }: Props) {
@@ -175,7 +179,7 @@ export function Performance({
       <ErrorNote error={timeline.error} />
       {timeline.isPending && <Bone height={20} />}
       {/* For the whole time, the totals already say this */}
-      {timeline.data && (range.since || range.until) && <PeriodFacts period={timeline.data.period} />}
+      {timeline.data && (range.since || range.until) && <PeriodFacts period={timeline.data.period} who={who} />}
       {timeline.data && (
         <TimelineView
           waiting={timeline.isPlaceholderData}
@@ -184,6 +188,7 @@ export function Performance({
           label={title}
           indexes={indexes}
           onIndexes={setIndexes}
+          who={who}
         />
       )}
     </section>
