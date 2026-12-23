@@ -165,6 +165,39 @@ def test_a_line_starts_at_the_first_purchase(api, two_funds, make_fund):
     assert late["points"][-1]["value"] == 100
 
 
+def test_chosen_holdings_side_by_side(api, two_funds):
+    beta, alpha = get(api, "timeline/compare", holding=["MUTUAL_FUND:200", "MUTUAL_FUND:100", "MUTUAL_FUND:200"])
+    assert (beta["name"], alpha["name"]) == ("Beta Fund", "Alpha Fund")
+    assert [point["date"] for point in beta["points"]] == [point["date"] for point in alpha["points"]]
+    assert alpha["points"][0] == {"date": "2019-01-31", "value": 1000, "gain": 0}
+    assert alpha["points"][-1] == {"date": "2024-01-31", "value": 1800, "gain": 2}  # 60 units bought at 10, now 30
+    assert beta["points"][-1] == {"date": "2024-01-31", "value": 800, "gain": -0.2}
+    assert (alpha["period"]["gain"], beta["period"]["gain"]) == ("1600.00", "-200.00")
+
+
+def test_compared_holdings_can_start_later_or_be_sold(api, two_funds, make_fund):
+    make_fund(300, "Late Fund", nav="10")
+    write_navs(300, {"2023-06-01": "10", "2024-01-31": "10"})
+    late = {"scheme_code": 300, "txn_type": "BUY", "txn_date": "2023-06-01", "amount": "100"}
+    sale = {"scheme_code": 200, "txn_type": "SELL", "txn_date": "2024-01-31", "units": "20"}
+    for details in (late, sale):
+        assert api.post("/transactions", json=details).status_code == 201
+    keys = ["MUTUAL_FUND:300", "MUTUAL_FUND:200"]
+    late, sold = get(api, "timeline/compare", holding=keys)
+    assert (late["points"][0]["value"], late["points"][0]["gain"], late["points"][-1]["gain"]) == (None, None, 0)
+    assert (sold["points"][-1]["value"], sold["points"][-1]["gain"]) == (0, None)  # nothing left to gain on
+    late, _ = get(api, "timeline/compare", holding=keys, since="2022-01-01", until="2023-01-01")
+    assert late["period"] is None
+    assert {point["value"] for point in late["points"]} == {None}
+
+
+def test_only_own_holdings_can_be_compared(api, other_api, two_funds):
+    asked = {"holding": ["MUTUAL_FUND:100"]}
+    assert other_api.get("/portfolio/timeline/compare", params=asked).status_code == 404
+    for keys, status in (["MUTUAL_FUND:999"], 404), (["HOUSE:1"], 404), (["100"], 404), ([], 422), (["A:1"] * 9, 422):
+        assert api.get("/portfolio/timeline/compare", params={"holding": keys}).status_code == status
+
+
 @pytest.mark.parametrize(
     ("group", "names"),
     [

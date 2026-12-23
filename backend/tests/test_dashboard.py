@@ -29,6 +29,27 @@ def test_balances_of_chosen_accounts_add_up(api, add_account, add_entry):
     assert trend(api, account_id=third["id"])["now"] == "300.00"
 
 
+def test_what_comes_in_and_goes_out_on_one_day_cancels_out(api, add_account, add_entry):
+    account = add_account()
+    add_entry(account, "40000", kind="INCOME", entry_date="2024-01-20")
+    add_entry(account, "40000", entry_date="2024-01-20")
+    add_entry(account, "500", entry_date="2024-01-22")
+    points = {point["date"]: point["balance"] for point in trend(api, since="2024-01-18")["points"]}
+    assert [points[f"2024-01-{day}"] for day in (18, 19, 20, 21, 22, 23)] == [10000, 10000, 10000, 10000, 9500, 9500]
+
+
+def test_a_year_has_the_end_of_every_day(api, add_account, add_entry):
+    account = add_account(opened_on="2022-06-01")
+    add_entry(account, "700", entry_date="2023-05-16")
+    for points in (
+        trend(api, since="2023-01-31")["points"],
+        api.get(f"/accounts/{account['id']}/history", params={"since": "2023-01-31"}).json(),
+    ):
+        assert len(points) == 366
+        balances = {point["date"]: point["balance"] for point in points}
+        assert (balances["2023-05-15"], balances["2023-05-16"], balances["2024-01-31"]) == (10000, 9300, 9300)
+
+
 def test_a_transfer_between_chosen_accounts_changes_nothing(api, add_account, add_entry):
     first, second = add_account(), add_account("SBI", "5000")
     add_entry(first, "4000", kind="TRANSFER", to_account_id=second["id"])
