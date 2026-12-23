@@ -65,7 +65,7 @@ const API = {
       entry(2, { kind: "INCOME", payee: "Acme", category_id: null, category_name: "Salary", amount: "95000" }),
     ],
   },
-  "GET /categories": [{ id: 1, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false }],
+  "GET /categories": [{ id: 1, key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
   "GET /voice": { enabled: true, max_seconds: 30, sent_to: ["Groq"] },
 };
 

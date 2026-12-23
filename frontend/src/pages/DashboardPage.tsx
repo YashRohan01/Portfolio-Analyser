@@ -8,15 +8,15 @@ import { AccountForm } from "../components/AccountForm";
 import { AccountPickCards } from "../components/AccountCards";
 import { AddMoney } from "../components/AddMoney";
 import { Choose } from "../components/Choose";
-import { Donut } from "../components/Donut";
 import { LastRecords } from "../components/LastRecords";
 import { Page } from "../components/Layout";
 import { LineChart } from "../components/LineChart";
 import { PlannedPayments } from "../components/PlannedPayments";
+import { Against, SpendingRing } from "../components/SpendingRing";
 import { Bone, DashboardSkeleton, Handoff } from "../components/Skeleton";
 import { Button, Empty, ErrorNote, Field, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
-import { compactRupees, longDate, rupees, share } from "../lib/format";
+import { longDate, rupees, share } from "../lib/format";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { type Period, PERIODS, periodDates } from "../lib/range";
@@ -134,7 +134,8 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
         <div>
           <Title icon={TrendingUp}>{isOwed ? "Owed on cards" : "Balance"}</Title>
           <span className="hint">
-            Today, in {accounts.length === 1 ? accounts[0].name : counted((isOwed ? cards : own).length, isOwed ? "card" : "account")}
+            Today, in{" "}
+            {accounts.length === 1 ? accounts[0].name : counted((isOwed ? cards : own).length, isOwed ? "card" : "account")}
           </span>
         </div>
         {!isOwed && owed > 0 && <span className="hint">You owe {rupees(owed)} on cards</span>}
@@ -161,7 +162,9 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
             waiting={trend.isPlaceholderData}
           />
           {Number(data.added) !== 0 && (
-            <p className="hint">{rupees(data.added)} came with accounts that start within this period. It isn't counted as a change.</p>
+            <p className="hint">
+              {rupees(data.added)} came with accounts that start within this period. It isn't counted as a change.
+            </p>
           )}
         </>
       )}
@@ -169,7 +172,7 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
   );
 }
 
-/** What was spent, as a ring with the largest category in the middle, next to the period before. */
+/** What was spent, next to the period before, and as a ring that opens into subcategories. */
 function Expenses({ accounts, since, until, period }: PartProps & { accounts: number[]; period: string }) {
   const spending = useQuery({
     queryKey: ["spending", since, until, accounts],
@@ -177,8 +180,6 @@ function Expenses({ accounts, since, until, period }: PartProps & { accounts: nu
     placeholderData: keepPreviousData,
   });
   const { data } = spending;
-  const parts = data?.by_category.filter((part) => Number(part.amount) > 0) ?? [];
-  const [largest] = parts;
   return (
     <section className="card">
       <div>
@@ -193,32 +194,9 @@ function Expenses({ accounts, since, until, period }: PartProps & { accounts: nu
           <Against now={data.total} before={data.previous} />
         </p>
       )}
-      {largest && (
-        <Donut
-          slices={parts.map((part) => ({ name: part.name, value: part.amount, share: String(part.share) }))}
-          label="Expenses by category"
-          amounts
-          middle={
-            <>
-              <span className="sub">{largest.name}</span>
-              <strong>{compactRupees(Number(largest.amount))}</strong>
-              <Against now={largest.amount} before={largest.previous} short />
-            </>
-          }
-        />
-      )}
-      {data && !largest && <p className="hint">Nothing was spent in this period.</p>}
-      {largest && <Link to="/spending">See all spending</Link>}
+      {data && <SpendingRing spending={data} single={accounts.length === 1} />}
+      {data && !Number(data.total) && <p className="hint">Nothing was spent in this period.</p>}
+      {Number(data?.total) > 0 && <Link to="/spending">See all spending</Link>}
     </section>
   );
-}
-
-/** Spending more is shown in red and less in green, and always in words too. */
-function Against({ now, before, short }: { now: string; before: string; short?: boolean }) {
-  const [present, past] = [Number(now), Number(before)];
-  if (!past) return <span className="sub">{short ? "new" : "Nothing to compare with yet"}</span>;
-  const change = present / past - 1;
-  if (Math.abs(change) < 0.005) return <span className="sub">same as before</span>;
-  const text = `${share(Math.abs(change))} ${change > 0 ? "more" : "less"}`;
-  return <span className={change > 0 ? "sub down" : "sub up"}>{short ? text : `${text} than the period before`}</span>;
 }

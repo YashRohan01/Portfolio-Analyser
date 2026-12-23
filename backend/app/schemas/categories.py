@@ -10,6 +10,7 @@ ApplyTo = Literal["NONE", "UNCATEGORISED", "ALL"]
 class CategoryIn(BaseModel):
     kind: CategoryKind = "EXPENSE"
     name: Name
+    parent_id: int | None = None  # the main category, for a subcategory
 
 
 class CategoryChange(BaseModel):
@@ -19,6 +20,7 @@ class CategoryChange(BaseModel):
 
 class CategoryOut(BaseModel):
     id: int
+    parent_id: int | None  # empty for a main category
     key: str | None
     kind: CategoryKind
     name: str
@@ -26,7 +28,7 @@ class CategoryOut(BaseModel):
 
 
 class SuggestionOut(BaseModel):
-    category_id: int | None
+    category_id: int | None  # a subcategory when one fits, otherwise a main category
     # Where it came from. ASK means the user wants to be asked every time, UNKNOWN that nothing fits yet.
     reason: Literal["REMEMBERED", "KEYWORD", "MERCHANT", "WORDS", "ASK", "UNKNOWN"]
 
@@ -52,7 +54,8 @@ class RuleOut(BaseModel):
     match: Literal["PAYEE", "KEYWORD"]
     text: str
     category_id: int | None
-    category_name: str | None
+    category_name: str | None  # of the main category
+    subcategory_name: str | None
     used: int  # past transactions it fits
 
 

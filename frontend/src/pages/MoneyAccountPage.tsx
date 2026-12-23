@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChartLine, ReceiptIndianRupee, ReceiptText } from "lucide-react";
+import { ChartLine, ChartPie, ReceiptIndianRupee, ReceiptText } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Account, accountsApi } from "../api/accounts";
+import { entriesApi } from "../api/entries";
 import { Dot } from "../components/AccountCards";
 import { AccountForm, BalanceForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
@@ -12,8 +13,10 @@ import { Page } from "../components/Layout";
 import { LineChart } from "../components/LineChart";
 import { useEntryActions } from "../components/MoneyTable";
 import { usePages } from "../components/Pager";
+import { usePeriod } from "../components/PeriodPicker";
 import { useRange } from "../components/RangePicker";
 import { Bone, CardSkeleton, PageSkeleton } from "../components/Skeleton";
+import { Against, SpendingRing } from "../components/SpendingRing";
 import { Table } from "../components/Table";
 import { Button, Empty, Ending, ErrorNote, Fold, Title } from "../components/ui";
 import { accountDetails, balanceText, colorName, colorOf } from "../lib/accounts";
@@ -37,6 +40,7 @@ export function MoneyAccountPage() {
     <Page key={id} title={account.data.name} parent={PARENT} actions={!account.data.closed_on && <AddMoney accountId={id} />}>
       <Summary account={account.data} />
       <History account={account.data} />
+      <Spent account={account.data} />
       <Statement account={account.data} />
       <Endings account={account.data} />
     </Page>
@@ -187,6 +191,38 @@ function History({ account }: { account: Account }) {
   );
 }
 
+/** What this account paid for, by category and subcategory. */
+function Spent({ account }: { account: Account }) {
+  const { since, until, isValid, picker } = usePeriod();
+  const spending = useQuery({
+    queryKey: ["spending", since, until, [account.id]],
+    queryFn: () => entriesApi.spending({ since, until, account_id: [account.id] }),
+    enabled: isValid,
+    placeholderData: keepPreviousData,
+  });
+  const total = Number(spending.data?.total);
+  return (
+    <section className="card">
+      <div className="section-head">
+        <Title icon={ChartPie}>Spent from {account.name}</Title>
+        {picker}
+      </div>
+      <ErrorNote error={spending.error} />
+      {spending.isPending && <Bone height={16} />}
+      {spending.data && (
+        <p className="big-figure">
+          <strong>{rupees(total)}</strong>
+          <Against now={spending.data.total} before={spending.data.previous} />
+        </p>
+      )}
+      {spending.data && total > 0 && <SpendingRing spending={spending.data} single />}
+      {spending.data && !total && (
+        <p className="hint">Nothing was spent from {account.name} in this period. Choose a longer one above.</p>
+      )}
+    </section>
+  );
+}
+
 function Statement({ account }: { account: Account }) {
   const { actions, form } = useEntryActions();
   const page = usePages(["statement", account.id], (filter) => accountsApi.statement(account.id, filter));
@@ -226,10 +262,16 @@ function Statement({ account }: { account: Account }) {
             bare: true,
             cell: (line) => (
               <>
-                {holdingLink(line.source, line.ref) ? <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link> : line.label}
+                {holdingLink(line.source, line.ref) ? (
+                  <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link>
+                ) : (
+                  line.label
+                )}
                 {(line.entry?.category_name || line.entry?.note) && (
                   <span className="sub">
-                    {[line.entry.category_name, line.entry.note !== line.label && line.entry.note].filter(Boolean).join(", ")}
+                    {[line.entry.subcategory_name ?? line.entry.category_name, line.entry.note !== line.label && line.entry.note]
+                      .filter(Boolean)
+                      .join(", ")}
                   </span>
                 )}
               </>

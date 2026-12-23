@@ -3118,6 +3118,17 @@ button.record:hover:not(:disabled) {
   gap: 0.35rem 1rem;
   align-items: baseline;
 }
+.text-button.opens {
+  text-align: left;
+}
+.text-button.opens svg {
+  vertical-align: -0.2em;
+}
+.bars-inside {
+  grid-column: 1 / -1;
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
 .bars-wide {
   grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
   gap: 1.25rem 2.5rem;

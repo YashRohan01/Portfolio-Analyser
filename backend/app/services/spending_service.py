@@ -6,13 +6,15 @@ from decimal import Decimal
 
 from dateutil.relativedelta import relativedelta
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import InvalidRequest
 from app.models import AccountEntries, Accounts, Categories
 from app.schemas.entries import SpendingOut, SpendingPart, SpendingPoint
+from app.services import category_service
 from app.utils.dates import today
 
+Mains = aliased(Categories)
 ZERO = Decimal(0)
 DAY = timedelta(days=1)
 
@@ -66,6 +68,33 @@ def _parts(now: dict, then: dict, names: dict, total: Decimal) -> list[SpendingP
     return sorted(parts, key=lambda part: (-part.amount, -part.previous, part.name))
 
 
+def _tree(
+    now: dict[tuple, Decimal], then: dict[tuple, Decimal], names: list[dict], total: Decimal
+) -> list[SpendingPart]:
+    """Parts within parts. A key such as (account, category, subcategory) has one step for each level."""
+    level, *deeper = names
+    first_now, first_then = (_by_first(side) for side in (now, then))
+    parts = _parts(
+        {key: sum(side.values(), ZERO) for key, side in first_now.items()},
+        {key: sum(side.values(), ZERO) for key, side in first_then.items()},
+        level,
+        total,
+    )
+    if deeper:
+        for part in parts:
+            inside, before = first_now.get(part.ref, {}), first_then.get(part.ref, {})
+            if any(rest[0] is not None for rest in {**inside, **before}):  # something more is known
+                part.parts = _tree(inside, before, deeper, part.amount)
+    return parts
+
+
+def _by_first(side: dict[tuple, Decimal]) -> dict:
+    result: dict = defaultdict(dict)
+    for (first, *rest), amount in side.items():
+        result[first][tuple(rest)] = amount
+    return result
+
+
 def _largest(parts: list[SpendingPart], top: int = 10) -> list[SpendingPart]:
     """The largest parts, and the rest as one."""
     if len(parts) <= top + 1:
@@ -94,11 +123,13 @@ def report(
         raise InvalidRequest("The first day of the period is after the last one")
     if (until - since).days > 366 * 30:
         raise InvalidRequest("Pick a shorter period")
+    category_service.prepare(db, user_id)
     before = _before(since, until)
     query = (
-        select(AccountEntries, Accounts.name, Categories.name)
+        select(AccountEntries, Accounts.name, Categories, Mains)
         .join(Accounts, Accounts.id == AccountEntries.account_id)
         .outerjoin(Categories, Categories.id == AccountEntries.category_id)
+        .outerjoin(Mains, Mains.id == Categories.parent_id)
         .where(
             AccountEntries.user_id == user_id,
             AccountEntries.kind == "EXPENSE",
@@ -110,10 +141,12 @@ def report(
 
     now: dict[str, dict] = defaultdict(lambda: defaultdict(Decimal))
     then: dict[str, dict] = defaultdict(lambda: defaultdict(Decimal))
-    names: dict = {None: "Without a category", "": "No payee"}
+    payees = {"": "No payee"}
+    categories: dict[int | None, str] = {None: "Without a category"}
+    parts: dict[int | None, str] = {None: "No subcategory"}
     accounts: dict[int, str] = {}
     count = 0
-    for entry, account, category in db.execute(query):
+    for entry, account, category, main in db.execute(query):
         if entry.entry_date >= since:
             side, count = now, count + 1
         elif entry.entry_date <= before[1]:
@@ -121,14 +154,18 @@ def report(
         else:
             continue
         payee = entry.payee_key or ""
-        names[entry.category_id] = category or names[None]
-        names[payee] = entry.payee or names[""]
+        payees[payee] = entry.payee or payees[""]
+        main_id = part_id = None
+        if category is not None:
+            main_id, part_id = (main.id, category.id) if main else (category.id, None)
+            categories[main_id] = (main or category).name
+            parts[part_id] = category.name if main else parts[None]
         accounts[entry.account_id] = account
         for group, key in (
             ("day", entry.entry_date),
-            ("category", entry.category_id),
+            ("category", (main_id, part_id)),
             ("payee", payee),
-            ("account", entry.account_id),
+            ("account", (entry.account_id, main_id, part_id)),
         ):
             side[group][key] += entry.amount
     total, previous = sum(now["day"].values(), ZERO), sum(then["day"].values(), ZERO)
@@ -143,9 +180,9 @@ def report(
         count=count,
         step=step,
         points=_points(now["day"], since, until, step),
-        by_category=_parts(now["category"], then["category"], names, total),
-        by_payee=_largest(_parts(now["payee"], then["payee"], names, total)),
-        by_account=_parts(now["account"], then["account"], accounts, total),
+        by_category=_tree(now["category"], then["category"], [categories, parts], total),
+        by_payee=_largest(_parts(now["payee"], then["payee"], payees, total)),
+        by_account=_tree(now["account"], then["account"], [accounts, categories, parts], total),
     )
 
 

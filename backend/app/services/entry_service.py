@@ -17,15 +17,19 @@ from app.services.contracts import AccountMovement
 SOURCE = "ENTRY"
 
 ToAccounts = aliased(Accounts)
+Mains = aliased(Categories)
 ROWS = (
-    select(AccountEntries, Accounts.name, ToAccounts.name, Categories.name)
+    select(AccountEntries, Accounts.name, ToAccounts.name, Categories.name, Mains.name)
     .join(Accounts, Accounts.id == AccountEntries.account_id)
     .outerjoin(ToAccounts, ToAccounts.id == AccountEntries.to_account_id)
     .outerjoin(Categories, Categories.id == AccountEntries.category_id)
+    .outerjoin(Mains, Mains.id == Categories.parent_id)
 )
 
 
-def _out(entry: AccountEntries, account: str, to_account: str | None, category: str | None) -> EntryOut:
+def _out(
+    entry: AccountEntries, account: str, to_account: str | None, category: str | None, main: str | None
+) -> EntryOut:
     return EntryOut(
         id=entry.id,
         kind=entry.kind,
@@ -37,7 +41,8 @@ def _out(entry: AccountEntries, account: str, to_account: str | None, category: 
         amount=entry.amount,
         payee=entry.payee,
         category_id=entry.category_id,
-        category_name=category,
+        category_name=main or category,
+        subcategory_name=category if main else None,
         note=entry.note,
         source=entry.source,
     )
@@ -143,7 +148,7 @@ def list_page(
             or_(AccountEntries.account_id.in_(account_ids), AccountEntries.to_account_id.in_(account_ids))
         )
     if category_id is not None:
-        conditions.append(AccountEntries.category_id == category_id)
+        conditions.append(AccountEntries.category_id.in_(category_service.with_parts(db, category_id)))
     if uncategorised:
         conditions += [AccountEntries.category_id.is_(None), AccountEntries.kind.in_(["EXPENSE", "INCOME"])]
     if q and q.strip():
@@ -153,6 +158,7 @@ def list_page(
                 AccountEntries.payee.icontains(text, autoescape=True),
                 AccountEntries.note.icontains(text, autoescape=True),
                 Categories.name.icontains(text, autoescape=True),
+                Mains.name.icontains(text, autoescape=True),
             )
         )
     if since is not None:
@@ -197,7 +203,7 @@ def last_account(db: Session, user_id: int) -> int | None:
 def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """Every entry as money into or out of an account. A transfer is one of each."""
     result = []
-    for entry, account, to_account, category in db.execute(ROWS.where(AccountEntries.user_id == user_id)):
+    for entry, account, to_account, category, _ in db.execute(ROWS.where(AccountEntries.user_id == user_id)):
 
         def move(account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry) -> None:
             result.append(AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, str(entry.id), entry.id))

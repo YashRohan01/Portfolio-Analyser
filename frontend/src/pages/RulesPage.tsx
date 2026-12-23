@@ -4,7 +4,7 @@ import { categoriesApi, type Category, type CategoryKind, type Rule, type RuleIn
 import { Form } from "../components/Form";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
-import { categoryChoices, useCategories } from "../components/MoneyForm";
+import { CategoryFields, categoriesIn, useCategories } from "../components/CategoryFields";
 import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
 import { Segments } from "../components/Segments";
@@ -13,7 +13,6 @@ import { Table } from "../components/Table";
 import { Button, Dialog, ErrorNote, Field, Fold, Title } from "../components/ui";
 import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
-import { Choose } from "../components/Choose";
 import { useSave } from "../lib/useSave";
 
 const KINDS = [
@@ -56,7 +55,13 @@ function Rules() {
           <div className="toolbar">
             <Field label="Search rules">
               {(field) => (
-                <input {...field} type="search" placeholder="e.g. swiggy" value={text} onChange={(event) => setText(event.target.value)} />
+                <input
+                  {...field}
+                  type="search"
+                  placeholder="e.g. swiggy"
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                />
               )}
             </Field>
           </div>
@@ -93,7 +98,18 @@ function Rules() {
                   </>
                 ),
               },
-              { label: "Category", cell: (rule) => rule.category_name ?? <span className="chip">Ask each time</span> },
+              {
+                label: "Category",
+                cell: (rule) =>
+                  rule.category_name ? (
+                    <>
+                      {rule.category_name}
+                      {rule.subcategory_name && <span className="sub">{rule.subcategory_name}</span>}
+                    </>
+                  ) : (
+                    <span className="chip">Ask each time</span>
+                  ),
+              },
               { label: "Transactions", kind: "number", cell: (rule) => rule.used },
               {
                 label: "Actions",
@@ -135,7 +151,6 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   const [categoryId, setCategoryId] = useState<number | null>(existing?.category_id ?? null);
   const [past, setPast] = useState<RuleInput["apply_to"]>("UNCATEGORISED");
   const categories = useCategories();
-  const shown = (categories.data ?? []).filter((item) => item.kind === kind && (!item.is_hidden || item.id === categoryId));
   const save = useSave<void, unknown>(
     () =>
       categoriesApi.saveRule(existing?.id ?? null, {
@@ -150,7 +165,12 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   );
   return (
     <Dialog title={existing ? "Edit rule" : "Add rule"} onClose={onClose}>
-      <Form submit={existing ? "Save changes" : "Save rule"} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
+      <Form
+        submit={existing ? "Save changes" : "Save rule"}
+        onSubmit={() => save.mutate()}
+        busy={save.isPending}
+        error={save.error}
+      >
         <Segments
           label="For"
           options={KINDS}
@@ -177,17 +197,14 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
             />
           )}
         </Field>
-        <Field label="Category">
-          {(field) => (
-            <Choose
-              {...field}
-              required={match === "KEYWORD"}
-              value={categoryId === null ? "" : String(categoryId)}
-              choices={categoryChoices(shown, match === "PAYEE" ? "Ask me each time" : "Choose a category")}
-              onChange={(value) => setCategoryId(Number(value) || null)}
-            />
-          )}
-        </Field>
+        <CategoryFields
+          categories={categories.data ?? []}
+          kind={kind}
+          value={categoryId}
+          onChange={setCategoryId}
+          none={match === "PAYEE" ? "Ask me each time" : "Choose a category"}
+          required={match === "KEYWORD"}
+        />
         {categoryId !== null && (
           <div className="field">
             <span className="field-label">Change past transactions too</span>
@@ -199,9 +216,11 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   );
 }
 
+type Naming = { existing?: Category; parent?: Category };
+
 function CategoryList() {
   const [kind, setKind] = useState<CategoryKind>("EXPENSE");
-  const [naming, setNaming] = useState<Category | "new" | null>(null);
+  const [naming, setNaming] = useState<Naming | null>(null);
   const categories = useCategories();
   const change = useSave(
     ({ id, is_hidden }: Category) => categoriesApi.change(id, { is_hidden: !is_hidden }),
@@ -209,67 +228,102 @@ function CategoryList() {
     (item) => `${item.name} ${item.is_hidden ? "shown again" : "hidden"}`,
   );
   if (categories.isPending) return <CardSkeleton rows={8} />;
-  const list = (categories.data ?? []).filter((item) => item.kind === kind);
-  const hidden = list.filter((item) => item.is_hidden);
-  const tiles = (items: Category[]) => (
-    <ul className="tiles">
-      {items.map((item) => (
-        <li key={item.id}>
-          <span>{item.name}</span>
-          <Menu
-            label={`Actions for ${item.name}`}
-            busy={change.isPending}
-            items={[
-              { label: "Rename", icon: Pencil, onSelect: () => setNaming(item) },
-              item.is_hidden
-                ? { label: "Show in forms", icon: Eye, onSelect: () => change.mutate(item) }
-                : { label: "Hide from forms", icon: EyeOff, onSelect: () => change.mutate(item) },
-            ]}
-          />
-        </li>
-      ))}
-    </ul>
+  const all = categories.data ?? [];
+  const mains = categoriesIn(all, null).filter((item) => item.kind === kind);
+  const hidden = mains.filter((item) => item.is_hidden);
+  const menu = (item: Category) => (
+    <Menu
+      label={`Actions for ${item.name}`}
+      busy={change.isPending}
+      items={[
+        { label: "Rename", icon: Pencil, onSelect: () => setNaming({ existing: item }) },
+        item.is_hidden
+          ? { label: "Show in forms", icon: Eye, onSelect: () => change.mutate(item) }
+          : { label: "Hide from forms", icon: EyeOff, onSelect: () => change.mutate(item) },
+      ]}
+    />
   );
+  const folds = (items: Category[]) =>
+    items.map((main) => {
+      const parts = categoriesIn(all, main.id);
+      return (
+        <Fold
+          key={main.id}
+          title={main.name}
+          summary={
+            parts
+              .filter((item) => !item.is_hidden)
+              .map((item) => item.name)
+              .join(", ") || "No subcategories yet"
+          }
+        >
+          <ul className="tiles">
+            {parts.map((item) => (
+              <li key={item.id}>
+                <span>
+                  {item.name}
+                  {item.is_hidden && <span className="sub">Hidden from forms</span>}
+                </span>
+                {menu(item)}
+              </li>
+            ))}
+          </ul>
+          <div className="actions">
+            <Button onClick={() => setNaming({ parent: main })}>
+              <Plus size={16} aria-hidden />
+              Add subcategory
+            </Button>
+            <Button onClick={() => setNaming({ existing: main })}>Rename category</Button>
+            <Button onClick={() => change.mutate(main)} disabled={change.isPending}>
+              {main.is_hidden ? "Show in forms" : "Hide from forms"}
+            </Button>
+          </div>
+        </Fold>
+      );
+    });
   return (
     <section className="card">
       <div className="section-head">
         <Title icon={Tags}>Categories</Title>
         <div className="toolbar">
           <Segments label="Categories for" options={KINDS} value={kind} onChange={setKind} />
-          <Button onClick={() => setNaming("new")}>
+          <Button onClick={() => setNaming({})}>
             <Plus size={16} aria-hidden />
             Add category
           </Button>
         </div>
       </div>
+      <p className="hint">Open a category to see its subcategories, or to add your own.</p>
       <ErrorNote error={categories.error ?? change.error} />
-      {tiles(list.filter((item) => !item.is_hidden))}
+      <div>{folds(mains.filter((item) => !item.is_hidden))}</div>
       {hidden.length > 0 && (
         <Fold title="Hidden from forms" summary={hidden.map((item) => item.name).join(", ")}>
-          {tiles(hidden)}
+          {folds(hidden)}
         </Fold>
       )}
-      {naming && <CategoryForm existing={naming === "new" ? undefined : naming} kind={kind} onClose={() => setNaming(null)} />}
+      {naming && <CategoryForm {...naming} kind={kind} onClose={() => setNaming(null)} />}
     </section>
   );
 }
 
-function CategoryForm({ existing, kind, onClose }: { existing?: Category; kind: CategoryKind; onClose: () => void }) {
+function CategoryForm({ existing, parent, kind, onClose }: Naming & { kind: CategoryKind; onClose: () => void }) {
   const [name, setName] = useState(existing?.name ?? "");
+  const what = parent || existing?.parent_id ? "subcategory" : "category";
   const save = useSave<void, Category>(
-    () => (existing ? categoriesApi.change(existing.id, { name }) : categoriesApi.add({ kind, name })),
+    () =>
+      existing ? categoriesApi.change(existing.id, { name }) : categoriesApi.add({ kind, name, parent_id: parent?.id ?? null }),
     onClose,
-    existing ? "Category renamed" : "Category added",
+    existing ? "Name changed" : `${name} added`,
   );
   return (
-    <Dialog title={existing ? "Rename category" : "Add category"} onClose={onClose} narrow>
-      <Form submit="Save category" onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
-        <Field label="Name">
+    <Dialog title={existing ? `Rename ${what}` : `Add ${what}`} onClose={onClose} narrow>
+      <Form submit={`Save ${what}`} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
+        <Field label="Name" hint={parent && `Goes in ${parent.name}`}>
           {(field) => (
             <input
               {...field}
               type="text"
-              placeholder="e.g. Pets"
+              placeholder={parent ? "e.g. Office canteen" : "e.g. Parties"}
               required
               maxLength={60}
               value={name}

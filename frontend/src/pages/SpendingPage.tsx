@@ -153,19 +153,21 @@ function Report({ spending, accounts, onShow }: ReportProps) {
         <div className="halves">
           <section className="card">
             <Title icon={ChartPie}>Spending by category</Title>
-            <SpendingBars
-              parts={spending.by_category}
-              onShow={(part) =>
-                onShow(part.ref === null ? { name: part.name, uncategorised: true } : { name: part.name, category_id: part.ref })
-              }
-            />
+            <SpendingBars parts={spending.by_category} onShow={(part) => onShow(inCategory(part))} />
           </section>
           <section className="card">
             <Title icon={Landmark}>Spending by account</Title>
             <SpendingBars
               parts={spending.by_account}
               colors={accountColors(spending.by_account, accounts)}
-              onShow={(part) => onShow({ name: part.name, account: part.ref! })}
+              onShow={(part, ...inside) => {
+                const account = inside.at(-1);
+                onShow(
+                  account
+                    ? { ...inCategory(part), name: `${part.name}, ${account.name}`, account: account.ref! }
+                    : { name: part.name, account: part.ref! },
+                );
+              }}
             />
           </section>
         </div>
@@ -188,6 +190,9 @@ function Report({ spending, accounts, onShow }: ReportProps) {
     </>
   );
 }
+
+const inCategory = (part: SpendingPart): Chosen =>
+  part.ref === null ? { name: part.name, uncategorised: true } : { name: part.name, category_id: part.ref };
 
 function comparison(now: number, before: number): string {
   if (!before) return "";

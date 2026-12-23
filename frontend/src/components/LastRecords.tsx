@@ -6,7 +6,7 @@ import { type Entry, entriesApi } from "../api/entries";
 import { entryLook } from "../lib/categoryIcons";
 import { nearDate, rupeesExact } from "../lib/format";
 import { AccountName } from "./AccountCards";
-import { useCategories } from "./MoneyForm";
+import { useCategories } from "./CategoryFields";
 import { entryTitle, useEntryActions } from "./MoneyTable";
 import { Bone } from "./Skeleton";
 import { ErrorNote, Title } from "./ui";
@@ -62,7 +62,7 @@ export function LastRecords({ accounts, since, until, period }: Props) {
                       ? "Transfer"
                       : entry.kind === "CORRECTION"
                         ? "Correction"
-                        : (entry.category_name ?? "What was this for?")}
+                        : (entry.subcategory_name ?? entry.category_name ?? "What was this for?")}
                   </span>
                   <span className="sub">
                     <AccountName id={entry.account_id} name={entry.account_name} />
@@ -79,7 +79,9 @@ export function LastRecords({ accounts, since, until, period }: Props) {
         })}
       </ul>
       {page.data?.total === 0 && (
-        <p className="hint">Nothing in this period. Add what you spend or receive with the buttons at the top, typed or spoken.</p>
+        <p className="hint">
+          Nothing in this period. Add what you spend or receive with the buttons at the top, typed or spoken.
+        </p>
       )}
     </section>
   );

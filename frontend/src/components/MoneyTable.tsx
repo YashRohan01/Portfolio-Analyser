@@ -4,7 +4,8 @@ import { type Entry, entriesApi } from "../api/entries";
 import { longDate, rupeesExact } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { AccountName } from "./AccountCards";
-import { MoneyForm, useCategories } from "./MoneyForm";
+import { categoriesIn, useCategories } from "./CategoryFields";
+import { MoneyForm } from "./MoneyForm";
 import { RowActions } from "./RowActions";
 import { Table } from "./Table";
 import { ErrorNote } from "./ui";
@@ -59,7 +60,9 @@ function AskCategory({ entry }: { entry: Entry }) {
     undefined,
     (category: Category) => (entry.payee ? `${entry.payee} is ${category.name} from now on` : `Saved as ${category.name}`),
   );
-  const choices = (categories.data ?? []).filter((item) => item.kind === entry.kind && !item.is_hidden).slice(0, QUICK);
+  const choices = categoriesIn(categories.data ?? [], null)
+    .filter((item) => item.kind === entry.kind && !item.is_hidden)
+    .slice(0, QUICK);
   if (!choices.length) return null;
   return (
     <span className="ask" role="group" aria-label={`What was ${entryTitle(entry)} for?`}>
@@ -102,7 +105,14 @@ export function MoneyTable({ items }: { items: Entry[] }) {
             label: "Category",
             cell: (item) => {
               if (item.kind === "TRANSFER" || item.kind === "CORRECTION") return <span className="chip">{NAMES[item.kind]}</span>;
-              if (item.category_name) return item.category_name;
+              if (item.category_name) {
+                return (
+                  <>
+                    {item.category_name}
+                    {item.subcategory_name && <span className="sub">{item.subcategory_name}</span>}
+                  </>
+                );
+              }
               return (
                 <button type="button" className="text-button" onClick={() => edit(item)}>
                   More categories
