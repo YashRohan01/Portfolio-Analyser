@@ -17,27 +17,42 @@ export function CategoryMark({ id }: { id: number | null }) {
 }
 
 type Props = {
-  /** Such as "Uber". */
-  payee: string;
-  /** The ids of the categories that fit. */
+  /** The ids of the categories to choose from. */
   options: number[];
   value: number | null;
   onPick: (id: number) => void;
 };
 
-/** The same payee can belong to several categories, so the user says which one it was this time. */
-export function CategoryChoices({ payee, options, value, onPick }: Props) {
+/** A subcategory such as a cab can be in Party and in Transport. This shows which one is chosen, and switches with a tap. */
+export function CategoryChoices({ options, value, onPick }: Props) {
   const categories = useCategories().data ?? [];
-  if (options.length < 2 || !categories.length) return null;
+  const chosen = categories.find((item) => item.id === value);
+  const ids = options.length > 1 ? options : sameNamed(chosen, categories).map((item) => item.id);
+  if (ids.length < 2 || !categories.length) return null;
+  const question = options.length > 1 ? "Which one is it?" : `Which ${chosen!.name} is it?`;
   return (
-    <div className="notice" role="group" aria-label={`Which category is ${payee} in?`}>
-      <p>{payee} fits more than one category. Which one is it?</p>
-      <CategoryPicks options={options} value={value} onPick={onPick} />
+    <div className="field" role="group" aria-label={question}>
+      <span className="field-label">{question}</span>
+      <CategoryPicks options={ids} value={value} onPick={onPick} />
     </div>
   );
 }
 
-type PicksProps = Omit<Props, "payee"> & { disabled?: boolean };
+/** The subcategory and those with the same name in other categories. */
+function sameNamed(category: Category | undefined, categories: Category[]): Category[] {
+  if (!category?.parent_id) return [];
+  const isHidden = (item: Category) => item.is_hidden || categories.some((main) => main.id === item.parent_id && main.is_hidden);
+  return categories.filter(
+    (item) =>
+      item.id === category.id ||
+      (item.parent_id !== null &&
+        item.kind === category.kind &&
+        item.name.toLowerCase() === category.name.toLowerCase() &&
+        !isHidden(item)),
+  );
+}
+
+type PicksProps = Props & { disabled?: boolean };
 
 export function CategoryPicks({ options, value, onPick, disabled }: PicksProps): ReactNode {
   const categories = useCategories().data ?? [];
@@ -64,8 +79,11 @@ export function CategoryPicks({ options, value, onPick, disabled }: PicksProps):
   );
 }
 
-/** "Party: Cabs", because a subcategory can have the same name in several categories. */
+/** "Party: Cab", because a subcategory can have the same name in several categories. */
 export function nameWithMain(category: Category, categories: Category[]): string {
   const main = categories.find((item) => item.id === category.parent_id);
   return main ? `${main.name}: ${category.name}` : category.name;
 }
+
+/** The same for something that has the names with it. Empty without a category. */
+export const fullName = (main: string | null, part: string | null) => (part ? `${main}: ${part}` : main);

@@ -70,7 +70,7 @@ function AskCategory({ entry }: { entry: Entry }) {
       }),
     undefined,
     (category: Category) =>
-      isRemembered ? `${entry.payee} is ${category.name} from now on` : `Saved as ${nameWithMain(category, all)}`,
+      isRemembered ? `${entry.payee} is ${nameWithMain(category, all)} from now on` : `Saved as ${nameWithMain(category, all)}`,
   );
   const choices = entry.category_options.length
     ? entry.category_options

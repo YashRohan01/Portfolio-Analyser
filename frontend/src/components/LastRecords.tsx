@@ -6,6 +6,7 @@ import { entriesApi } from "../api/entries";
 import { entryLook } from "../lib/categoryIcons";
 import { nearDate } from "../lib/format";
 import { AccountName } from "./AccountCards";
+import { fullName } from "./CategoryChoices";
 import { useCategories } from "./CategoryFields";
 import { amountOf, entryTitle, TONES, useEntryActions } from "./MoneyTable";
 import { Bone } from "./Skeleton";
@@ -55,7 +56,7 @@ export function LastRecords({ accounts, since, until, period }: Props) {
                       ? "Transfer"
                       : entry.kind === "CORRECTION"
                         ? "Correction"
-                        : (entry.subcategory_name ?? entry.category_name ?? "What was this for?")}
+                        : (fullName(entry.category_name, entry.subcategory_name) ?? "What was this for?")}
                   </span>
                   <span className="sub">
                     <AccountName id={entry.account_id} name={entry.account_name} />

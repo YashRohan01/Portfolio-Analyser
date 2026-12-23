@@ -4,7 +4,7 @@ import { categoriesApi, type Category, type CategoryKind, type Rule, type RuleIn
 import { Form } from "../components/Form";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
-import { CategoryMark } from "../components/CategoryChoices";
+import { CategoryChoices, CategoryMark } from "../components/CategoryChoices";
 import { CategoryFields, categoriesIn, useCategories } from "../components/CategoryFields";
 import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
@@ -207,6 +207,7 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
           none={match === "PAYEE" ? "Ask me each time" : "Choose a category"}
           required={match === "KEYWORD"}
         />
+        <CategoryChoices options={[]} value={categoryId} onPick={setCategoryId} />
         {categoryId !== null && (
           <div className="field">
             <span className="field-label">Change past transactions too</span>

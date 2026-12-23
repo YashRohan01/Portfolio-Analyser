@@ -29,10 +29,10 @@ class CategoryOut(BaseModel):
 
 class SuggestionOut(BaseModel):
     category_id: int | None  # a subcategory when one fits, otherwise a main category
-    # Where it came from. CLASH means that several categories fit, ASK that the user wants to be asked every time,
+    # Where it came from. ASK means that the user wants to be asked every time,
     # UNKNOWN that nothing fits yet.
-    reason: Literal["REMEMBERED", "KEYWORD", "MERCHANT", "WORDS", "CLASH", "ASK", "UNKNOWN"]
-    options: list[int] = []  # the categories to choose from, for CLASH and ASK
+    reason: Literal["REMEMBERED", "KEYWORD", "MERCHANT", "WORDS", "ASK", "UNKNOWN"]
+    options: list[int] = []  # all that fit, when there are several
 
 
 class RuleIn(BaseModel):

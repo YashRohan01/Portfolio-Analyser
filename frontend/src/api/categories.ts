@@ -14,8 +14,8 @@ export type Category = {
 export type Suggestion = {
   /** A subcategory when one fits, otherwise a main category. */
   category_id: number | null;
-  reason: "REMEMBERED" | "KEYWORD" | "MERCHANT" | "WORDS" | "CLASH" | "ASK" | "UNKNOWN";
-  /** The categories to choose from, when several fit. */
+  reason: "REMEMBERED" | "KEYWORD" | "MERCHANT" | "WORDS" | "ASK" | "UNKNOWN";
+  /** All that fit, when there are several. */
   options: number[];
 };
 

@@ -248,14 +248,12 @@ class Suggester:
 
         keys, reason = built_in_keys(kind, key, about)
         fitting = self._fitting(keys)
-        if len(fitting) > 1:
-            named = [item for item in fitting if self._is_named(item, f"{key} {about}")]
-            if len(named) != 1:
-                return SuggestionOut(category_id=None, reason="CLASH", options=[item.id for item in fitting])
-            fitting = named
         if not fitting:  # nothing is known, or the user doesn't want it
             return SuggestionOut(category_id=None, reason="UNKNOWN")
-        return SuggestionOut(category_id=fitting[0].id, reason=reason)
+        named = [item for item in fitting if self._is_named(item, f"{key} {about}")]
+        best = named[0] if named else fitting[0]
+        options = [item.id for item in fitting] if len(fitting) > 1 else []
+        return SuggestionOut(category_id=best.id, reason=reason, options=options)
 
     def _main(self, category: Categories) -> Categories:
         return self._by_id[category.parent_id] if category.parent_id else category

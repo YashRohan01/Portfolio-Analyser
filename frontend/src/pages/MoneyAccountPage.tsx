@@ -7,6 +7,7 @@ import { entriesApi } from "../api/entries";
 import { Dot } from "../components/AccountCards";
 import { AccountForm, BalanceForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
+import { fullName } from "../components/CategoryChoices";
 import { DownloadStatement } from "../components/DownloadStatement";
 import { ImportStatement } from "../components/ImportStatement";
 import { DueDate } from "../components/DueDate";
@@ -278,7 +279,10 @@ function Statement({ account }: { account: Account }) {
                 )}
                 {(line.entry?.category_name || line.entry?.note) && (
                   <span className="sub">
-                    {[line.entry.subcategory_name ?? line.entry.category_name, line.entry.note !== line.label && line.entry.note]
+                    {[
+                      fullName(line.entry.category_name, line.entry.subcategory_name),
+                      line.entry.note !== line.label && line.entry.note,
+                    ]
                       .filter(Boolean)
                       .join(", ")}
                   </span>
