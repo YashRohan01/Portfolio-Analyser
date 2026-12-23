@@ -81,7 +81,7 @@ test("the dashboard is about the money in the accounts, and nothing on it is abo
   expect(screen.getByText("−₹450.00")).toBeInTheDocument();
   expect(screen.getByText("+₹95,000.00")).toBeInTheDocument();
   expect(screen.getByText("“dinner”")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Add expense" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add transaction" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Old/ })).not.toBeInTheDocument();
   expect(sent.some((item) => item.call.includes("/portfolio"))).toBe(false);
 });

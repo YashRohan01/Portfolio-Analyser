@@ -1,6 +1,6 @@
 """Categories, remembered payees, warnings, the five second limit and the spending report. Today is 31 January 2024."""
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -355,6 +355,36 @@ def test_transactions_can_be_searched_and_filtered(api, categories, add_account,
     assert found(uncategorised=True) == [2]
     assert found(since="2024-01-10", until="2024-01-20") == [3, 2]
     assert found(limit=1, offset=1) == [3]
+
+
+# ---------- The time of a transaction ----------
+
+
+@pytest.mark.parametrize(
+    ("day", "time", "status"),
+    [
+        ("2024-01-31", "14:05", 201),
+        ("2024-01-31", "14:09", 201),  # the clock of a phone can be a little ahead
+        ("2024-01-31", "14:30", 422),
+        ("2024-01-30", "23:59", 201),
+        ("2024-01-31", "25:00", 422),
+    ],
+)
+def test_a_time_that_has_not_come_yet_is_refused(api, monkeypatch, add_account, day, time, status):
+    monkeypatch.setattr("app.schemas.entries.now", lambda: datetime(2024, 1, 31, 14, 5))
+    details = {"kind": "EXPENSE", "account_id": add_account()["id"], "amount": "10", "entry_date": day}
+    response = api.post("/entries", json={**details, "entry_time": time})
+    assert response.status_code == status, response.text
+
+
+def test_the_time_stays_unless_it_is_changed(api, add_account, add_entry):
+    account = add_account()
+    entry = add_entry(account, entry_time="09:30")
+    details = {"kind": "EXPENSE", "account_id": account["id"], "amount": "10", "entry_date": "2024-01-31"}
+    at = f"/entries/{entry['id']}"
+    assert api.put(at, json=details).json()["entry_time"] == "09:30:00"  # such as when only a category is chosen
+    assert api.put(at, json={**details, "entry_time": "10:00"}).json()["entry_time"] == "10:00:00"
+    assert api.put(at, json={**details, "entry_time": None}).json()["entry_time"] is None
 
 
 def test_past_payees_are_offered(api, other_api, add_account, add_entry):

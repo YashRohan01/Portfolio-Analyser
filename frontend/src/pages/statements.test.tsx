@@ -200,7 +200,7 @@ test("answers go from one payee to the next", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Sort one by one" }));
   const dialog = await screen.findByRole("dialog", { name: "Rahul Sharma" });
   await choose(await within(dialog).findByLabelText("Category"), "Food");
-  await choose(within(dialog).getByLabelText("Subcategory"), "Eating out");
+  await choose(within(dialog).getByLabelText("Category"), "Eating out");
   await userEvent.click(within(dialog).getByRole("button", { name: "Save and next" }));
   expect(await screen.findByRole("dialog", { name: "Meera" })).toBeInTheDocument();
   expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toEqual({

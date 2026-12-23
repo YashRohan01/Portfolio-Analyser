@@ -18,6 +18,6 @@ export async function offered(button: HTMLElement): Promise<string[]> {
   const names = within(screen.getByRole("listbox"))
     .getAllByRole("option")
     .map((item) => item.textContent ?? "");
-  await userEvent.click(button);
+  await userEvent.keyboard("{Escape}");
   return names;
 }

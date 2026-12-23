@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Account } from "../api/accounts";
 import { saveTurn } from "../lib/turn";
+import { timeNow } from "../lib/format";
 import { fakeApi, show } from "../test/render";
 import { MoneyForm } from "./MoneyForm";
 import { choose, offered } from "../test/choose";
@@ -22,6 +23,7 @@ const account = (id: Id, name: string, more: Partial<Account> = {}): Account => 
   credit_limit: null,
   statement_day: null,
   due_day: null,
+  card_shows: "OWED",
   closed_on: null,
   balance: "3200.00",
   available: "3200.00",
@@ -101,13 +103,12 @@ test("a category offers its subcategories, and a payee can fill in both", async 
     }),
   );
   show(<MoneyForm onClose={vi.fn()} />);
-  expect(screen.queryByLabelText("Subcategory")).not.toBeInTheDocument();
   await fill("Swiggy");
-  const subcategory = await screen.findByLabelText("Subcategory");
-  expect(subcategory).toHaveValue("11");
-  expect(screen.getByLabelText("Category")).toHaveValue("1");
-  expect(await offered(subcategory)).toEqual(["Not sure", "Food delivery", "Eating out"]);
-  await choose(subcategory, "Eating out");
+  const category = await screen.findByLabelText("Category");
+  await waitFor(() => expect(category).toHaveValue("Food: Food delivery"));
+  expect(await offered(category)).toEqual(["No category", "Food", "Food delivery", "Eating out", "Home"]);
+  await choose(category, "Eating out");
+  expect(category).toHaveValue("Food: Eating out");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
   await waitFor(() => expect(posted(sent)).toMatchObject({ category_id: "12" }));
 });
@@ -133,8 +134,7 @@ test("a cab says which one it is, and can be switched to the other", async () =>
   expect(choices.getByRole("button", { name: "Transport: Cab" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(choices.getByRole("button", { name: "Party: Cab" }));
   expect(choices.getByRole("button", { name: "Party: Cab" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByLabelText("Category")).toHaveValue("5");
-  expect(screen.getByLabelText("Subcategory")).toHaveValue("7");
+  expect(screen.getByLabelText("Category")).toHaveValue("Party: Cab");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
   await waitFor(() => expect(posted(sent)).toMatchObject({ category_id: "7", remember: "ONCE" }));
 });
@@ -151,7 +151,7 @@ test("fills in the category of a known payee without asking", async () => {
   const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: "1", reason: "MERCHANT", options: [] } }));
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Swiggy");
-  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("Food"));
   expect(screen.getByText("From the list of known merchants")).toBeInTheDocument();
   expect(screen.queryByText("For Swiggy, next time")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
@@ -162,7 +162,7 @@ test("another choice for a known payee is for once unless told otherwise", async
   const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: "1", reason: "MERCHANT", options: [] } }));
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Swiggy");
-  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("Food"));
   await choose(screen.getByLabelText("Category"), "Home");
   expect(screen.getByRole("button", { name: "Just this once" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(screen.getByRole("button", { name: "Ask each time" }));
@@ -228,6 +228,7 @@ test("an old transaction keeps its category and can be saved without waiting", a
     to_account_id: null,
     to_account_name: null,
     entry_date: "2024-01-01",
+    entry_time: null,
     amount: "50.00",
     payee: "Swiggy",
     category_id: "2",
@@ -242,12 +243,42 @@ test("an old transaction keeps its category and can be saved without waiting", a
     answers({ "PUT /entries/7": { id: "7" }, "GET /categories/suggestion": { category_id: "1", reason: "MERCHANT", options: [] } }),
   );
   show(<MoneyForm existing={existing} onClose={vi.fn()} />);
-  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveTextContent("Home"));
-  expect(screen.getByLabelText("Category")).toHaveValue("2");
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("Home"));
   expect(screen.getByLabelText("Paid from")).toHaveValue("3");
   fireEvent.change(screen.getByLabelText("Amount (₹)"), { target: { value: "60" } });
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: "2" }),
   );
+});
+
+test("the type is chosen in the form, and the button for saving follows it", async () => {
+  fakeApi(answers());
+  show(<MoneyForm onClose={vi.fn()} />);
+  const type = within(await screen.findByRole("group", { name: "Type" }));
+  expect(type.getAllByRole("button").map((item) => item.textContent)).toEqual(["Expense", "Income", "Transfer"]);
+  await userEvent.click(type.getByRole("button", { name: "Income" }));
+  expect(screen.getByLabelText("Into")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save income" })).toBeInTheDocument();
+});
+
+test("the time is filled in with now, can be changed, and can't be later today", async () => {
+  const sent = fakeApi(answers());
+  show(<MoneyForm onClose={vi.fn()} />);
+  await fill("Zepto");
+  const time = screen.getByLabelText("Time");
+  expect(time).toHaveValue(timeNow());
+  expect(time).toHaveAttribute("max", timeNow());
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2024-01-01" } });
+  expect(time).not.toHaveAttribute("max");
+  fireEvent.change(time, { target: { value: "23:15" } });
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ entry_date: "2024-01-01", entry_time: "23:15" }));
+});
+
+test("a card says what is owed on it and what is left", async () => {
+  const card = account("4", "Amex", { type: "CREDIT_CARD", balance: "-8000", credit_limit: "150000", last_used: true });
+  fakeApi(answers({ "GET /accounts": [account("1", "HDFC"), card] }));
+  show(<MoneyForm onClose={vi.fn()} />);
+  expect(await screen.findByLabelText("Paid from")).toHaveAccessibleDescription("You owe ₹8,000 and have ₹1,42,000 left");
 });

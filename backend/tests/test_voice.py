@@ -66,8 +66,9 @@ def nvidia(network):
 
 
 def speak(client, kind="EXPENSE", audio=None, **more):
+    """Without a kind it is the button that is for every type."""
     file = {"file": ("speech.wav", wav() if audio is None else audio, "audio/wav")}
-    return client.post("/voice/transactions", files=file, data={"kind": kind, **more})
+    return client.post("/voice/transactions", files=file, data={**({"kind": kind} if kind else {}), **more})
 
 
 def called(network) -> list[str]:
@@ -159,6 +160,14 @@ def test_right_answers_pass_the_rules(item):
     pointed_out = set(texts(draft)) - {"to_account_id"}  # that box is only on the form for transfers
     assert pointed_out == {box for box, name in (("payee", "payee"), ("account_id", "account")) if item[name] is None}
     assert ("to_account_id" in texts(draft)) == (item["to_account"] is None)
+
+
+@pytest.mark.parametrize("item", SENTENCES, ids=[item["say"][:40] for item in SENTENCES])
+def test_without_a_button_the_words_decide(item):
+    found = {name: item[name] for name in ("kind", "amount", "payee", "account", "to_account", "date")}
+    now = Situation("EXPENSE", ACCOUNTS, None, 1, TODAY, has_button=False)
+    draft = voice_checks.check(Heard(**{**EMPTY, **found}), item["say"], now)
+    assert (draft.kind, draft.kind_said) == (item["kind"], None)
 
 
 def test_a_made_up_amount_is_pointed_out():
@@ -371,6 +380,17 @@ def test_a_spoken_expense_fills_the_form(api, add_account, nvidia, network, db):
     assert (saved["source"], saved["category_name"]) == ("VOICE", "Restaurants and food delivery")
     row = db.scalars(select(VoiceRequests)).one()
     assert (row.status, row.is_saved, row.fields["amount"]) == ("FILLED", True, "4500.00")
+
+
+def test_one_button_for_every_type(api, add_account, nvidia, network, db):
+    add_account()
+    nvidia("Got 52,000 salary into HDFC today", kind="INCOME", amount=52000, account="HDFC")
+    draft = speak(api, kind=None).json()
+    assert (draft["kind"], draft["kind_said"]) == ("INCOME", None)  # nothing to ask about
+    assert db.scalar(select(VoiceRequests.button)) is None
+    sent = network.calls[-1].request.body
+    assert b"EXPENSE is usually right" in sent
+    assert b"The speaker pressed" not in sent
 
 
 def test_the_two_requests(api, add_account, nvidia, network):

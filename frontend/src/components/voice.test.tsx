@@ -7,7 +7,6 @@ import { toWav } from "../lib/recorder";
 import { saveTurn, voiceTurn } from "../lib/turn";
 import { fakeApi, show } from "../test/render";
 import { AddMoney } from "./AddMoney";
-import { MoneyForm } from "./MoneyForm";
 import { choose } from "../test/choose";
 
 const recorder = vi.hoisted(() => ({ record: vi.fn(), canRecord: vi.fn() }));
@@ -27,7 +26,6 @@ const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
   request_id: "9",
   transcript: "Paid 450 to Swiggy from HDFC yesterday",
   kind: "EXPENSE",
-  kind_said: null,
   amount: "450.00",
   account_id: "1",
   to_account_id: null,
@@ -63,7 +61,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const speak = async (name = "Speak an expense") => {
+const speak = async (name = "Speak a transaction") => {
   await userEvent.click(await screen.findByRole("button", { name }));
   await screen.findByText("Listening");
   await userEvent.click(screen.getByRole("button", { name: "Done speaking" }));
@@ -78,7 +76,7 @@ test("a spoken expense fills the form and is saved with one tap", async () => {
   expect(screen.getByLabelText("Paid from")).toHaveValue("1");
   expect(screen.getByLabelText("Date")).toHaveValue("2024-01-30");
   expect(screen.getByLabelText("Paid to")).toHaveValue("Swiggy");
-  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("Food"));
   expect(sent.some((item) => item.call === "POST /entries")).toBe(false);
   // Speaking and saving wait separately, so this works at once
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
@@ -92,15 +90,14 @@ test("a spoken expense fills the form and is saved with one tap", async () => {
   );
 });
 
-test("sends the button that was pressed and the account of the page", async () => {
+test("sends the account of the page", async () => {
   fakeApi(answers());
   const spy = vi.spyOn(FormData.prototype, "append");
   show(<AddMoney accountId="2" />);
-  await speak("Speak income");
+  await speak();
   await screen.findByLabelText("Amount (₹)");
   expect(spy.mock.calls.map(([name, value]) => [name, typeof value === "string" ? value : "file"])).toEqual([
     ["file", "file"],
-    ["kind", "INCOME"],
     ["account_id", "2"],
   ]);
   spy.mockRestore();
@@ -134,20 +131,20 @@ test("what isn't sure is pointed out until it is changed", async () => {
   expect(screen.queryByText(/More than one account fits/)).not.toBeInTheDocument();
 });
 
-test("asks when the words disagree with the button", async () => {
-  fakeApi(answers());
-  show(<MoneyForm spoken={draft({ kind_said: "INCOME" })} onClose={vi.fn()} />);
-  expect(await screen.findByText("You pressed Add expense, but this sounds like income. Which is it?")).toBeInTheDocument();
-  await userEvent.click(screen.getAllByRole("button", { name: "Income" })[0]);
-  expect(screen.queryByText(/Which is it/)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Save income" })).toBeInTheDocument();
+test("the words decide whether it is an expense, income or a transfer", async () => {
+  fakeApi(answers({ "POST /voice/transactions": draft({ kind: "TRANSFER", payee: null, to_account_id: "2" }) }));
+  show(<AddMoney />);
+  await speak();
+  expect(await screen.findByLabelText("To")).toHaveValue("2");
+  expect(screen.getByRole("button", { name: "Transfer" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Save transfer" })).toBeInTheDocument();
 });
 
 test("counts down when it is too soon, and never records in between", async () => {
   fakeApi(answers());
   voiceTurn.used();
   show(<AddMoney />);
-  fireEvent.click(await screen.findByRole("button", { name: "Speak an expense" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
   expect(screen.getByText("Ready in 5 seconds")).toBeInTheDocument();
   expect(recorder.record).not.toHaveBeenCalled();
   act(() => voiceTurn.reset());
@@ -172,14 +169,14 @@ test("explains a microphone that the browser blocks", async () => {
   recorder.record.mockRejectedValue(new DOMException("no", "NotAllowedError"));
   fakeApi(answers());
   show(<AddMoney />);
-  await userEvent.click(await screen.findByRole("button", { name: "Speak a transfer" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The browser may not use the microphone");
 });
 
 test("closing turns the microphone off", async () => {
   const sent = fakeApi(answers());
   show(<AddMoney />);
-  await userEvent.click(await screen.findByRole("button", { name: "Speak an expense" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
   await screen.findByText("Listening");
   fireEvent.click(screen.getByText("Close"));
   expect(cancel).toHaveBeenCalled();
@@ -189,7 +186,7 @@ test("closing turns the microphone off", async () => {
 test("stops by itself after 30 seconds", async () => {
   const sent = fakeApi(answers());
   show(<AddMoney />);
-  const button = await screen.findByRole("button", { name: "Speak an expense" });
+  const button = await screen.findByRole("button", { name: "Speak a transaction" });
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fireEvent.click(button);
   await act(() => vi.advanceTimersByTimeAsync(100)); // the microphone turns on
@@ -209,7 +206,7 @@ test.each([
   await waitFor(() => expect(sent).toHaveLength(1));
   await act(async () => {});
   expect(screen.queryByRole("button", { name: /Speak/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Add expense" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add transaction" })).toBeInTheDocument();
 });
 
 test("writes 16 kHz mono WAV and cuts it at the limit", async () => {

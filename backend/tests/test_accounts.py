@@ -128,6 +128,20 @@ def test_a_card_is_corrected_with_what_is_owed(api, card):
     assert fixed["balance"] == "-2500.00"
 
 
+def test_a_card_can_be_shown_by_the_credit_that_is_left(api, card):
+    details = {**card, "card_shows": "LEFT"}
+    changed = api.put(f"/accounts/{card['id']}", json=details).json()
+    assert card["card_shows"] == "OWED"  # until somebody says otherwise
+    assert changed["card_shows"] == "LEFT"
+    assert (changed["balance"], changed["available"]) == (card["balance"], card["available"])  # only how it is shown
+
+
+def test_the_credit_left_needs_a_limit(api, card):
+    refused = api.put(f"/accounts/{card['id']}", json={**card, "card_shows": "LEFT", "credit_limit": None})
+    assert refused.status_code == 422
+    assert "Enter the credit limit" in refused.text
+
+
 def test_a_correction_is_deleted_not_edited(api, add_account):
     hdfc = add_account()
     api.post(f"/accounts/{hdfc['id']}/correction", json={"balance": "1"})
@@ -156,6 +170,25 @@ def test_the_statement_shows_the_balance_after_each_line(api, add_account, add_e
     assert (second["total"], second["items"][0]["balance"]) == (3, "9500.00")
     [other] = api.get(f"/accounts/{cash['id']}/statement").json()["items"]
     assert (other["label"], other["amount"]) == ("Transfer from HDFC", "1000.00")
+
+
+def test_transactions_of_one_day_are_in_the_order_of_their_times(api, add_account, add_entry):
+    account = add_account(balance="1000")
+    add_entry(account, "1", payee="Dinner", entry_time="20:30")
+    add_entry(account, "2", payee="Breakfast", entry_time="08:15:42")
+    add_entry(account, "3", payee="No time")
+    page = api.get(f"/accounts/{account['id']}/statement").json()
+    assert [(line["label"], line["balance"]) for line in page["items"]] == [
+        ("Dinner", "994.00"),
+        ("Breakfast", "995.00"),
+        ("No time", "997.00"),
+    ]
+    listed = api.get("/entries").json()["items"]
+    assert [(item["payee"], item["entry_time"]) for item in listed] == [
+        ("Dinner", "20:30:00"),
+        ("Breakfast", "08:15:00"),
+        ("No time", None),
+    ]
 
 
 def test_the_graph_runs_from_the_opening_date_to_today(api, add_account, add_entry):
