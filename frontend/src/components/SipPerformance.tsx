@@ -1,7 +1,8 @@
+import type { Id } from "../api/client";
 import { sipsApi } from "../api/sips";
 import { Performance } from "./Performance";
 
-export function SipPerformance({ title, valueName, sipId }: { title: string; valueName: string; sipId?: number }) {
+export function SipPerformance({ title, valueName, sipId }: { title: string; valueName: string; sipId?: Id }) {
   return (
     <Performance
       title={title}

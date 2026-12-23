@@ -14,10 +14,11 @@ from sqlalchemy import (
 )
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 from app.models.types import MONEY, PRICE, UNITS
 
 
-class SIPS(Base):
+class SIPS(HasPublicId, Base):
     """A plan to invest the same amount, or buy the same quantity, again and again."""
 
     __tablename__ = "sips"
@@ -54,7 +55,7 @@ class SIPS(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class SipInstallments(Base):
+class SipInstallments(HasPublicId, Base):
     """One purchase date of a SIP. It turns into a transaction once its NAV or closing price is out."""
 
     __tablename__ = "sip_installments"

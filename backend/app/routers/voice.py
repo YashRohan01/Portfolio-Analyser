@@ -4,12 +4,14 @@ from fastapi import APIRouter, File, Form, UploadFile
 
 from app.core.config import settings
 from app.dependencies import CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
 from app.schemas.entries import EntryKind
+from app.schemas.ids import AccountId
 from app.schemas.voice import VoiceDraftOut, VoiceSettings
 from app.services import voice_service
 from app.utils.audio import largest
 
-router = APIRouter(prefix="/voice", tags=["Voice"])
+router = APIRouter(prefix="/voice", tags=["Voice"], route_class=PublicIdRoute)
 
 
 @router.get("", response_model=VoiceSettings)
@@ -23,7 +25,7 @@ def fill_from_speech(
     db: DbSession,
     file: Annotated[UploadFile, File(description="16-bit mono WAV at 16 kHz")],
     kind: Annotated[EntryKind, Form(description="The button that was pressed")],
-    account_id: Annotated[int | None, Form(description="On the page of an account")] = None,
+    account_id: Annotated[AccountId | None, Form(description="On the page of an account")] = None,
 ):
     """Fills in the form from what was said, once every 5 seconds. Saves no transaction."""
     audio = file.file.read(largest(settings.VOICE_MAX_SECONDS) + 1)  # one more, so that too long is noticed

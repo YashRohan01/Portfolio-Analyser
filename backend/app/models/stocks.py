@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 from app.models.types import MONEY, PRICE
 
 
@@ -65,7 +66,7 @@ class StockEvents(Base):
     value = Column(Numeric(24, 10), nullable=False)
 
 
-class StockTransactions(Base):
+class StockTransactions(HasPublicId, Base):
     """Buys and sells exactly as on the contract note. Splits are applied when reading, never here."""
 
     __tablename__ = "stock_transactions"

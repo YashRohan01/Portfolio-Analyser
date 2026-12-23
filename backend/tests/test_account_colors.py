@@ -21,9 +21,9 @@ def change(api, account, **fields):
     return api.put(f"/accounts/{account['id']}", json={**details, **fields})
 
 
-def test_an_account_has_no_color_until_one_is_picked(api, add_account):
+def test_an_account_has_one_of_our_colors_until_one_is_picked(api, add_account):
     account = add_account()
-    assert account["color"] is None
+    assert (account["color"], add_account("Second")["color"]) == ("#3E63DD", "#F76B15")
     assert change(api, account, color="#E5484D").json()["color"] == "#E5484D"
     assert api.get("/accounts").json()[0]["color"] == "#E5484D"
 
@@ -58,7 +58,7 @@ def test_transactions_of_some_accounts_include_transfers_to_them(api, three):
     assert kinds(zen, cash) == ["EXPENSE", "EXPENSE", "TRANSFER"]
 
 
-def test_the_accounts_of_others_add_nothing(other_api, three):
+def test_the_accounts_of_others_are_not_found(other_api, three):
     ids = [account["id"] for account in three]
-    assert other_api.get("/entries/spending", params={"account_id": ids}).json()["total"] == "0.00"
-    assert other_api.get("/entries", params={"account_id": ids}).json()["total"] == 0
+    assert other_api.get("/entries/spending", params={"account_id": ids}).status_code == 404
+    assert other_api.get("/entries", params={"account_id": ids}).status_code == 404

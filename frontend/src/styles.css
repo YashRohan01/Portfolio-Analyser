@@ -2273,8 +2273,25 @@ tbody tr.between:hover td {
 .auth-switch {
   color: var(--ink-soft);
 }
-.auth-switch a {
+.auth-switch a,
+.auth-switch .link {
   font-weight: 600;
+}
+.auth-switch .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.address {
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.address b {
+  color: var(--ink);
 }
 .rule {
   display: inline-flex;

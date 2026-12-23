@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select, update
 
-from app.models import InvestmentEntries, Investments, Transactions
+from app.models import Accounts, InvestmentEntries, Investments, Transactions
 from app.services import sip_service
 from tests.helpers import TODAY, D, rows, weekday_navs, write_navs
 from tests.test_stocks import ACME, trade, yahoo  # noqa: F401
@@ -118,7 +118,8 @@ def test_the_account_can_be_chosen_later(api, db, add_account, add_sip):
     assert (changed["account_id"], changed["account_name"]) == (account["id"], "HDFC")
     assert balance(api, account) == 9000
     assert attention(api, "NO_ACCOUNT") == []
-    assert set(db.scalars(select(Transactions.account_id))) == {account["id"]}
+    paid_from = select(Accounts.public_id).join(Transactions, Transactions.account_id == Accounts.id)
+    assert set(db.scalars(paid_from)) == {account["id"]}
 
 
 def test_another_account_only_pays_from_now_on(api, add_account, add_sip):
@@ -297,7 +298,7 @@ def old_savings(api, db, user) -> int:
     db.flush()
     db.add(InvestmentEntries(investment_id=saving.id, kind="DEPOSIT", entry_date=date(2023, 1, 1), amount=1000))
     db.commit()
-    return saving.id
+    return saving.public_id
 
 
 def test_a_savings_account_moves_to_accounts_and_counts_once(api, old_savings):

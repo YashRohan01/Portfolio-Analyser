@@ -1,10 +1,11 @@
 from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, func
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 from app.models.types import MONEY
 
 
-class Loans(Base):
+class Loans(HasPublicId, Base):
     """Money the user owes. Its EMIs are ordinary expenses; the amount owed is what the lender says."""
 
     __tablename__ = "loans"

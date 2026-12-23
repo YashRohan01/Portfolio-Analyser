@@ -14,10 +14,11 @@ from sqlalchemy import (
 )
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 from app.models.types import MONEY, PRICE, RATE, UNITS
 
 
-class Investments(Base):
+class Investments(HasPublicId, Base):
     """A deposit, account, bond, metal or anything else in app/services/investment_types.py."""
 
     __tablename__ = "investments"
@@ -47,7 +48,7 @@ class Investments(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class InvestmentEntries(Base):
+class InvestmentEntries(HasPublicId, Base):
     """Everything that happens after opening: money in and out, buys and sales, prices, new rates, income."""
 
     __tablename__ = "investment_entries"

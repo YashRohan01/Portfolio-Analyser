@@ -1,48 +1,48 @@
-import { request, toQuery } from "./client";
+import { type Id, request, toQuery } from "./client";
 
 export type EntryKind = "EXPENSE" | "INCOME" | "TRANSFER";
 /** What to do the next time the same payee turns up. */
 export type Remember = "ALWAYS" | "ASK" | "ONCE";
 
 export type Entry = {
-  id: number;
+  id: Id;
   kind: EntryKind | "CORRECTION";
-  account_id: number;
+  account_id: Id;
   account_name: string;
-  to_account_id: number | null;
+  to_account_id: Id | null;
   to_account_name: string | null;
   entry_date: string;
   amount: string;
   payee: string | null;
   /** The subcategory if it has one, otherwise the main category. */
-  category_id: number | null;
+  category_id: Id | null;
   /** Of the main category. */
   category_name: string | null;
   subcategory_name: string | null;
   /** Those that fit, while it has none. Only in lists. */
-  category_options: number[];
+  category_options: Id[];
   note: string | null;
   source: "TYPED" | "VOICE" | "STATEMENT";
 };
 
 export type EntryInput = {
   kind: EntryKind;
-  account_id: number;
-  to_account_id: number | null;
+  account_id: Id;
+  to_account_id: Id | null;
   entry_date: string;
   amount: string;
   payee: string | null;
-  category_id: number | null;
+  category_id: Id | null;
   note: string | null;
   /** Set when it was spoken. */
-  voice_request_id?: number;
+  voice_request_id?: Id;
   remember?: Remember;
 };
 
 export type EntryFilter = {
   kind?: string;
-  account_id?: number[];
-  category_id?: number;
+  account_id?: Id[];
+  category_id?: Id;
   uncategorised?: boolean;
   q?: string;
   since?: string;
@@ -55,7 +55,7 @@ export type EntryDraft = Partial<Pick<EntryInput, "kind" | "account_id" | "to_ac
 export type EntryWarning = { kind: string; text: string };
 
 export type SpendingPart = {
-  ref: number | null;
+  ref: Id | null;
   name: string;
   amount: string;
   share: number;
@@ -81,14 +81,14 @@ export type Spending = {
 
 export const entriesApi = {
   list: (filter: EntryFilter) => request<{ total: number; items: Entry[] }>(`/entries${toQuery(filter)}`),
-  save: (id: number | null, body: EntryInput) =>
+  save: (id: Id | null, body: EntryInput) =>
     id === null
       ? request<Entry>("/entries", { method: "POST", body })
       : request<Entry>(`/entries/${id}`, { method: "PUT", body }),
-  remove: (id: number) => request<void>(`/entries/${id}`, { method: "DELETE" }),
-  check: (draft: EntryDraft, entry_id?: number) =>
+  remove: (id: Id) => request<void>(`/entries/${id}`, { method: "DELETE" }),
+  check: (draft: EntryDraft, entry_id?: Id) =>
     request<EntryWarning[]>(`/entries/check${toQuery({ entry_id })}`, { method: "POST", body: draft }),
   payees: (q: string) => request<{ payee: string; count: number }[]>(`/entries/payees${toQuery({ q })}`),
-  spending: (filter: { since?: string; until?: string; account_id?: number[] }) =>
+  spending: (filter: { since?: string; until?: string; account_id?: Id[] }) =>
     request<Spending>(`/entries/spending${toQuery(filter)}`),
 };

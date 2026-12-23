@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.calculations.schedule import is_last_of_its_weekday
+from app.schemas.ids import AccountId, InstallmentId, Ref, SipId
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.pages import Page
 from app.schemas.price_time import PriceAt, TradingTime
@@ -137,7 +138,7 @@ class SipCreate(SipPlan):
 
     changed: list[ChangedDate] = Field(default=[], max_length=3000)
     added: list[AddedDate] = Field(default=[], max_length=500)
-    account_id: int | None = None  # paid from
+    account_id: AccountId | None = None  # paid from
 
     @model_validator(mode="after")
     def one_change_per_date(self):
@@ -152,7 +153,7 @@ class SipChange(BaseModel):
     quantity: OwnUnits | None = None
     end_date: date | None = Field(default=None, le=LATEST)
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
-    account_id: int | None = None  # also for past purchases that have none
+    account_id: AccountId | None = None  # also for past purchases that have none
     # Past purchases get the price of that time too, except where the user typed one
     price_at: PriceAt | None = None
     price_time: TradingTime | None = None
@@ -192,17 +193,17 @@ class InstallmentChange(InstallmentValues):
 class InstallmentsChange(InstallmentValues):
     """The same change for many purchases at once."""
 
-    ids: list[int] = Field(min_length=1, max_length=3000)
+    ids: list[InstallmentId] = Field(min_length=1, max_length=3000)
 
 
 class InstallmentOut(BaseModel):
-    id: int
+    id: InstallmentId
     sequence: int  # negative for a purchase that was added by hand
     date: Date
     amount: Rupees
     # WAITING means the date has passed but its price isn't published yet
     status: Literal["POSTED", "SCHEDULED", "WAITING", "SKIPPED", "FAILED"]
-    transaction_id: int | None
+    transaction_id: Ref | None
     nav: Price | None
     nav_is_custom: bool
     units_are_custom: bool
@@ -212,7 +213,7 @@ class InstallmentOut(BaseModel):
 
 
 class SipOut(BaseModel):
-    id: int
+    id: SipId
     kind: Literal["FUND", "STOCK", "ETF"]
     name: str
     scheme_code: int | None  # of a fund
@@ -236,7 +237,7 @@ class SipOut(BaseModel):
     invested: Rupees
     units: Units
     value: Rupees
-    account_id: int | None
+    account_id: AccountId | None
     account_name: str | None
 
 

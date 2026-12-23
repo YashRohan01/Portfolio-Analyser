@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.schemas.ids import Ref
 from app.schemas.numbers import Rupees
 
 
@@ -11,7 +12,7 @@ class WealthPart(BaseModel):
 
     group: Literal["ACCOUNTS", "INVESTMENTS", "CARDS", "LOANS"]
     kind: str  # the type of account, the asset type, or LOAN
-    ref: str
+    ref: Ref
     name: str
     value: Rupees
 
@@ -32,7 +33,7 @@ class AttentionOut(BaseModel):
     kind: Literal["CATEGORY", "SIP", "INSTALMENT", "EMI", "CARD_BILL", "LOW_BALANCE", "NO_ACCOUNT", "SAVINGS"]
     text: str
     is_urgent: bool
-    ref: str | None = None
+    ref: Ref | None = None
 
 
 class WealthOut(BaseModel):

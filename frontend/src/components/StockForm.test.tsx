@@ -13,7 +13,7 @@ test("finds a stock, offers the price of another day and adds the charges to the
   const sent = fakeApi({
     "GET /stocks/search": [STOCK],
     "GET /stocks/quote": { price: "100.500000", price_date: "2023-03-03", price_at: "OPEN" },
-    "POST /stocks/transactions": { id: 1 },
+    "POST /stocks/transactions": { id: "1" },
   });
   const closed = vi.fn();
   show(<StockForm onClose={closed} />);
@@ -90,7 +90,7 @@ test("the price follows the time of day, and typing one makes it a custom one", 
 test("a saved price is not replaced when the transaction is opened again", async () => {
   const sent = fakeApi({});
   const existing = {
-    id: 1,
+    id: "1",
     symbol: "ACME.NS",
     name: "Acme Limited",
     txn_type: "BUY" as const,

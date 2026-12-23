@@ -1,9 +1,10 @@
 from sqlalchemy import JSON, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, func
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 
 
-class VoiceRequests(Base):
+class VoiceRequests(HasPublicId, Base):
     """One spoken transaction: the words and what was made of them. The recording itself is never kept."""
 
     __tablename__ = "voice_requests"

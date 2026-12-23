@@ -45,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       logout: async () => {
         await authApi.logout().catch(() => undefined);
+        history.replaceState(null, "", "/login"); // whoever logs in next starts on their own dashboard
         clear();
       },
     }),

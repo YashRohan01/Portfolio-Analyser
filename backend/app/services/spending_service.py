@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.errors import InvalidRequest
 from app.models import AccountEntries, Accounts, Categories
 from app.schemas.entries import SpendingOut, SpendingPart, SpendingPoint
+from app.schemas.ids import RowId
 from app.services import category_service
 from app.utils.dates import today
 
@@ -54,10 +55,10 @@ def _points(spent: dict[date, Decimal], since: date, until: date, step: str) -> 
     return [SpendingPoint(date=bar, amount=float(amount)) for bar, amount in bars.items()]
 
 
-def _parts(now: dict, then: dict, names: dict, total: Decimal) -> list[SpendingPart]:
+def _parts(now: dict, then: dict, names: dict, total: Decimal, table: str | None = None) -> list[SpendingPart]:
     parts = [
         SpendingPart(
-            ref=key if isinstance(key, int) else None,
+            ref=RowId.of(table, key) if table and key is not None else None,
             name=names[key],
             amount=now.get(key, ZERO),
             share=float(now.get(key, ZERO) / total) if total else 0,
@@ -69,16 +70,18 @@ def _parts(now: dict, then: dict, names: dict, total: Decimal) -> list[SpendingP
 
 
 def _tree(
-    now: dict[tuple, Decimal], then: dict[tuple, Decimal], names: list[dict], total: Decimal
+    now: dict[tuple, Decimal], then: dict[tuple, Decimal], names: list[tuple[dict, str]], total: Decimal
 ) -> list[SpendingPart]:
-    """Parts within parts. A key such as (account, category, subcategory) has one step for each level."""
-    level, *deeper = names
+    """Parts within parts. A key such as (account, category, subcategory) has one step for each level.
+    `names` holds the names of a level and the table they are from."""
+    (level, table), *deeper = names
     first_now, first_then = (_by_first(side) for side in (now, then))
     parts = _parts(
         {key: sum(side.values(), ZERO) for key, side in first_now.items()},
         {key: sum(side.values(), ZERO) for key, side in first_then.items()},
         level,
         total,
+        table,
     )
     if deeper:
         for part in parts:
@@ -170,6 +173,7 @@ def report(
             side[group][key] += entry.amount
     total, previous = sum(now["day"].values(), ZERO), sum(then["day"].values(), ZERO)
     step = _step(since, until)
+    by_category, by_part = (categories, Categories.__tablename__), (parts, Categories.__tablename__)
     return SpendingOut(
         since=since,
         until=until,
@@ -180,9 +184,11 @@ def report(
         count=count,
         step=step,
         points=_points(now["day"], since, until, step),
-        by_category=_tree(now["category"], then["category"], [categories, parts], total),
+        by_category=_tree(now["category"], then["category"], [by_category, by_part], total),
         by_payee=_largest(_parts(now["payee"], then["payee"], payees, total)),
-        by_account=_tree(now["account"], then["account"], [accounts, categories, parts], total),
+        by_account=_tree(
+            now["account"], then["account"], [(accounts, Accounts.__tablename__), by_category, by_part], total
+        ),
     )
 
 

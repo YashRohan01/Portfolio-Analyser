@@ -346,7 +346,7 @@ def test_one_broken_sip_does_not_stop_the_others(api, db, set_today, monkeypatch
     original = sip_service._post_due
 
     def fail_for_first(session, sip):
-        if sip.id == first["id"]:
+        if sip.public_id == first["id"]:
             raise RuntimeError("broken")
         return original(session, sip)
 

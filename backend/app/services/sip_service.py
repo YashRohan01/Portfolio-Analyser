@@ -13,6 +13,7 @@ from app.calculations.price_series import PriceSeries
 from app.calculations.schedule import describe, occurrence, occurrences
 from app.core.errors import Conflict, InvalidRequest, NotFound, SourceUnavailable
 from app.models import SIPS, Accounts, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
+from app.schemas.ids import RowId
 from app.schemas.pages import PageRequest, cut
 from app.schemas.sips import (
     LATEST,
@@ -346,9 +347,10 @@ def positions(db: Session, user_id: int, sip_id: int | None = None) -> list[Posi
     """Each SIP on its own, as if nothing was sold. A sale can't be tied to one SIP."""
     if sip_id is not None:
         _find(db, user_id, sip_id)
+    public_ids = dict(db.execute(select(SIPS.id, SIPS.public_id).where(SIPS.user_id == user_id)).all())
     result = []
     for key, position in sip_assets.positions(db, user_id, sip_id).items():
-        position.asset_type, position.ref = "SIP", str(key)
+        position.asset_type, position.ref = "SIP", public_ids[key]
         result.append(position)
     return result
 
@@ -387,7 +389,7 @@ def _summaries(db: Session, sips: Sequence[SIPS], held: list[Position]) -> list[
         if status == "SCHEDULED" and first is not None:
             next_dates[key] = first
     return [
-        SipOut(**_summary(db, sip, counts[sip.id], next_dates.get(sip.id), by_ref.get(str(sip.id)))) for sip in sips
+        SipOut(**_summary(db, sip, counts[sip.id], next_dates.get(sip.id), by_ref.get(sip.public_id))) for sip in sips
     ]
 
 
@@ -475,13 +477,14 @@ def _installment(
     sip: SIPS, item: SipInstallments, bought: Bought | None, latest_price: Decimal | None
 ) -> InstallmentOut:
     waiting = item.status == "SCHEDULED" and item.purchase_date <= today()
+    trades = Transactions if sip.stock_id is None else StockTransactions
     return InstallmentOut(
         id=item.id,
         sequence=item.sequence,
         date=bought.on if bought else item.purchase_date,
         amount=bought.amount if bought else _expected(sip, item, latest_price),
         status="WAITING" if waiting else "FAILED" if item.is_failed else item.status,
-        transaction_id=bought and bought.id,
+        transaction_id=bought and RowId.of(trades.__tablename__, bought.id),
         nav=bought.price if bought else item.custom_nav,
         nav_is_custom=bought.is_own_price if bought else item.custom_nav is not None,
         units_are_custom=item.custom_units is not None,
@@ -513,7 +516,7 @@ def due_until(db: Session, user_id: int, until: date, since: date | None = None)
             latest[sip.id] = sip_assets.of_sip(db, sip).latest_price
         result.append(
             DuePayment(
-                str(sip.id),
+                sip.public_id,
                 fund.full_name if fund else stock.name,
                 item.purchase_date,
                 _expected(sip, item, latest.get(sip.id)),

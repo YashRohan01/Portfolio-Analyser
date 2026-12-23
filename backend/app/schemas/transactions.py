@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.ids import AccountId, SipId, TransactionId
 from app.schemas.numbers import Price, Rupees, Units
 from app.utils.dates import today
 
@@ -29,7 +30,7 @@ class TransactionIn(BaseModel):
     # A price of your own, used instead of the published NAV
     nav: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=6)
 
-    account_id: int | None = None  # paid from, or into for a sale
+    account_id: AccountId | None = None  # paid from, or into for a sale
 
     _date = field_validator("txn_date")(not_in_future)
 
@@ -45,10 +46,10 @@ class TransactionIn(BaseModel):
 class TransactionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    id: TransactionId
     scheme_code: int
     scheme_name: str | None
-    sip_id: int | None
+    sip_id: SipId | None
     txn_type: str
     txn_date: date
     nav_date: date | None
@@ -56,7 +57,7 @@ class TransactionOut(BaseModel):
     nav: Price
     nav_is_custom: bool
     units: Units
-    account_id: int | None
+    account_id: AccountId | None
 
 
 class TransactionPage(BaseModel):

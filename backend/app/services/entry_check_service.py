@@ -46,11 +46,7 @@ def _short(found: Book, draft: EntryDraft, editing: AccountEntries | None) -> li
     left = found.available(account.id)
     if editing is not None:  # as if it was not there yet
         left -= sum(
-            (
-                item.amount
-                for item in found.movements[account.id]
-                if item.source == entry_service.SOURCE and item.ref == str(editing.id)
-            ),
+            (item.amount for item in found.movements[account.id] if item.entry_id == editing.id),
             ZERO,
         )
     if draft.amount <= left:

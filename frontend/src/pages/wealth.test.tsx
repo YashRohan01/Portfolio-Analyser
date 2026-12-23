@@ -45,18 +45,18 @@ const EMPTY: Wealth = {
   ...{ total: "0", accounts: "0", investments: "0", cards: "0", loans: "0", change: "0", parts: [], attention: [] },
 };
 const LOAN = {
-  id: 5,
+  id: "5",
   name: "Car loan",
   lender: "Axis Bank",
   emi: "9500.00",
   emi_day: 24,
-  account_id: 1,
+  account_id: "1",
   account_name: "HDFC",
   owed: "310000.00",
   updated_on: "2024-01-10",
   next_due: "2099-01-24",
 };
-const spent = (name: string, amount: string) => ({ ref: 1, name, amount, share: 1, previous: "0" });
+const spent = (name: string, amount: string) => ({ ref: "1", name, amount, share: 1, previous: "0" });
 const SPENDING = {
   total: "42500",
   by_category: [spent("Home", "42500")],
@@ -173,7 +173,7 @@ test("a loan is added with what is owed", async () => {
       owed: "500000",
       emi: "8000",
       emi_day: 3,
-      account_id: 1,
+      account_id: "1",
     }),
   );
 });
@@ -193,7 +193,7 @@ test("what is owed on a loan is updated by itself", async () => {
 // ---------- The account of a SIP ----------
 
 const SIP = {
-  id: 9,
+  id: "9",
   scheme_code: 100,
   scheme_name: "Alpha Fund",
   amount: "5000.00",
@@ -218,8 +218,8 @@ const INSTALLMENTS = {
   first: "2024-01-05",
   last: "2024-02-05",
   items: [
-    { id: 21, sequence: 0, date: "2024-01-05", amount: "5000.00", status: "POSTED", nav: "10", units: "500", nav_date: "2024-01-05" },
-    { id: 22, sequence: 1, date: "2024-02-05", amount: "5000.00", status: "FAILED", nav: null, units: null, nav_date: null },
+    { id: "21", sequence: 0, date: "2024-01-05", amount: "5000.00", status: "POSTED", nav: "10", units: "500", nav_date: "2024-01-05" },
+    { id: "22", sequence: 1, date: "2024-02-05", amount: "5000.00", status: "FAILED", nav: null, units: null, nav_date: null },
   ],
 };
 
@@ -241,11 +241,11 @@ test("a SIP from before there were accounts asks once which one pays", async () 
   const sent = showSip({ "GET /sips/9": SIP, "PATCH /sips/9": SIP });
   await userEvent.click(await screen.findByRole("button", { name: "Choose it" }));
   await userEvent.click(screen.getByRole("button", { name: "Save account" }));
-  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9")?.body).toEqual({ account_id: 1 }));
+  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9")?.body).toEqual({ account_id: "1" }));
 });
 
 test("a SIP with an account names it and doesn't ask", async () => {
-  showSip({ "GET /sips/9": { ...SIP, account_id: 1, account_name: "HDFC" } });
+  showSip({ "GET /sips/9": { ...SIP, account_id: "1", account_name: "HDFC" } });
   expect(await screen.findByRole("link", { name: "HDFC" })).toHaveAttribute("href", "/accounts/1");
   expect(screen.queryByRole("button", { name: "Choose it" })).not.toBeInTheDocument();
 });
@@ -259,7 +259,7 @@ test("a purchase the bank didn't pay is marked, and can come back", async () => 
   expect(await screen.findByText("Bank didn't pay")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Actions for 5 Jan 2024" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Bank didn't pay it" }));
-  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9/installments")?.body).toEqual({ ids: [21], failed: true }));
+  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9/installments")?.body).toEqual({ ids: ["21"], failed: true }));
   await userEvent.click(screen.getByRole("button", { name: "Actions for 5 Feb 2024" }));
   expect(screen.queryByRole("menuitem", { name: "Bank didn't pay it" })).not.toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: "Bring back" })).toBeInTheDocument();

@@ -29,10 +29,19 @@ class ChangePassword(BaseModel):
     new_password: str = PASSWORD
 
 
+class UsernameIn(BaseModel):
+    username: str = Field(max_length=60)
+
+
+class UsernameCheck(BaseModel):
+    username: str  # as it would be saved
+    problem: str | None  # empty when it is free
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    username: str | None  # empty until it is chosen, right after the first login
     email: str
     first_name: str | None
     last_name: str | None

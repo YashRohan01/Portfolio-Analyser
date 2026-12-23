@@ -40,7 +40,7 @@ def payments(db: Session, user_id: int, loans: list[Loan], until: date) -> list[
     ]
     found += [
         Payment(
-            "EMI", loan.details.name, loan.next_due, loan.details.emi, loan.details.account_id, str(loan.details.id)
+            "EMI", loan.details.name, loan.next_due, loan.details.emi, loan.details.account_id, loan.details.public_id
         )
         for loan in loans
         if loan.next_due and loan.next_due <= until
@@ -54,7 +54,7 @@ def card_bills(book: Book) -> list[Payment]:
     for account in book.accounts.values():
         owed, due = -book.balance(account.id), balance_service.next_due(account, today())
         if account.closed_on is None and owed > 0 and due:
-            result.append(Payment("CARD_BILL", account.name, due, owed, account.id, str(account.id)))
+            result.append(Payment("CARD_BILL", account.name, due, owed, account.id, account.public_id))
     return result
 
 

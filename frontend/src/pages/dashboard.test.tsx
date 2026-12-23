@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -10,19 +11,19 @@ beforeEach(() => sessionStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 const KOTAK = { ...ACCOUNT, name: "Kotak", balance: "9000" };
-const ZEN = { ...ACCOUNT, id: 2, type: "CREDIT_CARD" as const, name: "Zen", balance: "-2500" };
-const OLD = { ...ACCOUNT, id: 3, name: "Old", closed_on: "2024-01-01" };
-const entry = (id: number, values: object) => ({
+const ZEN = { ...ACCOUNT, id: "2", type: "CREDIT_CARD" as const, name: "Zen", balance: "-2500" };
+const OLD = { ...ACCOUNT, id: "3", name: "Old", closed_on: "2024-01-01" };
+const entry = (id: Id, values: object) => ({
   id,
   kind: "EXPENSE",
-  account_id: 1,
+  account_id: "1",
   account_name: "Kotak",
   to_account_id: null,
   to_account_name: null,
   entry_date: "2024-03-02",
   amount: "450",
   payee: "Swiggy",
-  category_id: 1,
+  category_id: "1",
   category_name: "Food",
   note: null,
   ...values,
@@ -33,7 +34,7 @@ const PLANS = Array.from({ length: 7 }, (_, index) => ({
   on: "2099-01-01",
   amount: "500",
   ref: String(index),
-  account_id: 1,
+  account_id: "1",
   account_name: "Kotak",
 }));
 const API = {
@@ -54,18 +55,18 @@ const API = {
     total: "1200",
     previous: "1000",
     by_category: [
-      { ref: 1, name: "Food", amount: "900", share: 0.75, previous: "600" },
-      { ref: 2, name: "Travel", amount: "300", share: 0.25, previous: "400" },
+      { ref: "1", name: "Food", amount: "900", share: 0.75, previous: "600" },
+      { ref: "2", name: "Travel", amount: "300", share: 0.25, previous: "400" },
     ],
   },
   "GET /entries": {
     total: 2,
     items: [
-      entry(1, { note: "dinner" }),
-      entry(2, { kind: "INCOME", payee: "Acme", category_id: null, category_name: "Salary", amount: "95000" }),
+      entry("1", { note: "dinner" }),
+      entry("2", { kind: "INCOME", payee: "Acme", category_id: null, category_name: "Salary", amount: "95000" }),
     ],
   },
-  "GET /categories": [{ id: 1, key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
+  "GET /categories": [{ id: "1", key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
   "GET /voice": { enabled: true, max_seconds: 30, sent_to: ["Groq"] },
 };
 

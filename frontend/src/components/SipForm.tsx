@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { useMutation } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useState } from "react";
@@ -28,7 +29,7 @@ export type SipStart = {
   date: string;
   nav: string | null;
   units: string | null;
-  account_id: number | null;
+  account_id: Id | null;
   charges?: string;
   /** For a stock or ETF. */
   time?: PriceTime;

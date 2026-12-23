@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChartPie, Landmark, Plus, TrendingUp } from "lucide-react";
 import { useState } from "react";
@@ -71,7 +72,7 @@ export function DashboardPage() {
 }
 
 function Everyday({ accounts }: { accounts: Account[] }) {
-  const [kept, setChosen] = useKept<number[]>("accounts", []);
+  const [kept, setChosen] = useKept<Id[]>("accounts", []);
   const [period, setPeriod] = useKept<Period>("period", "30D");
   const chosen = kept.filter((id) => accounts.some((item) => item.id === id));
   const { since, until } = periodDates(period);
@@ -173,7 +174,7 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
 }
 
 /** What was spent, next to the period before, and as a ring that opens into subcategories. */
-function Expenses({ accounts, since, until, period }: PartProps & { accounts: number[]; period: string }) {
+function Expenses({ accounts, since, until, period }: PartProps & { accounts: Id[]; period: string }) {
   const spending = useQuery({
     queryKey: ["spending", since, until, accounts],
     queryFn: () => entriesApi.spending({ since, until, account_id: accounts }),

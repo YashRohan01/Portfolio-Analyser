@@ -2,13 +2,14 @@ from datetime import date
 
 from pydantic import BaseModel
 
+from app.schemas.ids import Ref
 from app.schemas.numbers import Price, Ratio, Rupees, Units
 
 
 class OpenLotOut(BaseModel):
     """One purchase that is still held, fully or partly."""
 
-    transaction_id: int
+    transaction_id: Ref
     bought_on: date
     held_days: int
     units_bought: Units
@@ -37,7 +38,7 @@ class SalePartOut(BaseModel):
 class SaleOut(BaseModel):
     """On a page of sales, `parts` holds only the rows of that page."""
 
-    transaction_id: int
+    transaction_id: Ref
     sold_on: date
     units: Units
     amount: Rupees

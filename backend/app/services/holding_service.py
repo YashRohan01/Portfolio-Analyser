@@ -122,6 +122,6 @@ def detail(db: Session, user_id: int, scheme_code: int) -> FundHoldingOut:
         value=ledger.units * price,
         unrealised_gain=ledger.units * price - ledger.cost,
         realised_gain=ledger.realised,
-        open_lots=open_lots(ledger, price),
-        sales=sales(ledger),
+        open_lots=open_lots(ledger, price, Transactions.__tablename__),
+        sales=sales(ledger, Transactions.__tablename__),
     )

@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     # For all users together. The free key allows 10 a minute for each model, and one recording takes one of each.
     GROQ_REQUESTS_PER_MINUTE: int = 18
 
+    # Requests a minute for each signed-in user, and for each address without a login
+    REQUESTS_PER_MINUTE: int = 300
+    GUEST_REQUESTS_PER_MINUTE: int = 60
+
     # In .env write it as JSON: ["http://localhost:5173"]
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
+from app.schemas.ids import AccountId, CategoryId, EntryId, Ref, VoiceRequestId
 from app.schemas.numbers import Rupees
 from app.schemas.transactions import not_in_future
 
@@ -16,8 +17,8 @@ class EntryDraft(BaseModel):
     """What is known about a transaction before it is saved."""
 
     kind: EntryKind = "EXPENSE"
-    account_id: int | None = None
-    to_account_id: int | None = None
+    account_id: AccountId | None = None
+    to_account_id: AccountId | None = None
     entry_date: date | None = None
     amount: Decimal | None = Field(default=None, gt=0, max_digits=15, decimal_places=2)
     payee: Text | None = None
@@ -27,14 +28,14 @@ class EntryIn(BaseModel):
     """Used for adding and for editing. Leave the category out to let the rules pick it."""
 
     kind: EntryKind
-    account_id: int
-    to_account_id: int | None = None
+    account_id: AccountId
+    to_account_id: AccountId | None = None
     entry_date: date
     amount: Decimal = Field(gt=0, max_digits=15, decimal_places=2)
     payee: Text | None = None
-    category_id: int | None = None
+    category_id: CategoryId | None = None
     note: Text | None = None
-    voice_request_id: int | None = None  # set when it was spoken; only used when adding
+    voice_request_id: VoiceRequestId | None = None  # set when it was spoken; only used when adding
     # What to do the next time this payee turns up
     remember: Remember = "ONCE"
 
@@ -59,19 +60,19 @@ class EntryIn(BaseModel):
 
 
 class EntryOut(BaseModel):
-    id: int
+    id: EntryId
     kind: str
-    account_id: int
+    account_id: AccountId
     account_name: str
-    to_account_id: int | None
+    to_account_id: AccountId | None
     to_account_name: str | None
     entry_date: date
     amount: Rupees
     payee: str | None
-    category_id: int | None  # the subcategory if it has one, otherwise the main category
+    category_id: CategoryId | None  # the subcategory if it has one, otherwise the main category
     category_name: str | None  # of the main category
     subcategory_name: str | None
-    category_options: list[int] = []  # those that fit, while it has none; only in lists
+    category_options: list[CategoryId] = []  # those that fit, while it has none; only in lists
     note: str | None
     source: str
 
@@ -92,7 +93,7 @@ class PayeeOut(BaseModel):
 
 
 class SpendingPart(BaseModel):
-    ref: int | None
+    ref: Ref | None
     name: str
     amount: Rupees
     share: float  # of the whole it is a part of

@@ -57,9 +57,9 @@ def decode_token(token: str, purpose: str) -> dict[str, Any]:
     return payload
 
 
-def create_access_token(subject: str | int, expires_minutes: int | None = None) -> str:
+def create_access_token(subject: str, expires_minutes: int | None = None) -> str:
     minutes = settings.ACCESS_TOKEN_EXPIRE_MINUTES if expires_minutes is None else expires_minutes
-    return create_token("access", minutes, sub=str(subject))
+    return create_token("access", minutes, sub=subject)
 
 
 def decode_access_token(token: str) -> dict[str, Any]:

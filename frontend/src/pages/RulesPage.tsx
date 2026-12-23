@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { Eye, EyeOff, Pencil, Plus, Tags, WandSparkles } from "lucide-react";
 import { useState } from "react";
 import { categoriesApi, type Category, type CategoryKind, type Rule, type RuleInput } from "../api/categories";
@@ -150,7 +151,7 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   const [kind, setKind] = useState<CategoryKind>(existing?.kind ?? "EXPENSE");
   const [match, setMatch] = useState<Rule["match"]>(existing?.match ?? "KEYWORD");
   const [text, setText] = useState(existing?.text ?? "");
-  const [categoryId, setCategoryId] = useState<number | null>(existing?.category_id ?? null);
+  const [categoryId, setCategoryId] = useState<Id | null>(existing?.category_id ?? null);
   const [past, setPast] = useState<RuleInput["apply_to"]>("UNCATEGORISED");
   const categories = useCategories();
   const save = useSave<void, unknown>(

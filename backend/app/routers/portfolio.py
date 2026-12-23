@@ -4,8 +4,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path, Query
 
 from app.dependencies import CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
 from app.schemas.analysis import AnalysisOut, Group, InsidePage, OwnerFunds, Size
 from app.schemas.holdings import FundHoldingTotals, OpenLotOut, SaleOut
+from app.schemas.ids import SipId
 from app.schemas.insights import InsightsOut
 from app.schemas.pages import Page, Paging, cut
 from app.schemas.portfolio import (
@@ -22,7 +24,7 @@ from app.services import analysis_service, holding_service, insight_service, por
 from app.services.benchmark_service import BENCHMARKS
 from app.services.lots import sales_page
 
-router = APIRouter(prefix="/portfolio", tags=["Portfolio"])
+router = APIRouter(prefix="/portfolio", tags=["Portfolio"], route_class=PublicIdRoute)
 
 
 @router.get("/summary", response_model=SummaryOut)
@@ -158,7 +160,7 @@ def get_timeline_by_holding(
 def get_sip_timeline(
     user: CurrentUser,
     db: DbSession,
-    sip_id: int | None = None,
+    sip_id: SipId | None = None,
     benchmark: Annotated[list[str] | None, Query()] = None,
     since: date | None = None,
     until: date | None = None,

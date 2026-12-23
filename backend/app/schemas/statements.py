@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.entries import EntryKind
+from app.schemas.ids import AccountId, CategoryId, StatementId, StatementLineId
 from app.schemas.numbers import Rupees
 
 Part = Literal["ASK", "SORTED", "KNOWN", "LEFT_OUT"]
@@ -12,8 +13,8 @@ Part = Literal["ASK", "SORTED", "KNOWN", "LEFT_OUT"]
 class StatementOut(BaseModel):
     """An imported statement. Until it is saved, nothing in it counts."""
 
-    id: int
-    account_id: int
+    id: StatementId
+    account_id: AccountId
     account_name: str
     file_name: str
     status: Literal["REVIEW", "SAVED"]
@@ -47,29 +48,29 @@ class StatementGroup(BaseModel):
     since: date
     until: date
     kind: EntryKind
-    category_id: int | None
+    category_id: CategoryId | None
     category_name: str | None
     subcategory_name: str | None
     is_mixed: bool  # its lines were sorted differently
     note: str | None
     notes_differ: bool  # its lines have different notes, so there is no single one to show
-    other_account_id: int | None
+    other_account_id: AccountId | None
     reason: str
     same_as: str | None
     sample: str  # as the bank wrote one of them
 
 
 class StatementLineOut(BaseModel):
-    id: int
+    id: StatementLineId
     line_date: date
     description: str
     amount: Rupees
     kind: EntryKind
     payee: str | None
-    category_id: int | None
+    category_id: CategoryId | None
     category_name: str | None
     subcategory_name: str | None
-    other_account_id: int | None
+    other_account_id: AccountId | None
     note: str | None
     same_as: str | None
     is_left_out: bool
@@ -89,10 +90,10 @@ class LineChoice(BaseModel):
     part: Part
     key: str
     is_in: bool
-    line_ids: Annotated[list[int], Field(max_length=500)] | None = None  # empty = all of the group
+    line_ids: Annotated[list[StatementLineId], Field(max_length=500)] | None = None  # empty = all of the group
     kind: EntryKind | None = None
-    category_id: int | None = None
-    other_account_id: int | None = None
+    category_id: CategoryId | None = None
+    other_account_id: AccountId | None = None
     is_left_out: bool | None = None
     note: Annotated[str, Field(max_length=200)] | None = None  # empty = as it was; an empty text takes it away
     remember: bool = False  # use the category for this payee from now on

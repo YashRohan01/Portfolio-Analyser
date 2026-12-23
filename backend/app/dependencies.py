@@ -14,19 +14,21 @@ from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import TokenError, decode_access_token, verify_admin_token
 from app.db.session import get_db
 from app.models import Users
+from app.schemas.ids import AccountId
 
 # The login endpoint must exist at this path and accept form data.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 DbSession = Annotated[Session, Depends(get_db)]
 
-# Repeat it for several accounts: ?account_id=1&account_id=2
-AccountIds = Annotated[list[int] | None, Query(max_length=100)]
+# Repeat it for several accounts: ?account_id=…&account_id=…
+AccountIds = Annotated[list[AccountId] | None, Query(max_length=100)]
 
 
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSession) -> Users:
@@ -36,11 +38,11 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSessio
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        user_id = int(decode_access_token(token)["sub"])
-    except (TokenError, KeyError, ValueError) as exc:
+        public_id = decode_access_token(token)["sub"]
+    except (TokenError, KeyError) as exc:
         raise credentials_error from exc
 
-    user = db.get(Users, user_id)
+    user = db.scalar(select(Users).where(Users.public_id == public_id))
     if user is None:
         raise credentials_error
     if not user.is_active:

@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowLeftRight, Mic, Plus } from "lucide-react";
 import { useState } from "react";
@@ -17,7 +18,7 @@ const BUTTONS = [
 type Open = { how: "TYPE" | "SPEAK"; kind: EntryKind; spoken?: VoiceDraft };
 
 /** The three ways to add a transaction, typed or spoken. On the page of one account it starts on that account. */
-export function AddMoney({ accountId }: { accountId?: number }) {
+export function AddMoney({ accountId }: { accountId?: Id }) {
   const [open, setOpen] = useState<Open | null>(null);
   const voice = useQuery({ queryKey: ["voice"], queryFn: voiceApi.settings, staleTime: Number.POSITIVE_INFINITY });
   const canSpeak = !!voice.data?.enabled && canRecord();

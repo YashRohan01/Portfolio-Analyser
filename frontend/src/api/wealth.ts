@@ -1,4 +1,4 @@
-import { request, toQuery } from "./client";
+import { type Id, request, toQuery } from "./client";
 
 export type WealthGroup = "ACCOUNTS" | "INVESTMENTS" | "CARDS" | "LOANS";
 
@@ -26,7 +26,7 @@ export type Wealth = {
   attention: Attention[];
 };
 
-export type WealthPoint = { date: string; accounts: number; investments: number; owed: number; total: number };
+export type WealthPoint = { date: string; accounts: Id; investments: number; owed: number; total: number };
 
 export const wealthApi = {
   get: () => request<Wealth>("/wealth"),

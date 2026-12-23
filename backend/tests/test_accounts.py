@@ -58,17 +58,18 @@ def test_a_transfer_moves_money_and_is_not_spending(api, add_account, add_entry)
     ("change", "message"),
     [
         ({"to_account_id": None}, "Choose the account the money went to"),
-        ({"to_account_id": 1}, "Choose two different accounts"),
-        ({"kind": "EXPENSE", "to_account_id": 2}, "Only a transfer goes to another account"),
+        ({"to_account_id": "first"}, "Choose two different accounts"),
+        ({"kind": "EXPENSE", "to_account_id": "second"}, "Only a transfer goes to another account"),
         ({"entry_date": "2024-02-01"}, "can't be in the future"),
         ({"amount": "0"}, "greater than 0"),
         ({"amount": "-5"}, "greater than 0"),
     ],
 )
 def test_transactions_that_make_no_sense_are_refused(api, add_account, change, message):
-    add_account(), add_account("ICICI")
-    details = {"kind": "TRANSFER", "account_id": 1, "to_account_id": 2, "amount": "5", "entry_date": "2024-01-31"}
-    response = api.post("/entries", json={**details, **change})
+    ids = {"first": add_account()["id"], "second": add_account("ICICI")["id"]}
+    details = {"kind": "TRANSFER", "account_id": "first", "to_account_id": "second", "amount": "5"}
+    asked = {name: ids.get(value, value) for name, value in {**details, **change}.items()}
+    response = api.post("/entries", json={"entry_date": "2024-01-31", **asked})
     assert response.status_code == 422
     assert message in response.text
 
@@ -131,8 +132,9 @@ def test_a_correction_is_deleted_not_edited(api, add_account):
     hdfc = add_account()
     api.post(f"/accounts/{hdfc['id']}/correction", json={"balance": "1"})
     details = {"kind": "EXPENSE", "account_id": hdfc["id"], "amount": "5", "entry_date": "2024-01-31"}
-    assert api.put("/entries/1", json=details).status_code == 422
-    assert api.delete("/entries/1").status_code == 204
+    correction = api.get("/entries").json()["items"][0]["id"]
+    assert api.put(f"/entries/{correction}", json=details).status_code == 422
+    assert api.delete(f"/entries/{correction}").status_code == 204
     assert balance_of(api, hdfc) == "10000.00"
 
 
@@ -252,10 +254,10 @@ def test_nobody_sees_or_uses_the_accounts_of_others(api, other_api, add_account,
         other_api.put(f"/entries/{entry['id']}", json=move),
         other_api.delete(f"/entries/{entry['id']}"),
         other_api.post("/entries", json={**move, "account_id": hdfc["id"]}),
+        other_api.post("/entries/check", json={**move, "account_id": hdfc["id"], "amount": "99999"}),
         other_api.post("/entries", json={**move, "kind": "TRANSFER", "to_account_id": hdfc["id"]}),
     ]
     assert {call.status_code for call in calls} == {404}
-    assert other_api.post("/entries/check", json={**move, "account_id": hdfc["id"], "amount": "99999"}).json() == []
     assert other_api.get("/entries").json()["total"] == 0
 
 

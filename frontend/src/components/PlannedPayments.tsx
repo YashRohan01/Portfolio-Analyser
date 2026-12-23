@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarClock, CalendarSync, CreditCard, Landmark, PiggyBank } from "lucide-react";
 import { type CSSProperties, useState } from "react";
@@ -19,7 +20,7 @@ const KINDS: Record<Planned["kind"], { icon: typeof Landmark; what: string; colo
 };
 
 /** What will leave the chosen accounts next: the next payment of every SIP, deposit, loan and card. */
-export function PlannedPayments({ accounts }: { accounts: number[] }) {
+export function PlannedPayments({ accounts }: { accounts: Id[] }) {
   const [all, setAll] = useState(false);
   const planned = useQuery({
     queryKey: ["planned", accounts],

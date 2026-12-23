@@ -1,10 +1,10 @@
-import { type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 
 export type Transaction = {
-  id: number;
+  id: Id;
   scheme_code: number;
   scheme_name: string | null;
-  sip_id: number | null;
+  sip_id: Id | null;
   txn_type: "BUY" | "SELL";
   txn_date: string;
   nav_date: string | null;
@@ -12,7 +12,7 @@ export type Transaction = {
   nav: string;
   nav_is_custom: boolean;
   units: string;
-  account_id: number | null;
+  account_id: Id | null;
 };
 
 export type TransactionInput = {
@@ -24,15 +24,15 @@ export type TransactionInput = {
   /** A price of your own instead of the published NAV. */
   nav: string | null;
   /** Paid from, or into for a sale. */
-  account_id: number | null;
+  account_id: Id | null;
 };
 
 export const transactionsApi = {
-  list: (filter: PageFilter & { scheme_code?: string; sip_id?: number }) => request<Paged<Transaction>>(`/transactions${toQuery(filter)}`),
-  save: (id: number | null, body: TransactionInput) =>
+  list: (filter: PageFilter & { scheme_code?: string; sip_id?: Id }) => request<Paged<Transaction>>(`/transactions${toQuery(filter)}`),
+  save: (id: Id | null, body: TransactionInput) =>
     id === null
       ? request<Transaction>("/transactions", { method: "POST", body })
       : request<Transaction>(`/transactions/${id}`, { method: "PUT", body }),
-  remove: (id: number) => request<void>(`/transactions/${id}`, { method: "DELETE" }),
+  remove: (id: Id) => request<void>(`/transactions/${id}`, { method: "DELETE" }),
   nav: (scheme_code: number, on: string) => request<{ nav: string; nav_date: string }>(`/transactions/nav${toQuery({ scheme_code, on })}`),
 };

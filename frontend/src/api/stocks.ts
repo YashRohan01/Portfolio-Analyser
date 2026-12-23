@@ -1,4 +1,4 @@
-import { type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { MarketDetail, PriceHistory, PricePoint, WhatIf, WhatIfInput } from "./market";
 import type { OpenLot, Sale } from "./portfolio";
 
@@ -18,7 +18,7 @@ export type OrderTime = {
 };
 
 export type StockTransaction = {
-  id: number;
+  id: Id;
   symbol: string;
   name: string;
   txn_type: "BUY" | "SELL";
@@ -27,7 +27,7 @@ export type StockTransaction = {
   price: string;
   charges: string;
   amount: string;
-  account_id: number | null;
+  account_id: Id | null;
 };
 
 export type StockTransactionInput = {
@@ -38,7 +38,7 @@ export type StockTransactionInput = {
   price: string;
   charges: string;
   /** Paid from, or into for a sale. */
-  account_id: number | null;
+  account_id: Id | null;
 };
 
 export type StockHolding = {
@@ -91,11 +91,11 @@ export const stocksApi = {
   orderTime: (symbol: string, orders: { on: string; price: string }[]) =>
     request<OrderTime>("/stocks/order-time", { method: "POST", body: { symbol, orders } }),
   transactions: (filter: PageFilter & { symbol?: string }) => request<Paged<StockTransaction>>(`/stocks/transactions${toQuery(filter)}`),
-  save: (id: number | null, body: StockTransactionInput) =>
+  save: (id: Id | null, body: StockTransactionInput) =>
     id === null
       ? request<StockTransaction>("/stocks/transactions", { method: "POST", body })
       : request<StockTransaction>(`/stocks/transactions/${id}`, { method: "PUT", body }),
-  remove: (id: number) => request<void>(`/stocks/transactions/${id}`, { method: "DELETE" }),
+  remove: (id: Id) => request<void>(`/stocks/transactions/${id}`, { method: "DELETE" }),
   holding: (symbol: string) => request<StockHolding>(mine(symbol)),
   lots: (symbol: string, page: PageFilter) => request<Paged<OpenLot>>(`${mine(symbol)}/lots${toQuery(page)}`),
   sales: (symbol: string, page: PageFilter) => request<Paged<Sale>>(`${mine(symbol)}/sales${toQuery(page)}`),

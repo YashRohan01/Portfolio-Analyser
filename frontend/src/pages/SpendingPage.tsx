@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { ArrowLeftRight, ChartColumn, ChartPie, Landmark } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
@@ -31,13 +32,13 @@ const KINDS = [
 type Kind = (typeof KINDS)[number]["value"];
 
 /** What the list below is narrowed down to by a click on a bar. */
-type Chosen = { name: string; category_id?: number; uncategorised?: boolean; account?: number; q?: string };
+type Chosen = { name: string; category_id?: Id; uncategorised?: boolean; account?: Id; q?: string };
 
 export function SpendingPage() {
   const { since, until, isValid, picker } = usePeriod();
   const accounts = useAccounts().data ?? [];
   const [params] = useSearchParams();
-  const [picked, setPicked] = useKept<number[]>("accounts", params.getAll("account").map(Number));
+  const [picked, setPicked] = useKept<Id[]>("accounts", params.getAll("account"));
   const [chosen, setChosen] = useKept<Chosen | null>("chosen", null);
   const list = useRef<HTMLDivElement>(null);
   const spending = useQuery({
@@ -82,9 +83,9 @@ export function SpendingPage() {
                 <ChooseMany
                   {...field}
                   all="All accounts"
-                  values={picked.map(String)}
+                  values={picked}
                   choices={accountChoices(accounts)}
-                  onChange={(values) => setPicked(values.map(Number))}
+                  onChange={(values) => setPicked(values)}
                 />
               )}
             </Field>
@@ -209,7 +210,7 @@ function mostOf(parts: SpendingPart[]): string | undefined {
 
 type TransactionsProps = {
   period: { since?: string; until?: string };
-  accounts: number[];
+  accounts: Id[];
   chosen: Chosen | null;
   onClear: () => void;
 };

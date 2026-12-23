@@ -57,7 +57,7 @@ const EPF = kind({
   entry_kinds: ["DEPOSIT", "WITHDRAW", "VALUE", "RATE"],
   labels: ["Your share", "Employer's share"],
 });
-const ASSET = { id: 7, name: "My asset", maturity_date: null, maturity_value: null, account_id: null } as Asset;
+const ASSET = { id: "7", name: "My asset", maturity_date: null, maturity_value: null, account_id: null } as Asset;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -68,7 +68,7 @@ test("knows the official rate of a day", () => {
 });
 
 test("narrows the types, fills in the official rate and saves the answers", async () => {
-  const sent = fakeApi({ "GET /investments/types": [kind({}), GOLD], "POST /investments": { id: 1 } });
+  const sent = fakeApi({ "GET /investments/types": [kind({}), GOLD], "POST /investments": { id: "1" } });
   const closed = vi.fn();
   show(<AssetForm onClose={closed} />);
   await userEvent.type(await screen.findByLabelText("What do you own?"), "savings");
@@ -171,7 +171,7 @@ async function openDeposit() {
   const sent = fakeApi({
     "GET /investments/types": [FD],
     "POST /investments/estimate": ({ values }: any) => ({ ...ESTIMATE, maturity_differs: Number(values.maturity_amount) > 110000 }),
-    "POST /investments": { id: 1 },
+    "POST /investments": { id: "1" },
   });
   const closed = vi.fn();
   show(<AssetForm onClose={closed} />);

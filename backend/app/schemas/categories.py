@@ -2,6 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints, model_validator
 
+from app.schemas.ids import CategoryId, RuleId
+
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 CategoryKind = Literal["EXPENSE", "INCOME"]
 ApplyTo = Literal["NONE", "UNCATEGORISED", "ALL"]
@@ -10,7 +12,7 @@ ApplyTo = Literal["NONE", "UNCATEGORISED", "ALL"]
 class CategoryIn(BaseModel):
     kind: CategoryKind = "EXPENSE"
     name: Name
-    parent_id: int | None = None  # the main category, for a subcategory
+    parent_id: CategoryId | None = None  # the main category, for a subcategory
 
 
 class CategoryChange(BaseModel):
@@ -19,8 +21,8 @@ class CategoryChange(BaseModel):
 
 
 class CategoryOut(BaseModel):
-    id: int
-    parent_id: int | None  # empty for a main category
+    id: CategoryId
+    parent_id: CategoryId | None  # empty for a main category
     key: str | None
     kind: CategoryKind
     name: str
@@ -28,18 +30,18 @@ class CategoryOut(BaseModel):
 
 
 class SuggestionOut(BaseModel):
-    category_id: int | None  # a subcategory when one fits, otherwise a main category
+    category_id: CategoryId | None  # a subcategory when one fits, otherwise a main category
     # Where it came from. ASK means that the user wants to be asked every time,
     # UNKNOWN that nothing fits yet.
     reason: Literal["REMEMBERED", "KEYWORD", "MERCHANT", "WORDS", "ASK", "UNKNOWN"]
-    options: list[int] = []  # all that fit, when there are several
+    options: list[CategoryId] = []  # all that fit, when there are several
 
 
 class RuleIn(BaseModel):
     kind: CategoryKind = "EXPENSE"
     match: Literal["PAYEE", "KEYWORD"]
     text: Name
-    category_id: int | None = None  # empty = ask each time
+    category_id: CategoryId | None = None  # empty = ask each time
     # Which past transactions to put in the category as well
     apply_to: ApplyTo = "NONE"
 
@@ -51,11 +53,11 @@ class RuleIn(BaseModel):
 
 
 class RuleOut(BaseModel):
-    id: int
+    id: RuleId
     kind: CategoryKind
     match: Literal["PAYEE", "KEYWORD"]
     text: str
-    category_id: int | None
+    category_id: CategoryId | None
     category_name: str | None  # of the main category
     subcategory_name: str | None
     used: int  # past transactions it fits

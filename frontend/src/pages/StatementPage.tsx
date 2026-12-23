@@ -25,7 +25,7 @@ import { periodOf } from "./StatementsPage";
 const PARENT = { to: "/statements", label: "Statements" };
 
 export function StatementPage() {
-  const id = Number(useParams().id);
+  const id = useParams().id!;
   const found = useQuery({ queryKey: ["statement-import", id], queryFn: () => statementsApi.get(id) });
   const [saving, setSaving] = useState(false);
   const statement = found.data;

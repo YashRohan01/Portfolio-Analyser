@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+from sqlalchemy import select
 
 from app.calculations.narrations import is_card_bill, is_repayment, mentions, names_account, read_narration
 from app.calculations.payees import plain
@@ -302,7 +303,7 @@ def test_the_password_is_never_answered_or_stored(db, add_account, read):
     statement = read(add_account(), files.hdfc("Asha1990"), "Asha1990")
     from app.models import StatementImports
 
-    stored = db.get(StatementImports, statement["id"])
+    stored = db.scalar(select(StatementImports).where(StatementImports.public_id == statement["id"]))
     assert "Asha1990" not in str(statement) + str(vars(stored))
 
 
