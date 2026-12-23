@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { Slice } from "../api/portfolio";
@@ -5,12 +6,13 @@ import { DRAW_TIME, drawingOf, isStill } from "../lib/drawing";
 import { compactRupees, rupees, share } from "../lib/format";
 import { partColors, REST } from "../lib/partColors";
 
-const SHOWN = 6;
-const OTHER = "Everything else";
+export const SHOWN = 6;
+export const OTHER = "Everything else";
 
 /** The largest slices, and the rest as one. */
-export function foldSlices(slices: Slice[]): (Slice & { color: string })[] {
-  const colors = partColors(slices.map((slice) => slice.name));
+export function foldSlices(slices: Slice[], own?: (string | undefined)[]): (Slice & { color: string })[] {
+  const turns = partColors(slices.map((slice) => slice.name));
+  const colors = turns.map((color, index) => own?.[index] ?? color);
   const top = slices.slice(0, SHOWN).map((slice, index) => ({ ...slice, color: colors[index] }));
   const rest = slices.slice(SHOWN);
   if (rest.length === 1) return [...top, { ...rest[0], color: REST }];
@@ -32,11 +34,28 @@ type Props = {
   lead?: boolean;
   /** Something to say below the name of a part, such as how many companies are in it. */
   note?: (slice: Slice) => ReactNode;
+  /** The colour of each part, where the parts have one of their own. */
+  colors?: (string | undefined)[];
+  /** Opens a part, by its name. Goes with `opens`, which says for which parts there is something inside. */
+  onOpen?: (name: string) => void;
+  opens?: (name: string) => boolean;
 };
 
 /** Turns open from the top each time it shows something else. */
-export function Donut({ slices, label, middle, amounts = !middle, unit = "worth now", lead, note }: Props) {
-  const shown = foldSlices(slices);
+export function Donut({
+  slices,
+  label,
+  middle,
+  amounts = !middle,
+  unit = "worth now",
+  lead,
+  note,
+  colors,
+  onOpen,
+  opens,
+}: Props) {
+  const shown = foldSlices(slices, colors);
+  const canOpen = (name: string) => !!onOpen && !!opens?.(name);
   const whole = slices.reduce((sum, slice) => sum + Number(slice.value), 0);
   const largest = slices.reduce((most, slice) => (Number(slice.value) > Number(most.value) ? slice : most), slices[0]);
   const data = shown.map((slice) => ({ ...slice, amount: Number(slice.value) }));
@@ -61,7 +80,12 @@ export function Donut({ slices, label, middle, amounts = !middle, unit = "worth 
               animationEasing="ease-out"
             >
               {data.map((slice) => (
-                <Cell key={slice.name} fill={slice.color} />
+                <Cell
+                  key={slice.name}
+                  fill={slice.color}
+                  cursor={canOpen(slice.name) ? "pointer" : undefined}
+                  onClick={() => canOpen(slice.name) && onOpen?.(slice.name)}
+                />
               ))}
             </Pie>
             <Tooltip
@@ -94,7 +118,16 @@ export function Donut({ slices, label, middle, amounts = !middle, unit = "worth 
         {shown.map((slice) => (
           <li key={slice.name}>
             <i style={{ background: slice.color }} />
-            <span className="bar-name">{slice.name}</span>
+            <span className="bar-name">
+              {canOpen(slice.name) ? (
+                <button type="button" className="text-button plain opens" onClick={() => onOpen?.(slice.name)}>
+                  {slice.name}
+                  <ChevronRight size={16} aria-hidden />
+                </button>
+              ) : (
+                slice.name
+              )}
+            </span>
             {amounts && <span className="num">{rupees(slice.value)}</span>}
             <span className="num">{share(slice.share)}</span>
             {note?.(slice) && <span className="sub">{note(slice)}</span>}

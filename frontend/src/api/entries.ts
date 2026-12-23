@@ -14,8 +14,11 @@ export type Entry = {
   entry_date: string;
   amount: string;
   payee: string | null;
+  /** The subcategory if it has one, otherwise the main category. */
   category_id: number | null;
+  /** Of the main category. */
   category_name: string | null;
+  subcategory_name: string | null;
   note: string | null;
   source: "TYPED" | "VOICE";
 };
@@ -49,7 +52,15 @@ export type EntryFilter = {
 export type EntryDraft = Partial<Pick<EntryInput, "kind" | "account_id" | "to_account_id" | "entry_date" | "amount" | "payee">>;
 export type EntryWarning = { kind: string; text: string };
 
-export type SpendingPart = { ref: number | null; name: string; amount: string; share: number; previous: string };
+export type SpendingPart = {
+  ref: number | null;
+  name: string;
+  amount: string;
+  share: number;
+  previous: string;
+  /** The subcategories of a category, or the categories of an account. */
+  parts: SpendingPart[];
+};
 
 export type Spending = {
   since: string;
@@ -69,10 +80,13 @@ export type Spending = {
 export const entriesApi = {
   list: (filter: EntryFilter) => request<{ total: number; items: Entry[] }>(`/entries${toQuery(filter)}`),
   save: (id: number | null, body: EntryInput) =>
-    id === null ? request<Entry>("/entries", { method: "POST", body }) : request<Entry>(`/entries/${id}`, { method: "PUT", body }),
+    id === null
+      ? request<Entry>("/entries", { method: "POST", body })
+      : request<Entry>(`/entries/${id}`, { method: "PUT", body }),
   remove: (id: number) => request<void>(`/entries/${id}`, { method: "DELETE" }),
   check: (draft: EntryDraft, entry_id?: number) =>
     request<EntryWarning[]>(`/entries/check${toQuery({ entry_id })}`, { method: "POST", body: draft }),
   payees: (q: string) => request<{ payee: string; count: number }[]>(`/entries/payees${toQuery({ q })}`),
-  spending: (filter: { since?: string; until?: string; account_id?: number[] }) => request<Spending>(`/entries/spending${toQuery(filter)}`),
+  spending: (filter: { since?: string; until?: string; account_id?: number[] }) =>
+    request<Spending>(`/entries/spending${toQuery(filter)}`),
 };

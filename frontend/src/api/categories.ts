@@ -1,9 +1,18 @@
 import { request, toQuery } from "./client";
 
 export type CategoryKind = "EXPENSE" | "INCOME";
-export type Category = { id: number; key: string | null; kind: CategoryKind; name: string; is_hidden: boolean };
+/** One with a parent is a subcategory. */
+export type Category = {
+  id: number;
+  parent_id: number | null;
+  key: string | null;
+  kind: CategoryKind;
+  name: string;
+  is_hidden: boolean;
+};
 
 export type Suggestion = {
+  /** A subcategory when one fits, otherwise a main category. */
   category_id: number | null;
   reason: "REMEMBERED" | "KEYWORD" | "MERCHANT" | "WORDS" | "ASK" | "UNKNOWN";
 };
@@ -17,11 +26,17 @@ export type RuleInput = {
   apply_to: "NONE" | "UNCATEGORISED" | "ALL";
 };
 
-export type Rule = Omit<RuleInput, "apply_to"> & { id: number; category_name: string | null; used: number };
+export type Rule = Omit<RuleInput, "apply_to"> & {
+  id: number;
+  category_name: string | null;
+  subcategory_name: string | null;
+  used: number;
+};
 
 export const categoriesApi = {
   list: () => request<Category[]>("/categories"),
-  add: (body: { kind: CategoryKind; name: string }) => request<Category>("/categories", { method: "POST", body }),
+  add: (body: { kind: CategoryKind; name: string; parent_id: number | null }) =>
+    request<Category>("/categories", { method: "POST", body }),
   change: (id: number, body: { name?: string; is_hidden?: boolean }) =>
     request<Category>(`/categories/${id}`, { method: "PATCH", body }),
   suggest: (payee: string, kind: CategoryKind) => request<Suggestion>(`/categories/suggestion${toQuery({ payee, kind })}`),

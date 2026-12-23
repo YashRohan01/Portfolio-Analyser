@@ -68,8 +68,9 @@ class EntryOut(BaseModel):
     entry_date: date
     amount: Rupees
     payee: str | None
-    category_id: int | None
-    category_name: str | None
+    category_id: int | None  # the subcategory if it has one, otherwise the main category
+    category_name: str | None  # of the main category
+    subcategory_name: str | None
     note: str | None
     source: str
 
@@ -93,8 +94,10 @@ class SpendingPart(BaseModel):
     ref: int | None
     name: str
     amount: Rupees
-    share: float
+    share: float  # of the whole it is a part of
     previous: Rupees  # in the period before this one
+    # What it is made of: the subcategories of a category, or the categories of an account. Empty when nothing is known.
+    parts: list["SpendingPart"] = []
 
 
 class SpendingPoint(BaseModel):

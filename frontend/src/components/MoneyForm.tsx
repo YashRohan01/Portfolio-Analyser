@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { Account } from "../api/accounts";
-import { type Category, categoriesApi, type Suggestion } from "../api/categories";
+import { categoriesApi, type Suggestion } from "../api/categories";
 import { type Entry, type EntryInput, type EntryKind, entriesApi, type Remember } from "../api/entries";
 import type { VoiceDraft, VoiceField } from "../api/voice";
 import { useAccounts } from "../lib/accounts";
@@ -10,6 +10,7 @@ import { saveTurn, useWait, waitText } from "../lib/turn";
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 import { accountChoices } from "./AccountField";
+import { CategoryFields, useCategories } from "./CategoryFields";
 import { Combobox } from "./Combobox";
 import { Form } from "./Form";
 import { Segments } from "./Segments";
@@ -27,13 +28,6 @@ const ANSWERS = [
   { value: "ASK", label: "Ask each time" },
   { value: "ONCE", label: "Just this once" },
 ] as const satisfies readonly { value: Remember; label: string }[];
-
-export const useCategories = () => useQuery({ queryKey: ["categories"], queryFn: categoriesApi.list });
-
-export const categoryChoices = (categories: Category[], none: string) => [
-  { value: "", label: none },
-  ...categories.map((item) => ({ value: String(item.id), label: item.name })),
-];
 
 export type MoneyStart = {
   kind?: EntryKind;
@@ -60,7 +54,9 @@ export function MoneyForm({ existing, ...props }: Props) {
     <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={props.onClose} steady>
       <ErrorNote error={accounts.error} />
       {accounts.isPending && <Loading what="your accounts" />}
-      {usable && !usable.length && <p>Add a bank account, card, wallet or cash first. Then you can add what you spend from it.</p>}
+      {usable && !usable.length && (
+        <p>Add a bank account, card, wallet or cash first. Then you can add what you spend from it.</p>
+      )}
       {!!usable?.length && <Fields existing={existing} accounts={usable} {...props} />}
     </Dialog>
   );
@@ -82,7 +78,8 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   const [answer, setAnswer] = useState<Remember | null>(null);
   // A field that was pointed out is fine once the user has changed it
   const [seen, setSeen] = useState<VoiceField[]>([]);
-  const check = (field: VoiceField) => (seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text);
+  const check = (field: VoiceField) =>
+    seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text;
   const changed = (field: VoiceField) => spoken && setSeen((fields) => [...fields, field]);
 
   const isTransfer = kind === "TRANSFER";
@@ -131,7 +128,6 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
     },
     existing ? "Transaction changed" : "Transaction added",
   );
-  const shown = (categories.data ?? []).filter((item) => item.kind === kind && (!item.is_hidden || item.id === categoryId));
   const others = accounts.filter((item) => item.id !== accountId);
 
   const pickKind = (next: EntryKind) => {
@@ -287,16 +283,14 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
               setOwn(undefined);
             }}
           />
-          <Field label="Category" hint={categoryHint(suggestion, name, categoryId)}>
-            {(field) => (
-              <Choose
-                {...field}
-                value={categoryId === null ? "" : String(categoryId)}
-                choices={categoryChoices(shown, "Choose a category")}
-                onChange={(value) => setOwn(value ? Number(value) : null)}
-              />
-            )}
-          </Field>
+          <CategoryFields
+            categories={categories.data ?? []}
+            kind={kind}
+            value={categoryId}
+            onChange={setOwn}
+            none="Choose a category"
+            hint={categoryHint(suggestion, name, categoryId)}
+          />
           {asks && (
             <div className="field">
               <span className="field-label">For {name}, next time</span>

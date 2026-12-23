@@ -50,16 +50,21 @@ class Accounts(Base):
 
 
 class Categories(Base):
-    """Every user has a copy of the built-in ones (those with a key), so renaming one changes only theirs."""
+    """Every user has a copy of the built-in ones (those with a key), so renaming one changes only theirs.
+
+    One with a parent is a subcategory. Transactions and rules point at a subcategory, or at a main category when
+    nothing more is known."""
 
     __tablename__ = "categories"
     __table_args__ = (
         UniqueConstraint("user_id", "key", name="uq_categories_key"),
         CheckConstraint("kind IN ('EXPENSE', 'INCOME')", name="ck_categories_kind"),
+        CheckConstraint("parent_id <> id", name="ck_categories_parent"),
     )
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    parent_id = Column(Integer, ForeignKey("categories.id"))
     key = Column(String)
     kind = Column(String, nullable=False)
     name = Column(String, nullable=False)
