@@ -132,7 +132,7 @@ def _can_start_here(statement: StatementImports, account: Accounts) -> bool:
 
 
 def _out(
-    statement: StatementImports, account: Accounts, lines: Sequence[StatementLines], in_kosha: Decimal | None
+    statement: StatementImports, account: Accounts, lines: Sequence[StatementLines], in_kosh: Decimal | None
 ) -> StatementOut:
     counts = dict.fromkeys((ASK, SORTED, KNOWN, LEFT_OUT), 0)
     for line in lines:
@@ -159,17 +159,17 @@ def _out(
         can_start_here=_can_start_here(statement, account),
         starts_here=statement.old_opened_on is not None,
         account_starts=account.opened_on,
-        kosha_balance=in_kosha,
+        kosh_balance=in_kosh,
     )
 
 
 def get(db: Session, user_id: int, statement_id: int) -> StatementOut:
     statement = _find(db, user_id, statement_id)
     account = account_service.find(db, user_id, statement.account_id)
-    in_kosha = None
+    in_kosh = None
     if statement.status == SAVED and statement.closing_balance is not None and statement.until >= account.opened_on:
-        in_kosha = balance_service.book(db, user_id).balance(account.id, statement.until)
-    return _out(statement, account, _lines(db, [statement.id]), in_kosha)
+        in_kosh = balance_service.book(db, user_id).balance(account.id, statement.until)
+    return _out(statement, account, _lines(db, [statement.id]), in_kosh)
 
 
 def list_page(db: Session, user_id: int, account_id: int | None, paging: PageRequest) -> Page[StatementOut]:

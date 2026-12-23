@@ -27,7 +27,7 @@ export function RulesPage() {
   return (
     <Page
       title="Categories and rules"
-      lead="How your spending is sorted, and the payees that Kosha knows."
+      lead="How your spending is sorted, and the payees that Kosh knows."
       actions={
         <Button kind="primary" onClick={() => setAdding(true)}>
           <Plus size={16} aria-hidden />
@@ -325,7 +325,7 @@ function CategoryList() {
         </div>
       </div>
       <p className="hint">
-        Open a category to see its subcategories, or to add your own. The same subcategory can be in several categories. Kosha
+        Open a category to see its subcategories, or to add your own. The same subcategory can be in several categories. Kosh
         then asks which one a payment belongs to.
       </p>
       <ErrorNote error={categories.error ?? change.error} />
@@ -369,7 +369,7 @@ function CategoryForm({ existing, parent, kind, onClose }: Naming & { kind: Cate
         </Field>
         {same.length > 0 && (
           <p className="notice" role="status">
-            {name.trim()} is also in {mainNames(same, all)}. You can have both, and Kosha asks which one when a payment fits both.
+            {name.trim()} is also in {mainNames(same, all)}. You can have both, and Kosh asks which one when a payment fits both.
           </p>
         )}
       </Form>

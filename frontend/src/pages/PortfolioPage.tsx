@@ -222,9 +222,10 @@ function Overview({ summary, largest, insights, coming, onUpcoming, onHoldings }
               cell: (item) => <HoldingName item={item} />,
             },
             { label: "Invested", kind: "number", cell: (item) => rupees(item.invested) },
-            { label: "Worth", kind: "number", cell: (item) => rupees(item.value) },
+            { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.value) },
             {
               label: "Gain",
+              brief: "under",
               kind: "number",
               tone: (item) => tone(item.total_gain),
               cell: (item) => (

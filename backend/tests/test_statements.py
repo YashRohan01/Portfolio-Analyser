@@ -381,7 +381,7 @@ def test_single_lines_can_have_their_own_note_and_lose_it(api, add_account, read
 def test_saving_adds_everything_and_unanswered_lines_have_no_category(api, add_account, read):
     account = add_account(balance="50000")
     saved = save(api, read(account, files.hdfc()))
-    assert (saved["status"], saved["closing_balance"], saved["kosha_balance"]) == ("SAVED", "167200.00", "167200.00")
+    assert (saved["status"], saved["closing_balance"], saved["kosh_balance"]) == ("SAVED", "167200.00", "167200.00")
     entries = rows(api, "/entries")
     assert len(entries) == 5 and {item["source"] for item in entries} == {"STATEMENT"}
     assert {item["payee"] for item in entries if item["category_id"] is None} == {"Infosys", "Rahul Sharma"}
@@ -552,7 +552,7 @@ def test_a_month_missing_in_between_is_filled_where_it_is_missing(api, add_accou
     late = "Date,Narration,Debit,Credit,Balance\n20/12/23,SALARY,,1000,9500\n31/12/23,RENT,500,,9000\n"
     saved = save(api, read(account, late.encode()))
     assert corrections(api) == [("2023-12-20", "7800.00")]
-    assert (saved["kosha_balance"], on_days(api, account, "2023-12-19", "2023-12-20")) == ("9000.00", [700, 9500])
+    assert (saved["kosh_balance"], on_days(api, account, "2023-12-19", "2023-12-20")) == ("9000.00", [700, 9500])
 
 
 def test_starting_the_account_later_again_leaves_the_gap_out(api, add_account, add_entry, read):
@@ -694,7 +694,7 @@ def test_a_downloaded_statement_can_be_imported_again(api, add_account, add_entr
     add_entry(account, "100", payee="Swiggy", entry_date="2024-01-05")
     content = api.get(f"/accounts/{account['id']}/statement/file").content
     copy = add_account("Copy")
-    statement = read(copy, content, name="kosha.csv")
+    statement = read(copy, content, name="kosh.csv")
     assert (statement["lines"], statement["breaks"], statement["closing_balance"]) == (1, 0, "9900.00")
 
 

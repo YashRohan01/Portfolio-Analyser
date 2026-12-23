@@ -11,11 +11,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const open = (page: "login" | "register") => show(<AuthProvider>{page === "login" ? <LoginPage /> : <RegisterPage />}</AuthProvider>);
 
-test("the application is called Kosha, also in the browser tab", async () => {
+test("the application is called Kosh, also in the browser tab", async () => {
   open("login");
-  expect(await screen.findByText("Kosha")).toBeInTheDocument();
-  expect(screen.getByText(/Kosha is Hindi for treasury/)).toBeInTheDocument();
-  expect(readFileSync("index.html", "utf8")).toContain("<title>Kosha</title>");
+  expect(await screen.findByText("Kosh")).toBeInTheDocument();
+  expect(screen.getByText(/Kosh is Hindi for treasury/)).toBeInTheDocument();
+  expect(readFileSync("index.html", "utf8")).toContain("<title>Kosh</title>");
 });
 
 // jsdom has no animations, and React then listens to the older name of the event

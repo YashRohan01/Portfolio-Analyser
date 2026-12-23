@@ -23,7 +23,7 @@ def can_send() -> bool:
 
 def _sender() -> str:
     name, address = parseaddr(settings.email_sender)
-    return formataddr((name or "Kosha", address))
+    return formataddr((name or "Kosh", address))
 
 
 def _send(to: str, subject: str, text: str, html: str) -> None:
@@ -43,8 +43,8 @@ def _send(to: str, subject: str, text: str, html: str) -> None:
 
 def send_family_invite(to: str, inviter: str, family: str, link: str, days: int) -> None:
     inviter, family = one_line(inviter), one_line(family)
-    subject = f"{inviter} invited you to a family on Kosha"
-    asks = f"{inviter} asks you to join the family “{family}” on Kosha."
+    subject = f"{inviter} invited you to a family on Kosh"
+    asks = f"{inviter} asks you to join the family “{family}” on Kosh."
     shares = (
         "If you accept, everybody in the family can see your investments and what they are worth, and you can see "
         "theirs. Your bank accounts, spending and loans stay private. You can leave at any time."
@@ -55,7 +55,7 @@ def send_family_invite(to: str, inviter: str, family: str, link: str, days: int)
     html = f"""<!doctype html>
 <html lang="en"><body style="margin:0;padding:24px;background:#f4f4f4;font-family:Arial,sans-serif;color:#1a1a1a">
 <div style="max-width:520px;margin:0 auto;padding:32px;background:#ffffff;border-radius:16px;line-height:1.5">
-<p style="margin:0 0 24px;font-size:20px;font-weight:bold">Kosha</p>
+<p style="margin:0 0 24px;font-size:20px;font-weight:bold">Kosh</p>
 <p>{escape(asks)}</p>
 <p>{escape(shares)}</p>
 <p style="margin:28px 0"><a href="{escape(link)}" style="display:inline-block;padding:14px 24px;background:#00C278;

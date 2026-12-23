@@ -31,7 +31,7 @@ export function InvitePage() {
       <AuthShell title="This link is not complete">
         <p>Open the invite with the button in its email, or copy the whole link from there.</p>
         <p className="auth-switch">
-          <Link to="/">Go to Kosha</Link>
+          <Link to="/">Go to Kosh</Link>
         </p>
       </AuthShell>
     );

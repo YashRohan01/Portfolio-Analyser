@@ -1,5 +1,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useReducer } from "react";
 import { BrowserRouter } from "react-router-dom";
+import { Brand } from "../components/Layout";
+import { Button } from "../components/ui";
 import { useAuth } from "./AuthContext";
 import { isOutside, takePlace, under } from "./addresses";
 
@@ -20,7 +22,7 @@ const here = () => location.pathname + location.search + location.hash;
  * The username is only for reading: what is shown is always the signed-in user's, whatever the address says.
  */
 export function UserPages({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, problem, tryAgain } = useAuth();
   const [version, moved] = useReducer((count: number) => count + 1, 0);
   const home = user?.username ? `/${user.username}` : "";
 
@@ -32,6 +34,17 @@ export function UserPages({ children }: { children: ReactNode }) {
   }, [home]);
 
   if (loading) return null;
+  if (problem)
+    return (
+      <main className="unreachable">
+        <Brand />
+        <h1>Kosh can't open yet</h1>
+        <p>{problem}</p>
+        <Button kind="primary" onClick={tryAgain}>
+          Try again
+        </Button>
+      </main>
+    );
   if (home) {
     // Before the router looks at the address. Doing it twice changes nothing.
     const wanted = under(home, (DOORS.includes(location.pathname) && takePlace()) || here());

@@ -130,7 +130,7 @@ function ImportForm({ accountId, onClose }: { accountId?: Id; onClose: () => voi
           {hasNone && (
             <div className="notice" role="status">
               <p>
-                This statement can't be opened without its password, and Kosha never tries to guess it. Look in your bank's email or app, or
+                This statement can't be opened without its password, and Kosh never tries to guess it. Look in your bank's email or app, or
                 download the statement again from its website.
               </p>
               <div className="actions">
@@ -138,7 +138,7 @@ function ImportForm({ accountId, onClose }: { accountId?: Id; onClose: () => voi
               </div>
             </div>
           )}
-          <p className="hint">Kosha reads the file on its own server, without AI. It keeps the transactions, never the file or its password.</p>
+          <p className="hint">Kosh reads the file on its own server, without AI. It keeps the transactions, never the file or its password.</p>
         </Form>
       )}
     </Dialog>

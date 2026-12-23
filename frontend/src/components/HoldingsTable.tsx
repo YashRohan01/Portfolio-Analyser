@@ -131,10 +131,11 @@ export function HoldingsTable({ assetType, detailed, load = portfolioApi.holding
             kind: "code",
           },
           { ...sortable("invested", "Invested"), cell: (item) => rupees(item.invested), kind: "number" },
-          { ...sortable("value", "Worth"), cell: (item) => rupees(item.value), kind: "number" },
+          { ...sortable("value", "Worth"), brief: "value", cell: (item) => rupees(item.value), kind: "number" },
           detailed && { label: "Gain, 1 year", cell: (item) => <Sparkline values={item.trend} /> },
           {
             ...sortable("total_gain", "Gain"),
+            brief: "under",
             cell: (item) => (
               <>
                 {signedRupees(item.total_gain)}

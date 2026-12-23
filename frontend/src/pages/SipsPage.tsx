@@ -71,7 +71,7 @@ export function SipsPage() {
                         bare: true,
                       },
                       { label: "Status", cell: (sip) => <span className={`chip ${SIP_CHIP[sip.status]}`}>{SIP_STATUS[sip.status]}</span> },
-                      { label: "Next purchase", cell: (sip) => <DueDate date={sip.next_date} /> },
+                      { label: "Next purchase", brief: "under", cell: (sip) => <DueDate date={sip.next_date} /> },
                       {
                         label: "Invested",
                         cell: (sip) => (
@@ -84,7 +84,7 @@ export function SipsPage() {
                         ),
                         kind: "number",
                       },
-                      { label: "Worth", cell: (sip) => rupees(sip.value), kind: "number" },
+                      { label: "Worth", brief: "value", cell: (sip) => rupees(sip.value), kind: "number" },
                       { label: "Gain", cell: (sip) => signedRupees(gainOf(sip)), kind: "number", tone: (sip) => tone(gainOf(sip)) },
                     ]}
                   />

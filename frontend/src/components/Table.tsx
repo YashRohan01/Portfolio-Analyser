@@ -1,4 +1,5 @@
-import { Fragment, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { Fragment, type ReactNode, useState } from "react";
 
 export type Column<Row> = {
   /** Shown above the column, and beside each value when the row is stacked on a narrow screen. */
@@ -12,6 +13,8 @@ export type Column<Row> = {
   tone?: (row: Row) => string;
   /** Leaves the label out where the value speaks for itself. */
   bare?: boolean;
+  /** Stays in view when the row is folded on a narrow screen: under the name on the left, or as the main figure on the right. */
+  brief?: "under" | "value";
 };
 
 type Props<Row> = {
@@ -29,12 +32,22 @@ const CELL = { number: "num", code: "num code", actions: "row-actions" };
 
 export function Table<Row>({ columns, rows, rowKey, rowClass, size = "medium", between }: Props<Row>) {
   const shown = columns.filter((column): column is Column<Row> => !!column);
+  const [open, setOpen] = useState<ReadonlySet<string | number>>(new Set());
+  const name = shown.find((column) => column.bare) ?? shown[0];
+  const isBrief = shown.some((column) => column.brief);
+  const canOpen = isBrief && shown.some((column) => column !== name && !column.brief);
+  const toggle = (key: string | number) => {
+    const next = new Set(open);
+    if (!next.delete(key)) next.add(key);
+    setOpen(next);
+  };
+  const place = (column: Column<Row>) => isBrief && (column === name ? "cell-name" : column.brief ? `cell-${column.brief}` : "cell-more");
   const gap = (above: Row | undefined, below: Row | undefined) => {
     const content = between?.(above, below);
     return (
       content && (
         <tr className="between">
-          <td colSpan={shown.length}>{content}</td>
+          <td colSpan={shown.length + (canOpen ? 1 : 0)}>{content}</td>
         </tr>
       )
     );
@@ -55,16 +68,29 @@ export function Table<Row>({ columns, rows, rowKey, rowClass, size = "medium", b
           {between && gap(undefined, rows[0])}
           {rows.map((row, index) => (
             <Fragment key={rowKey(row)}>
-              <tr className={rowClass?.(row)}>
+              <tr className={[isBrief && "brief", open.has(rowKey(row)) && "is-open", rowClass?.(row)].filter(Boolean).join(" ")}>
                 {shown.map((column) => (
                   <td
                     key={column.label}
-                    className={[column.kind && CELL[column.kind], column.tone?.(row)].filter(Boolean).join(" ")}
+                    className={[column.kind && CELL[column.kind], column.tone?.(row), place(column)].filter(Boolean).join(" ")}
                     data-label={column.bare || column.kind === "actions" ? undefined : column.label}
                   >
                     <div>{column.cell(row)}</div>
                   </td>
                 ))}
+                {canOpen && (
+                  <td className="cell-toggle">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Show details"
+                      aria-expanded={open.has(rowKey(row))}
+                      onClick={() => toggle(rowKey(row))}
+                    >
+                      <ChevronDown size={18} aria-hidden />
+                    </button>
+                  </td>
+                )}
               </tr>
               {between && gap(row, rows[index + 1])}
             </Fragment>

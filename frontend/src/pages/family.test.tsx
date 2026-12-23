@@ -136,8 +136,8 @@ test("inviting finds the person first and then sends the invite", async () => {
   expect(sent.find(({ call }) => call === "POST /family/invites")?.body).toEqual({ who: "meera" });
 });
 
-test("somebody who is not on Kosha can't be invited", async () => {
-  const detail = "Nobody on Kosha has this username or email.";
+test("somebody who is not on Kosh can't be invited", async () => {
+  const detail = "Nobody on Kosh has this username or email.";
   api(FAMILY, { "POST /family/people/search": () => new Response(JSON.stringify({ detail }), { status: 404 }) });
   show(<FamilyPage />);
   await userEvent.click(await screen.findByRole("button", { name: "Invite" }));

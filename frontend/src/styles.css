@@ -1,4 +1,4 @@
-/* Kosha: black, pure greys and one green. Areas are told apart by their surface and the space around them, not by lines. */
+/* Kosh: black, pure greys and one green. Areas are told apart by their surface and the space around them, not by lines. */
 
 /* Adobe's own file: the smaller web copies leave out the slashed zero. */
 @font-face {
@@ -452,6 +452,7 @@ button.record,
 }
 
 .page {
+  container: page / inline-size;
   min-width: 0;
 }
 .topbar-title {
@@ -468,7 +469,7 @@ button.record,
   justify-content: space-between;
   gap: 0.5rem 1rem;
   min-height: 5.5rem;
-  padding: 1rem 2rem;
+  padding: 1rem max(2rem, (100% - 116rem) / 2);
   background: var(--background);
 }
 .crumbs a {
@@ -491,7 +492,7 @@ button.record,
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   align-content: start;
-  padding: 0.75rem 2rem 2rem;
+  padding: 0.75rem max(2rem, (100% - 116rem) / 2) 2rem;
 }
 
 .card {
@@ -1259,6 +1260,16 @@ tbody tr.between:hover td {
 .off td {
   color: var(--ink-soft);
 }
+/* Only for a folded row, further down */
+.cell-toggle {
+  display: none;
+}
+.cell-toggle svg {
+  transition: transform 160ms var(--ease);
+}
+.cell-toggle [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
 .sale {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1340,6 +1351,49 @@ tbody tr.between:hover td {
       margin-left: -0.6rem;
       margin-right: 0.6rem;
     }
+    /* The name, then one line with what matters most. The arrow opens the rest. */
+    & tr.brief {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.75rem;
+    }
+    & tr.brief .cell-name {
+      flex: 1 1 calc(100% - 4rem);
+      min-width: 0;
+      order: 0;
+    }
+    & tr.brief .cell-name::before,
+    & tr.brief .cell-under::before,
+    & tr.brief .cell-value::before {
+      content: none;
+    }
+    & tr.brief .cell-toggle {
+      display: block;
+      order: 0;
+      padding: 0;
+    }
+    & tr.brief .cell-under {
+      order: 1;
+      text-align: left;
+    }
+    & tr.brief .cell-under .sub {
+      display: inline;
+      margin-left: 0.35rem;
+    }
+    & tr.brief .cell-value {
+      order: 2;
+      margin-left: auto;
+      font-weight: 600;
+    }
+    & tr.brief .cell-more {
+      order: 3;
+      width: 100%;
+    }
+    & tr.brief:not(.is-open) .cell-more {
+      display: none;
+    }
   }
 }
 @container (max-width: 46rem) {
@@ -1410,6 +1464,49 @@ tbody tr.between:hover td {
       margin-left: -0.6rem;
       margin-right: 0.6rem;
     }
+    /* The name, then one line with what matters most. The arrow opens the rest. */
+    & tr.brief {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.75rem;
+    }
+    & tr.brief .cell-name {
+      flex: 1 1 calc(100% - 4rem);
+      min-width: 0;
+      order: 0;
+    }
+    & tr.brief .cell-name::before,
+    & tr.brief .cell-under::before,
+    & tr.brief .cell-value::before {
+      content: none;
+    }
+    & tr.brief .cell-toggle {
+      display: block;
+      order: 0;
+      padding: 0;
+    }
+    & tr.brief .cell-under {
+      order: 1;
+      text-align: left;
+    }
+    & tr.brief .cell-under .sub {
+      display: inline;
+      margin-left: 0.35rem;
+    }
+    & tr.brief .cell-value {
+      order: 2;
+      margin-left: auto;
+      font-weight: 600;
+    }
+    & tr.brief .cell-more {
+      order: 3;
+      width: 100%;
+    }
+    & tr.brief:not(.is-open) .cell-more {
+      display: none;
+    }
   }
 }
 @container (max-width: 56rem) {
@@ -1479,6 +1576,49 @@ tbody tr.between:hover td {
     & .row-actions .button {
       margin-left: -0.6rem;
       margin-right: 0.6rem;
+    }
+    /* The name, then one line with what matters most. The arrow opens the rest. */
+    & tr.brief {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.75rem;
+    }
+    & tr.brief .cell-name {
+      flex: 1 1 calc(100% - 4rem);
+      min-width: 0;
+      order: 0;
+    }
+    & tr.brief .cell-name::before,
+    & tr.brief .cell-under::before,
+    & tr.brief .cell-value::before {
+      content: none;
+    }
+    & tr.brief .cell-toggle {
+      display: block;
+      order: 0;
+      padding: 0;
+    }
+    & tr.brief .cell-under {
+      order: 1;
+      text-align: left;
+    }
+    & tr.brief .cell-under .sub {
+      display: inline;
+      margin-left: 0.35rem;
+    }
+    & tr.brief .cell-value {
+      order: 2;
+      margin-left: auto;
+      font-weight: 600;
+    }
+    & tr.brief .cell-more {
+      order: 3;
+      width: 100%;
+    }
+    & tr.brief:not(.is-open) .cell-more {
+      display: none;
     }
   }
 }
@@ -1891,7 +2031,7 @@ tbody tr.between:hover td {
   grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
   gap: 1.5rem;
 }
-@media (max-width: 80rem) {
+@container page (max-width: 58rem) {
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3691,85 +3831,25 @@ summary > svg {
   align-items: center;
 }
 
-@media (max-width: 56rem) {
+/* ---------- Tablets, foldables and small windows: a narrow menu of icons that opens over the page ---------- */
+
+@media (max-width: 64rem), (horizontal-viewport-segments: 2) {
   .shell {
-    display: block;
-    background: none;
-  }
-  .side-head {
-    min-height: 3rem;
-  }
-  .folded .side-head {
-    justify-content: space-between;
-  }
-  .folded .side-head .brand {
-    display: flex;
-  }
-  .folded .side nav,
-  .folded .holder {
-    display: none;
-  }
-  .folded .side-text {
-    display: revert;
+    --side-width: 4.5rem;
   }
   .side {
-    position: static;
-    height: auto;
-    display: block;
-    padding: 0.5rem 1rem;
+    width: var(--side-width);
   }
-  .brand {
-    height: 3rem;
-  }
-  .side-group {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  .side-group-name {
-    width: 100%;
-    padding-inline: 0.6rem;
-  }
-  .side nav {
-    margin-top: 0;
-  }
-  .side-link {
-    width: auto;
-  }
-  .holder {
-    margin: 0;
-    padding: 0;
-    box-shadow: none;
-  }
-  .side nav {
-    gap: 0.6rem;
-  }
-  .holder {
-    gap: 0;
-  }
-  .side-link {
-    gap: 0.4rem;
-    padding: 0.45rem 0.6rem;
-  }
-  .brand {
-    padding-inline: 0.6rem;
-  }
-  .person {
-    display: none; /* the same details are on the settings page */
+  .shell:not(.folded) .side {
+    z-index: 30;
+    width: 15rem;
+    box-shadow: 0 0 2rem rgb(0 0 0 / 0.8);
   }
   .topbar {
-    padding: 0.75rem 1rem;
-  }
-  .topbar .search {
-    order: 1; /* beside the title, with the buttons below */
-  }
-  .topbar .actions {
-    order: 2;
-  }
-  .topbar-title {
-    flex-basis: calc(100% - 4rem);
+    padding-inline: 1.5rem;
   }
   .page-body {
-    padding: 0.5rem 1rem 1.5rem;
+    padding-inline: 1.5rem;
   }
 }
 
@@ -3785,6 +3865,20 @@ summary > svg {
   .card {
     padding: 1rem;
   }
+}
+
+.unreachable {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1rem;
+  max-width: 32rem;
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+.unreachable .brand {
+  padding-inline: 0;
 }
 
 /* ---------- Bank statements ---------- */
@@ -3860,4 +3954,316 @@ input[type="file"]::file-selector-button {
 }
 .time-match .actions {
   justify-content: start;
+}
+
+/* ---------- Phones: the menu is a bar at the bottom, and dialogs come up from there ---------- */
+
+.phone-bar {
+  display: none;
+}
+.phone-menu,
+.add-sheet {
+  display: grid;
+  gap: 0.75rem;
+}
+.phone-menu .side-text {
+  display: revert;
+}
+.phone-menu .side-group-name {
+  display: block;
+}
+.phone-menu .side-link {
+  justify-content: flex-start;
+  padding-inline: 0.75rem;
+}
+.phone-menu .side-link.active .side-check {
+  display: block;
+}
+.add-sheet > h3 {
+  color: var(--ink-soft);
+  font-size: var(--small);
+}
+.add-sheet > h3:not(:first-child) {
+  margin-top: 0.75rem;
+}
+.add-sheet .button-pair .button:first-child {
+  flex: 1;
+}
+.add-sheet .button-pair .button:not(:first-child) {
+  min-width: 4rem;
+}
+
+@media (max-width: 37.49rem) {
+  .shell,
+  .shell.folded {
+    --bar: calc(4rem + env(safe-area-inset-bottom));
+    display: block;
+    padding-bottom: var(--bar);
+    background: none;
+  }
+  .side {
+    display: none;
+  }
+  .phone-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 25;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: var(--bar);
+    padding: 0 0.25rem env(safe-area-inset-bottom);
+    background: var(--side);
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+  .bar-item {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.15rem;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink-soft);
+    font: inherit;
+    font-size: var(--smallest);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .bar-item:hover {
+    color: var(--ink);
+  }
+  .bar-item:active {
+    scale: 0.97;
+  }
+  .bar-item:focus-visible {
+    outline-offset: -4px;
+  }
+  .bar-item.active {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .bar-item > svg {
+    box-sizing: content-box;
+    padding: 0.2rem 0.9rem;
+    border-radius: 99px;
+  }
+  .bar-item.active > svg {
+    background: var(--chosen);
+    box-shadow: var(--chosen-line);
+  }
+  .bar-add > svg {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .topbar {
+    position: static;
+    min-height: 0;
+    padding: 0.75rem 1rem;
+  }
+  .topbar .search {
+    order: 1; /* beside the title, with the buttons below */
+  }
+  .topbar .actions {
+    order: 2;
+    width: 100%;
+  }
+  .topbar .actions:empty,
+  .topbar .button-pair:not(.of-account) {
+    display: none; /* the Add button in the bar has them */
+  }
+  .topbar .button-pair {
+    flex: 1 1 8rem;
+  }
+  .topbar .button-pair:first-child {
+    flex-basis: 100%;
+  }
+  .topbar .button-pair .button {
+    padding-inline: 0.6rem;
+  }
+  .topbar .button-pair .button:first-child {
+    flex: 1;
+  }
+  .topbar:has(.search.open) .topbar-title {
+    visibility: hidden;
+  }
+  .topbar-title {
+    flex-basis: calc(100% - 4rem);
+  }
+  .page-body {
+    gap: 1rem;
+    padding: 0.25rem 1rem 1.5rem;
+  }
+  .handoff-page,
+  .handoff-skeleton,
+  .split,
+  .halves,
+  .column {
+    gap: 1rem;
+  }
+  h1 {
+    font-size: 1.5rem;
+  }
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100svh - 1rem);
+    margin: auto 0 0;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+  }
+  .dialog-steady {
+    height: calc(100svh - 1rem);
+  }
+  .dialog-side {
+    height: calc(100svh - 1rem);
+  }
+  .toasts {
+    right: 1rem;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  .bulk-part {
+    flex-wrap: wrap;
+  }
+}
+
+/* Wide phones held sideways, with a camera at one end */
+@media (min-width: 37.5rem) {
+  .shell {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+}
+
+/* A phone held sideways: the height is for the page, not for its heading */
+@media (min-width: 37.5rem) and (max-height: 30rem) {
+  .topbar {
+    min-height: 3.25rem;
+    padding-block: 0.35rem;
+  }
+  .topbar h1 {
+    font-size: 1.25rem;
+  }
+  .topbar-title > .hint {
+    display: none;
+  }
+  .crumbs a {
+    margin-bottom: 0;
+  }
+  .side-head {
+    min-height: 3.25rem;
+  }
+  .side nav {
+    margin-top: 0;
+  }
+}
+
+/* ---------- Fingers need more room than a mouse, and smaller text in a box makes an iPhone zoom in ---------- */
+
+@media (pointer: coarse) {
+  .button,
+  .row-actions .button,
+  .segments button,
+  .side-link,
+  .menu-item,
+  .choose-list > li,
+  .fold > summary,
+  .see-all,
+  .crumbs a,
+  .check,
+  .options button {
+    min-height: 3rem;
+  }
+  .icon-button,
+  .row-actions .icon-button {
+    width: 3rem;
+    height: 3rem;
+  }
+  .check,
+  .crumbs a,
+  .see-all {
+    display: inline-flex;
+    align-items: center;
+  }
+  input:not([type="checkbox"], [type="radio"]),
+  textarea,
+  .choose-button {
+    min-height: 3rem;
+    font-size: 1rem;
+  }
+  .search-box {
+    clip-path: inset(0 0 0 calc(100% - 3rem) round 8px);
+  }
+  .insert {
+    height: 1.75rem;
+  }
+  /* The finger may land around the words and the box, which stay as they look */
+  .text-button,
+  input[type="checkbox"],
+  input[type="radio"] {
+    position: relative;
+  }
+  .text-button::after,
+  input[type="checkbox"]::after,
+  input[type="radio"]::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 3rem);
+    height: 3rem;
+    translate: -50% -50%;
+  }
+}
+
+/* ---------- Two screens beside each other, such as a Surface Duo: nothing lies under the hinge ---------- */
+
+@media (horizontal-viewport-segments: 2) {
+  .shell {
+    --hinge-start: env(viewport-segment-right 0 0);
+    --hinge-end: env(viewport-segment-left 1 0);
+  }
+  .page-body,
+  .handoff-page {
+    grid-template-columns: calc(var(--hinge-start) - var(--side-width) - 2.5rem) minmax(0, 1fr);
+    column-gap: calc(var(--hinge-end) - var(--hinge-start) + 2rem);
+  }
+  .page-body > .handoff {
+    grid-column: 1 / -1;
+  }
+  .split,
+  .halves,
+  .thirds {
+    display: contents;
+  }
+  .page-body,
+  .handoff-page {
+    align-items: start;
+  }
+  /* Something short on the left leaves room for the next card below it, not an empty space */
+  .tabs + .stats,
+  .stack + .split > .card:first-child {
+    grid-row: span 2;
+  }
+  .topbar {
+    display: grid;
+    grid-template-columns: calc(var(--hinge-start) - var(--side-width) - 6rem) 3rem minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .topbar .actions {
+    margin-left: calc(var(--hinge-end) - var(--hinge-start) + 2.5rem);
+    gap: 0.5rem;
+    justify-content: flex-start;
+  }
+  .dialog {
+    --part: calc(env(viewport-segment-right 1 0) - env(viewport-segment-left 1 0));
+    width: calc(var(--part) - 2rem);
+    margin-right: 1rem;
+    margin-left: auto;
+  }
+  .dialog-side {
+    width: var(--part);
+    margin-right: 0;
+  }
+  .toasts {
+    max-width: calc(50% - 3rem);
+  }
 }

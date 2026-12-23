@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { refreshSession, request, setAccessToken, setLoggedOutHandler, toQuery } from "./client";
 
 const fetchMock = vi.fn();
@@ -40,6 +40,31 @@ test("renewals started together share one request", async () => {
   fetchMock.mockResolvedValue(reply(200, { access_token: "new" }));
   await Promise.all([refreshSession(), refreshSession()]);
   expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+describe("when a session can't be renewed right now", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const busy = () => new Response(JSON.stringify({ detail: "Too many requests" }), { status: 429, headers: { "Retry-After": "2" } });
+
+  test("a busy server is asked again after the time it names", async () => {
+    fetchMock.mockResolvedValueOnce(busy()).mockResolvedValueOnce(reply(200, { access_token: "new" }));
+    const renewed = refreshSession();
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await renewed).toBe(true);
+  });
+
+  test("a lost connection never logs anybody out", async () => {
+    const loggedOut = vi.fn();
+    setLoggedOutHandler(loggedOut);
+    fetchMock.mockResolvedValueOnce(reply(401)).mockRejectedValue(new TypeError("network"));
+    const asked = expect(request("/mf/1")).rejects.toThrow("Can't reach the server");
+    await vi.advanceTimersByTimeAsync(5000);
+    await asked;
+    expect(loggedOut).not.toHaveBeenCalled();
+  });
 });
 
 test("explains problems in plain words", async () => {

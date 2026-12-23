@@ -27,7 +27,7 @@ def outbox(monkeypatch):
 
 @pytest.fixture
 def person(make_user):
-    """Somebody else on Kosha, with their own login."""
+    """Somebody else on Kosh, with their own login."""
 
     def make(name: str, **fields) -> TestClient:
         user = make_user(f"{name}@example.com", first_name=name.title(), username=name, **fields)
@@ -99,7 +99,7 @@ def test_anything_else_finds_nobody_and_sends_nothing(api, family, ravi, outbox,
     for path in ("/family/people/search", "/family/invites"):
         response = api.post(path, json={"who": who})
         assert response.status_code == 404
-        assert "Nobody on Kosha" in response.json()["detail"]
+        assert "Nobody on Kosh" in response.json()["detail"]
     assert not outbox
     assert db.scalars(select(FamilyInvites)).all() == []
 

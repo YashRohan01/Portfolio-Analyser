@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -100,7 +100,8 @@ test("an old bookmark opens under the username, and so do links", async () => {
   open("/accounts");
   expect(await screen.findByText("All accounts")).toBeInTheDocument();
   expect(address()).toBe("/asha/accounts");
-  expect(screen.getByRole("link", { name: "Spending" })).toHaveAttribute("href", "/asha/spending");
+  const menu = within(screen.getByRole("navigation", { name: "Main" }));
+  expect(menu.getByRole("link", { name: "Spending" })).toHaveAttribute("href", "/asha/spending");
   await userEvent.click(screen.getByRole("link", { name: "HDFC" }));
   expect(await screen.findByText("One account")).toBeInTheDocument();
   expect(address()).toBe("/asha/accounts/Zk3vQ0aRkT9mXy7LwPd2-A");

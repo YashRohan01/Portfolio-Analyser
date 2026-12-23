@@ -44,13 +44,13 @@ import { TransactionsPage } from "./pages/TransactionsPage";
 import { WealthPage } from "./pages/WealthPage";
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, group: "Overview" },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, group: "Overview", bar: 1, short: "Home" },
   { to: "/wealth", label: "Wealth", icon: Wallet, group: "Overview" },
   { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
-  { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money" },
+  { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money", bar: 2 },
   { to: "/statements", label: "Statements", icon: FileText, group: "Money" },
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
-  { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments" },
+  { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments", bar: 3, short: "Portfolio" },
   { to: "/family", label: "Family portfolio", icon: Users, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },

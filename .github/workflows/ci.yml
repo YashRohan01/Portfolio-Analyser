@@ -58,8 +58,29 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Every page in a real browser at the sizes of phones, foldables, tablets and desktops
+  sizes:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run test:sizes -- --project=${{ matrix.browser }}
+
   images:
-    needs: [backend, frontend]
+    needs: [backend, frontend, sizes]
     runs-on: ubuntu-latest
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

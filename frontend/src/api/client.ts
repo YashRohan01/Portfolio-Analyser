@@ -3,6 +3,7 @@
 /** The public id of a row: random text. The server never sends the row's number. */
 export type Id = string;
 
+const UNREACHABLE = "Can't reach the server. Check your connection and that the backend is running, then try again.";
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
 let accessToken: string | null = null;
@@ -28,16 +29,34 @@ export function setLoggedOutHandler(handler: () => void) {
   onLoggedOut = handler;
 }
 
+const PAUSES = [1, 3]; // seconds, when the server doesn't say how long to wait
+const LONGEST_PAUSE = 20;
+
+const pause = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+
+/** Only a clear "no" ends a session. A busy server or a lost connection is tried again, and then said in words. */
+async function renew(): Promise<boolean> {
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(`${BASE_URL}/auth/refresh`, { method: "POST", credentials: "include" }).catch(() => null);
+    if (response?.ok) {
+      accessToken = (await response.json()).access_token;
+      return true;
+    }
+    if (response?.status === 401 || response?.status === 403) {
+      accessToken = null;
+      return false;
+    }
+    const problem = response ? await readError(response) : new ApiError(0, UNREACHABLE);
+    if (attempt === PAUSES.length) throw problem;
+    await pause(Math.min(problem.retryAfter ?? PAUSES[attempt], LONGEST_PAUSE));
+  }
+}
+
 /** Swap the refresh cookie for a new access token. Calls made at the same time share one request. */
 export function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch(`${BASE_URL}/auth/refresh`, { method: "POST", credentials: "include" })
-    .then(async (response) => {
-      accessToken = response.ok ? (await response.json()).access_token : null;
-      return response.ok;
-    })
-    .finally(() => {
-      refreshing = null;
-    });
+  refreshing ??= renew().finally(() => {
+    refreshing = null;
+  });
   return refreshing;
 }
 
@@ -93,8 +112,8 @@ async function call(path: string, options: Options): Promise<Response> {
       if (await refreshSession()) response = await send();
       else onLoggedOut();
     }
-  } catch {
-    throw new ApiError(0, "Can't reach the server. Check your connection and that the backend is running, then try again.");
+  } catch (problem) {
+    throw problem instanceof ApiError ? problem : new ApiError(0, UNREACHABLE);
   }
   if (!response.ok) throw await readError(response);
   return response;

@@ -53,9 +53,10 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
             ),
             bare: true,
           },
-          { label: "Date", cell: (item) => longDate(item.trade_date) },
+          { label: "Date", brief: "under", cell: (item) => longDate(item.trade_date) },
           {
             label: "Type",
+            brief: "under",
             cell: (item) => (
               <span className={`chip ${item.txn_type === "BUY" ? "chip-good" : "chip-bad"}`}>
                 {item.txn_type === "BUY" ? "Bought" : "Sold"}
@@ -65,7 +66,7 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
           { label: "Shares", cell: (item) => units(item.quantity), kind: "code" },
           { label: "Price", cell: (item) => price(item.price), kind: "code" },
           { label: "Charges", cell: (item) => rupeesExact(item.charges), kind: "number" },
-          { label: "Amount", cell: (item) => rupeesExact(item.amount), kind: "number" },
+          { label: "Amount", brief: "value", cell: (item) => rupeesExact(item.amount), kind: "number" },
           {
             label: "Actions",
             kind: "actions",

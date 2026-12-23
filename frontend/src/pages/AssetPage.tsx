@@ -289,6 +289,7 @@ function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
           },
           {
             label: "Entry",
+            brief: "under",
             cell: (item) => (
               <>
                 {entryName(item.kind, asset.method)}
@@ -298,6 +299,7 @@ function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
           },
           {
             label: "Amount",
+            brief: "value",
             kind: "number",
             cell: (item) => {
               if (item.kind === "RATE") return `${Number(item.rate)}%`;

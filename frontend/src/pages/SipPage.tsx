@@ -365,8 +365,8 @@ function Installments({ sip }: { sip: Sip }) {
           ),
           bare: true,
         },
-        { label: "Status", cell: (item) => <span className={`chip ${CHIP[item.status]}`}>{STATUS[item.status]}</span> },
-        { label: "Amount", cell: (item) => (item.is_estimate ? roughly(item) : rupeesExact(item.amount)), kind: "number" },
+        { label: "Status", brief: "under", cell: (item) => <span className={`chip ${CHIP[item.status]}`}>{STATUS[item.status]}</span> },
+        { label: "Amount", brief: "value", cell: (item) => (item.is_estimate ? roughly(item) : rupeesExact(item.amount)), kind: "number" },
         {
           label: "Price",
           cell: (item) => (

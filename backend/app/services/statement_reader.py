@@ -28,7 +28,7 @@ LARGEST_UNPACKED = 200 * 1024 * 1024
 ASK = "This statement is protected. Enter its password to open it."
 WRONG = "This password doesn't open the statement. Check it and try again."
 NO_TABLE = (
-    "Kosha found no list of transactions in this file. "
+    "Kosh found no list of transactions in this file. "
     "Download the statement from your bank again, as PDF, Excel or CSV."
 )
 PICTURE = (

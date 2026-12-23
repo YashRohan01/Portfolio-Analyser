@@ -49,14 +49,14 @@ export function OpenLots({ of, load, unit = "unit" }: Props<OpenLot>) {
             kind: "code",
           },
           { label: `Paid per ${unit}`, cell: (lot) => price(lot.buy_price), kind: "code" },
-          { label: "Worth", cell: (lot) => rupees(lot.value), kind: "number" },
+          { label: "Worth", brief: "value", cell: (lot) => rupees(lot.value), kind: "number" },
           {
             label: `Gain per ${unit}`,
             cell: (lot) => rupeesExact(lot.gain_per_unit),
             kind: "number",
             tone: (lot) => tone(lot.gain_per_unit),
           },
-          { label: "Gain", cell: (lot) => signedRupees(lot.gain), kind: "number", tone: (lot) => tone(lot.gain) },
+          { label: "Gain", brief: "under", cell: (lot) => signedRupees(lot.gain), kind: "number", tone: (lot) => tone(lot.gain) },
           { label: "Share of gain", cell: (lot) => share(lot.share_of_gain), kind: "number" },
           { label: "Yearly", cell: (lot) => percent(lot.yearly_return), kind: "number" },
         ]}
@@ -108,7 +108,7 @@ export function Sales({ of, load, unit = "unit" }: Props<Sale>) {
                 kind: "number",
                 tone: (part) => tone(part.gain_per_unit),
               },
-              { label: "Gain", cell: (part) => signedRupees(part.gain), kind: "number", tone: (part) => tone(part.gain) },
+              { label: "Gain", brief: "value", cell: (part) => signedRupees(part.gain), kind: "number", tone: (part) => tone(part.gain) },
               { label: "Yearly", cell: (part) => percent(part.yearly_return), kind: "number" },
             ]}
           />

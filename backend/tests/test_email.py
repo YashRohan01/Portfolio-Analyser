@@ -64,7 +64,7 @@ def server(monkeypatch):
     for name, value in {
         "SMTP_HOST": "smtp.gmail.com",
         "SMTP_PORT": 587,
-        "SMTP_USER": "kosha@gmail.com",
+        "SMTP_USER": "kosh@gmail.com",
         "SMTP_PASSWORD": SecretStr("abcd efgh ijkl mnop"),
         "EMAIL_FROM": "",
     }.items():
@@ -76,7 +76,7 @@ def test_it_is_encrypted_before_the_password_is_sent(server):
     email_service.send_family_invite(**INVITE)
     [used] = server.made
     assert used.address == ("smtp.gmail.com", 587)
-    assert used.steps == ["encrypt", ("login", "kosha@gmail.com", "abcdefghijklmnop"), "send", "close"]
+    assert used.steps == ["encrypt", ("login", "kosh@gmail.com", "abcdefghijklmnop"), "send", "close"]
 
 
 def test_port_465_is_encrypted_from_the_start(server, monkeypatch):
@@ -96,9 +96,9 @@ def test_nothing_is_sent_without_encryption(server, monkeypatch):
 @pytest.mark.parametrize(
     ("given", "seen"),
     [
-        ("", "Kosha <kosha@gmail.com>"),
-        ("hello@kosha.app", "Kosha <hello@kosha.app>"),
-        ("Kosha invites <hello@kosha.app>", "Kosha invites <hello@kosha.app>"),
+        ("", "Kosh <kosh@gmail.com>"),
+        ("hello@kosh.app", "Kosh <hello@kosh.app>"),
+        ("Kosh invites <hello@kosh.app>", "Kosh invites <hello@kosh.app>"),
     ],
 )
 def test_the_sender(server, monkeypatch, given, seen):
@@ -111,7 +111,7 @@ def test_what_the_invite_says(server):
     email_service.send_family_invite(**INVITE)
     message = server.made[0].sent[0]
     assert message["To"] == "ravi@example.com"
-    assert message["Subject"] == "Asha invited you to a family on Kosha"
+    assert message["Subject"] == "Asha invited you to a family on Kosh"
     for kind in ("plain", "html"):
         body = message.get_body((kind,)).get_content()
         assert "http://app.test/invites#t0k" in body
@@ -124,7 +124,7 @@ def test_names_cannot_add_headers_or_markup(server):
     )
     message = server.made[0].sent[0]
     assert message["Bcc"] is None
-    assert message["Subject"] == "Eve Bcc: all@example.com invited you to a family on Kosha"
+    assert message["Subject"] == "Eve Bcc: all@example.com invited you to a family on Kosh"
     assert '<a href="http://bad.test">' not in message.get_body(("html",)).get_content()
 
 

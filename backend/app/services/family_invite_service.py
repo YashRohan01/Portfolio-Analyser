@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 DAYS = 7
 PENDING, ACCEPTED, DECLINED, CANCELLED = "PENDING", "ACCEPTED", "DECLINED", "CANCELLED"
-NOBODY = "Nobody on Kosha has this username or email. Check the spelling, or ask them to create an account first."
+NOBODY = "Nobody on Kosh has this username or email. Check the spelling, or ask them to create an account first."
 NO_INVITE = "This invite no longer works. Ask for a new one."
 
 

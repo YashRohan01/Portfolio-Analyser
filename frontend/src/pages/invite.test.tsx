@@ -93,7 +93,7 @@ test("the wrong account can be changed, and the invite is still there afterwards
   expect(await screen.findByText(detail)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Log in with another account" }));
   expect(await screen.findByLabelText("Email")).toBeInTheDocument();
-  await waitFor(() => expect(sessionStorage.getItem("kosha.return")).toBe("/invites#t0k"));
+  await waitFor(() => expect(sessionStorage.getItem("kosh.return")).toBe("/invites#t0k"));
 });
 
 test("an invite that ended says so", async () => {

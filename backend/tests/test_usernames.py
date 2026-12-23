@@ -76,8 +76,10 @@ def test_nobody_gets_a_username_that_is_taken_whatever_its_case(api, other_api):
         ("asha/../x", "Use only letters"),
         ("asha@home", "Use only letters"),
         ("ashа", "Use only letters"),  # the last letter is Cyrillic
-        ("admin", "Kosha uses this word"),
-        ("Spending", "Kosha uses this word"),
+        ("admin", "Kosh uses this word"),
+        ("Spending", "Kosh uses this word"),
+        ("kosh", "Kosh uses this word"),
+        ("kosha", "Kosh uses this word"),  # its name until version 5
     ],
 )
 def test_names_that_can_not_be_an_address_are_refused(api, name, problem):
