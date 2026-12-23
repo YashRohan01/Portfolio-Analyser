@@ -7,6 +7,7 @@ import { type Part, type PrintedLine, type StatementGroup, type StatementImport,
 import { AccountName } from "../components/AccountCards";
 import { Form } from "../components/Form";
 import { HoldButton } from "../components/HoldButton";
+import { CategoryMark } from "../components/CategoryChoices";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
 import { Segments } from "../components/Segments";
@@ -233,7 +234,8 @@ function Everything({ statement, onOpen }: ListProps) {
       {page.isPending && <CardSkeleton rows={8} />}
       {page.data && (
         <p className="hint">
-          In the order of your statement, the earliest first.{inReview && statement.counts.ASK > 0 && " The highlighted ones still need sorting."}
+          In the order of your statement, the earliest first.
+          {inReview && statement.counts.ASK > 0 && " The highlighted ones still need sorting."}
         </p>
       )}
       {!!rows.length && (
@@ -303,7 +305,9 @@ function LineState({ line, isOpen }: { line: PrintedLine; isOpen: boolean }) {
 /** One part of the statement by payee. */
 function Groups({ statement, about: { value: part, about, empty }, onOpen }: ListProps & { about: (typeof PARTS)[number] }) {
   const inReview = statement.status === "REVIEW";
-  const page = usePages(["statement-groups", statement.id, part], (filter) => statementsApi.groups(statement.id, { part, ...filter }));
+  const page = usePages(["statement-groups", statement.id, part], (filter) =>
+    statementsApi.groups(statement.id, { part, ...filter }),
+  );
   const add = useSave(
     (group: StatementGroup) =>
       statementsApi.choose(statement.id, { part, key: group.key, is_in: group.is_in, is_left_out: false }),
@@ -334,7 +338,8 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
               },
               {
                 label: "When",
-                cell: (group) => (group.count > 1 ? `${group.count} times since ${longDate(group.since)}` : longDate(group.since)),
+                cell: (group) =>
+                  group.count > 1 ? `${group.count} times since ${longDate(group.since)}` : longDate(group.since),
               },
               {
                 label: "Amount",
@@ -368,7 +373,10 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
   );
 }
 
-type Counted = Pick<StatementGroup, "is_mixed" | "kind" | "other_account_id" | "category_name" | "subcategory_name">;
+type Counted = Pick<
+  StatementGroup,
+  "category_id" | "is_mixed" | "kind" | "other_account_id" | "category_name" | "subcategory_name"
+>;
 
 function CountsAs({ group }: { group: Counted }) {
   const accounts = useAccounts();
@@ -384,6 +392,7 @@ function CountsAs({ group }: { group: Counted }) {
   }
   return (
     <>
+      <CategoryMark id={group.category_id} />
       {group.subcategory_name ?? group.category_name ?? "Without a category"}
       {group.subcategory_name && <span className="sub">{group.category_name}</span>}
     </>
@@ -410,13 +419,14 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
         <ul className="plain-list">
           {open > 0 && (
             <li>
-              {counted(open, "line")} {open === 1 ? "is" : "are"} still open. {open === 1 ? "It is" : "They are"} added without a category, and
-              you can choose one later. A transfer without its other account is left out.
+              {counted(open, "line")} {open === 1 ? "is" : "are"} still open. {open === 1 ? "It is" : "They are"} added without a
+              category, and you can choose one later. A transfer without its other account is left out.
             </li>
           )}
           {known > 0 && (
             <li>
-              {counted(known, "line")} {known === 1 ? "is" : "are"} in Kosha already, so {known === 1 ? "it isn't" : "they aren't"} added again.
+              {counted(known, "line")} {known === 1 ? "is" : "are"} in Kosha already, so{" "}
+              {known === 1 ? "it isn't" : "they aren't"} added again.
             </li>
           )}
           <li>You can undo all of this later from this page.</li>
@@ -427,8 +437,8 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
             <span>
               Let {name} start on {longDate(statement.since)}
               <span className="sub">
-                It starts on {longDate(statement.account_starts)} now, so its graph has no earlier days. Today's balance stays the same. Months
-                that are still missing show up as one correction.
+                It starts on {longDate(statement.account_starts)} now, so its graph has no earlier days. Today's balance stays the
+                same. Months that are still missing show up as one correction.
               </span>
             </span>
           </label>

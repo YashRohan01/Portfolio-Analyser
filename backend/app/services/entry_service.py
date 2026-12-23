@@ -171,7 +171,21 @@ def list_page(
     rows = db.execute(
         found.order_by(AccountEntries.entry_date.desc(), AccountEntries.id.desc()).limit(limit).offset(offset)
     )
-    return EntryPage(total=total, items=[_out(*row) for row in rows])
+    items = [_out(*row) for row in rows]
+    _offer_categories(db, user_id, items)
+    return EntryPage(total=total, items=items)
+
+
+def _offer_categories(db: Session, user_id: int, items: list[EntryOut]) -> None:
+    """For payments without a category, the ones that would fit."""
+    unsorted = [item for item in items if item.category_id is None and item.kind in ("EXPENSE", "INCOME")]
+    if not unsorted:
+        return
+    suggester = category_service.suggester(db, user_id)
+    for item in unsorted:
+        found = suggester.suggest(item.kind, item.payee, item.note)
+        item.category_options = found.options or [found.category_id] * (found.category_id is not None)
+    db.commit()  # the first look-up creates the user's categories
 
 
 def payees(db: Session, user_id: int, q: str, limit: int = 8) -> list[PayeeOut]:

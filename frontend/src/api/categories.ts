@@ -14,7 +14,9 @@ export type Category = {
 export type Suggestion = {
   /** A subcategory when one fits, otherwise a main category. */
   category_id: number | null;
-  reason: "REMEMBERED" | "KEYWORD" | "MERCHANT" | "WORDS" | "ASK" | "UNKNOWN";
+  reason: "REMEMBERED" | "KEYWORD" | "MERCHANT" | "WORDS" | "CLASH" | "ASK" | "UNKNOWN";
+  /** The categories to choose from, when several fit. */
+  options: number[];
 };
 
 export type RuleInput = {
@@ -39,7 +41,8 @@ export const categoriesApi = {
     request<Category>("/categories", { method: "POST", body }),
   change: (id: number, body: { name?: string; is_hidden?: boolean }) =>
     request<Category>(`/categories/${id}`, { method: "PATCH", body }),
-  suggest: (payee: string, kind: CategoryKind) => request<Suggestion>(`/categories/suggestion${toQuery({ payee, kind })}`),
+  suggest: (payee: string, kind: CategoryKind, note?: string) =>
+    request<Suggestion>(`/categories/suggestion${toQuery({ payee, kind, note })}`),
   rules: (page: { q?: string; limit?: number; offset?: number }) =>
     request<{ total: number; items: Rule[] }>(`/rules${toQuery(page)}`),
   saveRule: (id: number | null, body: RuleInput) =>

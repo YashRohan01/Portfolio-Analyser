@@ -36,6 +36,8 @@ type Props = {
   note?: (slice: Slice) => ReactNode;
   /** The colour of each part, where the parts have one of their own. */
   colors?: (string | undefined)[];
+  /** A picture in front of the name of a part. */
+  picture?: (name: string) => ReactNode;
   /** Opens a part, by its name. Goes with `opens`, which says for which parts there is something inside. */
   onOpen?: (name: string) => void;
   opens?: (name: string) => boolean;
@@ -51,6 +53,7 @@ export function Donut({
   lead,
   note,
   colors,
+  picture,
   onOpen,
   opens,
 }: Props) {
@@ -119,6 +122,7 @@ export function Donut({
           <li key={slice.name}>
             <i style={{ background: slice.color }} />
             <span className="bar-name">
+              {picture?.(slice.name)}
               {canOpen(slice.name) ? (
                 <button type="button" className="text-button plain opens" onClick={() => onOpen?.(slice.name)}>
                   {slice.name}

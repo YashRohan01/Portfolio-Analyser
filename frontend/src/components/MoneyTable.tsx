@@ -4,6 +4,7 @@ import { type Entry, entriesApi } from "../api/entries";
 import { longDate, rupeesExact } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { AccountName } from "./AccountCards";
+import { CategoryMark, CategoryPicks, nameWithMain } from "./CategoryChoices";
 import { categoriesIn, useCategories } from "./CategoryFields";
 import { MoneyForm } from "./MoneyForm";
 import { RowActions } from "./RowActions";
@@ -48,9 +49,12 @@ export function useEntryActions() {
 
 const QUICK = 4;
 
-/** Asks what an unknown payment was for. The answer is remembered for its payee. */
+/** Asks what a payment was for. The answer is remembered for its payee, unless several categories fit that payee. */
 function AskCategory({ entry }: { entry: Entry }) {
   const categories = useCategories();
+  const all = categories.data ?? [];
+  const isClash = entry.category_options.length > 1;
+  const isRemembered = !!entry.payee && !isClash;
   const save = useSave(
     (category: Category) =>
       entriesApi.save(entry.id, {
@@ -62,23 +66,28 @@ function AskCategory({ entry }: { entry: Entry }) {
         payee: entry.payee,
         category_id: category.id,
         note: entry.note,
-        remember: entry.payee ? "ALWAYS" : "ONCE",
+        remember: isRemembered ? "ALWAYS" : "ONCE",
       }),
     undefined,
-    (category: Category) => (entry.payee ? `${entry.payee} is ${category.name} from now on` : `Saved as ${category.name}`),
+    (category: Category) =>
+      isRemembered ? `${entry.payee} is ${category.name} from now on` : `Saved as ${nameWithMain(category, all)}`,
   );
-  const choices = categoriesIn(categories.data ?? [], null)
-    .filter((item) => item.kind === entry.kind && !item.is_hidden)
-    .slice(0, QUICK);
+  const choices = entry.category_options.length
+    ? entry.category_options
+    : categoriesIn(all, null)
+        .filter((item) => item.kind === entry.kind && !item.is_hidden)
+        .slice(0, QUICK)
+        .map((item) => item.id);
   if (!choices.length) return null;
   return (
     <span className="ask" role="group" aria-label={`What was ${entryTitle(entry)} for?`}>
-      What was this for?
-      {choices.map((item) => (
-        <button key={item.id} type="button" className="pick" disabled={save.isPending} onClick={() => save.mutate(item)}>
-          {item.name}
-        </button>
-      ))}
+      {isClash ? "Which one was it?" : "What was this for?"}
+      <CategoryPicks
+        options={choices}
+        value={null}
+        disabled={save.isPending}
+        onPick={(id) => save.mutate(all.find((item) => item.id === id)!)}
+      />
       <ErrorNote error={save.error} />
     </span>
   );
@@ -115,6 +124,7 @@ export function MoneyTable({ items }: { items: Entry[] }) {
               if (item.category_name) {
                 return (
                   <>
+                    <CategoryMark id={item.category_id} />
                     {item.category_name}
                     {item.subcategory_name && <span className="sub">{item.subcategory_name}</span>}
                   </>
