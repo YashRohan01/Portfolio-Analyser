@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 
 from app.dependencies import AccountIds, CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
 from app.schemas.accounts import (
     AccountIn,
     AccountOut,
@@ -13,10 +14,11 @@ from app.schemas.accounts import (
     PlannedPage,
     StatementPage,
 )
+from app.schemas.ids import AccountId
 from app.schemas.pages import Paging
 from app.services import account_service, balance_service, planned_service, statement_service
 
-router = APIRouter(prefix="/accounts", tags=["Accounts"])
+router = APIRouter(prefix="/accounts", tags=["Accounts"], route_class=PublicIdRoute)
 
 
 @router.get("", response_model=list[AccountOut])
@@ -52,25 +54,25 @@ def get_planned(user: CurrentUser, db: DbSession, paging: Paging, account_id: Ac
 
 
 @router.get("/{account_id}", response_model=AccountOut)
-def get_account(account_id: int, user: CurrentUser, db: DbSession):
+def get_account(account_id: AccountId, user: CurrentUser, db: DbSession):
     return balance_service.account(db, user.id, account_id)
 
 
 @router.put("/{account_id}", response_model=AccountOut)
-def change_account(account_id: int, details: AccountIn, user: CurrentUser, db: DbSession):
+def change_account(account_id: AccountId, details: AccountIn, user: CurrentUser, db: DbSession):
     account_service.change(db, user.id, account_id, details)
     return balance_service.account(db, user.id, account_id)
 
 
 @router.delete("/{account_id}", status_code=204)
-def delete_account(account_id: int, user: CurrentUser, db: DbSession):
+def delete_account(account_id: AccountId, user: CurrentUser, db: DbSession):
     """Only an account without any transactions. Others are closed."""
     account_service.delete(db, user.id, account_id)
 
 
 @router.get("/{account_id}/statement", response_model=StatementPage)
 def get_statement(
-    account_id: int,
+    account_id: AccountId,
     user: CurrentUser,
     db: DbSession,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
@@ -82,7 +84,7 @@ def get_statement(
 
 @router.get("/{account_id}/statement/file", response_class=Response)
 def download_statement(
-    account_id: int, user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None
+    account_id: AccountId, user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None
 ):
     """The same as a CSV file, oldest first. Without dates it is everything."""
     text = statement_service.export(db, user.id, account_id, since, until)
@@ -92,24 +94,24 @@ def download_statement(
 
 @router.get("/{account_id}/history", response_model=list[BalancePoint])
 def get_history(
-    account_id: int, user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None
+    account_id: AccountId, user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None
 ):
     """The balance over time, for the graph."""
     return balance_service.history(db, user.id, account_id, since, until)
 
 
 @router.post("/{account_id}/correction", response_model=AccountOut)
-def correct_balance(account_id: int, details: BalanceIn, user: CurrentUser, db: DbSession):
+def correct_balance(account_id: AccountId, details: BalanceIn, user: CurrentUser, db: DbSession):
     """Say what the bank shows. The difference is added as a visible correction."""
     balance_service.correct(db, user.id, account_id, details.balance)
     return balance_service.account(db, user.id, account_id)
 
 
 @router.put("/{account_id}/closing", status_code=204)
-def close_account(account_id: int, user: CurrentUser, db: DbSession):
+def close_account(account_id: AccountId, user: CurrentUser, db: DbSession):
     balance_service.close(db, user.id, account_id)
 
 
 @router.delete("/{account_id}/closing", status_code=204)
-def reopen_account(account_id: int, user: CurrentUser, db: DbSession):
+def reopen_account(account_id: AccountId, user: CurrentUser, db: DbSession):
     account_service.reopen(db, user.id, account_id)

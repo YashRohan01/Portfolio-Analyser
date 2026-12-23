@@ -512,7 +512,7 @@ def _position(investment: Investments, valued: Valuation) -> Position:
     kind = TYPES[investment.type]
     return Position(
         asset_type=ASSET_TYPE,
-        ref=str(investment.id),
+        ref=investment.public_id,
         name=investment.name,
         invested=valued.invested,
         value=valued.value,
@@ -593,8 +593,8 @@ def detail(db: Session, user_id: int, investment_id: int) -> InvestmentOut:
             EntryOut.model_validate(item)
             for item in sorted(entries, key=lambda item: (item.entry_date, item.id), reverse=True)
         ],
-        open_lots=open_lots(ledger, valued.price) if ledger else [],
-        sales=sales(ledger) if ledger else [],
+        open_lots=open_lots(ledger, valued.price, InvestmentEntries.__tablename__) if ledger else [],
+        sales=sales(ledger, InvestmentEntries.__tablename__) if ledger else [],
     )
 
 
@@ -613,7 +613,7 @@ def upcoming(db: Session, user_id: int) -> list[UpcomingOut]:
         result += [
             UpcomingOut(
                 what=what,
-                ref=str(investment.id),
+                ref=investment.public_id,
                 name=investment.name,
                 detail=TYPES[investment.type].name,
                 on=on,
@@ -644,7 +644,7 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
             if account_id is None or not flow.amount:
                 continue
             label = f"{'Into' if flow.amount > 0 else 'From'} {investment.name}"
-            ref = str(investment.id)
+            ref = investment.public_id
             result.append(
                 AccountMovement(account_id, flow.on, -flow.amount, label, ASSET_TYPE, ref, flow.entry_id or 0)
             )
@@ -654,7 +654,7 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
 def instalments_until(db: Session, user_id: int, until: date) -> list[DuePayment]:
     """Instalments of recurring deposits from today on."""
     return [
-        DuePayment(str(item.id), item.name, valued.next_instalment, item.amount, item.account_id)
+        DuePayment(item.public_id, item.name, valued.next_instalment, item.amount, item.account_id)
         for item, valued, _ in _all(db, user_id)
         if valued.next_instalment and today() <= valued.next_instalment <= until
     ]

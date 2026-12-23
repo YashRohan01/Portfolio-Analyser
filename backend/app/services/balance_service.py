@@ -82,7 +82,7 @@ def _out(accounts: Book, account: Accounts, last_used: int | None) -> AccountOut
         name=account.name,
         bank=account.bank,
         last4=account.last4,
-        color=account.color,
+        color=account.color or account_service.default_color(account),
         upi_ids=account.upi_ids,
         opening_balance=account_service.signed(account, account.opening_balance),
         opened_on=account.opened_on,
@@ -119,7 +119,7 @@ def statement(db: Session, user_id: int, account_id: int, limit: int, offset: in
         lines.append((item, balance))
     lines.reverse()
     shown = lines[offset : offset + limit]
-    own = [int(item.ref) for item, _ in shown if item.source == entry_service.SOURCE]
+    own = [item.entry_id for item, _ in shown if item.entry_id is not None]
     entries = entry_service.get_many(db, user_id, own)
     return StatementPage(
         total=len(lines),
@@ -131,7 +131,7 @@ def statement(db: Session, user_id: int, account_id: int, limit: int, offset: in
                 label=item.label,
                 source=item.source,
                 ref=item.ref,
-                entry=entries.get(int(item.ref)) if item.source == entry_service.SOURCE else None,
+                entry=entries.get(item.entry_id),
             )
             for item, after in shown
         ],

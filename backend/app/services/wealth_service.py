@@ -115,7 +115,7 @@ def _parts(everything: Everything) -> list[WealthPart]:
         if value := everything.book.balance(account.id):
             group = "ACCOUNTS" if value > 0 else "CARDS"
             parts.append(
-                WealthPart(group=group, kind=account.type, ref=str(account.id), name=account.name, value=value)
+                WealthPart(group=group, kind=account.type, ref=account.public_id, name=account.name, value=value)
             )
     parts += [
         WealthPart(group="INVESTMENTS", kind=item.asset_type, ref=item.ref, name=item.name, value=item.value)
@@ -123,7 +123,7 @@ def _parts(everything: Everything) -> list[WealthPart]:
         if item.value
     ]
     parts += [
-        WealthPart(group="LOANS", kind="LOAN", ref=str(loan.details.id), name=loan.details.name, value=-loan.owed)
+        WealthPart(group="LOANS", kind="LOAN", ref=loan.details.public_id, name=loan.details.name, value=-loan.owed)
         for loan in everything.loans
         if loan.owed
     ]
@@ -206,7 +206,7 @@ def _low_balances(everything: Everything) -> list[AttentionOut]:
         balance = everything.book.balance(account.id)
         if account.closed_on is None and account.low_balance is not None and balance < account.low_balance:
             text = f"{account.name} has {rupees(balance)}, less than the {rupees(account.low_balance)} you want in it."
-            result.append(AttentionOut(kind="LOW_BALANCE", text=text, is_urgent=True, ref=str(account.id)))
+            result.append(AttentionOut(kind="LOW_BALANCE", text=text, is_urgent=True, ref=account.public_id))
     return result
 
 
@@ -227,7 +227,7 @@ def _without_account(db: Session, user_id: int, everything: Everything) -> list[
             kind="NO_ACCOUNT",
             text=f"Which account pays your SIP in {item.name}?",
             is_urgent=False,
-            ref=str(item.id),
+            ref=item.id,
         )
         for item in sip_service.without_account(db, user_id)
     ]
@@ -239,7 +239,7 @@ def _old_savings(db: Session, user_id: int) -> list[AttentionOut]:
             kind="SAVINGS",
             text=f"Move {item.name} to Accounts, so you can add spending from it.",
             is_urgent=False,
-            ref=str(item.id),
+            ref=item.public_id,
         )
         for item in investment_service.savings_to_move(db, user_id)
     ]

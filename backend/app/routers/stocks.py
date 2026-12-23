@@ -6,6 +6,8 @@ from fastapi import APIRouter, Query
 from app.clients import yahoo_client
 from app.core.errors import InvalidRequest
 from app.dependencies import CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
+from app.schemas.ids import StockTransactionId
 from app.schemas.market import (
     HoldingFunds,
     PriceHistory,
@@ -29,7 +31,7 @@ from app.schemas.stocks import (
 )
 from app.services import order_time_service, stock_detail_service, stock_service
 
-router = APIRouter(prefix="/stocks", tags=["Stocks and ETFs"])
+router = APIRouter(prefix="/stocks", tags=["Stocks and ETFs"], route_class=PublicIdRoute)
 
 
 @router.get("/search", response_model=list[StockOut])
@@ -75,12 +77,14 @@ def add_transaction(details: StockTransactionIn, user: CurrentUser, db: DbSessio
 
 
 @router.put("/transactions/{transaction_id}", response_model=StockTransactionOut)
-def change_transaction(transaction_id: int, details: StockTransactionIn, user: CurrentUser, db: DbSession):
+def change_transaction(
+    transaction_id: StockTransactionId, details: StockTransactionIn, user: CurrentUser, db: DbSession
+):
     return stock_service.change(db, user.id, transaction_id, details)
 
 
 @router.delete("/transactions/{transaction_id}", status_code=204)
-def delete_transaction(transaction_id: int, user: CurrentUser, db: DbSession):
+def delete_transaction(transaction_id: StockTransactionId, user: CurrentUser, db: DbSession):
     stock_service.delete(db, user.id, transaction_id)
 
 

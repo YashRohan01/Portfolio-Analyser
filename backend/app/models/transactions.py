@@ -1,10 +1,11 @@
 from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, func, text
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 from app.models.types import MONEY, PRICE, UNITS
 
 
-class Transactions(Base):
+class Transactions(HasPublicId, Base):
     """Every mutual fund buy and sell. This table is the source of truth for holdings."""
 
     __tablename__ = "transactions"

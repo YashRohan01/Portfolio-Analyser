@@ -12,10 +12,11 @@ from sqlalchemy import (
 )
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 from app.models.types import MONEY
 
 
-class StatementImports(Base):
+class StatementImports(HasPublicId, Base):
     """A bank or card statement the user gave. The file and its password are never kept, only the lines in it."""
 
     __tablename__ = "statement_imports"
@@ -46,7 +47,7 @@ class StatementImports(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
-class StatementLines(Base):
+class StatementLines(HasPublicId, Base):
     """One line of a statement, how it was sorted, and the transaction it became."""
 
     __tablename__ = "statement_lines"

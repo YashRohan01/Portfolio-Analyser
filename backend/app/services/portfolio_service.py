@@ -214,7 +214,7 @@ def upcoming(db: Session, user_id: int, paging: PageRequest) -> UpcomingPage:
     items = [
         UpcomingOut(
             what="SIP",
-            ref=str(sip.id),
+            ref=sip.id,
             name=sip.name,
             detail=sip.frequency,
             on=on,

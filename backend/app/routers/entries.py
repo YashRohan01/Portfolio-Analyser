@@ -4,11 +4,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 
 from app.dependencies import AccountIds, CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
 from app.schemas.entries import EntryDraft, EntryIn, EntryOut, EntryPage, PayeeOut, SpendingOut, Warning
+from app.schemas.ids import CategoryId, EntryId
 from app.services import entry_check_service, entry_service, spending_service
 from app.services.rate_limiter import entry_throttle
 
-router = APIRouter(prefix="/entries", tags=["Expenses, income and transfers"])
+router = APIRouter(prefix="/entries", tags=["Expenses, income and transfers"], route_class=PublicIdRoute)
 
 
 @router.get("", response_model=EntryPage)
@@ -17,7 +19,7 @@ def list_entries(
     db: DbSession,
     kind: Literal["EXPENSE", "INCOME", "TRANSFER", "CORRECTION"] | None = None,
     account_id: AccountIds = None,
-    category_id: int | None = None,
+    category_id: CategoryId | None = None,
     uncategorised: bool = False,
     q: Annotated[str | None, Query(max_length=100)] = None,
     since: date | None = None,
@@ -48,7 +50,7 @@ def add_entry(details: EntryIn, user: CurrentUser, db: DbSession):
 
 
 @router.post("/check", response_model=list[Warning])
-def check_entry(details: EntryDraft, user: CurrentUser, db: DbSession, entry_id: int | None = None):
+def check_entry(details: EntryDraft, user: CurrentUser, db: DbSession, entry_id: EntryId | None = None):
     """What to point out before saving, such as a balance that is too low. Saves nothing."""
     return entry_check_service.check(db, user.id, details, entry_id)
 
@@ -71,10 +73,10 @@ def get_spending(
 
 
 @router.put("/{entry_id}", response_model=EntryOut)
-def change_entry(entry_id: int, details: EntryIn, user: CurrentUser, db: DbSession):
+def change_entry(entry_id: EntryId, details: EntryIn, user: CurrentUser, db: DbSession):
     return entry_service.change(db, user.id, entry_id, details)
 
 
 @router.delete("/{entry_id}", status_code=204)
-def delete_entry(entry_id: int, user: CurrentUser, db: DbSession):
+def delete_entry(entry_id: EntryId, user: CurrentUser, db: DbSession):
     entry_service.delete(db, user.id, entry_id)

@@ -6,12 +6,13 @@ from itertools import groupby
 from app.calculations import returns
 from app.calculations.ledger import Ledger
 from app.schemas.holdings import OpenLotOut, SaleOut, SalePartOut
+from app.schemas.ids import RowId
 from app.schemas.pages import Page, PageRequest
 from app.utils.dates import today
 
 
-def open_lots(ledger: Ledger, price: Decimal) -> list[OpenLotOut]:
-    """The purchases that are still held, newest first."""
+def open_lots(ledger: Ledger, price: Decimal, table: str) -> list[OpenLotOut]:
+    """The purchases that are still held, newest first. `table` is where the ledger's trades are saved."""
     total_gain = sum((lot.units_left * (price - lot.price) for lot in ledger.open_lots), Decimal(0))
     result = []
     for lot in reversed(ledger.open_lots):
@@ -19,7 +20,7 @@ def open_lots(ledger: Ledger, price: Decimal) -> list[OpenLotOut]:
         gain = lot.units_left * (price - lot.price)
         result.append(
             OpenLotOut(
-                transaction_id=lot.trade_id,
+                transaction_id=RowId.of(table, lot.trade_id),
                 bought_on=lot.bought_on,
                 held_days=held_days,
                 units_bought=lot.units_bought,
@@ -35,11 +36,11 @@ def open_lots(ledger: Ledger, price: Decimal) -> list[OpenLotOut]:
     return result
 
 
-def sales(ledger: Ledger) -> list[SaleOut]:
+def sales(ledger: Ledger, table: str) -> list[SaleOut]:
     """Newest first, and so are the purchases behind each sale."""
     return [
         SaleOut(
-            transaction_id=sale.trade_id,
+            transaction_id=RowId.of(table, sale.trade_id),
             sold_on=sale.sold_on,
             units=sale.units,
             amount=sale.amount,

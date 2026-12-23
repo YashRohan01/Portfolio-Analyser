@@ -14,10 +14,11 @@ from sqlalchemy import (
 )
 
 from app.db.base import Base
+from app.models.public_id import HasPublicId
 from app.models.types import MONEY
 
 
-class Accounts(Base):
+class Accounts(HasPublicId, Base):
     """A place money is kept or owed: a bank account, credit card, UPI wallet or cash."""
 
     __tablename__ = "accounts"
@@ -49,7 +50,7 @@ class Accounts(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class Categories(Base):
+class Categories(HasPublicId, Base):
     """Every user has a copy of the built-in ones (those with a key), so renaming one changes only theirs.
 
     One with a parent is a subcategory. Transactions and rules point at a subcategory, or at a main category when
@@ -71,7 +72,7 @@ class Categories(Base):
     is_hidden = Column(Boolean, nullable=False, server_default="false", default=False)
 
 
-class AccountEntries(Base):
+class AccountEntries(HasPublicId, Base):
     """Money in, out or between accounts, from a form, by voice or from a statement. A transfer is one row for both."""
 
     __tablename__ = "account_entries"
@@ -104,7 +105,7 @@ class AccountEntries(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class PayeeRules(Base):
+class PayeeRules(HasPublicId, Base):
     """What the user answered about a payee, or a word that always means one category."""
 
     __tablename__ = "payee_rules"

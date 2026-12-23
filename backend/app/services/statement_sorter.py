@@ -109,7 +109,7 @@ def _is_same(line: StatementLines, item: AccountMovement, imported: set[int]) ->
     """The amount is the same already. This looks at the dates, and at the names when the dates differ."""
     apart = abs(item.on - line.line_date)
     if item.source == entry_service.SOURCE:
-        if int(item.ref) in imported:
+        if item.entry_id in imported:
             return not apart
         if item.label.startswith("Transfer "):
             return apart <= OTHER_NEAR

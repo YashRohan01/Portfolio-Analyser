@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.holdings import OpenLotOut, SaleOut
+from app.schemas.ids import AccountId, InvestmentEntryId, InvestmentId
 from app.schemas.numbers import Price, Ratio, Rupees, Units
 from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
@@ -53,16 +54,20 @@ class InvestmentIn(BaseModel):
 
     type: str
     values: dict[str, str | None] = Field(max_length=40)
-    account_id: int | None = None  # paid from
+    account_id: AccountId | None = None  # paid from
 
 
 class InvestmentChange(BaseModel):
     values: dict[str, str | None] = Field(max_length=40)
-    account_id: int | None = None  # stays as it is when left out
+    account_id: AccountId | None = None  # stays as it is when left out
 
 
 class InvestmentCreated(BaseModel):
-    id: int
+    id: InvestmentId
+
+
+class AccountCreated(BaseModel):
+    id: AccountId
 
 
 class EstimateOut(BaseModel):
@@ -99,7 +104,7 @@ class InterestPage(Page[InterestStep]):
 class ClosingIn(BaseModel):
     closed_on: date
     amount: Decimal = Field(ge=0, max_digits=15, decimal_places=2)
-    account_id: int | None = None  # paid into, when it isn't the one it was paid from
+    account_id: AccountId | None = None  # paid into, when it isn't the one it was paid from
 
     _date = field_validator("closed_on")(not_in_future)
 
@@ -115,7 +120,7 @@ class EntryIn(BaseModel):
     label: str | None = Field(default=None, max_length=60)
     monthly: bool = False
     until: date | None = None
-    account_id: int | None = None  # when it isn't the investment's
+    account_id: AccountId | None = None  # when it isn't the investment's
 
     _date = field_validator("entry_date")(not_in_future)
 
@@ -141,7 +146,7 @@ class EntryIn(BaseModel):
 class EntryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    id: InvestmentEntryId
     kind: str
     entry_date: date
     amount: Rupees | None
@@ -152,7 +157,7 @@ class EntryOut(BaseModel):
     label: str | None
     monthly: bool
     until: date | None
-    account_id: int | None
+    account_id: AccountId | None
 
 
 class PayoutOut(BaseModel):
@@ -161,7 +166,7 @@ class PayoutOut(BaseModel):
 
 
 class InvestmentTotals(BaseModel):
-    id: int
+    id: InvestmentId
     type: str
     type_name: str
     group: str
@@ -173,9 +178,9 @@ class InvestmentTotals(BaseModel):
     maturity_date: date | None
     closed_on: date | None
     closed_amount: Rupees | None
-    account_id: int | None
-    closed_account_id: int | None
-    moved_to_id: int | None  # the account a savings account was moved to
+    account_id: AccountId | None
+    closed_account_id: AccountId | None
+    moved_to_id: AccountId | None  # the account a savings account was moved to
     values: dict[str, str | None]  # fills in the form for editing
     invested: Rupees
     value: Rupees

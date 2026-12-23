@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.schemas.holdings import OpenLotOut, SaleOut
+from app.schemas.ids import AccountId, SipId, StockTransactionId
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.price_time import PriceAt
 from app.schemas.transactions import not_in_future
@@ -86,7 +87,7 @@ class StockTransactionIn(BaseModel):
     price: Decimal = Field(gt=0, max_digits=15, decimal_places=4)
     charges: Decimal = Field(default=Decimal(0), ge=0, max_digits=15, decimal_places=2)
 
-    account_id: int | None = None  # paid from, or into for a sale
+    account_id: AccountId | None = None  # paid from, or into for a sale
 
     _date = field_validator("trade_date")(not_in_future)
 
@@ -98,7 +99,7 @@ class StockTransactionIn(BaseModel):
 
 
 class StockTransactionOut(BaseModel):
-    id: int
+    id: StockTransactionId
     symbol: str
     name: str
     txn_type: str
@@ -107,8 +108,8 @@ class StockTransactionOut(BaseModel):
     price: Price
     charges: Rupees
     amount: Rupees  # paid or received, after charges
-    account_id: int | None
-    sip_id: int | None
+    account_id: AccountId | None
+    sip_id: SipId | None
 
 
 class StockTransactionPage(BaseModel):

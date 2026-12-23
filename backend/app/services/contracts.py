@@ -63,8 +63,9 @@ class AccountMovement:
     amount: Decimal
     label: str
     source: str  # ENTRY, or the kind of investment
-    ref: str  # the id of the entry or the investment
+    ref: str  # the public id of the entry or the investment, or the scheme code or symbol of what was bought
     order: int = 0  # keeps movements of one day in the order they were added
+    entry_id: int | None = None  # only for an ENTRY
 
 
 @dataclass(frozen=True)

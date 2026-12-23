@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.accounts import DayOfMonth, Name
+from app.schemas.ids import AccountId, LoanId
 from app.schemas.numbers import Rupees
 from app.schemas.transactions import not_in_future
 
@@ -16,7 +17,7 @@ class LoanChange(BaseModel):
     lender: Name | None = None
     emi: Annotated[Decimal, Field(gt=0, max_digits=15, decimal_places=2)] | None = None
     emi_day: DayOfMonth | None = None
-    account_id: int | None = None
+    account_id: AccountId | None = None
 
     @model_validator(mode="after")
     def day_needs_an_emi(self):
@@ -39,12 +40,12 @@ class LoanIn(LoanChange, OwedIn):
 
 
 class LoanOut(BaseModel):
-    id: int
+    id: LoanId
     name: str
     lender: str | None
     emi: Rupees | None
     emi_day: int | None
-    account_id: int | None
+    account_id: AccountId | None
     account_name: str | None
     owed: Rupees
     updated_on: date

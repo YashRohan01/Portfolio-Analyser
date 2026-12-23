@@ -151,8 +151,8 @@ def detail(db: Session, user_id: int, symbol: str) -> StockHoldingOut:
             DividendOut(on=item.on, per_share=item.per_share, shares=item.shares, amount=item.amount)
             for item in reversed(holding.dividends)
         ],
-        open_lots=open_lots(ledger, price),
-        sales=sales(ledger),
+        open_lots=open_lots(ledger, price, StockTransactions.__tablename__),
+        sales=sales(ledger, StockTransactions.__tablename__),
     )
 
 

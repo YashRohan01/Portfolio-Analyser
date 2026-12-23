@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.schemas.entries import EntryKind
+from app.schemas.ids import AccountId, VoiceRequestId
 
 
 class Heard(BaseModel):
@@ -35,8 +36,8 @@ class VoiceDraft(BaseModel):
     kind: EntryKind  # the button that was pressed
     kind_said: EntryKind | None = None  # only when the words disagree with the button
     amount: Decimal | None = None
-    account_id: int | None = None
-    to_account_id: int | None = None
+    account_id: AccountId | None = None
+    to_account_id: AccountId | None = None
     entry_date: date
     payee: str | None = None
     note: str | None = None
@@ -44,7 +45,7 @@ class VoiceDraft(BaseModel):
 
 
 class VoiceDraftOut(VoiceDraft):
-    request_id: int
+    request_id: VoiceRequestId
 
 
 class VoiceSettings(BaseModel):

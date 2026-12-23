@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.schemas.ids import Ref
 from app.schemas.portfolio import SliceOut
 
 
@@ -27,7 +28,7 @@ class RiskOut(BaseModel):
 
 
 class LaggingFund(BaseModel):
-    ref: str
+    ref: Ref
     name: str
     yearly_return: float
     benchmark: str

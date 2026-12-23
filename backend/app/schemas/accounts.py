@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.schemas.entries import EntryOut
+from app.schemas.ids import AccountId, Ref
 from app.schemas.numbers import Rupees
 from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
@@ -51,12 +52,12 @@ class AccountIn(BaseModel):
 
 
 class AccountOut(BaseModel):
-    id: int
+    id: AccountId
     type: AccountType
     name: str
     bank: str | None
     last4: str | None
-    color: str | None  # empty until the user picks one
+    color: str  # one of ours until the user picks one
     upi_ids: list[str]
     opening_balance: Rupees
     opened_on: date
@@ -84,7 +85,7 @@ class StatementLine(BaseModel):
     balance: Rupees
     label: str
     source: str
-    ref: str
+    ref: Ref
     entry: EntryOut | None = None
 
 
@@ -116,8 +117,8 @@ class PlannedOut(BaseModel):
     on: date
     amount: Rupees
     is_estimate: bool  # a SIP that buys a fixed quantity, at the latest price
-    ref: str
-    account_id: int | None
+    ref: Ref
+    account_id: AccountId | None
     account_name: str | None
 
 

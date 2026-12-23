@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.dependencies import CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
 from app.schemas.categories import (
     CategoryChange,
     CategoryIn,
@@ -13,9 +14,10 @@ from app.schemas.categories import (
     RuleSaved,
     SuggestionOut,
 )
+from app.schemas.ids import CategoryId, RuleId
 from app.services import category_service
 
-router = APIRouter(tags=["Categories and rules"])
+router = APIRouter(tags=["Categories and rules"], route_class=PublicIdRoute)
 
 
 @router.get("/categories", response_model=list[CategoryOut])
@@ -41,7 +43,7 @@ def suggest_category(
 
 
 @router.patch("/categories/{category_id}", response_model=CategoryOut)
-def change_category(category_id: int, details: CategoryChange, user: CurrentUser, db: DbSession):
+def change_category(category_id: CategoryId, details: CategoryChange, user: CurrentUser, db: DbSession):
     """Rename, hide or show. Past transactions keep the category."""
     return category_service.change(db, user.id, category_id, details)
 
@@ -64,11 +66,11 @@ def add_rule(details: RuleIn, user: CurrentUser, db: DbSession):
 
 
 @router.put("/rules/{rule_id}", response_model=RuleSaved)
-def change_rule(rule_id: int, details: RuleIn, user: CurrentUser, db: DbSession):
+def change_rule(rule_id: RuleId, details: RuleIn, user: CurrentUser, db: DbSession):
     return category_service.save_rule(db, user.id, details, rule_id)
 
 
 @router.delete("/rules/{rule_id}", status_code=204)
-def delete_rule(rule_id: int, user: CurrentUser, db: DbSession):
+def delete_rule(rule_id: RuleId, user: CurrentUser, db: DbSession):
     """Past transactions keep the category it gave them."""
     category_service.delete_rule(db, user.id, rule_id)

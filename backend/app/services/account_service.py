@@ -41,6 +41,15 @@ LINKS = (
 )
 
 
+# Given out in this order, so two accounts side by side are easy to tell apart. The names are in lib/accounts.ts
+COLORS = ("#3E63DD", "#F76B15", "#12A594", "#D6409F", "#F5D90A", "#8E4EC6", "#30A46C", "#E5484D", "#EDEDED")
+
+
+def default_color(account: Accounts) -> str:
+    """For an account whose colour nobody picked. It stays the same for this account."""
+    return COLORS[(account.id - 1) % len(COLORS)]
+
+
 def find(db: Session, user_id: int, account_id: int) -> Accounts:
     account = db.get(Accounts, account_id)
     if account is None or account.user_id != user_id:  # don't reveal that somebody else's exists

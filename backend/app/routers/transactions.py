@@ -3,11 +3,13 @@ from datetime import date
 from fastapi import APIRouter, BackgroundTasks
 
 from app.dependencies import CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
+from app.schemas.ids import SipId, TransactionId
 from app.schemas.pages import Paging
 from app.schemas.transactions import NavQuote, TransactionIn, TransactionOut, TransactionPage
 from app.services import fund_portfolio_service, fund_service, nav_service, transaction_service
 
-router = APIRouter(prefix="/transactions", tags=["Transactions"])
+router = APIRouter(prefix="/transactions", tags=["Transactions"], route_class=PublicIdRoute)
 
 
 @router.get("", response_model=TransactionPage)
@@ -16,7 +18,7 @@ def list_transactions(
     db: DbSession,
     paging: Paging,
     scheme_code: int | None = None,
-    sip_id: int | None = None,
+    sip_id: SipId | None = None,
 ):
     return transaction_service.list_page(db, user.id, paging, scheme_code, sip_id)
 
@@ -36,10 +38,10 @@ def quote_nav(user: CurrentUser, db: DbSession, scheme_code: int, on: date):
 
 
 @router.put("/{transaction_id}", response_model=TransactionOut)
-def change_transaction(transaction_id: int, details: TransactionIn, user: CurrentUser, db: DbSession):
+def change_transaction(transaction_id: TransactionId, details: TransactionIn, user: CurrentUser, db: DbSession):
     return transaction_service.change(db, user.id, transaction_id, details)
 
 
 @router.delete("/{transaction_id}", status_code=204)
-def delete_transaction(transaction_id: int, user: CurrentUser, db: DbSession):
+def delete_transaction(transaction_id: TransactionId, user: CurrentUser, db: DbSession):
     transaction_service.delete(db, user.id, transaction_id)

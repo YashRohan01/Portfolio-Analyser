@@ -2,6 +2,7 @@
 
 from datetime import datetime, time
 
+from pydantic_core import to_jsonable_python
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -28,7 +29,7 @@ def start(db: Session, user_id: int, button: str) -> int:
 def finish(db: Session, request_id: int, status: str, transcript: str | None, draft: VoiceDraft | None) -> None:
     request = db.get(VoiceRequests, request_id)
     request.status, request.transcript = status, transcript
-    request.fields = draft and draft.model_dump(mode="json", exclude={"transcript"})
+    request.fields = draft and to_jsonable_python(draft.model_dump(exclude={"transcript"}))
     db.commit()
 
 

@@ -1,6 +1,8 @@
 from fastapi import APIRouter, BackgroundTasks
 
 from app.dependencies import CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
+from app.schemas.ids import InstallmentId, SipId
 from app.schemas.pages import Paging
 from app.schemas.sips import (
     AddedDate,
@@ -16,7 +18,7 @@ from app.schemas.sips import (
 )
 from app.services import fund_portfolio_service, sip_service
 
-router = APIRouter(prefix="/sips", tags=["SIPs"])
+router = APIRouter(prefix="/sips", tags=["SIPs"], route_class=PublicIdRoute)
 
 
 @router.post("/preview", response_model=SipPreview)
@@ -38,38 +40,40 @@ def list_sips(user: CurrentUser, db: DbSession, paging: Paging):
 
 
 @router.get("/{sip_id}", response_model=SipOut)
-def get_sip(sip_id: int, user: CurrentUser, db: DbSession):
+def get_sip(sip_id: SipId, user: CurrentUser, db: DbSession):
     return sip_service.get(db, user.id, sip_id)
 
 
 @router.patch("/{sip_id}", response_model=SipOut)
-def change_sip(sip_id: int, details: SipChange, user: CurrentUser, db: DbSession):
+def change_sip(sip_id: SipId, details: SipChange, user: CurrentUser, db: DbSession):
     """Change the amount or the end date, pause, resume or stop."""
     return sip_service.change(db, user.id, sip_id, details)
 
 
 @router.delete("/{sip_id}", status_code=204)
-def delete_sip(sip_id: int, user: CurrentUser, db: DbSession, with_transactions: bool = False):
+def delete_sip(sip_id: SipId, user: CurrentUser, db: DbSession, with_transactions: bool = False):
     sip_service.remove(db, user.id, sip_id, with_transactions)
 
 
 @router.get("/{sip_id}/installments", response_model=InstallmentPage)
-def list_installments(sip_id: int, user: CurrentUser, db: DbSession, paging: Paging, upcoming: bool = False):
+def list_installments(sip_id: SipId, user: CurrentUser, db: DbSession, paging: Paging, upcoming: bool = False):
     return sip_service.installments(db, user.id, sip_id, upcoming, paging)
 
 
 @router.post("/{sip_id}/installments", response_model=SipOut, status_code=201)
-def add_installment(sip_id: int, details: AddedDate, user: CurrentUser, db: DbSession):
+def add_installment(sip_id: SipId, details: AddedDate, user: CurrentUser, db: DbSession):
     """One more purchase, on a day the schedule doesn't have."""
     return sip_service.add_installment(db, user.id, sip_id, details)
 
 
 @router.patch("/{sip_id}/installments", response_model=SipOut)
-def change_installments(sip_id: int, details: InstallmentsChange, user: CurrentUser, db: DbSession):
+def change_installments(sip_id: SipId, details: InstallmentsChange, user: CurrentUser, db: DbSession):
     """Give many purchases the same amount or price, or skip them, in one go."""
     return sip_service.change_installments(db, user.id, sip_id, details)
 
 
 @router.patch("/{sip_id}/installments/{installment_id}", response_model=SipOut)
-def change_installment(sip_id: int, installment_id: int, details: InstallmentChange, user: CurrentUser, db: DbSession):
+def change_installment(
+    sip_id: SipId, installment_id: InstallmentId, details: InstallmentChange, user: CurrentUser, db: DbSession
+):
     return sip_service.change_installment(db, user.id, sip_id, installment_id, details)

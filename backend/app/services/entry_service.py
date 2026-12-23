@@ -225,7 +225,9 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
         def move(
             account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry, order: int = order
         ) -> None:
-            result.append(AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, str(entry.id), order))
+            result.append(
+                AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, entry.public_id, order, entry.id)
+            )
 
         if entry.kind == "TRANSFER":
             move(entry.account_id, -entry.amount, f"Transfer to {to_account}")

@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.schemas.ids import Ref
 from app.schemas.numbers import Price, Ratio, Rupees, Units
 from app.schemas.pages import Page
 
@@ -26,7 +27,7 @@ class SummaryOut(BaseModel):
 
 class HoldingOut(BaseModel):
     asset_type: str
-    ref: str
+    ref: Ref
     name: str
     category: str | None
     issuer: str | None  # the fund house, bank or company
@@ -54,7 +55,7 @@ class UpcomingOut(BaseModel):
     """Money that is about to move: a SIP purchase, an instalment, interest or a maturity."""
 
     what: Literal["SIP", "INSTALMENT", "INTEREST", "MATURITY"]
-    ref: str  # the SIP or the investment
+    ref: Ref  # the SIP or the investment
     name: str
     detail: str  # how often, or the type of investment
     on: date
@@ -125,7 +126,7 @@ class LinePoint(BaseModel):
 
 class HoldingLine(BaseModel):
     name: str
-    ref: str | None
+    ref: Ref | None
     asset_type: str | None
     points: list[LinePoint]
 

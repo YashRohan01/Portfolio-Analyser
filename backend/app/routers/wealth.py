@@ -3,10 +3,11 @@ from datetime import date
 from fastapi import APIRouter
 
 from app.dependencies import CurrentUser, DbSession
+from app.routers.public_ids import PublicIdRoute
 from app.schemas.wealth import WealthOut, WealthPoint
 from app.services import wealth_service
 
-router = APIRouter(prefix="/wealth", tags=["Wealth"])
+router = APIRouter(prefix="/wealth", tags=["Wealth"], route_class=PublicIdRoute)
 
 
 @router.get("", response_model=WealthOut)

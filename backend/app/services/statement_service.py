@@ -22,7 +22,6 @@ from app.services import (
     account_service,
     balance_service,
     category_service,
-    entry_service,
     statement_reader,
     statement_sorter,
 )
@@ -348,7 +347,7 @@ def _balance(book: balance_service.Book, account_id: int, on: date, gaps: dict[i
 
 
 def _gap_day(item: AccountMovement, gaps: dict[int | None, date]) -> date | None:
-    return gaps.get(int(item.ref)) if item.source == entry_service.SOURCE else None
+    return gaps.get(item.entry_id) if item.entry_id is not None else None
 
 
 def _anchors(db: Session, user_id: int, account_id: int) -> list[_Anchor]:
@@ -537,7 +536,7 @@ def export(db: Session, user_id: int, account_id: int, since: date | None, until
         balance += item.amount
         if (since and item.on < since) or (until and item.on > until):
             continue
-        entry = entries.get(int(item.ref)) if item.source == entry_service.SOURCE else None
+        entry = entries.get(item.entry_id)
         main, part_name = names[entry.category_id] if entry else ("Investment", None)
         writer.writerow(
             [
