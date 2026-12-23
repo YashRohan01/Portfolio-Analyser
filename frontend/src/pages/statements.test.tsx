@@ -1,0 +1,265 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { StatementGroup, StatementImport } from "../api/statements";
+import { DownloadStatement } from "../components/DownloadStatement";
+import { ImportStatement } from "../components/ImportStatement";
+import { StatementQuestion } from "../components/StatementQuestion";
+import { forgetPlaces } from "../lib/place";
+import { ACCOUNT } from "../test/accounts";
+import { choose } from "../test/choose";
+import { fakeApi, show } from "../test/render";
+import { StatementPage } from "./StatementPage";
+import { StatementsPage } from "./StatementsPage";
+
+const CARD = { ...ACCOUNT, id: 2, name: "Visa", type: "CREDIT_CARD" as const, balance: "-8000.00", last_used: false };
+const CATEGORIES = [
+  { id: 10, parent_id: null, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false },
+  { id: 11, parent_id: 10, key: "EATING_OUT", kind: "EXPENSE", name: "Eating out", is_hidden: false },
+  { id: 20, parent_id: null, key: "SALARY", kind: "INCOME", name: "Salary", is_hidden: false },
+];
+const STATEMENT: StatementImport = {
+  id: 5,
+  account_id: 1,
+  account_name: "HDFC",
+  file_name: "january.pdf",
+  status: "REVIEW",
+  since: "2024-01-01",
+  until: "2024-01-31",
+  created_at: "2024-02-01T10:00:00Z",
+  lines: 6,
+  unread: 0,
+  breaks: 0,
+  has_balance: true,
+  closing_balance: "9000.00",
+  names_account: true,
+  money_in: "5000.00",
+  money_out: "2450.00",
+  asks: 2,
+  counts: { ASK: 3, SORTED: 2, KNOWN: 1, LEFT_OUT: 0 },
+  can_start_here: false,
+  starts_here: false,
+  account_starts: "2024-01-01",
+  kosha_balance: null,
+};
+const GROUP: StatementGroup = {
+  key: "rahul sharma",
+  payee: "Rahul Sharma",
+  is_in: false,
+  count: 2,
+  total: "900.00",
+  since: "2024-01-03",
+  until: "2024-01-20",
+  kind: "EXPENSE",
+  category_id: null,
+  category_name: null,
+  subcategory_name: null,
+  is_mixed: false,
+  other_account_id: null,
+  reason: "UNKNOWN",
+  same_as: null,
+  sample: "UPI-RAHUL SHARMA-RAHUL@OKAXIS-4001",
+};
+const OTHER = { ...GROUP, key: "meera", payee: "Meera", count: 1, total: "100.00" };
+const LINES = {
+  total: 2,
+  items: [
+    { ...GROUP, id: 71, line_date: "2024-01-03", description: "UPI-1", amount: "-500.00", is_left_out: false },
+    { ...GROUP, id: 72, line_date: "2024-01-20", description: "UPI-2", amount: "-400.00", is_left_out: false },
+  ],
+};
+const BASE = {
+  "GET /accounts": [ACCOUNT, CARD],
+  "GET /categories": CATEGORIES,
+  "GET /statements/5/lines": LINES,
+  "PATCH /statements/5/lines": { changed: 2 },
+};
+const locked = (detail: string) => new Response(JSON.stringify({ detail }), { status: 423 });
+
+const page = (statement: Partial<StatementImport> = {}, groups: StatementGroup[] = [GROUP, OTHER], more = {}) => {
+  const sent = fakeApi({
+    ...BASE,
+    "GET /statements/5": { ...STATEMENT, ...statement },
+    "GET /statements/5/groups": { total: groups.length, items: groups },
+    ...more,
+  });
+  window.history.pushState({}, "", "/");
+  show(
+    <Routes>
+      <Route path="/" element={<Open />} />
+    </Routes>,
+  );
+  return sent;
+};
+/** The page reads its number from the address. */
+function Open() {
+  return (
+    <Routes location="/statements/5">
+      <Route path="/statements/:id" element={<StatementPage />} />
+    </Routes>
+  );
+}
+
+beforeEach(forgetPlaces);
+afterEach(() => vi.unstubAllGlobals());
+
+const giveFile = async () => {
+  await userEvent.click(screen.getByRole("button", { name: "Import statement" }));
+  const input = await screen.findByLabelText<HTMLInputElement>("Statement");
+  await userEvent.upload(input, new File(["%PDF"], "january.pdf"));
+  // jsdom doesn't count the file that was given above as an answer
+  Object.defineProperty(input, "validity", { value: { valid: true } });
+  await userEvent.click(screen.getByRole("button", { name: "Read statement" }));
+};
+
+test("a locked file asks for its password, and a wrong one can be corrected", async () => {
+  const answers = [locked("It is protected."), locked("This password doesn't open the statement."), STATEMENT];
+  const sent = fakeApi({ ...BASE, "POST /statements": () => answers.shift() });
+  show(<ImportStatement accountId={1} />);
+  await giveFile();
+  const box = await screen.findByLabelText("Password of the statement");
+  expect(screen.queryByText("It is protected.")).not.toBeInTheDocument(); // the field says it already
+  await userEvent.type(box, "guess");
+  await userEvent.click(screen.getByRole("button", { name: "Open statement" }));
+  expect(await screen.findByText("This password doesn't open the statement.")).toBeInTheDocument();
+  await userEvent.type(box, "ed");
+  expect(screen.queryByText("This password doesn't open the statement.")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Open statement" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(sent.filter((item) => item.call === "POST /statements")).toHaveLength(3); // one for each press, never more
+});
+
+test("without the password the statement stays closed, and Kosha says so", async () => {
+  const sent = fakeApi({ ...BASE, "POST /statements": () => locked("It is protected.") });
+  show(<ImportStatement accountId={1} />);
+  await giveFile();
+  await userEvent.click(await screen.findByRole("button", { name: "I don't have the password" }));
+  expect(screen.getByText(/can't be opened without its password/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Open statement" }));
+  expect(sent.filter((item) => item.call === "POST /statements")).toHaveLength(1);
+});
+
+test("the form says that a file is missing", async () => {
+  fakeApi(BASE);
+  show(<ImportStatement accountId={1} />);
+  await userEvent.click(screen.getByRole("button", { name: "Import statement" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Read statement" }));
+  expect(screen.getByText("Choose a file from your computer.")).toBeInTheDocument();
+});
+
+test("the list starts with how it works", async () => {
+  fakeApi({ ...BASE, "GET /statements": { total: 0, items: [] } });
+  show(<StatementsPage />);
+  expect(await screen.findByText("Your first statement brings its whole history with it")).toBeInTheDocument();
+});
+
+test("the list says which statements still need answers", async () => {
+  fakeApi({
+    ...BASE,
+    "GET /statements": { total: 2, items: [STATEMENT, { ...STATEMENT, id: 6, status: "SAVED" }] },
+  });
+  show(<StatementsPage />);
+  expect(await screen.findByText("2 payees to sort")).toBeInTheDocument();
+  expect(screen.getByText("Added")).toBeInTheDocument();
+});
+
+test("answers go from one payee to the next", async () => {
+  const sent = page();
+  await userEvent.click(await screen.findByRole("button", { name: "Sort one by one" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rahul Sharma" });
+  await choose(await within(dialog).findByLabelText("Category"), "Food");
+  await choose(within(dialog).getByLabelText("Subcategory"), "Eating out");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Save and next" }));
+  expect(await screen.findByRole("dialog", { name: "Meera" })).toBeInTheDocument();
+  expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toEqual({
+    part: "ASK",
+    key: "rahul sharma",
+    is_in: false,
+    kind: "EXPENSE",
+    category_id: 11,
+    other_account_id: null,
+    remember: true,
+  });
+});
+
+test("a payee can be skipped without an answer", async () => {
+  const sent = page();
+  await userEvent.click(await screen.findByRole("button", { name: "Sort Rahul Sharma" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+  expect(await screen.findByRole("dialog", { name: "Meera" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Skip for now" })).not.toBeInTheDocument(); // the last one
+  expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(false);
+});
+
+const ask = (group = GROUP) => {
+  const sent = fakeApi(BASE);
+  const onDone = vi.fn();
+  show(<StatementQuestion statement={STATEMENT} group={group} part="ASK" hasNext onDone={onDone} onClose={() => {}} />);
+  return { sent, onDone };
+};
+
+test("single payments can get their own answer, which is not remembered for all", async () => {
+  const { sent, onDone } = ask();
+  await userEvent.click(await screen.findByText("Sort single payments"));
+  await userEvent.click((await screen.findAllByRole("checkbox", { name: /₹500/ }))[0]);
+  await choose(await screen.findByLabelText("Category"), "Food");
+  await userEvent.click(screen.getByRole("button", { name: "Save 1 payment" }));
+  await waitFor(() => expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(true));
+  expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({ line_ids: [71], category_id: 10, remember: false });
+  expect(onDone).not.toHaveBeenCalled(); // the other payment is still open
+});
+
+test("money between own accounts asks for the other account", async () => {
+  const { sent } = ask();
+  await userEvent.click(await screen.findByRole("button", { name: "Between my accounts" }));
+  await choose(await screen.findByLabelText("It went to"), "Visa");
+  await userEvent.click(screen.getByRole("button", { name: "Save and next" }));
+  await waitFor(() => expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(true));
+  expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({
+    kind: "TRANSFER",
+    other_account_id: 2,
+    category_id: null,
+    remember: false,
+  });
+});
+
+test("adding says what happens to open lines, and lets the account start earlier", async () => {
+  const sent = page({ can_start_here: true, account_starts: "2024-01-20" }, undefined, {
+    "POST /statements/5/save": { ...STATEMENT, status: "SAVED" },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Add 5 transactions" }));
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("3 lines are still open. They are added without a category");
+  expect(dialog).toHaveTextContent("1 line is in Kosha already");
+  expect(within(dialog).getByRole("checkbox")).toBeChecked();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Add 5 transactions" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "POST /statements/5/save")?.body).toEqual({ start_here: true }));
+});
+
+test("problems with the file are named", async () => {
+  page({ breaks: 1, unread: 2, names_account: false });
+  expect(await screen.findByText(/doesn't follow in 1 place/)).toBeInTheDocument();
+  expect(screen.getByText(/2 lines couldn't be read/)).toBeInTheDocument();
+  expect(screen.getByText(/last 4 digits of HDFC aren't in this file/)).toBeInTheDocument();
+  expect(screen.queryByText(/Every line was read/)).not.toBeInTheDocument();
+});
+
+test("a saved statement compares the balance and can be undone, not sorted", async () => {
+  page({ status: "SAVED", kosha_balance: "8500.00" });
+  expect(await screen.findByText(/your bank shows ₹9,000.00 and Kosha ₹8,500.00/)).toBeInTheDocument();
+  expect(screen.getByText("Undo this import")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^(Sort|Change|Add)/ })).not.toBeInTheDocument();
+});
+
+test("an account is downloaded for the chosen days", async () => {
+  const sent = fakeApi({ ...BASE, "GET /accounts/1/statement/file": () => new Response("Date\n") });
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  const press = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  show(<DownloadStatement account={ACCOUNT} />);
+  await userEvent.click(screen.getByRole("button", { name: "Download" }));
+  await userEvent.type(screen.getByLabelText("From, optional"), "2024-01-05");
+  await userEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+  await waitFor(() => expect(press).toHaveBeenCalled());
+  expect(sent.find((item) => item.call.endsWith("/file"))?.url).toContain("since=2024-01-05");
+});
