@@ -14,6 +14,7 @@ from app.core.protection import protect
 from app.core.scheduler import Scheduler
 from app.routers import (
     accounts,
+    activity,
     admin,
     auth,
     categories,
@@ -108,6 +109,7 @@ for module in (
     families,
     logos,
     accounts,
+    activity,
     entries,
     statements,
     categories,

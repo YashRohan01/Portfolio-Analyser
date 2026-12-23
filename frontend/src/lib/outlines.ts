@@ -4,6 +4,7 @@
  * each text would be. How many rows there were last time is remembered, so the next outline is as long as the page.
  */
 import type { Account, AccountType, Planned, StatementLine, Trend } from "../api/accounts";
+import type { Activity } from "../api/activity";
 import type { Asset, AssetKind, Entry as AssetEntry, InterestStep, Payment } from "../api/assets";
 import type { Category, Rule } from "../api/categories";
 import type { Paged } from "../api/client";
@@ -476,6 +477,31 @@ export const linesOutline = listOf<PrintedLine>("statement-lines", 10, (index) =
   balance: SOME,
   group: group(index),
 }));
+
+/* ---------- Activity ---------- */
+
+export const activityOutline = listOf<Activity>(
+  "activity",
+  8,
+  (index, look) => ({
+    id: `${index}`,
+    about: "FUND",
+    title: words(look.title ?? 55),
+    detail: words(look.detail ?? 24) || null,
+    by_app: !!look.app,
+    on: `${today()}T10:00:00Z`,
+    undone_on: look.undone ? today() : null,
+    can_undo: !(look.undone || look.app || look.back),
+    can_put_back: !!look.back,
+  }),
+  (item) => ({
+    title: long(item.title),
+    detail: long(item.detail),
+    app: flag(item.by_app),
+    undone: flag(item.undone_on),
+    back: flag(item.can_put_back),
+  }),
+);
 
 /* ---------- Wealth and loans ---------- */
 

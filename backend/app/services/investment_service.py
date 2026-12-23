@@ -295,6 +295,11 @@ def _check(db: Session, investment: Investments) -> None:
         raise Conflict(f"On {exc.on:%d %b %Y} this takes out {wanted}, but only {held} is there by then.") from exc
 
 
+def check(db: Session, user_id: int, investment_id: int) -> None:
+    """The same for an investment that was changed from outside, such as by undoing something."""
+    _check(db, _get(db, user_id, investment_id))
+
+
 def add(db: Session, user_id: int, key: str, values: dict[str, str | None], account_id: int | None = None) -> int:
     kind = TYPES.get(key)
     if kind is None:

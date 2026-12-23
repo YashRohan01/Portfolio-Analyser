@@ -6,6 +6,7 @@ import {
   ChartPie,
   CreditCard,
   FileText,
+  History,
   LayoutDashboard,
   PiggyBank,
   ReceiptIndianRupee,
@@ -22,6 +23,7 @@ import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
 import { ChooseUsernamePage, LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { ActivityPage } from "./pages/ActivityPage";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
@@ -57,6 +59,7 @@ const NAV: NavItem[] = [
   { to: "/assets", label: "Other assets", icon: PiggyBank, group: "Investments" },
   { to: "/analysis", label: "Holdings analysis", icon: ChartNoAxesCombined, group: "Analysis" },
   { to: "/transactions", label: "Transactions", icon: ArrowLeftRight, group: "Records" },
+  { to: "/activity", label: "Activity", icon: History, group: "Records" },
   { to: "/account", label: "Settings", icon: Settings },
 ];
 
@@ -100,6 +103,7 @@ export function App() {
         <Route path="/family" element={<FamilyPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
         <Route path="/sips" element={<SipsPage />} />
         <Route path="/sips/:id" element={<SipPage />} />
         <Route path="/stocks" element={<StocksPage />} />

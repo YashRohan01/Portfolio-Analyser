@@ -67,6 +67,15 @@ checks for a free username without the database, and the database's unique rule 
 **Ids:** rows have a number inside and a random `public_id` outside. Only `public_id` appears in addresses and answers.
 Use the types in `backend/app/schemas/ids.py` for a new field; sending a number out by mistake is an error.
 
+**Activity and undo:** every change a user makes is listed under Activity, and several can be undone together. Database triggers
+write down each row before and after, so it works for every endpoint of a router with `PublicIdRoute` without extra code. Undoing
+replays the changes backwards, takes along later actions that build on them, and refuses what would leave a sale without its units.
+The history starts with the upgrade that added it. For a new table with rows of a user:
+
+1. In its migration: `op.execute("SELECT track_activity('the_table')")`.
+2. In `activity_words.py`: its words, and whether it belongs to `INVESTMENTS` or `MONEY`. A test fails until both are done.
+3. A job that changes rows on its own does it inside `activity_recorder.by_app(db, user_id, "name.of_the_job")`.
+
 **Limits:** 5 wrong passwords in 15 minutes for an account from one address, 300 requests a minute for a user and 60 for an
 address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`). They are counted in memory, so each server
 process counts for itself.
@@ -117,6 +126,9 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/statement_reader.py` | Opens PDF, Excel and CSV files, locked ones too. |
 | `backend/app/services/statement_sorter.py` | Suggests a category for each line, and finds what is in the app already. |
 | `backend/app/services/statement_service.py` | The review of a statement, saving it and undoing it. |
+| `backend/app/services/activity_recorder.py` | Tells the database who is acting, so their changes are written down. |
+| `backend/app/services/activity_undo.py` | Takes recorded changes back, and finds what builds on them. |
+| `backend/app/services/activity_words.py` | Says in words what each action was. |
 | `backend/app/services/public_id_service.py` | Turns public ids into row numbers, only for rows the user owns. |
 | `backend/app/services/username_service.py` | Which usernames are allowed and free. |
 | `backend/app/services/rate_limiter.py` | All limits on tries and requests. |

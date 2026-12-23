@@ -60,6 +60,17 @@ export function nearDate(iso: string): string {
   return iso.slice(0, 4) === today().slice(0, 4) ? longDate(iso).replace(/ \d{4}$/, "") : longDate(iso);
 }
 
+/** The day of a moment, in the user's own time zone, as yyyy-mm-dd. */
+export function dayOf(moment: string): string {
+  const at = new Date(moment);
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
+
+/** The time of a moment, such as 7:45 pm. */
+export const clockTime = (moment: string) =>
+  new Date(moment).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+
 export const monthYear = (iso: string) => parse(iso).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 
 export const weekday = (iso: string) => parse(iso).toLocaleDateString("en-IN", { weekday: "short" });

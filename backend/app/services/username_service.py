@@ -21,7 +21,7 @@ SMALLEST_FILTER = 10_000
 
 # Words that are addresses already, may become one, or would let somebody pose as the app
 _WORDS = """
-    account accounts add admin administrator analysis api app assets auth billing blog bot categories category
+    account accounts activity add admin administrator analysis api app assets auth billing blog bot categories category
     contact dashboard delete docs edit entries export families family favicon funds google health help home
     import index insights investments invitations invite invites kosh kosha link-google loans login logos logout mail
     me members mf mutual-funds new node_modules notifications null official openapi password payments planned

@@ -1,0 +1,477 @@
+"""What an activity was, in words. They are written from the recorded rows, so they stay right after a row is gone.
+
+For a new table, add a function to WORDS and the table to INVESTMENTS or MONEY. Until then it reads "Made a change".
+"""
+
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import Session
+
+from app.models import Activities, ActivityChanges, Mutual_Funds, Stocks
+from app.services.activity_recorder import APP, PUT_BACK, UNDO
+from app.services.investment_types import TYPES
+from app.utils.money import rupees
+
+INSERT, UPDATE, DELETE = "INSERT", "UPDATE", "DELETE"
+
+INVESTMENTS = (
+    "transactions",
+    "stock_transactions",
+    "sips",
+    "sip_installments",
+    "investments",
+    "investment_entries",
+)
+MONEY = (
+    "account_entries",
+    "accounts",
+    "statement_imports",
+    "loans",
+    "loan_balances",
+    "payee_rules",
+    "categories",
+    "statement_lines",
+)
+
+# The table an activity is about when it changed several, the first that was changed. An endpoint's own comes before.
+MOST_TELLING = (
+    "sips",
+    "statement_imports",
+    "investments",
+    "loans",
+    "accounts",
+    "sip_installments",
+    "investment_entries",
+    "transactions",
+    "stock_transactions",
+    "account_entries",
+    "payee_rules",
+    "categories",
+    "loan_balances",
+    "statement_lines",
+)
+OWN_TABLE = {
+    "transactions": "transactions",
+    "stocks": "stock_transactions",
+    "entries": "account_entries",
+    "categories": "payee_rules",
+}
+
+# Columns as the user knows them. Others are left out of the list of what changed.
+COLUMNS = {
+    "account_id": "account",
+    "to_account_id": "other account",
+    "amount": "amount",
+    "quantity": "quantity",
+    "units": "units",
+    "price": "price",
+    "nav": "NAV",
+    "charges": "charges",
+    "txn_date": "date",
+    "trade_date": "date",
+    "entry_date": "date",
+    "start_date": "start",
+    "end_date": "end",
+    "maturity_date": "maturity",
+    "txn_type": "type",
+    "type": "type",
+    "kind": "type",
+    "scheme_code": "fund",
+    "stock_id": "stock",
+    "payee": "payee",
+    "category_id": "category",
+    "note": "note",
+    "name": "name",
+    "label": "name",
+    "bank": "bank",
+    "institution": "institution",
+    "lender": "lender",
+    "last4": "last digits",
+    "color": "colour",
+    "upi_ids": "UPI IDs",
+    "opening_balance": "opening balance",
+    "opened_on": "opening date",
+    "low_balance": "low balance",
+    "credit_limit": "credit limit",
+    "statement_day": "statement day",
+    "due_day": "due day",
+    "rate": "interest rate",
+    "compounding": "compounding",
+    "payout": "payout",
+    "details": "details",
+    "emi": "EMI",
+    "emi_day": "EMI day",
+    "price_at": "order time",
+    "price_time": "order time",
+    "parent_id": "main category",
+    "is_hidden": "visibility",
+}
+
+
+@dataclass(frozen=True)
+class Words:
+    about: str
+    title: str
+    detail: str | None = None
+
+
+@dataclass(frozen=True)
+class _Change:
+    """The first change of one kind in one table, and how many there were."""
+
+    op: str
+    count: int
+    old: dict
+    new: dict
+
+    @property
+    def row(self) -> dict:
+        """The row, as it was before unless it was added."""
+        return self.new if self.op == INSERT else self.old
+
+    @property
+    def verb(self) -> str:
+        return {INSERT: "Added", UPDATE: "Changed", DELETE: "Deleted"}[self.op]
+
+
+Changes = dict[tuple[str, str], _Change]
+
+
+def tables_of(area: str) -> tuple[str, ...]:
+    return {"INVESTMENTS": INVESTMENTS, "MONEY": MONEY}[area]
+
+
+# ---------- Small pieces ----------
+
+
+def _day(value: str | None) -> str | None:
+    return f"{(day := date.fromisoformat(value)).day} {day:%B %Y}" if value else None
+
+
+def _money(value) -> str | None:
+    return None if value is None else rupees(Decimal(str(value)))
+
+
+def _number(value) -> str:
+    return format(Decimal(str(value)).normalize(), "f")
+
+
+def _join(*parts: str | None) -> str | None:
+    return " · ".join(part for part in parts if part) or None
+
+
+def _counted(count: int, one: str) -> str:
+    return f"{count} {one}" if count == 1 else f"{count} {one}s"
+
+
+def _what_changed(change: _Change) -> str | None:
+    names = list(dict.fromkeys(COLUMNS[name] for name in COLUMNS if name in change.new))
+    if not names:
+        return None
+    listed = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
+    return f"Changed: {listed}"
+
+
+class _Names:
+    """Names of what the rows point at, looked up together for a whole page. Also of rows that are gone."""
+
+    def __init__(self, db: Session, user_id: int, changes: Iterable[Changes]):
+        self._db, self._user_id = db, user_id
+        rows = [change.row for item in changes for change in item.values()]
+        self._rows = {
+            table: self._recorded(table, {str(row[column]) for row in rows if row.get(column)})
+            for table, column in (("sips", "sip_id"), ("investments", "investment_id"), ("loans", "loan_id"))
+        }
+        everything = rows + [row for table in self._rows.values() for row in table.values()]
+        codes = {row["scheme_code"] for row in everything if row.get("scheme_code")}
+        stocks = {row["stock_id"] for row in everything if row.get("stock_id")}
+        funds = db.scalars(select(Mutual_Funds).where(Mutual_Funds.scheme_code.in_(codes))) if codes else []
+        self._funds = {fund.scheme_code: fund.full_name for fund in funds}
+        named = select(Stocks.id, Stocks.name).where(Stocks.id.in_(stocks))
+        self._stocks = dict(db.execute(named).all()) if stocks else {}
+
+    def _recorded(self, table: str, keys: set[str]) -> dict[str, dict]:
+        """These rows as they are now, or as they last were."""
+        if not keys:
+            return {}
+        model = Activities.metadata.tables[table]
+        now = self._db.execute(
+            select(model.c.id, func.to_jsonb(model.table_valued())).where(
+                model.c.user_id == self._user_id, model.c.id.in_({int(key) for key in keys})
+            )
+        )
+        found = {str(number): row for number, row in now}
+        whole = func.coalesce(ActivityChanges.old, ActivityChanges.new)
+        gone = self._db.execute(
+            select(ActivityChanges.row_key, whole)
+            .join(Activities, Activities.id == ActivityChanges.activity_id)
+            .where(
+                Activities.user_id == self._user_id,
+                ActivityChanges.table_name == table,
+                ActivityChanges.row_key.in_(keys - found.keys()),
+            )
+            .ext(distinct_on(ActivityChanges.row_key))
+            .order_by(ActivityChanges.row_key, ActivityChanges.id.desc())
+        )
+        return found | dict(gone.all())
+
+    def asset(self, row: dict) -> str:
+        """The fund or stock that a transaction or SIP is in."""
+        if row.get("scheme_code"):
+            return self._funds.get(row["scheme_code"], "a fund")
+        return self._stocks.get(row.get("stock_id"), "a stock")
+
+    def sip(self, row: dict) -> str:
+        return self.asset(self._rows["sips"].get(str(row.get("sip_id")), {}))
+
+    def name(self, table: str, number, otherwise: str) -> str:
+        return self._rows[table].get(str(number), {}).get("name") or otherwise
+
+
+# ---------- One function for each table ----------
+
+
+def _trade(about: str, names: _Names, change: _Change, date_column: str, size: str | None) -> Words:
+    row, name = change.row, names.asset(change.row)
+    is_buy = row["txn_type"] == "BUY"
+    if change.op == INSERT:
+        title = f"{'Bought' if is_buy else 'Sold'} {name}"
+    else:
+        title = f"{change.verb} a {'purchase' if is_buy else 'sale'} of {name}"
+    changed = _what_changed(change) if change.op == UPDATE else None
+    return Words(about, title, _join(size, _day(row[date_column]), changed))
+
+
+def _fund_trade(names: _Names, change: _Change, _: Changes) -> Words:
+    return _trade("FUND", names, change, "txn_date", _money(change.row["amount"]))
+
+
+def _stock_trade(names: _Names, change: _Change, _: Changes) -> Words:
+    row = change.row
+    size = f"{_counted(row['quantity'], 'share')} at {_money(row['price'])}"
+    return _trade("STOCK", names, change, "trade_date", size)
+
+
+def _purchases(changes: Changes, op: str) -> int:
+    found = (changes.get((table, op)) for table in ("transactions", "stock_transactions"))
+    return sum(change.count for change in found if change)
+
+
+STATUS = {"PAUSED": "Paused", "ACTIVE": "Resumed", "STOPPED": "Stopped"}
+
+
+def _sip(names: _Names, change: _Change, changes: Changes) -> Words:
+    row = change.row
+    name = names.asset(row)
+    size = _money(row["amount"]) if row.get("amount") else f"{_number(row.get('quantity') or 0)} units"
+    if change.op == INSERT:
+        bought = _purchases(changes, INSERT)
+        detail = _join(f"{size}, {(row.get('frequency') or 'again and again').lower()}", _recorded(bought))
+        return Words("SIP", f"Set up a SIP in {name}", detail)
+    if change.op == DELETE:
+        gone = _purchases(changes, DELETE)
+        kept = "its purchases stayed" if not gone else f"with {_counted(gone, 'purchase')}"
+        return Words("SIP", f"Deleted the SIP in {name}", _join(size, kept))
+    status = STATUS.get(change.new.get("status", ""))
+    return Words("SIP", f"{status or 'Changed'} the SIP in {name}", _what_changed(change))
+
+
+def _recorded(count: int) -> str | None:
+    return f"{_counted(count, 'purchase')} recorded" if count else None
+
+
+def _installment(names: _Names, change: _Change, changes: Changes) -> Words:
+    name = names.sip(change.row)
+    day = _day(change.row["purchase_date"]) if change.count == 1 else _counted(change.count, "purchase")
+    if change.op == INSERT:
+        return Words("SIP", f"Added a purchase to the SIP in {name}", day)
+    if change.op == DELETE:
+        return Words("SIP", f"Took a purchase out of the SIP in {name}", day)
+    status = change.new.get("status")
+    if status == "SKIPPED":
+        what = "Skipped a purchase of" if change.count == 1 else "Skipped purchases of"
+    elif change.count == 1:
+        what = "Changed a purchase of"
+    else:
+        what = "Changed purchases of"
+    return Words("SIP", f"{what} the SIP in {name}", day)
+
+
+def _investment(_: _Names, change: _Change, changes: Changes) -> Words:
+    row, new = change.row, change.new
+    kind = TYPES[row["type"]].name if row["type"] in TYPES else None
+    if kind == row["name"]:  # what it is called until somebody gives it a name
+        kind = None
+    detail = _join(kind, _money(row.get("amount")))
+    if change.op == UPDATE:
+        if new.get("moved_to_id"):
+            return Words("ASSET", f"Moved {row['name']} to Accounts", detail)
+        if "closed_on" in new:
+            return Words("ASSET", f"{'Closed' if new['closed_on'] else 'Reopened'} {row['name']}", detail)
+        return Words("ASSET", f"Changed {row['name']}", _what_changed(change) or detail)
+    return Words("ASSET", f"{change.verb} {row['name']}", detail)
+
+
+ENTRY = {
+    "DEPOSIT": ("Paid into", "a deposit into"),
+    "WITHDRAW": ("Took money out of", "a withdrawal from"),
+    "BUY": ("Bought more of", "a purchase of"),
+    "SELL": ("Sold some of", "a sale of"),
+    "VALUE": ("Updated the value of", "a value of"),
+    "RATE": ("Added a new rate to", "a rate of"),
+    "INCOME": ("Added income from", "income from"),
+}
+
+
+def _investment_entry(names: _Names, change: _Change, _: Changes) -> Words:
+    row = change.row
+    name = names.name("investments", row["investment_id"], "an investment")
+    added, one = ENTRY[row["kind"]]
+    amount = _money(row["amount"]) if row.get("amount") is not None else None
+    if amount is None and row.get("quantity"):
+        amount = f"{_number(row['quantity'])} at {_money(row['price'])}"
+    title = f"{added} {name}" if change.op == INSERT else f"{change.verb} {one} {name}"
+    return Words("ASSET", title, _join(amount, _day(row["entry_date"])))
+
+
+def _loan(_: _Names, change: _Change, changes: Changes) -> Words:
+    detail = _what_changed(change) if change.op == UPDATE else None
+    owed = changes.get(("loan_balances", INSERT))
+    if change.op == INSERT and owed:
+        detail = f"{_money(owed.new['owed'])} owed"
+    return Words("LOAN", f"{change.verb} the loan {change.row['name']}", detail)
+
+
+def _loan_balance(names: _Names, change: _Change, _: Changes) -> Words:
+    now = {**change.old, **change.new}
+    name = names.name("loans", now["loan_id"], "a loan")
+    return Words("LOAN", f"Updated what is owed on {name}", _join(_money(now["owed"]), _day(now["on_date"])))
+
+
+def _account(_: _Names, change: _Change, __: Changes) -> Words:
+    name = change.row["name"]
+    if "closed_on" in change.new and change.op == UPDATE:
+        return Words("ACCOUNT", f"{'Closed' if change.new['closed_on'] else 'Reopened'} {name}")
+    detail = _what_changed(change) if change.op == UPDATE else None
+    return Words("ACCOUNT", f"{change.verb} the account {name}", detail)
+
+
+PAYMENT = {"EXPENSE": "expense", "INCOME": "income", "TRANSFER": "transfer", "CORRECTION": "balance correction"}
+
+
+def _payment(_: _Names, change: _Change, __: Changes) -> Words:
+    row = change.row
+    if change.count > 1:
+        return Words("PAYMENT", f"{change.verb} {_counted(change.count, 'transaction')}", _what_changed(change))
+    kind = PAYMENT[row["kind"]]
+    article = {"expense": "an ", "income": "", "transfer": "a ", "balance correction": "a "}[kind]
+    who = row.get("payee") or row.get("note")
+    changed = _what_changed(change) if change.op == UPDATE else None
+    title = f"{change.verb} {article}{kind}" + (f": {who}" if who else "")
+    return Words("PAYMENT", title, _join(_money(row["amount"]), _day(row["entry_date"]), changed))
+
+
+def _rule(_: _Names, change: _Change, changes: Changes) -> Words:
+    sorted_too = changes.get(("account_entries", UPDATE))
+    detail = f"{_counted(sorted_too.count, 'transaction')} sorted with it" if sorted_too else None
+    return Words("CATEGORY", f"{change.verb} the rule for {change.row['label']}", detail)
+
+
+def _category(_: _Names, change: _Change, __: Changes) -> Words:
+    name = change.row["name"]
+    new = change.new
+    if change.op == UPDATE and new.get("name"):
+        return Words("CATEGORY", f"Renamed the category {name}", f"Now {new['name']}")
+    if change.op == UPDATE and "is_hidden" in new:
+        return Words("CATEGORY", f"{'Hid' if new['is_hidden'] else 'Showed'} the category {name}")
+    return Words("CATEGORY", f"{change.verb} the category {name}")
+
+
+def _statement(_: _Names, change: _Change, changes: Changes) -> Words:
+    row = change.row
+    period = f"{_day(row['since'])} to {_day(row['until'])}"
+    if change.op == INSERT:
+        return Words("STATEMENT", f"Read the statement {row['file_name']}", period)
+    if change.op == DELETE:
+        gone = changes.get(("account_entries", DELETE))
+        with_it = f"with {_counted(gone.count, 'transaction')}" if gone else None
+        return Words("STATEMENT", f"Deleted the statement {row['file_name']}", _join(period, with_it))
+    added = changes.get(("account_entries", INSERT))
+    count = f"{_counted(added.count, 'transaction')} added" if added else None
+    return Words("STATEMENT", f"Saved the statement {row['file_name']}", _join(period, count))
+
+
+WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
+    "transactions": _fund_trade,
+    "stock_transactions": _stock_trade,
+    "sips": _sip,
+    "sip_installments": _installment,
+    "investments": _investment,
+    "investment_entries": _investment_entry,
+    "loans": _loan,
+    "loan_balances": _loan_balance,
+    "accounts": _account,
+    "account_entries": _payment,
+    "payee_rules": _rule,
+    "categories": _category,
+    "statement_imports": _statement,
+}
+
+
+# ---------- Putting it together ----------
+
+
+def _changes(db: Session, activity_ids: Sequence[int]) -> dict[int, Changes]:
+    one_kind = (ActivityChanges.activity_id, ActivityChanges.table_name, ActivityChanges.op)
+    rows = db.execute(
+        select(*one_kind, func.count().over(partition_by=one_kind), ActivityChanges.old, ActivityChanges.new)
+        .where(ActivityChanges.activity_id.in_(activity_ids))
+        .ext(distinct_on(*one_kind))
+        .order_by(*one_kind, ActivityChanges.id)
+    )
+    result: dict[int, Changes] = defaultdict(dict)
+    for activity_id, table, op, count, old, new in rows:
+        result[activity_id][table, op] = _Change(op, count, old or {}, new or {})
+    return result
+
+
+def _main_change(action: str, changes: Changes) -> tuple[str, _Change] | None:
+    own = OWN_TABLE.get(action.partition(".")[0])
+    for table in dict.fromkeys((own, *MOST_TELLING)):
+        for op in (INSERT, DELETE, UPDATE):
+            if table in WORDS and (table, op) in changes:
+                return table, changes[table, op]
+    return None
+
+
+def _one(names: _Names, activity: Activities, changes: Changes) -> Words:
+    main = _main_change(activity.action, changes)
+    if main is None:
+        return Words("OTHER", "Made a change")
+    table, change = main
+    if activity.kind == APP and table == "sip_installments" and (bought := _purchases(changes, INSERT)):
+        return Words("SIP", f"Your SIP bought {names.sip(change.row)}", _recorded(bought))
+    return WORDS[table](names, change, changes)
+
+
+def describe(db: Session, user_id: int, activities: Sequence[Activities]) -> dict[int, Words]:
+    """The words for each activity, by its id."""
+    first = {item.id: max(item.undid) for item in activities if item.undid}
+    undone = db.scalars(select(Activities).where(Activities.id.in_(first.values()))).all() if first else []
+    known = {item.id: item for item in [*undone, *activities]}
+    changes = _changes(db, list(known))
+    names = _Names(db, user_id, changes.values())
+    plain = {number: _one(names, item, changes[number]) for number, item in known.items() if item.undid is None}
+    return {item.id: _undoing(item, plain[first[item.id]]) if item.undid else plain[item.id] for item in activities}
+
+
+def _undoing(activity: Activities, newest: Words) -> Words:
+    others = len(activity.undid) - 1
+    title = {UNDO: "Undid", PUT_BACK: "Put back"}[activity.kind] + f" {_counted(others + 1, 'action')}"
+    return Words("UNDO", title, newest.title + (f", and {others} more" if others else ""))

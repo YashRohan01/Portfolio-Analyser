@@ -20,6 +20,7 @@ from app.schemas.pages import Page, PageRequest, cut
 from app.schemas.statements import LineChoice, PrintedLineOut, StatementGroup, StatementLineOut, StatementOut
 from app.services import (
     account_service,
+    activity_recorder,
     balance_service,
     category_service,
     statement_reader,
@@ -288,6 +289,8 @@ def choose(db: Session, user_id: int, statement_id: int, choice: LineChoice) -> 
         lines = [line for line in lines if line.id in choice.line_ids]
     if not lines:
         raise NotFound("These lines were sorted already. Reload the page.")
+    if not choice.remember:  # these choices only matter once the statement is saved
+        activity_recorder.stop(db)
     values: dict[str, object] = {}
     if choice.kind is not None:
         kind = INCOME if choice.is_in else EXPENSE
