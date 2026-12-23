@@ -42,6 +42,15 @@ key everything can still be typed. Browsers allow the microphone on `localhost` 
 the other company gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
 again, so nobody waits for it each time. `voice_models.py` holds these numbers.
 
+**Families:** under Family portfolio somebody starts a family and invites others by their full username or email. They get an email
+with a link and join only when they accept, logged in with the account that was invited. From then on everybody in the family sees each
+other's holdings, added up. Accounts, spending, statements and loans are never shared. A person is in one family at a time, a family has
+up to ten people, and an invite ends after 7 days.
+
+**Email:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in `backend/.env`. Gmail with an app password
+is free, and Brevo or Amazon SES need only other values. Until they are set, the link of each invite is written to the backend's log. The link starts with
+`FRONTEND_URL`, so with `localhost` it opens only on the computer that runs Kosha.
+
 **Bank and card statements:** press "Import statement" and give a PDF, Excel or CSV file, with its password if it has one. The
 file is read on the server by fixed rules, and nothing in it goes to an AI model or anywhere else. Neither the file nor its password is
 kept. The columns are found by their headings, so most banks work without a setting of their own. To support a new way of writing a
@@ -89,6 +98,10 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/clients` | One file per outside source: mfapi.in, AMFI, Capital Friends, Yahoo Finance, Google, NVIDIA, Groq. |
 | `backend/app/services` | One file per kind of investment. Each reports its holdings in the same shape. |
 | `backend/app/services/portfolio_service.py` | The only file that merges them into one portfolio. |
+| `backend/app/services/family_service.py` | Who is in a family, and leaving it. Every view of a family starts here. |
+| `backend/app/services/family_invite_service.py` | Finding somebody, sending an invite and its answer. |
+| `backend/app/services/family_portfolio_service.py` | The holdings of a family as one portfolio. |
+| `backend/app/services/email_service.py` | Writes the emails. `clients/smtp_client.py` sends them. |
 | `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
 | `backend/app/services/balance_service.py` | Balances: every payment in or out of an account, whichever service it comes from. |

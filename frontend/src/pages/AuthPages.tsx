@@ -15,7 +15,7 @@ import { useDebounced } from "../lib/useDebounced";
 const HEADLINE = "Everything you own and spend, in one place.".split(" ");
 
 /** What the app is on the left, and the form on the right. On a phone the form comes right after the headline. */
-function AuthShell({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+export function AuthShell({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
   const [paused, setPaused] = useState(false);
   return (
     <div className="auth">

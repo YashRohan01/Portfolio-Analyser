@@ -11,6 +11,7 @@ import {
   ReceiptIndianRupee,
   Settings,
   Tags,
+  Users,
   Wallet,
 } from "lucide-react";
 import { Navigate, Route, Routes, useHref, useLocation } from "react-router-dom";
@@ -25,6 +26,7 @@ import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
 import { AssetsPage } from "./pages/AssetsPage";
+import { InvitePage } from "./pages/InvitePage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
 import { RulesPage } from "./pages/RulesPage";
@@ -32,6 +34,7 @@ import { SearchPage } from "./pages/SearchPage";
 import { SipPage } from "./pages/SipPage";
 import { SipsPage } from "./pages/SipsPage";
 import { SpendingPage } from "./pages/SpendingPage";
+import { FamilyPage } from "./pages/FamilyPage";
 import { FundPage } from "./pages/FundPage";
 import { StatementPage } from "./pages/StatementPage";
 import { StatementsPage } from "./pages/StatementsPage";
@@ -48,6 +51,7 @@ const NAV: NavItem[] = [
   { to: "/statements", label: "Statements", icon: FileText, group: "Money" },
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
   { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments" },
+  { to: "/family", label: "Family portfolio", icon: Users, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
   { to: "/assets", label: "Other assets", icon: PiggyBank, group: "Investments" },
@@ -72,6 +76,7 @@ export function App() {
     return (
       <Routes>
         <Route path="/link-google" element={<LinkGooglePage />} />
+        <Route path="/invites" element={<InvitePage />} />
         <Route path="*" element={<GoHome />} />
       </Routes>
     );
@@ -80,6 +85,7 @@ export function App() {
       {!user && <Route path="/login" element={<LoginPage />} />}
       {!user && <Route path="/register" element={<RegisterPage />} />}
       {!user && <Route path="/link-google" element={<LinkGooglePage />} />}
+      {!user && <Route path="/invites" element={<InvitePage />} />}
       <Route element={<LoggedIn />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/wealth" element={<WealthPage />} />
@@ -91,6 +97,7 @@ export function App() {
         <Route path="/statements/:id" element={<StatementPage />} />
         <Route path="/rules" element={<RulesPage />} />
         <Route path="/portfolio" element={<PortfolioPage />} />
+        <Route path="/family" element={<FamilyPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
         <Route path="/sips" element={<SipsPage />} />

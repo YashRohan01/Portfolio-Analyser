@@ -36,6 +36,10 @@ export type Holding = {
   is_open: boolean;
   /** The gain on what is held, over the last year. */
   trend: number[];
+  /** Tells rows apart where `ref` can't, in a family. */
+  key?: string;
+  /** Who has how much of it, in a family. */
+  holders?: { member_id: string; name: string; value: string }[];
 };
 
 export type Timeline = {

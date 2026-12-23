@@ -23,13 +23,16 @@ type Props = {
   start?: AllocationGroup;
   /** A ring with the largest parts, instead of a bar for every part. */
   ring?: boolean;
+  /** Another source for the split, with a name that tells its data apart. */
+  load?: () => Promise<Record<AllocationGroup, Slice[]>>;
+  name?: unknown;
 };
 
-export function Allocation({ title = "How it is spread", start = "asset_type", ring }: Props) {
+export function Allocation({ title = "How it is spread", start = "asset_type", ring, load = portfolioApi.allocation, name }: Props) {
   const [group, setGroup] = useState<AllocationGroup>(start);
   const allocation = useQuery({
-    queryKey: ["allocation"], // every split comes at once, so switching between them is instant
-    queryFn: portfolioApi.allocation,
+    queryKey: ["allocation", name], // every split comes at once, so switching between them is instant
+    queryFn: load,
   });
   const slices = (allocation.data?.[group] ?? []).map((slice) => ({ ...slice, name: ASSET_NAMES[slice.name] ?? slice.name }));
   return (

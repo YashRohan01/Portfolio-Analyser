@@ -23,6 +23,10 @@ os.environ.update(
     COOKIE_SAMESITE="lax",
     NVIDIA_API_KEY="test-nvidia-key",
     GROQ_API_KEY="",
+    SMTP_HOST="",
+    SMTP_USER="",
+    SMTP_PASSWORD="",
+    EMAIL_FROM="",
     YAHOO_BASE_URL="https://query1.finance.yahoo.com",
 )
 
