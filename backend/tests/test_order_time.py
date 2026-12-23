@@ -41,3 +41,12 @@ def test_five_minutes_earlier_or_later_still_count_if_nothing_fits_exactly():
 def test_a_price_just_outside_is_rounding_and_further_is_not():
     assert find([day(1, "100.06", "100", "110")])
     assert find([day(1, "100.2", "100", "110")]) == []
+
+
+def test_among_many_orders_one_in_five_may_be_off():
+    right = [day(number, "101", "100", "101", "110") for number in range(1, 6)]
+    wrong = day(9, "300", "100", "101", "110")
+    assert find([*right[:4], wrong]) == []  # up to five, all have to fit
+    [window] = find([*right, wrong])
+    assert (window.time, window.fits) == (time(9, 20), 5)
+    assert find([*right, wrong, wrong]) == []

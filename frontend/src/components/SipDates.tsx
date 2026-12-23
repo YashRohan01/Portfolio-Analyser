@@ -13,6 +13,7 @@ import { toast } from "../lib/toasts";
 import { useSelection } from "../lib/useSelection";
 import { AddPurchase, InsertButton } from "./AddPurchase";
 import { BulkBar } from "./BulkBar";
+import { OwnPriceTime } from "./OwnPriceTime";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
 import { Button, ErrorNote } from "./ui";
@@ -35,6 +36,8 @@ type Props = {
   preview: SipPreview;
   edits: SipEdits;
   onChange: (update: (edits: SipEdits) => SipEdits) => void;
+  /** Uses another time of the day for the purchases without a typed price. */
+  onTime: (time: string) => Promise<void>;
 };
 
 /** What every purchase follows unless something else was typed for it. */
@@ -111,7 +114,7 @@ export function overspent({ changed, added }: SipEdits, preview: SipPreview, pla
 }
 
 /** The purchases before anything is saved, a page at a time. All fields can be changed, one by one or many at once. */
-export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Props) {
+export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTime }: Props) {
   const size = sizeOf(plan, firstPage);
   const { amount, quantity, isShares } = size;
   const [offset, setOffset] = useState(0);
@@ -121,6 +124,8 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
     queryFn: () => sipsApi.preview(plan, offset),
     initialData: offset === 0 ? firstPage : undefined,
     staleTime: Infinity,
+    // The same rows stay while they get the prices of another time
+    placeholderData: (before, query) => (query?.queryKey[2] === offset ? before : undefined),
   });
   const preview = page.data;
   const follow = (place: number) => edits.added.filter((item) => item.after === place).sort((a, b) => a.date.localeCompare(b.date));
@@ -267,6 +272,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
             onSkip={() => update(selection.selected, { selected: false })}
             onInclude={() => update(selection.selected, { selected: true })}
           />
+          {"symbol" in plan && <OwnPriceTime plan={plan} edits={edits} onTime={onTime} />}
           <div className="dates">
             <Table
               size="medium"

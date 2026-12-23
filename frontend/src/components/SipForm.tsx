@@ -6,6 +6,7 @@ import { type Sip, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
 import { longDate, today, weekday } from "../lib/format";
 import type { PriceTime } from "../lib/priceTime";
 import { firstPurchase, MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
+import { repriced } from "../lib/repriced";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { FindOrderTime } from "./FindOrderTime";
@@ -86,6 +87,16 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
     installment_count: recurrence.end === "count" ? recurrence.times : null,
   });
 
+  /** Another time for the purchases without a typed price, once all their new prices are there. */
+  const changeTime = async (price_time: string) => {
+    const next: PriceTime = { price_at: "CUSTOM", price_time };
+    const nextPlan = { ...plan(), ...next };
+    const [first, priced] = await Promise.all([sipsApi.preview(nextPlan), repriced(edits, nextPlan)]);
+    setTime(next);
+    setPreview(first);
+    setEdits(priced);
+  };
+
   const load = useMutation({
     mutationFn: () => sipsApi.preview(plan()),
     onSuccess: (result) => {
@@ -138,6 +149,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
             preview={preview}
             edits={edits}
             onChange={setEdits}
+            onTime={changeTime}
           />
         </Form>
       </Dialog>

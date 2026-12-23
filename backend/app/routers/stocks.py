@@ -57,7 +57,7 @@ def get_quote(
 
 @router.post("/order-time", response_model=OrderTimeOut)
 def find_order_time(details: OrderTimeIn, user: CurrentUser, db: DbSession):
-    """At what time of the day somebody's orders run, from what they paid on three to five days."""
+    """At what time of the day somebody's orders run, from what they paid on at least three days."""
     return order_time_service.find(db, details)
 
 
