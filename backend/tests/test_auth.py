@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.config import settings
 from app.core.security import create_access_token, create_token
@@ -134,19 +134,53 @@ def test_refresh_swaps_the_token(client, user):
     assert client.get("/users/me", headers=bearer(response.json()["access_token"])).status_code == 200
 
 
+def use(client, token):
+    """Refresh with this token, and return the new one."""
+    client.cookies.clear()
+    client.cookies.set("refresh_token", token)
+    response = client.post("/auth/refresh")
+    return response.cookies.get("refresh_token") if response.status_code == 200 else None
+
+
+def let_time_pass(db):
+    """More than the grace period, for every token that was swapped."""
+    db.execute(
+        update(RefreshTokens)
+        .where(RefreshTokens.revoked_at.is_not(None))
+        .values(revoked_at=RefreshTokens.revoked_at - timedelta(minutes=5))
+    )
+    db.commit()
+
+
+def test_a_refresh_whose_answer_got_lost_can_be_repeated_much_later(client, user, db):
+    login(client)
+    token = client.cookies["refresh_token"]
+    assert use(client, token)  # the phone never saw this answer
+    let_time_pass(db)
+    second = use(client, token)
+    assert second
+    let_time_pass(db)
+    assert use(client, second)
+
+
 def test_reusing_an_old_refresh_token_cancels_every_session(client, user, db):
     login(client)
     stolen = client.cookies["refresh_token"]
-    client.post("/auth/refresh")
-    current = client.cookies["refresh_token"]
-    first = db.scalar(select(RefreshTokens).order_by(RefreshTokens.id))
-    first.revoked_at = datetime.now(timezone.utc) - timedelta(minutes=5)
-    db.commit()
+    current = use(client, use(client, stolen))  # the new one was used, so it arrived
+    let_time_pass(db)
+    assert use(client, stolen) is None
+    assert use(client, current) is None
 
-    for token in (stolen, current):
-        client.cookies.clear()
-        client.cookies.set("refresh_token", token)
-        assert client.post("/auth/refresh").status_code == 401
+
+def test_a_thief_who_refreshes_first_is_found_out(client, user, db):
+    login(client)
+    stolen = client.cookies["refresh_token"]
+    of_the_thief = use(client, stolen)
+    of_the_owner = use(client, stolen)
+    of_the_thief = use(client, of_the_thief)
+    let_time_pass(db)
+    assert use(client, of_the_owner) is None
+    assert use(client, of_the_thief) is None
 
 
 def test_two_tabs_refreshing_together_both_stay_logged_in(client, user):
@@ -164,6 +198,16 @@ def test_expired_or_missing_refresh_token_is_refused(client, user, db):
     db.scalar(select(RefreshTokens)).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db.commit()
     assert client.post("/auth/refresh").status_code == 401
+
+
+def test_logout_also_stops_the_token_before(client, user):
+    login(client)
+    before = client.cookies["refresh_token"]
+    after = use(client, before)
+    client.cookies.clear()
+    client.cookies.set("refresh_token", after)
+    client.post("/auth/logout")
+    assert use(client, before) is None
 
 
 def test_logout_stops_the_refresh_token_at_once(client, user):
@@ -210,3 +254,54 @@ def test_admin_token_check():
     assert verify_admin_token(settings.ADMIN_TOKEN.get_secret_value())
     assert not verify_admin_token("wrong")
     assert not verify_admin_token(None)
+
+
+# ---------- The phone app ----------
+
+
+def test_the_app_gets_its_tokens_without_a_cookie(client, user):
+    signed_in = client.post("/auth/app/login", json={"email": "asha@example.com", "password": PASSWORD})
+    assert signed_in.status_code == 200
+    assert "set-cookie" not in signed_in.headers
+    renewed = client.post("/auth/app/refresh", json={"refresh_token": signed_in.json()["refresh_token"]})
+    assert client.get("/users/me", headers=bearer(renewed.json()["access_token"])).status_code == 200
+    assert client.post("/auth/app/logout", json={"refresh_token": renewed.json()["refresh_token"]}).status_code == 204
+    for answer in (signed_in, renewed):
+        again = client.post("/auth/app/refresh", json={"refresh_token": answer.json()["refresh_token"]})
+        assert again.status_code == 401
+
+
+def test_the_app_never_uses_the_cookie_of_a_browser(client, user):
+    login(client)
+    assert client.post("/auth/app/refresh", json={}).status_code == 422
+    assert client.post("/auth/app/refresh", json={"refresh_token": "made-up"}).status_code == 401
+
+
+def test_guessing_in_the_app_counts_like_on_the_website(client, user):
+    for _ in range(5):
+        client.post("/auth/app/login", json={"email": "asha@example.com", "password": "wrong"})
+    assert login(client).status_code == 429
+
+
+# ---------- Who can join ----------
+
+
+@pytest.mark.parametrize(
+    ("environment", "listed", "status"),
+    [
+        ("dev", "", 201),
+        ("dev", "someone@example.com", 403),
+        ("prod", "", 403),
+        ("prod", "someone@example.com, new@example.com", 201),
+    ],
+)
+def test_only_people_on_the_list_can_join(client, monkeypatch, environment, listed, status):
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
+    monkeypatch.setattr(settings, "SIGN_UP_EMAILS", listed)
+    assert client.post("/users/create-new-user", json=NEW_USER).status_code == status
+    assert client.get("/auth/config").json()["sign_up_open"] is (environment == "dev" and not listed)
+
+
+def test_somebody_with_an_account_needs_no_list(client, user, monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "prod")
+    assert login(client).status_code == 200

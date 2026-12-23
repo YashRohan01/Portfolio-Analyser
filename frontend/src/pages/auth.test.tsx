@@ -1,6 +1,8 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthContext";
 import { fakeApi, show } from "../test/render";
@@ -58,4 +60,23 @@ test("a new password shows when it is long enough", async () => {
   expect(rule).not.toHaveClass("met");
   await userEvent.type(password, "8");
   expect(rule).toHaveClass("met");
+});
+
+test("sign-up says beforehand that there is a list", async () => {
+  fakeApi({ "GET /auth/config": { google_enabled: false, sign_up_open: false } });
+  open("register");
+  expect(await screen.findByText(/Only people on the list can join/)).toBeInTheDocument();
+});
+
+test("somebody whose Google account isn't on the list learns why they are back at the login", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/login?error=closed"]}>
+        <AuthProvider>
+          <LoginPage />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Kosh is only open to people on its list");
 });
