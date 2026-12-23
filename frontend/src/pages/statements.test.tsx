@@ -69,7 +69,16 @@ const LINES = {
     { ...GROUP, id: 72, line_date: "2024-01-20", description: "UPI-2", amount: "-400.00", is_left_out: false },
   ],
 };
+const PRINTED = {
+  total: 3,
+  items: [
+    { ...LINES.items[0], part: "ASK", balance: "8500.00", group: GROUP },
+    { ...LINES.items[1], id: 80, payee: "Swiggy", line_date: "2024-01-05", category_name: "Food", subcategory_name: "Eating out", part: "SORTED", balance: "8300.00", group: { ...GROUP, key: "swiggy" } },
+    { ...LINES.items[1], id: 81, payee: "Infosys", line_date: "2024-01-20", amount: "5000.00", part: "KNOWN", same_as: "Salary", balance: "13300.00", group: { ...GROUP, key: "infosys", is_in: true } },
+  ],
+};
 const BASE = {
+  "GET /statements/5/all": PRINTED,
   "GET /accounts": [ACCOUNT, CARD],
   "GET /categories": CATEGORIES,
   "GET /statements/5/lines": LINES,
@@ -183,8 +192,31 @@ test("answers go from one payee to the next", async () => {
   });
 });
 
+test("every line is listed in the order of the statement, and open ones stand out", async () => {
+  page();
+  const row = async (name: string) => (await screen.findByText(name)).closest("tr")!;
+  const open = await row("Rahul Sharma");
+  expect(open).toHaveClass("wants");
+  expect(open).toHaveTextContent("Needs sorting");
+  expect(open).toHaveTextContent("₹8,500.00"); // the balance after it
+  expect(await row("Swiggy")).not.toHaveClass("wants");
+  const names = screen.getAllByText(/^(Rahul Sharma|Swiggy|Infosys)$/).map((item) => item.firstChild?.textContent);
+  expect(names).toEqual(["Rahul Sharma", "Swiggy", "Infosys"]);
+  expect(screen.getByText("−₹500.00").closest("td")).toHaveClass("down");
+  expect(screen.getByText("+₹5,000.00").closest("td")).toHaveClass("up");
+});
+
+test("a line can be sorted from the list, with all others of its payee", async () => {
+  const sent = page();
+  await userEvent.click(await screen.findByRole("button", { name: /^Sort Rahul Sharma on/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Rahul Sharma" });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Leave out" }));
+  await waitFor(() => expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({ part: "ASK", is_left_out: true }));
+});
+
 test("a payee can be skipped without an answer", async () => {
   const sent = page();
+  await userEvent.click(await screen.findByRole("tab", { name: /To sort/ }));
   await userEvent.click(await screen.findByRole("button", { name: "Sort Rahul Sharma" }));
   await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
   expect(await screen.findByRole("dialog", { name: "Meera" })).toBeInTheDocument();

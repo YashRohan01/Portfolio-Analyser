@@ -465,13 +465,84 @@ def test_an_account_can_start_with_an_older_statement(api, add_account, read):
     save(api, statement, start_here=True)
     now = api.get(f"/accounts/{account['id']}").json()
     assert (now["opened_on"], now["opening_balance"], now["balance"]) == ("2023-11-01", "1000.00", "9000.00")
-    assert corrections(api) == [("2023-12-31", "8300.00")]  # the month that is still missing
+    assert corrections(api) == [("2024-01-01", "8300.00")]  # the month that is still missing
 
     between = read(account, BETWEEN.encode())
     save(api, between)
     assert (balance(api, account), corrections(api)) == ("9000.00", [])
     api.delete(f"/statements/{between['id']}")
-    assert (balance(api, account), corrections(api)) == ("9000.00", [("2023-12-31", "8300.00")])
+    assert (balance(api, account), corrections(api)) == ("9000.00", [("2024-01-01", "8300.00")])
+
+
+def on_days(api, account, *days):
+    found = [api.get(f"/accounts/{account['id']}/history", params={"since": day, "until": day}).json() for day in days]
+    return [points[-1]["balance"] for points in found]
+
+
+def test_the_balance_stays_until_the_next_transaction(api, add_account, add_entry, read):
+    """November is imported and December is missing until the first transaction that was typed."""
+    account = add_account(balance="9000", opened_on="2023-12-01")
+    add_entry(account, "100", payee="Dinner", entry_date="2023-12-12")
+    save(api, read(account, OLDER.encode()), start_here=True)
+    assert corrections(api) == [("2023-12-12", "8300.00")]
+    days = on_days(api, account, "2023-11-30", "2023-12-01", "2023-12-11", "2023-12-12")
+    assert (days, balance(api, account)) == ([700, 700, 700, 8900], "8900.00")
+    # The correction comes first on its day
+    lines = api.get(f"/accounts/{account['id']}/statement").json()["items"]
+    assert [(line["label"], line["balance"]) for line in lines[:2]] == [
+        ("Dinner", "8900.00"),
+        ("Balance correction", "9000.00"),
+    ]
+
+
+def test_a_statement_that_follows_moves_the_gap_behind_it(api, add_account, add_entry, read):
+    account = add_account(balance="9000", opened_on="2024-01-10")
+    add_entry(account, "100", payee="Dinner", entry_date="2024-01-15")
+    save(api, read(account, OLDER.encode()), start_here=True)
+    follows = "Date,Narration,Debit,Credit,Balance\n05/12/23,SALARY,,300,1000\n"
+    december = read(account, follows.encode())
+    save(api, december)
+    assert (corrections(api), balance(api, account)) == ([("2024-01-15", "8000.00")], "8900.00")
+    assert on_days(api, account, "2023-12-05", "2024-01-14") == [1000, 1000]
+    api.delete(f"/statements/{december['id']}")
+    assert (corrections(api), balance(api, account)) == ([("2024-01-15", "8300.00")], "8900.00")
+
+
+def test_a_month_missing_in_between_is_filled_where_it_is_missing(api, add_account, read):
+    account = add_account(balance="9000", opened_on="2024-01-01")
+    save(api, read(account, OLDER.encode()), start_here=True)
+    late = "Date,Narration,Debit,Credit,Balance\n20/12/23,SALARY,,1000,9500\n31/12/23,RENT,500,,9000\n"
+    saved = save(api, read(account, late.encode()))
+    assert corrections(api) == [("2023-12-20", "7800.00")]
+    assert (saved["kosha_balance"], on_days(api, account, "2023-12-19", "2023-12-20")) == ("9000.00", [700, 9500])
+
+
+def test_starting_the_account_later_again_leaves_the_gap_out(api, add_account, add_entry, read):
+    account = add_account(balance="9000", opened_on="2024-01-01")
+    add_entry(account, "100", payee="Dinner", entry_date="2024-01-15")
+    save(api, read(account, OLDER.encode()), start_here=True)
+    details = {"type": account["type"], "name": account["name"], "opening_balance": "9000", "opened_on": "2024-01-01"}
+    assert api.put(f"/accounts/{account['id']}", json=details).status_code < 300
+    assert balance(api, account) == "8900.00"
+
+
+def test_every_line_is_listed_from_the_earliest(api, add_account, read):
+    account = add_account(balance="50000")
+    statement = read(account, files.ruled())  # printed with the newest first
+    lines = rows(api, f"/statements/{statement['id']}/all")
+    assert [line["line_date"] for line in lines] == ["2024-01-04", "2024-01-07", "2024-01-09"]
+    assert lines[-1]["balance"] == statement["closing_balance"]
+    assert sum(line["part"] == "ASK" for line in lines) == statement["counts"]["ASK"]
+    for line in lines:
+        group = line["group"]
+        assert part(api, statement, line["part"])[group["key"]] == group
+
+
+def test_no_balance_is_shown_when_lines_are_missing(api, add_account, read):
+    text = "Date,Narration,Debit,Credit,Balance\n05/01/24,TEA,20,,980\n06/01/24,TEA,20,,900\n"
+    statement = read(add_account(), text.encode())
+    assert statement["breaks"] == 1
+    assert [line["balance"] for line in rows(api, f"/statements/{statement['id']}/all")] == [None, None]
 
 
 def test_without_that_choice_older_lines_leave_the_balance_alone(api, add_account, read):
