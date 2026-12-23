@@ -1,6 +1,7 @@
 """Reads the environment once. Every other file imports `settings` instead of calling os.getenv()."""
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,10 +10,11 @@ from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+ENV_FILE = os.environ.get("ENV_FILE") or BASE_DIR / ".env"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     ENVIRONMENT: Literal["dev", "prod"] = "dev"
 
@@ -24,6 +26,10 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 14
 
     ADMIN_TOKEN: SecretStr
+
+    # Empty lets everybody make an account. To keep Kosh to a few people, list their email addresses with commas between
+    # them. People who already have an account can always log in.
+    SIGN_UP_EMAILS: str = ""
 
     # --- Google login. Set the first two, or put the client file from Google in GOOGLE_CLIENT_DIR. ---
     # Without either, the Google button is hidden.
@@ -81,7 +87,7 @@ class Settings(BaseSettings):
     # For all users together. The free key allows 10 a minute for each model, and one recording takes one of each.
     GROQ_REQUESTS_PER_MINUTE: int = 18
 
-    # --- Email, for family invites. Any SMTP service works: Gmail, Brevo, Amazon SES.
+    # --- Email, for family invites and to confirm new accounts. Any SMTP service works: Gmail, Brevo, Amazon SES.
     # Without it nothing is sent, and while ENVIRONMENT is dev the text of each email is written to the log. ---
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587  # 465 starts encrypted, any other port turns encryption on first
@@ -122,6 +128,19 @@ class Settings(BaseSettings):
             if url.startswith(prefix):
                 return "postgresql+psycopg2://" + url.removeprefix(prefix)
         return url
+
+    @property
+    def sign_up_emails(self) -> set[str]:
+        return {email.strip().lower() for email in self.SIGN_UP_EMAILS.split(",") if email.strip()}
+
+    @property
+    def sign_up_open(self) -> bool:
+        return not self.sign_up_emails
+
+    @property
+    def password_sign_up(self) -> bool:
+        """Once strangers can join, a new email address has to be confirmed, and that takes an email."""
+        return self.ENVIRONMENT == "dev" or self.email_enabled
 
     @property
     def google_enabled(self) -> bool:

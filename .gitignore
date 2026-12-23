@@ -10,6 +10,7 @@ credentials/
 # These hold settings, not secrets
 !frontend/*.json
 !frontend/e2e/replies.json
+!deploy/*.json
 !backend/tests/voice_sentences.json
 .coverage
 .pytest_cache

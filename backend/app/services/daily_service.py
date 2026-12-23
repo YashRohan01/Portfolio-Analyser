@@ -66,3 +66,8 @@ def run() -> None:
         posted,
         portfolios,
     )
+
+
+if __name__ == "__main__":  # python -m app.services.daily_service
+    logging.basicConfig(level=logging.INFO)
+    run()
