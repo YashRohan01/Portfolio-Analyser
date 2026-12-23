@@ -31,6 +31,8 @@ export function AccountPage() {
       <section className="card">
         <Title icon={CircleUser}>Account</Title>
         <dl className="facts">
+          <dt>Username</dt>
+          <dd>{user.username}</dd>
           <dt>Email</dt>
           <dd>{user.email}</dd>
           <dt>Google login</dt>

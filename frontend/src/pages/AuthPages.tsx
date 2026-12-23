@@ -10,6 +10,7 @@ import { PasswordInput } from "../components/PasswordInput";
 import { Skyline } from "../components/Skyline";
 import { Tour } from "../components/Tour";
 import { Field } from "../components/ui";
+import { useDebounced } from "../lib/useDebounced";
 
 const HEADLINE = "Everything you own and spend, in one place.".split(" ");
 
@@ -203,6 +204,83 @@ export function RegisterPage() {
       <GoogleButton />
       <p className="auth-switch">
         Already have an account? <Link to="/login">Log in</Link>
+      </p>
+    </AuthShell>
+  );
+}
+
+const USERNAME = { minLength: 3, maxLength: 30, pattern: "[A-Za-z][A-Za-z0-9_\\-]*" };
+
+/** The first thing after the first login, because the username is part of every address. */
+export function ChooseUsernamePage() {
+  const { user, reloadUser, logout } = useAuth();
+  const [typed, setTyped] = useState("");
+  const username = typed.trim().toLowerCase();
+  const settled = useDebounced(username);
+  const canCheck = username.length >= USERNAME.minLength && settled === username;
+  const check = useQuery({
+    queryKey: ["username", username],
+    queryFn: () => authApi.checkUsername(username),
+    enabled: canCheck,
+    staleTime: 0,
+  });
+  const choose = useMutation({
+    mutationFn: async () => {
+      await authApi.chooseUsername(username);
+      await reloadUser();
+    },
+    onError: () => check.refetch(),
+  });
+  const answer = canCheck && !check.isFetching ? check.data : undefined;
+  const isFree = answer?.problem === null;
+  return (
+    <AuthShell title="Choose your username" lead={`Welcome${user?.first_name ? `, ${user.first_name}` : ""}. It is yours alone, and your pages will be found under it.`}>
+      <Form
+        submit="Use this username"
+        onSubmit={() => choose.mutate()}
+        busy={choose.isPending}
+        error={choose.error}
+        blocked={answer?.problem ? "Choose another username" : (!isFree && !check.error && "Checking whether it is free")}
+      >
+        <Field
+          label="Username"
+          check={answer?.problem}
+          hint={
+            isFree ? (
+              <span className="rule met">
+                <CircleCheck size={14} aria-hidden />
+                {username} is free
+              </span>
+            ) : (
+              "3 to 30 letters, numbers, - or _. Start with a letter. You can't change it later."
+            )
+          }
+        >
+          {(field) => (
+            <input
+              {...field}
+              {...USERNAME}
+              type="text"
+              title="Invalid username. Start with a letter, then use only letters, numbers, - and _."
+              placeholder="e.g. priya_sharma"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          )}
+        </Field>
+        <p className="address">
+          {location.host}/<b>{username || "username"}</b>
+        </p>
+      </Form>
+      <p className="auth-switch">
+        Not {user?.email}?{" "}
+        <button type="button" className="link" onClick={logout}>
+          Log out
+        </button>
       </p>
     </AuthShell>
   );
