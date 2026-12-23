@@ -230,3 +230,15 @@ def test_orders_have_to_be_on_different_days_with_prices(api):
     assert "go back to 08 Jan 2024" in order_time(api, {**good, "2023-11-10": "95"}, 422)["detail"]
     twice = [{"on": "2024-01-16", "price": "22"}] * 3
     assert api.post("/stocks/order-time", json={"symbol": ACME, "orders": twice}).status_code == 422
+
+
+def test_prices_typed_for_a_sip_skip_the_days_nobody_knows(api):
+    orders = [{"on": on, "price": "24"} for on in ("2024-01-16", "2024-01-17", "2024-01-20", "2024-01-23")]
+    orders.append({"on": "2023-11-10", "price": "95"})  # too long ago
+    body = {"symbol": ACME, "orders": orders, "skip_unknown": True}
+    found = api.post("/stocks/order-time", json=body).json()
+    assert len(found["orders"]) == 3
+    assert [(item["since"], item["fits"]) for item in found["times"]] == [("11:15:00", 3)]
+    body["orders"] = [orders[0], *orders[2:]]
+    found = api.post("/stocks/order-time", json=body).json()
+    assert (found["times"], len(found["orders"])) == ([], 2)
