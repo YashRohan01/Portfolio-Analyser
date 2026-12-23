@@ -57,6 +57,7 @@ export type Planned = {
   name: string;
   on: string;
   amount: string;
+  is_estimate: boolean;
   ref: string;
   account_id: number | null;
   account_name: string | null;

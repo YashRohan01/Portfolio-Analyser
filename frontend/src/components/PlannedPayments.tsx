@@ -4,6 +4,7 @@ import { type CSSProperties, useState } from "react";
 import { Link } from "react-router-dom";
 import { accountsApi, type Planned } from "../api/accounts";
 import { rupees } from "../lib/format";
+import { roughly } from "../lib/sipSize";
 import { AccountName } from "./AccountCards";
 import { DueDate } from "./DueDate";
 import { Bone } from "./Skeleton";
@@ -50,7 +51,7 @@ export function PlannedPayments({ accounts }: { accounts: number[] }) {
                 </span>
               </span>
               <span className="record-money">
-                <b className="down">−{rupees(item.amount)}</b>
+                <b className="down">{item.is_estimate ? roughly(item) : `−${rupees(item.amount)}`}</b>
                 <DueDate date={item.on} />
               </span>
             </li>

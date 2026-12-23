@@ -6,7 +6,8 @@ import { PAGE } from "../api/client";
 import { stocksApi } from "../api/stocks";
 import { transactionsApi } from "../api/transactions";
 import { dueText } from "../lib/due";
-import { lowerFirst, longDate, rupees, today, weekday } from "../lib/format";
+import { lowerFirst, longDate, rupees, today, units, weekday } from "../lib/format";
+import { wholeOf } from "../lib/sipSize";
 import { firstOf, type Gap, lastOf } from "../lib/purchasePlace";
 import { toast } from "../lib/toasts";
 import { useSelection } from "../lib/useSelection";
@@ -36,14 +37,30 @@ type Props = {
   onChange: (update: (edits: SipEdits) => SipEdits) => void;
 };
 
-const amountOf = (item: PlannedDate, amount: string) => item.own_amount ?? amount;
+/** What every purchase follows unless something else was typed for it. */
+type Size = { amount: string | null; quantity: string | null; isShares: boolean };
+
+const sizeOf = (plan: SipPlan, preview: SipPreview): Size => ({
+  amount: plan.amount,
+  quantity: preview.quantity,
+  isShares: "symbol" in plan,
+});
 const navOf = (item: PlannedDate) => item.own_nav ?? item.nav;
 
-function unitsOf(item: PlannedDate, amount: string, isShares: boolean): string {
-  if (item.own_units) return item.own_units;
+/** Empty while the amount depends on a price that isn't known yet. */
+function amountOf(item: PlannedDate, { amount, quantity }: Size): string {
+  if (item.own_amount) return item.own_amount;
+  if (!quantity) return amount!;
   const nav = Number(navOf(item));
-  if (isShares) return nav ? String(Math.floor(Number(amountOf(item, amount)) / nav)) : "";
-  return nav ? String(Number((Number(amountOf(item, amount)) / nav).toFixed(3))) : "";
+  return nav ? (Number(item.own_units ?? quantity) * nav).toFixed(2) : "";
+}
+
+function unitsOf(item: PlannedDate, size: Size): string {
+  if (item.own_units) return item.own_units;
+  if (size.quantity && !item.own_amount) return size.quantity;
+  const nav = Number(navOf(item));
+  const count = nav ? Number(amountOf(item, size)) / nav : 0;
+  return count ? String(size.isShares ? wholeOf(count) : Number(count.toFixed(3))) : "";
 }
 
 const typed = (item: PlannedDate): AddedDate => ({
@@ -60,23 +77,27 @@ export const toRequest = ({ changed, added }: SipEdits): { changed: ChangedDate[
 });
 
 /** How many purchases are included, and how much of that is added to the portfolio right away. */
-export function countSelected({ changed, added }: SipEdits, preview: SipPreview, amount: string) {
+export function countSelected({ changed, added }: SipEdits, preview: SipPreview, plan: SipPlan) {
+  const size = sizeOf(plan, preview);
   const rows = Object.values(changed);
   const isPast = (item: PlannedDate) => item.selected && item.date <= today();
-  const money = (items: PlannedDate[]) => items.filter(isPast).reduce((sum, item) => sum + Number(amountOf(item, amount)), 0);
+  // Whole shares cost what they cost, which is not quite the amount
+  const cost = (item: PlannedDate) =>
+    size.isShares && navOf(item) ? Number(unitsOf(item, size)) * Number(navOf(item)) : Number(amountOf(item, size));
+  const money = (items: PlannedDate[]) => items.filter(isPast).reduce((sum, item) => sum + cost(item), 0);
   const untouched = preview.selected_past - rows.filter(({ planned }) => planned.selected && planned.is_past).length;
   const now = [...rows.map(({ row }) => row), ...added];
   return {
     included: preview.selected - rows.filter(({ planned }) => planned.selected).length + now.filter((item) => item.selected).length,
     past: untouched + now.filter(isPast).length,
-    money: untouched * Number(amount) + money(now),
+    money: Number(preview.past_amount) - money(rows.map(({ planned }) => planned)) + money(now),
   };
 }
 
 /** The purchases before anything is saved, a page at a time. All fields can be changed, one by one or many at once. */
 export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Props) {
-  const { amount } = plan;
-  const isShares = "symbol" in plan;
+  const size = sizeOf(plan, firstPage);
+  const { amount, quantity, isShares } = size;
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState<{ gap: Gap; after: number } | null>(null);
   const page = useQuery({
@@ -92,7 +113,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
     ...(preview?.items ?? []).flatMap((item) => [edits.changed[item.sequence]?.row ?? item, ...follow(item.sequence)]),
   ];
   const selection = useSelection(rows.map((item) => item.sequence));
-  const count = countSelected(edits, firstPage, amount);
+  const count = countSelected(edits, firstPage, plan);
   const all = firstPage.total + edits.added.length;
 
   const known = [...Object.values(edits.changed).map(({ row }) => row.date), ...edits.added.map((item) => item.date)];
@@ -121,7 +142,12 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
   const update = (sequences: number[], change: Partial<PlannedDate>) => revise(sequences, (row) => ({ ...row, ...change }));
   // Units typed earlier no longer fit a new amount or price
   const setAmount = (sequences: number[], value: string | null) => update(sequences, { own_amount: value, own_units: null });
-  const setNav = (sequences: number[], value: string | null) => update(sequences, { own_nav: value, own_units: null });
+  const setNav = (sequences: number[], value: string | null) =>
+    revise(sequences, (row) => ({ ...row, own_nav: value, own_units: quantity && !row.own_amount ? row.own_units : null }));
+  const setUnits = (sequences: number[], value: string | null) => {
+    const own_units = value && isShares ? String(Math.max(1, wholeOf(Number(value)))) : value;
+    update(sequences, quantity ? { own_units, own_amount: null } : { own_units });
+  };
 
   const lookUp = async (sequence: number, date: string) => {
     try {
@@ -139,7 +165,16 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
   const move = (item: PlannedDate, date: string) => {
     if (!date) return;
     const is_past = date <= today();
-    update([item.sequence], { date, is_past, selected: true, note: null, nav: null, nav_date: null, units: null, own_units: null });
+    update([item.sequence], {
+      date,
+      is_past,
+      selected: true,
+      note: null,
+      nav: null,
+      nav_date: null,
+      units: null,
+      ...(quantity ? {} : { own_units: null }),
+    });
     if (is_past) lookUp(item.sequence, date);
   };
 
@@ -158,7 +193,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
       units: null,
       own_amount: purchase.amount === amount ? null : purchase.amount,
       own_nav: purchase.nav,
-      own_units: purchase.units,
+      own_units: quantity && !purchase.amount && Number(purchase.units) === Number(quantity) ? null : purchase.units,
     };
     onChange((current) => ({ ...current, added: [...current.added, row] }));
     if (row.is_past && !row.own_nav) lookUp(sequence, row.date);
@@ -196,8 +231,8 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
   return (
     <>
       <p>
-        {name}, {rupees(amount)} {lowerFirst(firstPage.frequency)}.
-        {isShares && " Only whole shares are bought, so a purchase can cost a little less."}
+        {name}, {quantity ? `${units(quantity)} units` : rupees(amount)} {lowerFirst(firstPage.frequency)}.
+        {isShares && !quantity && " Only whole units are bought, so a purchase can cost a little more or less."}
       </p>
       {firstPage.warning && <p className="error-note">{firstPage.warning}</p>}
       <p aria-live="polite">
@@ -205,11 +240,12 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
           {count.included} of {all} purchases included.
         </strong>{" "}
         {count.past > 0 &&
-          `${count.past} ${count.past === 1 ? "is in the past and adds" : "are in the past and add"} ${isShares ? "up to " : ""}${rupees(count.money)} to your portfolio now.`}
+          `${count.past} ${count.past === 1 ? "is in the past and adds" : "are in the past and add"} ${rupees(count.money)} to your portfolio now.`}
       </p>
       <BulkBar
         count={selection.selected.length}
-        onAmount={(value) => setAmount(selection.selected, value)}
+        by={quantity ? "quantity" : "amount"}
+        onSize={(value) => (quantity ? setUnits : setAmount)(selection.selected, value)}
         onPrice={(value) => setNav(selection.selected, value)}
         onSkip={() => update(selection.selected, { selected: false })}
         onInclude={() => update(selection.selected, { selected: true })}
@@ -255,7 +291,8 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
               cell: (item) => (
                 <NumberCell
                   label={`Amount of purchase ${numberOf(item)}`}
-                  value={amountOf(item, amount)}
+                  value={amountOf(item, size)}
+                  placeholder="Not yet"
                   min={1}
                   onCommit={(value) => setAmount([item.sequence], value)}
                 />
@@ -267,19 +304,19 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
                 <NumberCell
                   label={`Price of purchase ${numberOf(item)}`}
                   value={navOf(item) ?? ""}
-                  placeholder="Price that day"
+                  placeholder="Not yet"
                   onCommit={(value) => setNav([item.sequence], value)}
                 />
               ),
             },
             {
-              label: isShares ? "Shares" : "Units",
+              label: "Units",
               cell: (item) => (
                 <NumberCell
                   label={`Units of purchase ${numberOf(item)}`}
-                  value={unitsOf(item, amount, isShares)}
+                  value={unitsOf(item, size)}
                   placeholder="Worked out"
-                  onCommit={(value) => update([item.sequence], { own_units: value })}
+                  onCommit={(value) => setUnits([item.sequence], value)}
                 />
               ),
             },
@@ -313,7 +350,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
       </div>
       <ErrorNote error={page.error} />
       <Pager offset={offset} total={firstPage.total} onChange={setOffset} />
-      {adding && <AddPurchase gap={adding.gap} amount={amount} onAdd={add} onClose={() => setAdding(null)} />}
+      {adding && <AddPurchase gap={adding.gap} amount={amount ?? ""} quantity={quantity} onAdd={add} onClose={() => setAdding(null)} />}
     </>
   );
 }
