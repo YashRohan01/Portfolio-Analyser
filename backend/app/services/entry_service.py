@@ -15,6 +15,7 @@ from app.services import account_service, category_service, voice_request_servic
 from app.services.contracts import AccountMovement
 
 SOURCE = "ENTRY"
+CORRECTED = "Balance correction"
 
 ToAccounts = aliased(Accounts)
 Mains = aliased(Categories)
@@ -212,7 +213,7 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
             move(entry.account_id, -entry.amount, f"Transfer to {to_account}")
             move(entry.to_account_id, entry.amount, f"Transfer from {account}")
         elif entry.kind == "CORRECTION":
-            move(entry.account_id, entry.amount, "Balance correction")
+            move(entry.account_id, entry.amount, CORRECTED)
         else:
             label = entry.payee or entry.note or category or entry.kind.capitalize()
             move(entry.account_id, entry.amount if entry.kind == "INCOME" else -entry.amount, label)

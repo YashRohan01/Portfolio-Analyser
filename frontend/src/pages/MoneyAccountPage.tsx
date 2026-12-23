@@ -7,6 +7,8 @@ import { entriesApi } from "../api/entries";
 import { Dot } from "../components/AccountCards";
 import { AccountForm, BalanceForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
+import { DownloadStatement } from "../components/DownloadStatement";
+import { ImportStatement } from "../components/ImportStatement";
 import { DueDate } from "../components/DueDate";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
@@ -237,19 +239,26 @@ function Statement({ account }: { account: Account }) {
           account.closed_on
             ? undefined
             : [
-                "Add what you spend, receive or move with the buttons at the top right.",
+                "Add what you spend, receive or move with the buttons at the top right, or import a statement from your bank.",
                 "Choose this account in your SIPs and other investments, and their payments come in by themselves.",
                 "Compare the balance after each line with your bank, and correct it above if it differs.",
               ]
         }
+        action={!account.closed_on && <ImportStatement accountId={account.id} />}
       />
     );
   }
   return (
     <section className="card">
       <div className="section-head">
-        <Title icon={ReceiptText}>Statement</Title>
-        <span className="hint">{page.data.total} in total</span>
+        <div>
+          <Title icon={ReceiptText}>Statement</Title>
+          <span className="hint">{page.data.total} in total</span>
+        </div>
+        <div className="actions">
+          {!account.closed_on && <ImportStatement accountId={account.id} />}
+          <DownloadStatement account={account} />
+        </div>
       </div>
       {form}
       <Table

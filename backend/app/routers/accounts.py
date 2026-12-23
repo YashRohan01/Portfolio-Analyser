@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
 from app.dependencies import AccountIds, CurrentUser, DbSession
 from app.schemas.accounts import (
@@ -14,7 +14,7 @@ from app.schemas.accounts import (
     StatementPage,
 )
 from app.schemas.pages import Paging
-from app.services import account_service, balance_service, planned_service
+from app.services import account_service, balance_service, planned_service, statement_service
 
 router = APIRouter(prefix="/accounts", tags=["Accounts"])
 
@@ -78,6 +78,16 @@ def get_statement(
 ):
     """Everything that went in and out, with the balance after each."""
     return balance_service.statement(db, user.id, account_id, limit, offset)
+
+
+@router.get("/{account_id}/statement/file", response_class=Response)
+def download_statement(
+    account_id: int, user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None
+):
+    """The same as a CSV file, oldest first. Without dates it is everything."""
+    text = statement_service.export(db, user.id, account_id, since, until)
+    # The mark at the start tells Excel that the rupee sign and Indian names are UTF-8
+    return Response("\ufeff" + text, media_type="text/csv; charset=utf-8")
 
 
 @router.get("/{account_id}/history", response_model=list[BalancePoint])

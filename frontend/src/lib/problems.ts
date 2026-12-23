@@ -37,6 +37,7 @@ export function problemOf(input: Control, name = nameOf(input)): string | null {
   if (validity.badInput) return isDate ? "This date is not complete. Fill in the day, month and year." : "Invalid number. Use digits only.";
   if (validity.valueMissing) {
     if (isDate) return "Pick a date.";
+    if (type === "file") return "Choose a file from your computer.";
     return `Enter the ${name}.`;
   }
   if (!value) return null;

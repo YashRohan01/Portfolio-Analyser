@@ -2,7 +2,7 @@
 
 Kosha is Hindi for treasury. It keeps all of a person's money in one place: bank accounts, cards, cash and spending, and mutual funds, NSE and BSE
 stocks, SIPs in any of them, deposits, provident funds, bonds, gold and other assets, compared with the same money in an index. Expenses can be
-typed or spoken. All figures come from fixed calculations. AI only turns a spoken sentence into a filled-in form.
+typed, spoken or read from a bank statement. All figures come from fixed calculations. AI only turns a spoken sentence into a filled-in form.
 
 ## Start it
 
@@ -42,7 +42,12 @@ key everything can still be typed. Browsers allow the microphone on `localhost` 
 the other company gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
 again, so nobody waits for it each time. `voice_models.py` holds these numbers.
 
-**One transaction every 5 seconds** for each user, typed or spoken, and 50 spoken ones a day (`VOICE_PER_DAY`). All users
+**Bank and card statements:** press "Import statement" and give a PDF, Excel or CSV file, with its password if it has one. The
+file is read on the server by fixed rules, and nothing in it goes to an AI model or anywhere else. Neither the file nor its password is
+kept. The columns are found by their headings, so most banks work without a setting of their own. To support a new way of writing a
+payee, add an example to `test_statements.py` and adjust `narrations.py`.
+
+**One transaction every 5 seconds** for each user, typed or spoken (lines of a statement don't count), and 50 spoken ones a day (`VOICE_PER_DAY`). All users
 together stay under `NVIDIA_REQUESTS_PER_MINUTE` and `GROQ_REQUESTS_PER_MINUTE`.
 
 ## Work on it
@@ -78,6 +83,11 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/wealth_service.py` | The only file that adds up accounts, investments and loans. |
 | `backend/app/services/voice_models.py` | Which company's model answers: the tries, the waits and the fallback. |
 | `backend/app/services/voice_workflow.py` | The fixed steps from a recording to a filled-in form, in LangGraph. |
+| `backend/app/calculations/statement_table.py` | Finds the columns of a statement and turns its lines into dated amounts. |
+| `backend/app/calculations/narrations.py` | Finds who was paid in the text a bank prints. |
+| `backend/app/services/statement_reader.py` | Opens PDF, Excel and CSV files, locked ones too. |
+| `backend/app/services/statement_sorter.py` | Suggests a category for each line, and finds what is in the app already. |
+| `backend/app/services/statement_service.py` | The review of a statement, saving it and undoing it. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
 | `backend/app/services/analysis_service.py` | Looks through the funds: what the money is really in, and which funds hold a stock. |
 | `frontend/src` | The React app: `api`, `components`, `pages`. |

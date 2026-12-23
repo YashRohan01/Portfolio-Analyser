@@ -1,0 +1,193 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import type { EntryKind } from "../api/entries";
+import { type LineChoice, type Part, type StatementGroup, type StatementImport, statementsApi } from "../api/statements";
+import { useAccounts } from "../lib/accounts";
+import { longDate, rupeesExact } from "../lib/format";
+import { counted } from "../lib/parts";
+import { useSave } from "../lib/useSave";
+import { useSelection } from "../lib/useSelection";
+import { accountChoices } from "./AccountField";
+import { CategoryFields, useCategories } from "./CategoryFields";
+import { Choose } from "./Choose";
+import { Form } from "./Form";
+import { Pager } from "./Pager";
+import { Segments } from "./Segments";
+import { Button, Dialog, ErrorNote, Field, Fold, Loading } from "./ui";
+
+type Props = {
+  statement: StatementImport;
+  group: StatementGroup;
+  part: Part;
+  /** Goes on to the next question, or closes when this was the last. */
+  onDone: () => void;
+  onClose: () => void;
+  hasNext: boolean;
+};
+
+/** One payee of a statement: what was it for? */
+export function StatementQuestion({ statement, group, part, onDone, onClose, hasNext }: Props) {
+  const out = group.is_in ? "INCOME" : "EXPENSE";
+  const [kind, setKind] = useState<EntryKind>(group.kind);
+  const [categoryId, setCategoryId] = useState(group.category_id);
+  const [otherId, setOtherId] = useState(group.other_account_id);
+  const [remember, setRemember] = useState(true);
+  const categories = useCategories();
+  const accounts = useAccounts();
+  const lines = useLines(statement, group, part);
+  const isTransfer = kind === "TRANSFER";
+  const name = group.payee ?? "this payee";
+  const some = lines.selected.length > 0;
+
+  const choose = useSave((choice: Partial<LineChoice>) =>
+    statementsApi.choose(statement.id, {
+      part,
+      key: group.key,
+      is_in: group.is_in,
+      line_ids: some ? lines.selected : undefined,
+      ...choice,
+    }),
+  );
+  const send = (choice: Partial<LineChoice>) =>
+    choose.mutate(choice, {
+      onSuccess: () => {
+        // What is left of the group stays open, so the rest can be sorted too
+        if (some && lines.selected.length < group.count) lines.clear();
+        else onDone();
+      },
+    });
+  const others = (accounts.data ?? []).filter((item) => item.id !== statement.account_id && !item.closed_on);
+
+  return (
+    <Dialog title={group.payee ?? "No name given"} onClose={onClose} steady>
+      <Form
+        submit={some ? `Save ${counted(lines.selected.length, "payment")}` : hasNext ? "Save and next" : "Save"}
+        busy={choose.isPending}
+        error={choose.error ?? categories.error}
+        onSubmit={() =>
+          send({
+            kind,
+            category_id: isTransfer ? null : categoryId,
+            other_account_id: isTransfer ? otherId : null,
+            remember: !isTransfer && !some && remember && !!group.key,
+          })
+        }
+      >
+        <div>
+          <p className="question-sum">
+            <b>{rupeesExact(group.total)}</b> {group.is_in ? "came in" : "went out"}
+            {group.count > 1 && ` over ${group.count} payments`}
+            {group.since === group.until ? ` on ${longDate(group.since)}` : `, ${longDate(group.since)} to ${longDate(group.until)}`}
+          </p>
+          <p className="hint bank-text">
+            Your bank wrote “{group.sample}”
+          </p>
+        </div>
+        <Segments
+          label="Type"
+          options={[
+            { value: out, label: group.is_in ? "Income" : "Expense" },
+            { value: "TRANSFER", label: "Between my accounts" },
+          ]}
+          value={kind}
+          onChange={setKind}
+        />
+        {isTransfer ? (
+          others.length ? (
+            <Field
+              label={group.is_in ? "It came from" : "It went to"}
+              hint="Such as a card bill or cash from an ATM. It isn't counted as spending"
+            >
+              {(field) => (
+                <Choose
+                  {...field}
+                  required
+                  value={otherId === null ? "" : String(otherId)}
+                  choices={accountChoices(others)}
+                  onChange={(value) => setOtherId(Number(value))}
+                />
+              )}
+            </Field>
+          ) : (
+            <p className="hint">Add the other account first, on the Accounts page. Cash and cards are accounts too.</p>
+          )
+        ) : (
+          <>
+            {categories.isPending ? (
+              <Loading what="your categories" />
+            ) : (
+              <CategoryFields
+                categories={categories.data ?? []}
+                kind={out}
+                value={categoryId}
+                onChange={setCategoryId}
+                none="Choose a category"
+                hint={group.is_mixed ? "These payments are in different categories now" : undefined}
+                required
+              />
+            )}
+            {!!group.key && !some && (
+              <label className="check">
+                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                <span>
+                  Always use this for {name}
+                  <span className="sub">In later statements, and for earlier payments without a category</span>
+                </span>
+              </label>
+            )}
+          </>
+        )}
+        {group.count > 1 && (
+          <Fold title="Sort single payments" summary={some ? `${lines.selected.length} chosen` : `All ${group.count} get this answer`}>
+            {lines.list}
+          </Fold>
+        )}
+        <div className="actions">
+          <Button onClick={() => send({ is_left_out: true })} disabled={choose.isPending}>
+            {some ? "Leave these out" : "Leave out"}
+          </Button>
+          {hasNext && (
+            <Button kind="quiet" onClick={onDone}>
+              Skip for now
+            </Button>
+          )}
+        </div>
+      </Form>
+    </Dialog>
+  );
+}
+
+const PAGE_OF_LINES = 10;
+
+/** The payments of a group with a checkbox each. */
+function useLines(statement: StatementImport, group: StatementGroup, part: Part) {
+  const [offset, setOffset] = useState(0);
+  const filter = { part, key: group.key, is_in: group.is_in, limit: PAGE_OF_LINES, offset };
+  const lines = useQuery({
+    queryKey: ["statement-lines", statement.id, filter],
+    queryFn: () => statementsApi.lines(statement.id, filter),
+    enabled: group.count > 1,
+  });
+  const { selected, has, toggle, clear } = useSelection((lines.data?.items ?? []).map((item) => item.id));
+  const list = (
+    <div data-aside>
+      <ErrorNote error={lines.error} />
+      {lines.isPending && <Loading what="the payments" />}
+      <ul className="pick-lines">
+        {lines.data?.items.map((line) => (
+          <li key={line.id}>
+            <label className="choice">
+              <input type="checkbox" checked={has(line.id)} onClick={(event) => toggle(line.id, event)} readOnly />
+              <span>
+                <b>{rupeesExact(Math.abs(Number(line.amount)))}</b> on {longDate(line.line_date)}
+                <span className="sub">{line.subcategory_name ?? line.category_name ?? line.description}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <Pager offset={offset} size={PAGE_OF_LINES} total={lines.data?.total ?? 0} onChange={setOffset} />
+    </div>
+  );
+  return { selected, clear, list };
+}

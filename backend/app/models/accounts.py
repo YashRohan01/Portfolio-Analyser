@@ -72,12 +72,12 @@ class Categories(Base):
 
 
 class AccountEntries(Base):
-    """Money in, out or between accounts, typed or spoken. A transfer is one row that touches two accounts."""
+    """Money in, out or between accounts, from a form, by voice or from a statement. A transfer is one row for both."""
 
     __tablename__ = "account_entries"
     __table_args__ = (
         CheckConstraint("kind IN ('EXPENSE', 'INCOME', 'TRANSFER', 'CORRECTION')", name="ck_account_entries_kind"),
-        CheckConstraint("source IN ('TYPED', 'VOICE')", name="ck_account_entries_source"),
+        CheckConstraint("source IN ('TYPED', 'VOICE', 'STATEMENT')", name="ck_account_entries_source"),
         CheckConstraint("amount > 0 OR (kind = 'CORRECTION' AND amount <> 0)", name="ck_account_entries_amount"),
         CheckConstraint(
             "(kind = 'TRANSFER') = (to_account_id IS NOT NULL) AND to_account_id <> account_id",

@@ -52,7 +52,8 @@ async function readError(response: Response): Promise<ApiError> {
     if (typeof detail === "string") message = detail;
     else message = detail.map((issue) => describeIssue(issue)).join(" ");
   } catch {
-    if (response.status === 502 || response.status === 504) message = "The server is not running. Start it with docker compose up.";
+    if (response.status === 413) message = "This file is too large. Choose one under 15 MB.";
+    else if (response.status === 502 || response.status === 504) message = "The server is not running. Start it with docker compose up.";
   }
   return new ApiError(response.status, message, Number(response.headers.get("Retry-After")) || undefined);
 }
@@ -67,7 +68,7 @@ function describeIssue({ loc, msg }: ValidationIssue): string {
 
 type Options = { method?: string; body?: unknown; form?: Record<string, string> };
 
-export async function request<T>(path: string, options: Options = {}): Promise<T> {
+async function call(path: string, options: Options): Promise<Response> {
   const send = () => {
     const headers: Record<string, string> = {};
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -93,8 +94,16 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
     throw new ApiError(0, "Can't reach the server. Check your connection and that the backend is running, then try again.");
   }
   if (!response.ok) throw await readError(response);
+  return response;
+}
+
+export async function request<T>(path: string, options: Options = {}): Promise<T> {
+  const response = await call(path, options);
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
+
+/** For something to save on the computer. */
+export const requestFile = async (path: string): Promise<Blob> => (await call(path, {})).blob();
 
 export function toQuery(params: Record<string, string | number | boolean | (string | number)[] | null | undefined>): string {
   const query = new URLSearchParams();

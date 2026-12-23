@@ -8,6 +8,7 @@ from app.models.loans import LoanBalances, Loans
 from app.models.mutual_funds import Mutual_Funds
 from app.models.refresh_tokens import RefreshTokens
 from app.models.sips import SIPS, SipInstallments
+from app.models.statements import StatementImports, StatementLines
 from app.models.stocks import StockEvents, StockPrices, Stocks, StockTransactions
 from app.models.transactions import Transactions
 from app.models.users import Users
@@ -30,6 +31,8 @@ __all__ = [
     "PayeeRules",
     "RefreshTokens",
     "SipInstallments",
+    "StatementImports",
+    "StatementLines",
     "StockEvents",
     "StockPrices",
     "StockTransactions",
