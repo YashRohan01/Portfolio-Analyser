@@ -1334,6 +1334,10 @@ tbody tr.between:hover td {
     }
     & tr.chosen {
       background: var(--chosen);
+      box-shadow: inset 3px 0 0 var(--primary);
+    }
+    & tr.chosen td:first-child {
+      box-shadow: none;
     }
     & tbody tr td {
       display: flex;
@@ -1447,6 +1451,10 @@ tbody tr.between:hover td {
     }
     & tr.chosen {
       background: var(--chosen);
+      box-shadow: inset 3px 0 0 var(--primary);
+    }
+    & tr.chosen td:first-child {
+      box-shadow: none;
     }
     & tbody tr td {
       display: flex;
@@ -1560,6 +1568,10 @@ tbody tr.between:hover td {
     }
     & tr.chosen {
       background: var(--chosen);
+      box-shadow: inset 3px 0 0 var(--primary);
+    }
+    & tr.chosen td:first-child {
+      box-shadow: none;
     }
     & tbody tr td {
       display: flex;
@@ -3937,6 +3949,57 @@ summary > svg {
   flex: 1 1 14rem;
   font-size: var(--small);
   font-weight: 600;
+}
+/* Stays in view, so nobody has to scroll back up after ticking the last one */
+.undo-bar {
+  position: sticky;
+  top: 5.5rem;
+  z-index: 1;
+  align-items: center;
+}
+.activity {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.activity > svg {
+  flex: none;
+  margin-top: 0.1rem;
+  color: var(--ink-soft);
+}
+.activity-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  min-height: 1.4rem;
+}
+@container (max-width: 46rem) {
+  .table-medium tr.brief:has(.activity) .cell-under {
+    padding-left: 3.75rem; /* below the words, not below the tick */
+  }
+}
+@media (max-width: 37.49rem) {
+  .undo-bar {
+    top: 0.5rem; /* the top bar scrolls away here */
+    flex-wrap: nowrap;
+  }
+  .undo-bar strong {
+    flex: 1 1 0;
+  }
+}
+.undo {
+  display: grid;
+  gap: 1rem;
+}
+.undo-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  background: var(--raised);
+  list-style: none;
 }
 .bulk-part {
   display: inline-flex;

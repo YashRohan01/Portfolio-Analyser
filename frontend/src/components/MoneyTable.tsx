@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Category } from "../api/categories";
 import { type Entry, entriesApi } from "../api/entries";
-import { clockTime, longDate, rupeesExact } from "../lib/format";
+import { longDate, rupeesExact, timeOfDay } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { AccountName } from "./AccountCards";
 import { CategoryMark, CategoryPicks, nameWithMain } from "./CategoryChoices";
@@ -126,7 +126,7 @@ export function MoneyTable({ items }: { items: Entry[] }) {
             cell: (item) => (
               <>
                 <span className="date-cell">{longDate(item.entry_date)}</span>
-                {item.entry_time && <span className="sub">{clockTime(item.entry_time)}</span>}
+                {item.entry_time && <span className="sub">{timeOfDay(item.entry_time)}</span>}
               </>
             ),
           },

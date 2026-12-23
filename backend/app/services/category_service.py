@@ -20,6 +20,7 @@ from app.schemas.categories import (
     RuleSaved,
     SuggestionOut,
 )
+from app.services import activity_recorder
 from app.services.merchant_list import ALL, MAIN_WORDS, PLACES, REPLACED, built_in_keys
 
 PAYEE = "PAYEE"
@@ -66,11 +67,12 @@ def _ensure(db: Session, user_id: int) -> None:
     if _follows_list(categories):
         return
     known = _ids(categories)
-    _rename(categories)
-    for parts in (False, True):  # the main ones first, because the others point at them
-        _add_missing(db, user_id, parts)
-    _rearrange(db, user_id)
-    _move_into_parts(db, user_id, {key: parent for key, parent in PARENTS.items() if parent and key not in known})
+    with activity_recorder.paused(db):  # undoing what the user did now must not take the list away
+        _rename(categories)
+        for parts in (False, True):  # the main ones first, because the others point at them
+            _add_missing(db, user_id, parts)
+        _rearrange(db, user_id)
+        _move_into_parts(db, user_id, {key: parent for key, parent in PARENTS.items() if parent and key not in known})
 
 
 def _rename(categories: Sequence[Categories]) -> None:

@@ -2,8 +2,8 @@
 
 Only adds to what is there. Transactions saved before this have no time.
 
-Revision ID: a2b3c4d5e6f7
-Revises: a1c2e3f4b5d6
+Revision ID: c4d5e6f7a8b9
+Revises: a9c8b7d6e5f4
 Create Date: 2026-12-23 20:30:00
 
 """
@@ -12,8 +12,8 @@ from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "a2b3c4d5e6f7"
-down_revision: Union[str, Sequence[str], None] = "a1c2e3f4b5d6"
+revision: str = "c4d5e6f7a8b9"
+down_revision: Union[str, Sequence[str], None] = "a9c8b7d6e5f4"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

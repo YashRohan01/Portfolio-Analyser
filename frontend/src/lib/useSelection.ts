@@ -1,10 +1,16 @@
 import { type MouseEvent, useRef, useState } from "react";
 
+type Options = {
+  /** Rows that were ticked on another page of the list stay ticked. */
+  acrossPages?: boolean;
+};
+
 /** Which rows are ticked. Holding Shift ticks everything between the last row and this one. */
-export function useSelection<Key extends string | number>(ids: Key[]) {
+export function useSelection<Key extends string | number>(ids: Key[], { acrossPages = false }: Options = {}) {
   const [chosen, setChosen] = useState<ReadonlySet<Key>>(new Set());
   const last = useRef<Key | null>(null);
-  const selected = ids.filter((id) => chosen.has(id));
+  const here = ids.filter((id) => chosen.has(id));
+  const all = ids.length > 0 && here.length === ids.length;
 
   const toggle = (id: Key, event?: MouseEvent) => {
     const next = new Set(chosen);
@@ -17,12 +23,18 @@ export function useSelection<Key extends string | number>(ids: Key[]) {
     setChosen(next);
   };
 
+  const toggleAll = () => {
+    const next = new Set(acrossPages ? chosen : []);
+    for (const id of ids) all ? next.delete(id) : next.add(id);
+    setChosen(next);
+  };
+
   return {
-    selected,
+    selected: acrossPages ? [...chosen] : here,
     has: (id: Key) => chosen.has(id),
     toggle,
-    all: ids.length > 0 && selected.length === ids.length,
-    toggleAll: () => setChosen(selected.length === ids.length ? new Set() : new Set(ids)),
+    all,
+    toggleAll,
     clear: () => setChosen(new Set()),
   };
 }

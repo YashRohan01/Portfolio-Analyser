@@ -24,7 +24,7 @@ import { Table } from "../components/Table";
 import { Button, Empty, Ending, ErrorNote, Fold, Title } from "../components/ui";
 import { accountDetails, balanceText, colorName, colorOf, showsLeft } from "../lib/accounts";
 import { holdingLink } from "../lib/assets";
-import { clockTime, longDate, rupees, rupeesExact, tone } from "../lib/format";
+import { longDate, rupees, rupeesExact, timeOfDay, tone } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { accountOutline, historyOutline, of, spendingOutline, statementOutline } from "../lib/outlines";
 
@@ -315,7 +315,7 @@ function Statement({ account }: { account: Account }) {
                     cell: (line) => (
                       <>
                         {longDate(line.on)}
-                        {line.entry?.entry_time && <span className="sub">{clockTime(line.entry.entry_time)}</span>}
+                        {line.entry?.entry_time && <span className="sub">{timeOfDay(line.entry.entry_time)}</span>}
                       </>
                     ),
                   },
