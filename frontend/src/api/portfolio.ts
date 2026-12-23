@@ -63,6 +63,17 @@ export type HoldingLine = {
   points: { date: string; value: number | null }[];
 };
 
+/** One of several holdings in the same graph. */
+export type ComparedHolding = {
+  name: string;
+  ref: string;
+  asset_type: AssetType;
+  /** `gain` is how much more it was worth than it cost, as a ratio. */
+  points: { date: string; value: number | null; gain: number | null }[];
+  /** Null when it was first bought after the period. */
+  period: Timeline["period"];
+};
+
 export type OpenLot = {
   transaction_id: Id;
   bought_on: string;
@@ -197,6 +208,8 @@ export const portfolioApi = {
     request<Paged<Inside> & { held: number }>(`/portfolio/analysis/inside${toQuery(filter)}`),
   owners: (isin: string, page: PageFilter) => request<Owners>(`/portfolio/analysis/inside/${isin}/funds${toQuery(page)}`),
   timeline: (filter: TimelineFilter) => request<Timeline>(`/portfolio/timeline${toQuery(filter)}`),
+  compare: (filter: { holding: string[]; since?: string; until?: string }) =>
+    request<ComparedHolding[]>(`/portfolio/timeline/compare${toQuery(filter)}`),
   byHolding: (filter: { asset_type?: AssetType; since?: string; until?: string }) =>
     request<HoldingLine[]>(`/portfolio/timeline/by-holding${toQuery(filter)}`),
 };

@@ -31,6 +31,11 @@ test("parts beyond the sixth are added up, unless there is only one more", () =>
 test("a period ends today and counts today as one of its days", () => {
   expect(periodDates("7D", "2026-03-04")).toEqual({ since: "2026-02-26", until: "2026-03-04" });
   expect(periodDates("30D", "2026-12-22").since).toBe("2026-11-23");
+  expect(periodDates("60D", "2026-12-22").since).toBe("2026-10-24");
+  expect(periodDates("1M", "2026-12-22").since).toBe("2026-11-22");
+  expect(periodDates("2M", "2026-12-31").since).toBe("2026-10-31");
+  expect(periodDates("6M", "2026-08-31").since).toBe("2026-02-28");
+  expect(periodDates("1Y", "2026-12-22").since).toBe("2025-12-22");
   expect(periodDates("MONTH", "2026-12-22").since).toBe("2026-12-01");
   expect(periodDates("YEAR", "2026-12-22").since).toBe("2026-01-01");
 });
