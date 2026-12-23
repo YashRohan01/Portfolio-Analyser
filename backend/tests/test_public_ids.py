@@ -24,7 +24,7 @@ CODES = {"scheme_code"}
 
 
 @pytest.fixture
-def everything(api, add_account, add_entry, make_fund, db):
+def everything(api, add_account, add_entry, make_fund, make_user, db):
     """One of each kind of row, with its path."""
     from datetime import date
 
@@ -50,7 +50,13 @@ def everything(api, add_account, add_entry, make_fund, db):
     file = {"file": ("jan.csv", csv.encode(), "text/csv")}
     statement = api.post("/statements", data={"account_id": icici["id"]}, files=file)
     assert statement.status_code == 201, statement.text
+    member = api.post("/family", json={"name": "Sharma"}).json()["family"]["members"][0]
+    make_user("meera@example.com", username="meera")
+    invite = api.post("/family/invites", json={"who": "meera"})
+    assert invite.status_code == 201, invite.text
     return {
+        "member_id": member["id"],
+        "invite_id": invite.json()["id"],
         "account_id": hdfc["id"],
         "entry_id": {"entries": entry["id"], "investments": holding_entry["id"]},
         "category_id": category,
