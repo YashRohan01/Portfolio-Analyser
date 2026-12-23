@@ -90,7 +90,10 @@ def _totals(items: list[Position]) -> TotalsOut:
 
 
 def summary(db: Session, user_id: int, asset_type: str | None = None) -> SummaryOut:
-    items = positions(db, user_id, asset_type)
+    return summary_of(positions(db, user_id, asset_type))
+
+
+def summary_of(items: list[Position]) -> SummaryOut:
     by_type = defaultdict(list)
     for item in items:
         by_type[item.asset_type].append(item)
@@ -126,8 +129,19 @@ def holdings_page(
     sort: str = "value",
     ascending: bool = False,
 ) -> HoldingPage:
-    """What the user holds, searched and sorted. Whatever is fully sold comes last."""
-    owned = positions(db, user_id, asset_type)
+    """What the user holds, searched and sorted."""
+    return page_of(positions(db, user_id, asset_type), paging, text, category, sort, ascending)
+
+
+def page_of(
+    owned: list[Position],
+    paging: PageRequest,
+    text: str = "",
+    category: str | None = None,
+    sort: str = "value",
+    ascending: bool = False,
+) -> HoldingPage:
+    """Whatever is fully sold comes last."""
     everything = _listed(owned)
     words = text.lower().split()
     found = [
@@ -192,7 +206,11 @@ def _listed(items: list[Position]) -> list[HoldingOut]:
 
 def allocation(db: Session, user_id: int) -> AllocationOut:
     """How the current value is split. This is the diversification view."""
-    items = [item for item in positions(db, user_id) if item.value > 0]
+    return allocation_of(positions(db, user_id))
+
+
+def allocation_of(owned: list[Position]) -> AllocationOut:
+    items = [item for item in owned if item.value > 0]
     return AllocationOut(**{group: _split(items, group) for group in AllocationOut.model_fields})
 
 

@@ -1,20 +1,30 @@
 """The user's family. Every endpoint works on the family the user is in, so no address names a family."""
 
-from fastapi import APIRouter
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Query
 
 from app.dependencies import CurrentUser, DbSession
 from app.schemas.families import (
+    FamilyHoldingPage,
     FamilyIn,
     FamilyState,
+    FamilySummary,
     InviteOut,
     InviteView,
     PersonIn,
     PersonOut,
     TokenIn,
 )
-from app.services import family_invite_service, family_service
+from app.schemas.pages import Paging
+from app.schemas.portfolio import AllocationOut, TimelineOut
+from app.services import family_invite_service, family_portfolio_service, family_service
 
 router = APIRouter(prefix="/family", tags=["Family"])
+
+# Repeat it for several people: ?member=…&member=…
+Members = Annotated[list[str] | None, Query(alias="member", max_length=family_service.MOST_PEOPLE)]
 
 
 @router.get("", response_model=FamilyState)
@@ -79,3 +89,43 @@ def send_invite_again(invite_id: str, user: CurrentUser, db: DbSession):
 @router.delete("/invites/{invite_id}", status_code=204)
 def cancel_invite(invite_id: str, user: CurrentUser, db: DbSession):
     family_invite_service.cancel(db, user, invite_id)
+
+
+# ---------- The holdings of everybody together ----------
+
+
+@router.get("/summary", response_model=FamilySummary)
+def get_family_summary(user: CurrentUser, db: DbSession, members: Members = None):
+    return family_portfolio_service.summary(db, user, members)
+
+
+@router.get("/holdings", response_model=FamilyHoldingPage)
+def list_family_holdings(
+    user: CurrentUser,
+    db: DbSession,
+    paging: Paging,
+    members: Members = None,
+    asset_type: str | None = None,
+    q: Annotated[str, Query(max_length=100)] = "",
+    category: str | None = None,
+    sort: Literal["name", "invested", "value", "total_gain", "yearly_return", "share"] = "value",
+    ascending: bool = False,
+):
+    return family_portfolio_service.holdings(db, user, paging, members, asset_type, q, category, sort, ascending)
+
+
+@router.get("/allocation", response_model=AllocationOut)
+def get_family_allocation(user: CurrentUser, db: DbSession, members: Members = None):
+    return family_portfolio_service.allocation(db, user, members)
+
+
+@router.get("/timeline", response_model=TimelineOut)
+def get_family_timeline(
+    user: CurrentUser,
+    db: DbSession,
+    members: Members = None,
+    benchmark: Annotated[list[str] | None, Query()] = None,
+    since: date | None = None,
+    until: date | None = None,
+):
+    return family_portfolio_service.timeline(db, user, members, benchmark, since, until)
