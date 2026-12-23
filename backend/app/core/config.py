@@ -1,6 +1,7 @@
 """Reads the environment once. Every other file imports `settings` instead of calling os.getenv()."""
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,10 +10,11 @@ from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+ENV_FILE = os.environ.get("ENV_FILE") or BASE_DIR / ".env"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     ENVIRONMENT: Literal["dev", "prod"] = "dev"
 
@@ -24,6 +26,10 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 14
 
     ADMIN_TOKEN: SecretStr
+
+    # Who can make an account: email addresses with commas between them. Empty means everybody while ENVIRONMENT is dev,
+    # and nobody new once deployed. People who already have an account can always log in.
+    SIGN_UP_EMAILS: str = ""
 
     # --- Google login. Set the first two, or put the client file from Google in GOOGLE_CLIENT_DIR. ---
     # Without either, the Google button is hidden.
@@ -122,6 +128,14 @@ class Settings(BaseSettings):
             if url.startswith(prefix):
                 return "postgresql+psycopg2://" + url.removeprefix(prefix)
         return url
+
+    @property
+    def sign_up_emails(self) -> set[str]:
+        return {email.strip().lower() for email in self.SIGN_UP_EMAILS.split(",") if email.strip()}
+
+    @property
+    def sign_up_open(self) -> bool:
+        return self.ENVIRONMENT == "dev" and not self.sign_up_emails
 
     @property
     def google_enabled(self) -> bool:

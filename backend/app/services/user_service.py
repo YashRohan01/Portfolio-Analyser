@@ -4,7 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import Conflict, NotAuthenticated
+from app.core.config import settings
+from app.core.errors import Conflict, NotAllowed, NotAuthenticated
 from app.core.security import hash_password, verify_password
 from app.models import Users
 from app.schemas.user import CreateUser
@@ -16,9 +17,18 @@ def find_by_email(db: Session, email: str) -> Users | None:
     return db.scalar(select(Users).where(func.lower(Users.email) == email.lower()))
 
 
+def check_may_join(email: str) -> None:
+    """Once Kosh is on the internet, only the people on the list can make an account."""
+    if not settings.sign_up_open and email.strip().lower() not in settings.sign_up_emails:
+        raise NotAllowed(
+            "Kosh is only open to people on its list. Ask the person who runs it to add your email address."
+        )
+
+
 def create_user(db: Session, details: CreateUser) -> Users:
     if find_by_email(db, details.email):
         raise Conflict("An account with this email already exists")
+    check_may_join(details.email)
     user = Users(
         email=details.email,
         password_hash=hash_password(details.password),

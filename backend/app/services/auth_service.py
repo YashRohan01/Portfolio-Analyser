@@ -50,6 +50,7 @@ def login_with_google(db: Session, profile: GoogleProfile) -> GoogleLogin:
         if existing is not None:
             # Emails aren't verified at sign-up, so a matching email alone doesn't prove ownership.
             return GoogleLogin(needs_password_for=existing)
+        user_service.check_may_join(profile.email)
         user = Users(
             email=profile.email.lower(),
             google_sub=profile.sub,

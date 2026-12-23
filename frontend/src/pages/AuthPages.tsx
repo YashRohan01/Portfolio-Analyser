@@ -63,8 +63,10 @@ function GoogleMark() {
   );
 }
 
+const useAuthConfig = () => useQuery({ queryKey: ["auth-config"], queryFn: authApi.config, staleTime: Infinity });
+
 function GoogleButton() {
-  const config = useQuery({ queryKey: ["auth-config"], queryFn: authApi.config, staleTime: Infinity });
+  const config = useAuthConfig();
   if (!config.data?.google_enabled) return null;
   return (
     <>
@@ -90,6 +92,11 @@ export function LoginPage() {
       {params.get("error") === "google" && !login.error && (
         <p className="error-note" role="alert">
           Google login didn't finish. Try again, or use your password.
+        </p>
+      )}
+      {params.get("error") === "closed" && !login.error && (
+        <p className="error-note" role="alert">
+          Kosh is only open to people on its list. Ask the person who runs it to add your email address.
         </p>
       )}
       <Form submit="Log in" onSubmit={() => login.mutate()} busy={login.isPending} error={login.error}>
@@ -129,6 +136,7 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const { startSession } = useAuth();
+  const config = useAuthConfig();
   const [details, setDetails] = useState({ first_name: "", last_name: "", email: "", password: "" });
   const register = useMutation({
     mutationFn: async () => {
@@ -140,6 +148,9 @@ export function RegisterPage() {
     setDetails({ ...details, [key]: event.target.value });
   return (
     <AuthShell title="Create an account" lead="It takes a minute. Only you can see what you add.">
+      {config.data?.sign_up_open === false && (
+        <p className="hint">Only people on the list can join. Use the email address you gave to the person who runs Kosh.</p>
+      )}
       <Form submit="Create account" onSubmit={() => register.mutate()} busy={register.isPending} error={register.error}>
         <div className="field-row">
           <Field label="First name">
@@ -234,13 +245,16 @@ export function ChooseUsernamePage() {
   const answer = canCheck && !check.isFetching ? check.data : undefined;
   const isFree = answer?.problem === null;
   return (
-    <AuthShell title="Choose your username" lead={`Welcome${user?.first_name ? `, ${user.first_name}` : ""}. It is yours alone, and your pages will be found under it.`}>
+    <AuthShell
+      title="Choose your username"
+      lead={`Welcome${user?.first_name ? `, ${user.first_name}` : ""}. It is yours alone, and your pages will be found under it.`}
+    >
       <Form
         submit="Use this username"
         onSubmit={() => choose.mutate()}
         busy={choose.isPending}
         error={choose.error}
-        blocked={answer?.problem ? "Choose another username" : (!isFree && !check.error && "Checking whether it is free")}
+        blocked={answer?.problem ? "Choose another username" : !isFree && !check.error && "Checking whether it is free"}
       >
         <Field
           label="Username"

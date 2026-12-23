@@ -1,16 +1,30 @@
+# The values in ${} are filled in from the environment when the server starts. See the Dockerfile.
+
+# A server in front, such as Google's, ends HTTPS and says so
+map $http_x_forwarded_proto $visitor_scheme {
+    default $scheme;
+    https https;
+}
+
 server {
-    listen 5173;
+    listen ${PORT};
     root /usr/share/nginx/html;
 
+    # The visitor's address, as told by the server in front. The last one counts: a visitor can make up the others.
+    set_real_ip_from ${TRUSTED_PROXY};
+    real_ip_header X-Forwarded-For;
+
     gzip on;
+    gzip_vary on;
+    gzip_proxied any;  # also behind another server
     gzip_types text/css application/javascript application/json image/svg+xml;
 
     # The browser only talks to this server. /api/x is passed on to the backend as /x.
     location /api/ {
-        proxy_pass http://backend:8000/;
+        proxy_pass ${BACKEND_URL}/;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $visitor_scheme;
         client_max_body_size 16m;  # bank statements
         proxy_read_timeout 120s;  # the first use of a stock loads its whole price history
     }

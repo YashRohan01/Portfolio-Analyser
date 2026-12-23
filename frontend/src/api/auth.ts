@@ -13,7 +13,7 @@ export type User = {
 type Token = { access_token: string };
 
 export const authApi = {
-  config: () => request<{ google_enabled: boolean }>("/auth/config"),
+  config: () => request<{ google_enabled: boolean; sign_up_open: boolean }>("/auth/config"),
   login: (email: string, password: string) => request<Token>("/auth/login", { method: "POST", form: { username: email, password } }),
   register: (details: { email: string; password: string; first_name: string; last_name: string }) =>
     request<User>("/users/create-new-user", { method: "POST", body: details }),
