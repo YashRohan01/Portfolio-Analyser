@@ -10,7 +10,8 @@ from app.core.errors import NotAuthenticated
 from app.core.security import verify_password
 from app.models import Users
 from app.services import user_service
-from app.services.rate_limiter import login_limiter
+from app.services.rate_limiter import account_limiter, address_limiter, login_limiter
+from app.services.user_service import tries_left
 
 
 @dataclass
@@ -21,20 +22,25 @@ class GoogleLogin:
     needs_password_for: Users | None = None
 
 
-def _check_password(user: Users | None, password: str, limiter_key: str) -> Users:
-    login_limiter.check(limiter_key)
+def _check_password(user: Users | None, password: str, account: str, client_ip: str) -> Users:
+    """`account` is what was typed, so an unknown email is limited exactly like a known one."""
+    both = f"{client_ip}|{account}"
+    limits = ((login_limiter, both), (address_limiter, client_ip), (account_limiter, account))
+    for limiter, key in limits:
+        limiter.check(key)
     if not verify_password(password, user.password_hash if user else None):
-        login_limiter.record_failure(limiter_key)
-        raise NotAuthenticated("Wrong email or password")
+        left = min(limiter.record(key) for limiter, key in limits)
+        raise NotAuthenticated(f"Wrong email or password. {tries_left(left)}")
     if not user.is_active:
         raise NotAuthenticated("This account is disabled")
-    login_limiter.reset(limiter_key)
+    login_limiter.reset(both)
+    account_limiter.reset(account)
     return user
 
 
 def login_with_password(db: Session, email: str, password: str, client_ip: str) -> Users:
     email = email.strip().lower()
-    return _check_password(user_service.find_by_email(db, email), password, f"{client_ip}|{email}")
+    return _check_password(user_service.find_by_email(db, email), password, email, client_ip)
 
 
 def login_with_google(db: Session, profile: GoogleProfile) -> GoogleLogin:
@@ -57,9 +63,9 @@ def login_with_google(db: Session, profile: GoogleProfile) -> GoogleLogin:
     return GoogleLogin(user=user)
 
 
-def link_google(db: Session, user_id: int, google_sub: str, password: str, client_ip: str) -> Users:
-    user = db.get(Users, user_id)
-    _check_password(user, password, f"{client_ip}|link|{user_id}")
+def link_google(db: Session, public_id: str, google_sub: str, password: str, client_ip: str) -> Users:
+    user = db.scalar(select(Users).where(Users.public_id == public_id))
+    _check_password(user, password, f"link|{public_id}", client_ip)
     user.google_sub = google_sub
     db.commit()
     return user

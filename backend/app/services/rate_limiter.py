@@ -1,4 +1,4 @@
-"""Slows down password guessing, and spaces out what one user can add.
+"""Slows down password guessing, limits how much anybody can ask for, and spaces out what one user can add.
 
 Counts live in memory, which suits a single server process.
 """
@@ -13,36 +13,71 @@ from contextlib import contextmanager
 from app.core.errors import TooManyAttempts
 
 
+def in_words(seconds: int) -> str:
+    if seconds < 60:
+        return f"{seconds} {'second' if seconds == 1 else 'seconds'}"
+    minutes = math.ceil(seconds / 60)
+    return f"{minutes} {'minute' if minutes == 1 else 'minutes'}"
+
+
 class RateLimiter:
-    def __init__(self, max_failures: int, window_seconds: int):
-        self.max_failures = max_failures
+    """At most so many of something within a while, for each key. A key is a user, an address or both."""
+
+    MANY_KEYS = 10_000  # from here on, forget those that have nothing recent
+
+    def __init__(self, most: int, window_seconds: int, what: str = "requests"):
+        self.most = most
         self.window = window_seconds
-        self._failures: dict[str, deque[float]] = defaultdict(deque)
+        self.what = what
+        self._times: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
     def _recent(self, key: str) -> deque[float]:
-        failures = self._failures[key]
-        while failures and failures[0] <= time.monotonic() - self.window:
-            failures.popleft()
-        return failures
+        times = self._times[key]
+        while times and times[0] <= time.monotonic() - self.window:
+            times.popleft()
+        return times
+
+    def _forget_old(self) -> None:
+        if len(self._times) > self.MANY_KEYS:
+            for key in list(self._times):
+                if not self._recent(key):
+                    del self._times[key]
+
+    def _check(self, key: str, most: int) -> None:
+        times = self._recent(key)
+        if len(times) >= most:
+            wait = max(1, math.ceil(times[0] + self.window - time.monotonic()))
+            raise TooManyAttempts(f"Too many {self.what}. Try again in {in_words(wait)}.", retry_after=wait)
+        if not times:
+            del self._times[key]
 
     def check(self, key: str) -> None:
+        """Refuse if the limit is used up. Counts nothing."""
         with self._lock:
-            if len(self._recent(key)) >= self.max_failures:
-                raise TooManyAttempts("Too many failed attempts. Try again in a few minutes.")
-            if not self._failures[key]:
-                del self._failures[key]
+            self._check(key, self.most)
 
-    def record_failure(self, key: str) -> None:
+    def record(self, key: str) -> int:
+        """Count one, and say how many are left."""
         with self._lock:
-            self._recent(key).append(time.monotonic())
+            self._forget_old()
+            times = self._recent(key)
+            times.append(time.monotonic())
+            return max(0, self.most - len(times))
+
+    def take(self, key: str, most: int | None = None) -> None:
+        """Count one, or refuse if the limit is used up."""
+        with self._lock:
+            self._check(key, self.most if most is None else most)
+            self._forget_old()
+            self._times[key].append(time.monotonic())
 
     def reset(self, key: str | None = None) -> None:
         with self._lock:
             if key is None:
-                self._failures.clear()
+                self._times.clear()
             else:
-                self._failures.pop(key, None)
+                self._times.pop(key, None)
 
 
 class Throttle:
@@ -132,4 +167,25 @@ ENTRY_SECONDS = 5
 entry_throttle = Throttle(ENTRY_SECONDS, "add a transaction")
 # Speaking has its own clock, so a spoken transaction can be saved as soon as it is checked
 voice_throttle = Throttle(ENTRY_SECONDS, "speak a transaction")
-login_limiter = RateLimiter(max_failures=5, window_seconds=15 * 60)
+
+QUARTER_HOUR = 15 * 60
+# Wrong passwords: for one account from one address, for one address, and for one account from everywhere. The last one
+# is generous, so that a stranger can't easily lock somebody out of their own account.
+login_limiter = RateLimiter(5, QUARTER_HOUR, "wrong passwords")
+address_limiter = RateLimiter(20, QUARTER_HOUR, "wrong passwords")
+account_limiter = RateLimiter(50, QUARTER_HOUR, "wrong passwords")
+sign_up_limiter = RateLimiter(10, 60 * 60, "new accounts")
+username_limiter = RateLimiter(30, 60, "checks")
+# All requests. The numbers come from the settings.
+user_limiter = RateLimiter(300, 60)
+guest_limiter = RateLimiter(60, 60)
+
+LIMITERS = (
+    login_limiter,
+    address_limiter,
+    account_limiter,
+    sign_up_limiter,
+    username_limiter,
+    user_limiter,
+    guest_limiter,
+)
