@@ -80,7 +80,7 @@ test("without a family it says how to start one, and starts it", async () => {
   show(<FamilyPage />);
   expect(await screen.findByText("See what your family owns together")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Invite" })).not.toBeInTheDocument();
-  await userEvent.type(screen.getByLabelText("Name of the family"), " The Sharmas ");
+  await userEvent.type(screen.getByRole("textbox", { name: "Name of the family" }), " The Sharmas ");
   await userEvent.click(screen.getByRole("button", { name: "Start family" }));
   await waitFor(() => expect(sent.find(({ call }) => call === "POST /family")?.body).toEqual({ name: "The Sharmas" }));
 });

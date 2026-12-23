@@ -91,7 +91,7 @@ test("a click on a stock lists the funds that hold it, the user's own first", as
 test("a search without a match offers the way back", async () => {
   serve();
   show(<AnalysisPage />);
-  await userEvent.type(await screen.findByLabelText("Search by name or industry"), "zzz");
+  await userEvent.type(await screen.findByRole("searchbox", { name: "Search by name or industry" }), "zzz");
   await userEvent.click(await screen.findByRole("button", { name: "Clear the filter" }));
   expect(await screen.findByRole("button", { name: "HDFC Bank Limited" })).toBeInTheDocument();
 });
