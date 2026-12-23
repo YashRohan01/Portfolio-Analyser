@@ -14,9 +14,10 @@ import { CategoryChoices } from "./CategoryChoices";
 import { CategoryFields, useCategories } from "./CategoryFields";
 import { Combobox } from "./Combobox";
 import { Form } from "./Form";
+import { NoteField } from "./NoteField";
 import { Segments } from "./Segments";
 import { Choose } from "./Choose";
-import { Button, Dialog, ErrorNote, Field, Fold, Loading } from "./ui";
+import { Button, Dialog, ErrorNote, Field, Loading } from "./ui";
 
 export const ENTRY_KINDS = [
   { value: "EXPENSE", label: "Expense" },
@@ -304,20 +305,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
           )}
         </>
       )}
-      <Fold title="Add a note" summary="Optional" open={!!note}>
-        <Field label="Note">
-          {(field) => (
-            <input
-              {...field}
-              type="text"
-              placeholder="e.g. Dinner with friends"
-              maxLength={200}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          )}
-        </Field>
-      </Fold>
+      <NoteField value={note} onChange={setNote} />
       {draft.amount && warnings.data?.length ? (
         <div className="notice" role="status">
           {warnings.data.map((item) => (

@@ -3596,6 +3596,10 @@ summary > svg {
   align-items: center;
   gap: 0.6rem;
 }
+.one-line {
+  white-space: nowrap;
+}
+
 .date-cell {
   display: inline-flex;
   align-items: center;

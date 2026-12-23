@@ -198,6 +198,7 @@ Names = Mapping[int | None, tuple[str | None, str | None]]
 def _group(key: str, is_in: bool, lines: Sequence[StatementLines], names: Names) -> StatementGroup:
     first = lines[0]
     is_mixed = len({(line.kind, line.category_id, line.other_account_id) for line in lines}) > 1
+    notes_differ = len({line.note for line in lines}) > 1
     main, part_name = (None, None) if is_mixed else names[first.category_id]
     return StatementGroup(
         key=key,
@@ -212,6 +213,8 @@ def _group(key: str, is_in: bool, lines: Sequence[StatementLines], names: Names)
         category_name=main,
         subcategory_name=part_name,
         is_mixed=is_mixed,
+        note=None if notes_differ else first.note,
+        notes_differ=notes_differ,
         other_account_id=None if is_mixed else first.other_account_id,
         reason=first.reason,
         same_as=first.same_as,
@@ -232,6 +235,7 @@ def _line(line: StatementLines, names: Names) -> dict[str, object]:
         "category_name": main,
         "subcategory_name": part_name,
         "other_account_id": line.other_account_id,
+        "note": line.note,
         "same_as": line.same_as,
         "is_left_out": line.is_left_out,
     }
@@ -305,6 +309,8 @@ def choose(db: Session, user_id: int, statement_id: int, choice: LineChoice) -> 
         }
         if choice.remember:
             _remember(db, user_id, lines[0], choice)
+    if choice.note is not None:
+        values["note"] = choice.note.strip() or None
     if choice.is_left_out is not None:
         values["is_left_out"] = choice.is_left_out
     # One statement for all of them, because the database can be far away
@@ -417,6 +423,7 @@ def _entry(statement: StatementImports, line: StatementLines) -> AccountEntries:
         kind=line.kind,
         entry_date=line.line_date,
         amount=abs(line.amount),
+        note=line.note,
         source="STATEMENT",
     )
     if line.kind == TRANSFER:
