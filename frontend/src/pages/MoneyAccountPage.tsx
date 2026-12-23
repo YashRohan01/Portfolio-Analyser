@@ -22,9 +22,9 @@ import { Bone, CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Against, SpendingRing } from "../components/SpendingRing";
 import { Table } from "../components/Table";
 import { Button, Empty, Ending, ErrorNote, Fold, Title } from "../components/ui";
-import { accountDetails, balanceText, colorName, colorOf } from "../lib/accounts";
+import { accountDetails, balanceText, colorName, colorOf, showsLeft } from "../lib/accounts";
 import { holdingLink } from "../lib/assets";
-import { longDate, rupees, rupeesExact, tone } from "../lib/format";
+import { clockTime, longDate, rupees, rupeesExact, tone } from "../lib/format";
 import { useSave } from "../lib/useSave";
 
 const PARENT = { to: "/accounts", label: "Accounts" };
@@ -52,6 +52,7 @@ export function MoneyAccountPage() {
 
 function Summary({ account }: { account: Account }) {
   const [open, setOpen] = useState<"edit" | "correct" | null>(null);
+  const isLeft = showsLeft(account);
   return (
     <section className="card">
       {account.is_low && (
@@ -61,13 +62,13 @@ function Summary({ account }: { account: Account }) {
       )}
       <dl className="totals">
         <div className="lead">
-          <dt>{Number(account.balance) < 0 ? "Owed now" : "Balance"}</dt>
-          <dd>{rupeesExact(Math.abs(Number(account.balance)))}</dd>
+          <dt>{isLeft ? "Credit left" : Number(account.balance) < 0 ? "Owed now" : "Balance"}</dt>
+          <dd>{rupeesExact(isLeft ? account.available : account.balance)}</dd>
         </div>
         {account.credit_limit && (
           <div>
-            <dt>Left to spend</dt>
-            <dd>{rupees(account.available)}</dd>
+            <dt>{isLeft ? "Owed now" : "Credit left"}</dt>
+            <dd>{rupees(isLeft ? account.balance : account.available)}</dd>
           </div>
         )}
         {account.next_due && (
@@ -100,8 +101,7 @@ function Summary({ account }: { account: Account }) {
         <div>
           <dt>Started with</dt>
           <dd>
-            {rupees(account.opening_balance)}
-            {account.type === "CREDIT_CARD" && " owed"} on {longDate(account.opened_on)}
+            {account.type === "CREDIT_CARD" ? balanceText({ balance: String(0 - Number(account.opening_balance)) }) : rupees(account.opening_balance)} on {longDate(account.opened_on)}
           </dd>
         </div>
         {account.statement_day && (
@@ -238,7 +238,7 @@ function Statement({ account }: { account: Account }) {
           account.closed_on
             ? undefined
             : [
-                "Add what you spend, receive or move with the buttons at the top right, or import a statement from your bank.",
+                "Add what you spend, receive or move with the button at the top right, or import a statement from your bank.",
                 "Choose this account in your SIPs and other investments, and their payments come in by themselves.",
                 "Compare the balance after each line with your bank, and correct it above if it differs.",
               ]
@@ -281,7 +281,16 @@ function Statement({ account }: { account: Account }) {
               </>
             ),
           },
-          { label: "Date", brief: "under", cell: (line) => longDate(line.on) },
+          {
+            label: "Date",
+            brief: "under",
+            cell: (line) => (
+              <>
+                {longDate(line.on)}
+                {line.entry?.entry_time && <span className="sub">{clockTime(line.entry.entry_time)}</span>}
+              </>
+            ),
+          },
           {
             label: "Amount",
             brief: "value",
@@ -289,7 +298,7 @@ function Statement({ account }: { account: Account }) {
             tone: (line) => tone(line.amount),
             cell: (line) => `${Number(line.amount) > 0 ? "+" : ""}${rupeesExact(line.amount)}`,
           },
-          { label: "Balance", kind: "number", cell: (line) => balanceText(line) },
+          { label: "Balance", kind: "number", cell: (line) => balanceText({ ...account, balance: line.balance }) },
           { label: "Actions", kind: "actions", cell: (line) => line.entry && actions(line.entry) },
         ]}
       />

@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Time,
     UniqueConstraint,
     func,
 )
@@ -28,6 +29,9 @@ class Accounts(HasPublicId, Base):
         ),
         CheckConstraint("statement_day BETWEEN 1 AND 31 AND due_day BETWEEN 1 AND 31", name="ck_accounts_days"),
         CheckConstraint("credit_limit > 0", name="ck_accounts_limit"),
+        CheckConstraint(
+            "card_shows = 'OWED' OR (card_shows = 'LEFT' AND credit_limit IS NOT NULL)", name="ck_accounts_card_shows"
+        ),
         CheckConstraint("color ~ '^#[0-9A-F]{6}$'", name="ck_accounts_color"),
         Index("ix_accounts_user_id", "user_id"),
     )
@@ -44,6 +48,7 @@ class Accounts(HasPublicId, Base):
     opened_on = Column(Date, nullable=False)  # the day of the opening balance; earlier movements don't change it
     low_balance = Column(MONEY)  # warn below this
     credit_limit = Column(MONEY)
+    card_shows = Column(String, nullable=False, server_default="OWED", default="OWED")  # or LEFT, of the limit
     statement_day = Column(Integer)
     due_day = Column(Integer)
     closed_on = Column(Date)
@@ -96,6 +101,7 @@ class AccountEntries(HasPublicId, Base):
     to_account_id = Column(Integer, ForeignKey("accounts.id"))
     kind = Column(String, nullable=False)
     entry_date = Column(Date, nullable=False)
+    entry_time = Column(Time)  # in Indian time; empty when nobody knows it, such as from a statement
     amount = Column(MONEY, nullable=False)  # only a correction can be less than zero
     payee = Column(String)
     payee_key = Column(String)  # the payee in plain words, for matching

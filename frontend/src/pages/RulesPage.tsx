@@ -6,7 +6,8 @@ import { Form } from "../components/Form";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
 import { CategoryChoices, CategoryMark } from "../components/CategoryChoices";
-import { CategoryFields, categoriesIn, useCategories } from "../components/CategoryFields";
+import { categoriesIn, useCategories } from "../components/CategoryFields";
+import { CategoryPicker } from "../components/CategoryPicker";
 import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
 import { Segments } from "../components/Segments";
@@ -200,12 +201,13 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
             />
           )}
         </Field>
-        <CategoryFields
+        <CategoryPicker
           categories={categories.data ?? []}
           kind={kind}
           value={categoryId}
           onChange={setCategoryId}
-          none={match === "PAYEE" ? "Ask me each time" : "Choose a category"}
+          none={match === "PAYEE" ? "Ask me each time" : undefined}
+          hint={match === "PAYEE" ? "Leave this empty to be asked each time" : undefined}
           required={match === "KEYWORD"}
         />
         <CategoryChoices options={[]} value={categoryId} onPick={setCategoryId} />

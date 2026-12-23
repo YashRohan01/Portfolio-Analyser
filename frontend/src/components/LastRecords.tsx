@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { entriesApi } from "../api/entries";
 import { entryLook } from "../lib/categoryIcons";
-import { nearDate } from "../lib/format";
+import { clockTime, nearDate } from "../lib/format";
 import { AccountName } from "./AccountCards";
 import { fullName } from "./CategoryChoices";
 import { useCategories } from "./CategoryFields";
@@ -67,6 +67,7 @@ export function LastRecords({ accounts, since, until, period }: Props) {
                 <span className="record-money">
                   <b className={TONES[entry.kind]}>{amountOf(entry)}</b>
                   <span className="sub">{nearDate(entry.entry_date)}</span>
+                  {entry.entry_time && <span className="sub">{clockTime(entry.entry_time)}</span>}
                 </span>
               </button>
             </li>
@@ -75,7 +76,7 @@ export function LastRecords({ accounts, since, until, period }: Props) {
       </ul>
       {page.data?.total === 0 && (
         <p className="hint">
-          Nothing in this period. Add what you spend or receive with the buttons at the top, typed or spoken.
+          Nothing in this period. Add what you spend or receive with the button at the top, typed or spoken.
         </p>
       )}
     </section>

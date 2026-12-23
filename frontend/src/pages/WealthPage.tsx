@@ -324,7 +324,7 @@ function Spent() {
       <ErrorNote error={spending.error} />
       {spending.isPending && <Bone height={12} />}
       {spending.data && !parts.length && (
-        <p className="hint">No expenses in this period. Add one with the buttons at the top, or by speaking.</p>
+        <p className="hint">No expenses in this period. Add one with the button at the top, or by speaking.</p>
       )}
       <SpendingBars parts={parts} colors={group === "by_account" ? accountColors(parts, accounts.data) : undefined} />
       <p>

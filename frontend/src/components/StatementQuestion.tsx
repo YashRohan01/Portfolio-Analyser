@@ -10,7 +10,8 @@ import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
 import { accountChoices } from "./AccountField";
 import { CategoryChoices, fullName } from "./CategoryChoices";
-import { CategoryFields, useCategories } from "./CategoryFields";
+import { useCategories } from "./CategoryFields";
+import { CategoryPicker } from "./CategoryPicker";
 import { Choose } from "./Choose";
 import { Form } from "./Form";
 import { NoteField } from "./NoteField";
@@ -130,12 +131,11 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
             {categories.isPending ? (
               <Loading what="your categories" />
             ) : (
-              <CategoryFields
+              <CategoryPicker
                 categories={categories.data ?? []}
                 kind={out}
                 value={categoryId}
                 onChange={setCategoryId}
-                none="Choose a category"
                 hint={group.is_mixed ? "These payments are in different categories now" : undefined}
                 required
               />

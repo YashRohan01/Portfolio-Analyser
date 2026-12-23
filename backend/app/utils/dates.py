@@ -12,6 +12,11 @@ def today() -> date:
     return datetime.now(INDIA).date()
 
 
+def now() -> datetime:
+    """The clock in India, to the minute and without its time zone, like the times that are stored."""
+    return datetime.now(INDIA).replace(second=0, microsecond=0, tzinfo=None)
+
+
 def monthly_on(day: int, after: date) -> date:
     """The next time a day of the month comes round, today included. In a short month that is its last day."""
     this_month = after + relativedelta(day=day)

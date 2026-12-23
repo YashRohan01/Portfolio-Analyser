@@ -1,26 +1,15 @@
 import { Mic, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Id, ApiError } from "../api/client";
-import type { EntryKind } from "../api/entries";
 import { type VoiceDraft, voiceApi } from "../api/voice";
 import { type Recording, record } from "../lib/recorder";
 import { useWait, voiceTurn, waitText } from "../lib/turn";
 import { Button, Dialog, ErrorNote } from "./ui";
 
-const EXAMPLES: Record<EntryKind, string> = {
-  EXPENSE: "Paid 450 to Swiggy from HDFC yesterday",
-  INCOME: "Got 52,000 salary into HDFC today",
-  TRANSFER: "Moved 5,000 from HDFC to cash",
-};
-
-const TITLES: Record<EntryKind, string> = {
-  EXPENSE: "Speak an expense",
-  INCOME: "Speak income",
-  TRANSFER: "Speak a transfer",
-};
+/** The words decide whether it is an expense, income or a transfer. */
+const EXAMPLES = ["Paid 450 to Swiggy from HDFC yesterday", "Got 52,000 salary into HDFC today", "Moved 5,000 from HDFC to cash"];
 
 type Props = {
-  kind: EntryKind;
   accountId?: Id;
   maxSeconds: number;
   /** The companies that may get the recording. */
@@ -33,7 +22,7 @@ type Props = {
 type Stage = "STARTING" | "LISTENING" | "WORKING" | "STOPPED";
 
 /** Listens, then hands over the form filled in from what was said. */
-export function SpeakDialog({ kind, accountId, maxSeconds, sentTo, onFilled, onType, onClose }: Props) {
+export function SpeakDialog({ accountId, maxSeconds, sentTo, onFilled, onType, onClose }: Props) {
   const [stage, setStage] = useState<Stage>("STARTING");
   const [error, setError] = useState<unknown>(null);
   const [left, setLeft] = useState(maxSeconds);
@@ -84,13 +73,13 @@ export function SpeakDialog({ kind, accountId, maxSeconds, sentTo, onFilled, onT
       const audio = await current.stop();
       if (!isOpen.current) return;
       voiceTurn.used();
-      const draft = await voiceApi.fill(audio, kind, accountId);
+      const draft = await voiceApi.fill(audio, accountId);
       if (isOpen.current) onFilled(draft);
     } catch (problem) {
       voiceTurn.refused(problem);
       fail(problem instanceof ApiError ? problem : new ApiError(0, "The recording could not be read. Try again, or type it instead."));
     }
-  }, [kind, accountId, onFilled, fail]);
+  }, [accountId, onFilled, fail]);
 
   useEffect(() => {
     if (stage !== "LISTENING") return;
@@ -104,7 +93,7 @@ export function SpeakDialog({ kind, accountId, maxSeconds, sentTo, onFilled, onT
   }, [stage, maxSeconds, finish]);
 
   return (
-    <Dialog title={TITLES[kind]} onClose={onClose} narrow>
+    <Dialog title="Speak a transaction" onClose={onClose} narrow>
       <div className="speak">
         <span className={`speak-mic ${stage === "LISTENING" ? "is-listening" : ""}`}>
           <Mic size={28} aria-hidden />
@@ -115,7 +104,14 @@ export function SpeakDialog({ kind, accountId, maxSeconds, sentTo, onFilled, onT
           {stage === "WORKING" && "Filling in the form…"}
           {stage === "STOPPED" && "Nothing was filled in"}
         </p>
-        <p className="hint">{stage === "LISTENING" && left <= 10 ? `Stops by itself in ${left} seconds` : `Say something like “${EXAMPLES[kind]}”`}</p>
+        <div className="hint">
+          {stage === "LISTENING" && left <= 10 ? `Stops by itself in ${left} seconds` : "Say something like"}
+          <ul className="speak-examples">
+            {EXAMPLES.map((example) => (
+              <li key={example}>“{example}”</li>
+            ))}
+          </ul>
+        </div>
         <ErrorNote error={error} />
         <p className="hint">The recording goes to {sentTo.join(" or ")} to be turned into words. This app doesn't keep it, and nothing is saved until you check it.</p>
       </div>

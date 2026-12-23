@@ -64,7 +64,7 @@ def book(db: Session, user_id: int) -> Book:
         if item.on >= accounts[item.account_id].opened_on:
             by_account[item.account_id].append(item)
     for items in by_account.values():
-        items.sort(key=lambda item: (item.on, item.order))
+        items.sort(key=lambda item: (item.on, item.at, item.order))
     return Book(accounts, by_account)
 
 
@@ -90,6 +90,7 @@ def _out(accounts: Book, account: Accounts, last_used: int | None) -> AccountOut
         credit_limit=account.credit_limit,
         statement_day=account.statement_day,
         due_day=account.due_day,
+        card_shows=account.card_shows,
         closed_on=account.closed_on,
         balance=balance,
         available=accounts.available(account.id),

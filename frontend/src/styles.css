@@ -3730,6 +3730,29 @@ summary > svg {
 .combobox-list li[aria-selected="true"] {
   background: var(--raised);
 }
+.combobox-list li[data-active] {
+  background: var(--raised);
+}
+.category-list li[aria-selected="true"]:not([data-active], :hover) {
+  background: none; /* its mark says that it is chosen */
+}
+.combobox-list .option-part {
+  padding-left: 2.6rem;
+}
+/* The picture of what is chosen, inside the box */
+.combobox-box > .category-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0.8rem;
+  display: grid;
+  align-content: center;
+  margin: 0;
+  pointer-events: none;
+}
+.combobox-box.has-mark > input {
+  padding-left: 2.4rem;
+}
 .option-title {
   display: block;
   font-weight: 500;
