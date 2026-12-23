@@ -13,10 +13,12 @@ export type User = {
 type Token = { access_token: string };
 
 export const authApi = {
-  config: () => request<{ google_enabled: boolean; sign_up_open: boolean }>("/auth/config"),
+  config: () => request<{ google_enabled: boolean; sign_up_open: boolean; password_sign_up: boolean }>("/auth/config"),
+  confirmEmail: (token: string) => request<void>("/auth/confirm-email", { method: "POST", body: { token } }),
   login: (email: string, password: string) => request<Token>("/auth/login", { method: "POST", form: { username: email, password } }),
+  /** With `awaits_confirmation`, an email is on its way, and the account can't be used until its link is opened. */
   register: (details: { email: string; password: string; first_name: string; last_name: string }) =>
-    request<User>("/users/create-new-user", { method: "POST", body: details }),
+    request<User & { awaits_confirmation: boolean }>("/users/create-new-user", { method: "POST", body: details }),
   linkGoogle: (password: string) => request<Token>("/auth/google/link", { method: "POST", body: { password } }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   checkUsername: (username: string) =>

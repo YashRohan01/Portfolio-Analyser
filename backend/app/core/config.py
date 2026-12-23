@@ -27,8 +27,8 @@ class Settings(BaseSettings):
 
     ADMIN_TOKEN: SecretStr
 
-    # Who can make an account: email addresses with commas between them. Empty means everybody while ENVIRONMENT is dev,
-    # and nobody new once deployed. People who already have an account can always log in.
+    # Empty lets everybody make an account. To keep Kosh to a few people, list their email addresses with commas between
+    # them. People who already have an account can always log in.
     SIGN_UP_EMAILS: str = ""
 
     # --- Google login. Set the first two, or put the client file from Google in GOOGLE_CLIENT_DIR. ---
@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     # For all users together. The free key allows 10 a minute for each model, and one recording takes one of each.
     GROQ_REQUESTS_PER_MINUTE: int = 18
 
-    # --- Email, for family invites. Any SMTP service works: Gmail, Brevo, Amazon SES.
+    # --- Email, for family invites and to confirm new accounts. Any SMTP service works: Gmail, Brevo, Amazon SES.
     # Without it nothing is sent, and while ENVIRONMENT is dev the text of each email is written to the log. ---
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587  # 465 starts encrypted, any other port turns encryption on first
@@ -135,7 +135,12 @@ class Settings(BaseSettings):
 
     @property
     def sign_up_open(self) -> bool:
-        return self.ENVIRONMENT == "dev" and not self.sign_up_emails
+        return not self.sign_up_emails
+
+    @property
+    def password_sign_up(self) -> bool:
+        """Once strangers can join, a new email address has to be confirmed, and that takes an email."""
+        return self.ENVIRONMENT == "dev" or self.email_enabled
 
     @property
     def google_enabled(self) -> bool:

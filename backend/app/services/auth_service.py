@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.clients.google_client import GoogleProfile
-from app.core.errors import NotAuthenticated
+from app.core.errors import NotAllowed, NotAuthenticated
 from app.core.security import verify_password
 from app.models import Users
 from app.services import user_service
@@ -40,23 +40,25 @@ def _check_password(user: Users | None, password: str, account: str, client_ip: 
 
 def login_with_password(db: Session, email: str, password: str, client_ip: str) -> Users:
     email = email.strip().lower()
-    return _check_password(user_service.find_by_email(db, email), password, email, client_ip)
+    user = _check_password(user_service.find_by_email(db, email), password, email, client_ip)
+    if user.awaits_confirmation:
+        user_service.send_confirmation(user)
+        raise NotAllowed(f"Confirm your email first. We have just sent a new link to {user.email}.")
+    return user
 
 
 def login_with_google(db: Session, profile: GoogleProfile) -> GoogleLogin:
     user = db.scalar(select(Users).where(Users.google_sub == profile.sub))
     if user is None:
         existing = user_service.find_by_email(db, profile.email)
-        if existing is not None:
-            # Emails aren't verified at sign-up, so a matching email alone doesn't prove ownership.
+        if existing is not None and not existing.awaits_confirmation:
+            # Accounts from before emails were confirmed exist, so a matching email alone doesn't prove ownership.
             return GoogleLogin(needs_password_for=existing)
         user_service.check_may_join(profile.email)
-        user = Users(
-            email=profile.email.lower(),
-            google_sub=profile.sub,
-            first_name=profile.first_name,
-            last_name=profile.last_name,
-        )
+        # Google has checked the address. A password that was waiting for that could be a stranger's, so it goes.
+        user = existing or Users(email=profile.email.lower())
+        user.google_sub, user.password_hash, user.awaits_confirmation = profile.sub, None, False
+        user.first_name, user.last_name = profile.first_name, profile.last_name
         db.add(user)
         db.commit()
     if not user.is_active:

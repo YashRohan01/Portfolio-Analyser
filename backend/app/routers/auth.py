@@ -16,8 +16,8 @@ from app.core.errors import AppError, NotAllowed, NotAuthenticated, NotFound
 from app.core.protection import client_ip
 from app.core.security import TokenError, create_access_token, create_token, decode_token
 from app.dependencies import DbSession
-from app.schemas.auth import AppLogin, AppSession, AppTokenOut, AuthConfigOut, LinkGoogle, TokenOut
-from app.services import auth_service, session_service
+from app.schemas.auth import AppLogin, AppSession, AppTokenOut, AuthConfigOut, ConfirmEmail, LinkGoogle, TokenOut
+from app.services import auth_service, session_service, user_service
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -44,7 +44,17 @@ def _set_refresh_cookie(response: Response, token: str) -> None:
 
 @router.get("/config", response_model=AuthConfigOut)
 def auth_config():
-    return AuthConfigOut(google_enabled=settings.google_enabled, sign_up_open=settings.sign_up_open)
+    return AuthConfigOut(
+        google_enabled=settings.google_enabled,
+        sign_up_open=settings.sign_up_open,
+        password_sign_up=settings.password_sign_up,
+    )
+
+
+@router.post("/confirm-email", status_code=204)
+def confirm_email(details: ConfirmEmail, db: DbSession):
+    """The link in the email that a new account gets."""
+    user_service.confirm_email(db, details.token)
 
 
 @router.post("/login", response_model=TokenOut)

@@ -48,8 +48,11 @@ other's holdings, added up. Accounts, spending, statements and loans are never s
 up to ten people, and an invite ends after 7 days.
 
 **Email:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in `backend/.env`. Gmail with an app password
-is free, and Brevo or Amazon SES need only other values. Until they are set, the link of each invite is written to the backend's log. The link starts with
+is free (about 500 emails a day), and Brevo or Amazon SES need only other values. Until they are set, the link of each invite is written to the backend's log. The link starts with
 `FRONTEND_URL`, so with `localhost` it opens only on the computer that runs Kosh.
+
+Every email comes from this one address, never from the user who caused it, so make a mailbox for Kosh. With Gmail, `EMAIL_FROM` has to be
+that same Gmail address or one of its confirmed aliases.
 
 **Bank and card statements:** press "Import statement" and give a PDF, Excel or CSV file, with its password if it has one. The
 file is read on the server by fixed rules, and nothing in it goes to an AI model or anywhere else. Neither the file nor its password is
@@ -137,8 +140,10 @@ Kosh runs on Google Cloud Run, in Seoul beside the Supabase database. It sleeps 
 than one server. You need a Google Cloud account with a bank card.
 
 1. Make a project at https://console.cloud.google.com/projectcreate and link your billing account to it.
-2. Copy `backend/.env` to a file called `kosh.env`. Add `SIGN_UP_EMAILS=` with the email addresses that may make an account,
-   with commas between them. `JWT_SECRET` and `ADMIN_TOKEN` need at least 32 characters. If your Google client is a file in
+2. Copy `backend/.env` to a file called `kosh.env`. Fill in the email settings (see "Email" above): every new
+   account has to confirm its address, and without them new people can only join with Google. Everybody can make an account; to
+   keep Kosh to a few people, list their addresses in `SIGN_UP_EMAILS=`, with commas between them.
+   `JWT_SECRET` and `ADMIN_TOKEN` need at least 32 characters. If your Google client is a file in
    `backend/credentials/`, copy its `client_id` and `client_secret` to `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 3. Open https://shell.cloud.google.com, choose Upload in its menu and pick `kosh.env`. Then run, with your project's ID:
 
@@ -151,6 +156,9 @@ bash Portfolio-Analyser/deploy/cloud-run.sh ~/kosh.env
 It says what it does and ends with the address of Kosh. Delete `kosh.env` from Cloud Shell afterwards. To put a newer
 version online, run `git pull` in that folder and the script again, without the file. To change a setting, upload a new
 `kosh.env` and name it again.
+
+**Google login for everybody:** as long as the app is in "Testing" at https://console.cloud.google.com/auth/audience, only the test users
+listed there can use it. Press "Publish app" to open it.
 
 The script sets up a warning by email at 200 rupees a month, but Google doesn't stop anything at that amount. The daily
 job runs on its own schedule there. **The database is the same one your own computer uses**, so after the tables are updated, also run

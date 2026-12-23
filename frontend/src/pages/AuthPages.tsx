@@ -2,14 +2,14 @@ import { Form } from "../components/Form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Circle, CircleCheck } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi, googleLoginUrl } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { Brand } from "../components/Layout";
 import { PasswordInput } from "../components/PasswordInput";
 import { Skyline } from "../components/Skyline";
 import { Tour } from "../components/Tour";
-import { Field } from "../components/ui";
+import { ErrorNote, Field } from "../components/ui";
 import { useDebounced } from "../lib/useDebounced";
 
 const HEADLINE = "Everything you own and spend, in one place.".split(" ");
@@ -138,14 +138,35 @@ export function RegisterPage() {
   const { startSession } = useAuth();
   const config = useAuthConfig();
   const [details, setDetails] = useState({ first_name: "", last_name: "", email: "", password: "" });
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const register = useMutation({
     mutationFn: async () => {
-      await authApi.register(details);
+      const { awaits_confirmation } = await authApi.register(details);
+      if (awaits_confirmation) return setSentTo(details.email);
       await startSession((await authApi.login(details.email, details.password)).access_token);
     },
   });
   const set = (key: keyof typeof details) => (event: { target: { value: string } }) =>
     setDetails({ ...details, [key]: event.target.value });
+  if (sentTo)
+    return (
+      <AuthShell title="Check your email" lead={`We sent a link to ${sentTo}. Open it within a day, then log in.`}>
+        <p className="hint">Nothing there after a few minutes? Look in the spam folder. Logging in sends a new link.</p>
+        <Link className="button button-primary" to="/login">
+          Log in
+        </Link>
+      </AuthShell>
+    );
+  if (config.data?.password_sign_up === false)
+    return (
+      <AuthShell title="Create an account" lead="It takes a minute. Only you can see what you add.">
+        <p>New accounts are made with Google here.</p>
+        <GoogleButton />
+        <p className="auth-switch">
+          Already have an account? <Link to="/login">Log in</Link>
+        </p>
+      </AuthShell>
+    );
   return (
     <AuthShell title="Create an account" lead="It takes a minute. Only you can see what you add.">
       {config.data?.sign_up_open === false && (
@@ -296,6 +317,34 @@ export function ChooseUsernamePage() {
           Log out
         </button>
       </p>
+    </AuthShell>
+  );
+}
+
+/** Where the link in the email of a new account leads. The token is behind the #, so it is never sent along with the address. */
+export function ConfirmEmailPage() {
+  const { hash } = useLocation();
+  const [token] = useState(() => hash.slice(1));
+  const confirm = useQuery({
+    queryKey: ["confirm-email", token],
+    queryFn: async () => {
+      await authApi.confirmEmail(token);
+      return true;
+    },
+    staleTime: Infinity,
+    retry: false,
+  });
+  return (
+    <AuthShell
+      title={confirm.data ? "Your email is confirmed" : confirm.error ? "Your email isn't confirmed yet" : "Confirming your email"}
+      lead={confirm.data ? "Now you can log in." : undefined}
+    >
+      <ErrorNote error={confirm.error} />
+      {!confirm.isPending && (
+        <Link className="button button-primary" to="/login">
+          Log in
+        </Link>
+      )}
     </AuthShell>
   );
 }

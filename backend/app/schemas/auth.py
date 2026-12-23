@@ -24,6 +24,11 @@ class AppSession(BaseModel):
 class AuthConfigOut(BaseModel):
     google_enabled: bool
     sign_up_open: bool
+    password_sign_up: bool  # without it, new people can only join with Google
+
+
+class ConfirmEmail(BaseModel):
+    token: str = Field(max_length=2000)
 
 
 class LinkGoogle(BaseModel):
