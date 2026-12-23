@@ -80,3 +80,24 @@ def test_gap_corrections_move_to_the_next_transaction(old_database):
 
 def test_models_and_migrations_agree():
     command.check(CONFIG)
+
+
+def test_old_rows_get_a_public_id_and_nothing_else_changes(old_database):
+    command.upgrade(CONFIG, "c6f5e4d3b2a0")
+    with engine.begin() as connection:
+        connection.execute(
+            text("""
+            INSERT INTO users (email, password_hash, first_name) VALUES ('test@example.com', 'hash', 'Test');
+            INSERT INTO accounts (user_id, type, name, opening_balance, opened_on, upi_ids)
+                SELECT 1, 'SAVINGS', 'Bank ' || number, number, '2023-11-01', '[]' FROM generate_series(1, 300) number;
+        """)
+        )
+        before = connection.execute(text("SELECT id, name, opening_balance, color FROM accounts ORDER BY id")).all()
+    command.upgrade(CONFIG, "head")
+    with engine.connect() as connection:
+        after = connection.execute(text("SELECT id, name, opening_balance, color FROM accounts ORDER BY id")).all()
+        ids = connection.scalars(text("SELECT public_id FROM accounts")).all()
+        assert after == before
+        assert len(set(ids)) == 300
+        assert all(len(item) == 22 and item.replace("-", "").replace("_", "").isalnum() for item in ids)
+        assert connection.scalar(text("SELECT username FROM users")) is None
