@@ -18,6 +18,7 @@ import { AddPurchase, InsertButton } from "../components/AddPurchase";
 import { useAccountChoice } from "../components/AccountField";
 import { BulkBar } from "../components/BulkBar";
 import { DueDate } from "../components/DueDate";
+import { FindOrderTime } from "../components/FindOrderTime";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
@@ -131,6 +132,7 @@ export function SipPage() {
           )}
         </p>
       </section>
+      {data.warning && data.status === "ACTIVE" && <p className="error-note">{data.warning} Until then, purchases are skipped.</p>}
       <dl className="stats">
         <div>
           <dt>Worth</dt>
@@ -189,6 +191,7 @@ function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   const [end, setEnd] = useState(sip.end_date ?? "");
   const saved: PriceTime = { price_at: sip.price_at, price_time: sip.price_time?.slice(0, 5) ?? null };
   const [time, setTime] = useState(saved);
+  const [finding, setFinding] = useState(false);
   const isNewTime = time.price_at !== saved.price_at || (time.price_at === "CUSTOM" && time.price_time !== saved.price_time);
   const account = useAccountChoice({ saved: sip.account_id });
   const save = useSave(
@@ -208,13 +211,26 @@ function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
         {size.fields(sip.kind !== "FUND")}
         <p className="hint">A new size applies from the next purchase. Past purchases keep theirs.</p>
         {sip.kind !== "FUND" && (
-          <PriceTimeFields value={time} onChange={setTime} hint="Also changes past purchases, except prices you typed" />
+          <PriceTimeFields
+            value={time}
+            onChange={setTime}
+            onFind={() => setFinding(true)}
+            hint="Also changes past purchases, except prices you typed"
+          />
         )}
         <Field label="End date" hint="Leave empty to run until you stop it">
           {(field) => <input {...field} type="date" min={today()} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
         {account.field("Paid from", { hint: sip.account_id === null ? PAST_TOO : "Applies from the next purchase" })}
       </Form>
+      {finding && (
+        <FindOrderTime
+          stock={{ symbol: sip.symbol!, name: sip.name }}
+          onFound={(price_time) => setTime({ price_at: "CUSTOM", price_time })}
+          onManual={() => setTime(saved)}
+          onClose={() => setFinding(false)}
+        />
+      )}
     </Dialog>
   );
 }

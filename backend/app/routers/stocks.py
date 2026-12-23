@@ -18,6 +18,8 @@ from app.schemas.market import (
 from app.schemas.pages import Paging
 from app.schemas.price_time import PriceAt, PriceTime, TradingTime
 from app.schemas.stocks import (
+    OrderTimeIn,
+    OrderTimeOut,
     StockOut,
     StockQuote,
     StockTransactionIn,
@@ -25,7 +27,7 @@ from app.schemas.stocks import (
     StockTransactionPage,
     Symbol,
 )
-from app.services import stock_detail_service, stock_service
+from app.services import order_time_service, stock_detail_service, stock_service
 
 router = APIRouter(prefix="/stocks", tags=["Stocks and ETFs"])
 
@@ -49,6 +51,12 @@ def get_quote(
     if price_at == "CUSTOM" and price_time is None:
         raise InvalidRequest("Enter the time of the purchase")
     return stock_service.quote(db, symbol, on, PriceTime(price_at, price_time))
+
+
+@router.post("/order-time", response_model=OrderTimeOut)
+def find_order_time(details: OrderTimeIn, user: CurrentUser, db: DbSession):
+    """At what time of the day somebody's orders run, from what they paid on three to five days."""
+    return order_time_service.find(db, details)
 
 
 @router.get("/transactions", response_model=StockTransactionPage)

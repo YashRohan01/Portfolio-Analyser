@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.calculations.corporate_actions import split_factor
+from app.calculations.order_time import Bar, minutes
 from app.calculations.price_series import PriceSeries
 from app.clients import yahoo_client
 from app.core.errors import SourceUnavailable
@@ -67,12 +68,8 @@ def today_so_far(stock: Stocks, when: PriceTime) -> Decimal | None:
     prices = yahoo_client.during_the_day(stock.symbol).get(now.date())
     if not prices:
         return None
-    return prices[0][1] if when.at == "OPEN" else _nearest(prices, when.time)
+    return prices[0].open if when.at == "OPEN" else _nearest(prices, when.time)
 
 
-def _nearest(prices: list[tuple[time, Decimal]], wanted: time) -> Decimal:
-    return min(prices, key=lambda item: abs(_minutes(item[0]) - _minutes(wanted)))[1]
-
-
-def _minutes(at: time) -> int:
-    return at.hour * 60 + at.minute
+def _nearest(bars: list[Bar], wanted: time) -> Decimal:
+    return min(bars, key=lambda bar: abs(minutes(bar.at) - minutes(wanted))).open

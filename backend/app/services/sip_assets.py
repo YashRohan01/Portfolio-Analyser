@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
@@ -105,6 +105,10 @@ class Asset(ABC):
         amount = item.amount or (sip.amount if sip.quantity is None else cost(units, price))
         return amount, units or self.units(amount, price)
 
+    def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal) -> str | None:
+        """Why the units typed for a purchase can't be bought, if they cost more than its amount."""
+        return None
+
     def take_back(self, ids: list[int]) -> None:
         if ids:
             self.db.execute(delete(self.trades).where(self.trades.id.in_(ids)))
@@ -187,7 +191,7 @@ class Fund(Asset):
 
 
 class Share(Asset):
-    """A stock or ETF. Only whole ones can be bought, so an amount buys the nearest whole number."""
+    """A stock or ETF. Only whole ones can be bought, so an amount buys as many as it covers, never more."""
 
     trades = StockTransactions
     price_noun, price_title = "price", "Price"
@@ -218,7 +222,7 @@ class Share(Asset):
         return f"No {wanted} for this day, so it is the {'opening' if used == 'OPEN' else 'closing'} price"
 
     def units(self, amount: Decimal, price: Decimal) -> Decimal:
-        return (amount / price).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        return (amount / price).quantize(Decimal(1), rounding=ROUND_FLOOR)
 
     def closest(self, units: Decimal | None) -> Decimal | None:
         if units is None:
@@ -226,6 +230,23 @@ class Share(Asset):
         if not (whole := units.quantize(Decimal(1), rounding=ROUND_HALF_UP)):
             raise InvalidRequest(f"Enter at least {self.one}. A part of one can't be bought.")
         return whole
+
+    def _limit(self, sip: SIPS, item: SipInstallments) -> Decimal | None:
+        """What a purchase may cost. A fixed quantity costs what it costs."""
+        return item.amount or (sip.amount if sip.quantity is None else None)
+
+    def order(self, sip: SIPS, item: SipInstallments, price: Decimal) -> tuple[Decimal, Decimal]:
+        amount, count = super().order(sip, item, price)
+        return amount, self.units(amount, price) if self.overspent(sip, item, price) else count
+
+    def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal) -> str | None:
+        limit = self._limit(sip, item)
+        if limit is None or item.custom_units is None or cost(item.custom_units, price) <= limit:
+            return None
+        return (
+            f"{item.custom_units.normalize():f} at {rupees(price)} on {item.purchase_date:%d %b %Y} cost more than "
+            f"{rupees(limit)}. Enter fewer units or a larger amount."
+        )
 
     @property
     def latest_price(self) -> Decimal | None:

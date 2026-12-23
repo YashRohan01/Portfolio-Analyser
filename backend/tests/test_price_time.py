@@ -10,6 +10,7 @@ from datetime import date, datetime, time
 import pytest
 from sqlalchemy import func, select
 
+from app.calculations.order_time import Bar
 from app.clients import yahoo_client
 from app.models import StockPrices, Stocks
 from app.services import stock_price_service, trading_price_service
@@ -31,7 +32,7 @@ def hours(since=FIRST_HOURS, until=TODAY):
     answer = chart({})
     answer["chart"]["result"][0] |= {
         "timestamp": [at for at, _ in found],
-        "indicators": {"quote": [{"open": [price for _, price in found], "close": [price for _, price in found]}]},
+        "indicators": {"quote": [{key: [price for _, price in found] for key in ("open", "low", "high", "close")}]},
     }
     return answer
 
@@ -157,7 +158,7 @@ def test_a_new_time_prices_the_past_again_except_typed_prices(api):
     assert [(bought[day]["nav"], bought[day]["units"]) for day in ("2023-11-10", "2023-12-10", "2024-01-10")] == [
         ("97.000000", "7.000000"),
         ("95.000000", "8.000000"),
-        ("95.000000", "11.000000"),  # 1,040 at 95
+        ("95.000000", "10.000000"),  # 950, because 11 would be 1,045
     ]
 
 
@@ -178,15 +179,54 @@ def test_a_fund_has_no_time(api, make_fund):
     assert api.patch(f"/sips/{sip['id']}", json={"price_at": "OPEN"}).status_code == 422
 
 
-def test_quarter_hours_win_over_hours(network):
+def test_five_minutes_win_over_hours(network):
     def answer(request):
         day = chart({})
-        quarter = request.params["interval"] == "15m"
+        fine = request.params["interval"] == "5m"
         day["chart"]["result"][0] |= {
-            "timestamp": [stamp(TODAY), stamp(TODAY) + (900 if quarter else 3600)],
-            "indicators": {"quote": [{"open": [22.0, 22.4 if quarter else 23.0]}]},
+            "timestamp": [stamp(TODAY), stamp(TODAY) + (300 if fine else 3600)],
+            "indicators": {"quote": [{key: [22.0, 22.4 if fine else 23.0] for key in ("open", "low", "high")}]},
         }
         return 200, {}, json.dumps(day)
 
     network.add_callback("GET", chart_url("QUARTER.NS"), callback=answer)
-    assert yahoo_client.during_the_day("QUARTER.NS") == {TODAY: [(time(9, 15), D("22.0")), (time(9, 30), D("22.4"))]}
+    assert yahoo_client.during_the_day("QUARTER.NS") == {
+        TODAY: [Bar(time(9, 15), *[D("22.0")] * 3), Bar(time(9, 20), *[D("22.4")] * 3)]
+    }
+
+
+# ---------- Finding the time of somebody's orders ----------
+
+
+def order_time(api, prices, expected=200):
+    body = {"symbol": ACME, "orders": [{"on": on, "price": price} for on, price in prices.items()]}
+    response = api.post("/stocks/order-time", json=body)
+    assert response.status_code == expected, response.text
+    return response.json()
+
+
+def test_the_time_is_found_from_past_orders(api):
+    # Before the split the third hour costs 21 of today's rupees, which were 105. After it, 24.
+    found = order_time(api, {"2024-01-10": "105", "2024-01-16": "24", "2024-01-23": "24.004"})
+    [window] = found["times"]
+    assert (window["since"], window["until"]) == ("11:15:00", "12:15:00")
+    assert "11:15:00" < window["time"] < "12:15:00"
+    assert all(item["was_reached"] for item in found["orders"])
+    sip = create(api, price_at="CUSTOM", price_time=window["time"], start_date="2024-01-16", installment_count=1)
+    assert past(api, sip)["2024-01-16"]["nav"] == "24.000000"
+
+
+def test_no_time_is_named_when_the_prices_do_not_agree(api):
+    found = order_time(api, {"2024-01-16": "22", "2024-01-17": "25", "2024-01-23": "40"})
+    assert found["times"] == []
+    never = found["orders"][2]
+    assert (never["was_reached"], never["low"], never["high"]) == (False, "22.000000", "28.000000")
+
+
+def test_orders_have_to_be_on_different_days_with_prices(api):
+    good = {"2024-01-16": "22", "2024-01-17": "22"}
+    order_time(api, good, 422)  # three at least
+    assert "market was open" in order_time(api, {**good, "2024-01-20": "22"}, 422)["detail"]
+    assert "go back to 08 Jan 2024" in order_time(api, {**good, "2023-11-10": "95"}, 422)["detail"]
+    twice = [{"on": "2024-01-16", "price": "22"}] * 3
+    assert api.post("/stocks/order-time", json={"symbol": ACME, "orders": twice}).status_code == 422

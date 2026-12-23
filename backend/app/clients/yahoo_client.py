@@ -7,13 +7,13 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from datetime import time as clock
 from decimal import Decimal
 from functools import lru_cache
 from urllib.parse import quote
 
 import requests
 
+from app.calculations.order_time import Bar
 from app.core.config import settings
 from app.core.errors import SourceUnavailable
 from app.utils.dates import INDIA
@@ -25,7 +25,7 @@ MARKET_CLOSED_HOUR = 16  # trading ends at 15:30, leave time for the closing pri
 EARLIEST = date(1995, 1, 1)
 GAPS_WITHIN = timedelta(days=60)  # older gaps in the daily closes are left alone
 # How far back Yahoo has prices during the day (60 and 730 days, less a little for time zones)
-QUARTER_HOURS_FOR, HOURS_FOR = timedelta(days=58), timedelta(days=727)
+FIVE_MINUTES_FOR, HOURS_FOR = timedelta(days=58), timedelta(days=727)
 KEEP_SECONDS = 300
 
 
@@ -173,27 +173,28 @@ def _missing_prices(symbol: str, result: dict) -> tuple[dict[date, Decimal], dic
     return {day: closes[day] for day in missing & closes.keys()}, {day: opens[day] for day in missing & opens.keys()}
 
 
-def during_the_day(symbol: str) -> dict[date, list[tuple[clock, Decimal]]]:
-    """What a share cost at each quarter hour or hour, for about two years, also today while the market is open.
+def during_the_day(symbol: str) -> dict[date, list[Bar]]:
+    """What a share cost every five minutes in the last two months, and every hour in the two years before.
 
-    Yahoo keeps no older ones. They are already divided by later splits.
+    That includes today while the market is open. Yahoo keeps no older ones. They are already divided by later splits.
     """
     return _during_the_day(symbol, int(time.time() / KEEP_SECONDS))
 
 
 @lru_cache(maxsize=32)
-def _during_the_day(symbol: str, _moment: int) -> dict[date, list[tuple[clock, Decimal]]]:
+def _during_the_day(symbol: str, _moment: int) -> dict[date, list[Bar]]:
     """The pages of one list of purchases ask for the same prices again and again."""
     now = datetime.now(INDIA).date()
-    days: dict[date, list[tuple[clock, Decimal]]] = {}
-    for interval, back in (("1h", HOURS_FOR), ("15m", QUARTER_HOURS_FOR)):
+    days: dict[date, list[Bar]] = {}
+    for interval, back in (("1h", HOURS_FOR), ("5m", FIVE_MINUTES_FOR)):
         result = _chart(symbol, now - back, interval) or {}
-        prices = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("open") or []
-        found: dict[date, list[tuple[clock, Decimal]]] = {}
-        for at, price in zip(result.get("timestamp") or [], prices, strict=False):
-            if price and price > 0:
+        quotes = ((result.get("indicators") or {}).get("quote") or [{}])[0]
+        columns = [quotes.get(name) or [] for name in ("open", "low", "high")]
+        found: dict[date, list[Bar]] = {}
+        for at, *prices in zip(result.get("timestamp") or [], *columns, strict=False):
+            if all(price and price > 0 for price in prices):
                 moment = datetime.fromtimestamp(at, INDIA)
-                found.setdefault(moment.date(), []).append((moment.time(), _decimal(price)))
+                found.setdefault(moment.date(), []).append(Bar(moment.time(), *map(_decimal, prices)))
         days |= found  # the finer ones win
     return days
 
