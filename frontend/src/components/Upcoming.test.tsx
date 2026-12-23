@@ -13,6 +13,7 @@ const event = (what: UpcomingEvent["what"], on: string, name: string): UpcomingE
   name,
   detail: "Every month",
   on,
+  is_estimate: false,
   amount: "1000",
 });
 

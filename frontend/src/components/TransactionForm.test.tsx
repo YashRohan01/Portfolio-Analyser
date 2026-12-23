@@ -100,14 +100,13 @@ test("changing the amount of a saved purchase drops its old units", async () => 
   );
 });
 
-test("a purchase can go on to become a SIP without being saved twice", async () => {
+test("ticking the SIP box goes on at once, however little is filled in", async () => {
   const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" } });
   const recurring = vi.fn();
   show(<TransactionForm fund={FUND} onClose={vi.fn()} onRecurring={recurring} />);
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
   await userEvent.click(screen.getByRole("checkbox", { name: /Make this a recurring SIP/ }));
-  await userEvent.click(screen.getByRole("button", { name: "Continue to SIP" }));
   expect(recurring).toHaveBeenCalledWith({ fund: FUND, amount: "1000", date: "2020-01-06", nav: null, units: null, account_id: null });
   expect(sent.some((item) => item.call.startsWith("POST"))).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: "Sold" }));
