@@ -170,8 +170,8 @@ def _counted(count: int, one: str) -> str:
     return f"{count} {one}" if count == 1 else f"{count} {one}s"
 
 
-def _what_changed(change: _Change) -> str | None:
-    names = list(dict.fromkeys(COLUMNS[name] for name in COLUMNS if name in change.new))
+def _what_changed(change: _Change, columns: dict[str, str] = COLUMNS) -> str | None:
+    names = list(dict.fromkeys(columns[name] for name in columns if name in change.new))
     if not names:
         return None
     listed = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
@@ -263,6 +263,8 @@ def _purchases(changes: Changes, op: str) -> int:
     return sum(change.count for change in found if change)
 
 
+# A SIP's start only moves along with its schedule
+SIP_COLUMNS = {**COLUMNS, "start_date": "schedule", "frequency": "schedule"}
 STATUS = {"PAUSED": "Paused", "ACTIVE": "Resumed", "STOPPED": "Stopped"}
 
 
@@ -279,7 +281,7 @@ def _sip(names: _Names, change: _Change, changes: Changes) -> Words:
         kept = "its purchases stayed" if not gone else f"with {_counted(gone, 'purchase')}"
         return Words("SIP", f"Deleted the SIP in {name}", _join(size, kept))
     status = STATUS.get(change.new.get("status", ""))
-    return Words("SIP", f"{status or 'Changed'} the SIP in {name}", _what_changed(change))
+    return Words("SIP", f"{status or 'Changed'} the SIP in {name}", _what_changed(change, SIP_COLUMNS))
 
 
 def _recorded(count: int) -> str | None:
