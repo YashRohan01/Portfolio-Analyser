@@ -1,12 +1,17 @@
 name: Daily NAV Refresh
 
+# The database starts this at 12:30 am IST every day (deploy/nav-refresh.sql), because GitHub starts its own
+# schedules hours late. The schedule below is only a second run, in case the first one didn't happen.
 on:
-  schedule:
-    - cron: "30 19 * * *" #19:30 utc = 1am IST
   workflow_dispatch:
+  schedule:
+    - cron: "10 19 * * *" # 19:10 UTC = 12:40 am IST
 
 permissions:
   contents: read
+
+concurrency:
+  group: nav-refresh
 
 jobs:
   refresh:

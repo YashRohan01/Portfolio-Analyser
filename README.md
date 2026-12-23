@@ -181,6 +181,17 @@ The script sets up a warning by email at 200 rupees a month, but Google doesn't 
 job runs on its own schedule there. **The database is the same one your own computer uses**, so after the tables are updated, also run
 `git pull` and `docker compose up --build` on your computer. An older version doesn't start on newer tables.
 
+## The daily NAV refresh
+
+The GitHub workflow "Daily NAV Refresh" saves the newest NAV of every fund. GitHub starts its own schedules 3 to 6 hours late,
+so a timer in the Supabase database starts the workflow at 12:30 am IST. GitHub's schedule stays as a second run.
+
+1. On GitHub, make a fine-grained personal access token for this repository only, with the permission Actions: Read and write.
+2. In Supabase, open Integrations > Vault and add it as a secret called `github_nav_refresh_token`.
+3. Run `deploy/nav-refresh.sql` in Supabase's SQL Editor. The end of the file says how to try it at once.
+
+When the token expires or is deleted, the 12:30 run stops and only the late one is left. Put the new token in the same secret.
+
 ## Publish the images
 
 Every push to `main` runs the tests, then builds both images and pushes them to Docker Hub. This needs two secrets under
