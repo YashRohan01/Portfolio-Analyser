@@ -31,6 +31,15 @@ def _time_for(price_at: PriceAt | None, price_time: time | None) -> time | None:
     return price_time
 
 
+def _rule_for(unit: IntervalUnit, repeat_on: RepeatOn, first: date) -> RepeatOn:
+    """Only months can repeat on a weekday of the month."""
+    if unit != "MONTH":
+        return "SAME_DAY"
+    if repeat_on == "LAST_WEEKDAY" and not is_last_of_its_weekday(first):
+        raise ValueError(f"{first:%d %b %Y} is not the last {first:%A} of its month")
+    return repeat_on
+
+
 class SipPlan(BaseModel):
     """What the user fills in before seeing the list of purchase dates."""
 
@@ -81,10 +90,7 @@ class SipPlan(BaseModel):
 
     @model_validator(mode="after")
     def weekday_rule_fits(self):
-        if self.interval_unit != "MONTH":
-            self.repeat_on = "SAME_DAY"
-        elif self.repeat_on == "LAST_WEEKDAY" and not is_last_of_its_weekday(self.start_date):
-            raise ValueError(f"{self.start_date:%d %b %Y} is not the last {self.start_date:%A} of its month")
+        self.repeat_on = _rule_for(self.interval_unit, self.repeat_on, self.start_date)
         return self
 
 
@@ -147,10 +153,25 @@ class SipCreate(SipPlan):
         return self
 
 
+class NewSchedule(BaseModel):
+    """How often a SIP buys from its next purchase on."""
+
+    next_date: date = Field(le=LATEST)
+    interval_count: int = Field(ge=1, le=365)
+    interval_unit: IntervalUnit
+    repeat_on: RepeatOn = "SAME_DAY"
+
+    @model_validator(mode="after")
+    def weekday_rule_fits(self):
+        self.repeat_on = _rule_for(self.interval_unit, self.repeat_on, self.next_date)
+        return self
+
+
 class SipChange(BaseModel):
     # A new amount or a new quantity. The one that is given is what counts from then on.
     amount: OwnAmount | None = None
     quantity: OwnUnits | None = None
+    schedule: NewSchedule | None = None
     end_date: date | None = Field(default=None, le=LATEST)
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
     account_id: AccountId | None = None  # also for past purchases that have none
@@ -198,7 +219,7 @@ class InstallmentsChange(InstallmentValues):
 
 class InstallmentOut(BaseModel):
     id: InstallmentId
-    sequence: int  # negative for a purchase that was added by hand
+    sequence: int  # negative for a purchase outside the current schedule
     date: Date
     amount: Rupees
     # WAITING means the date has passed but its price isn't published yet

@@ -19,13 +19,11 @@ import { AddPurchase, InsertButton } from "../components/AddPurchase";
 import { useAccountChoice } from "../components/AccountField";
 import { BulkBar } from "../components/BulkBar";
 import { DueDate } from "../components/DueDate";
-import { FindOrderTime } from "../components/FindOrderTime";
+import { DeleteSip, EditSip, PAST_TOO } from "../components/EditSip";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
-import { PriceTimeFields } from "../components/PriceTimeFields";
 import { usePages } from "../components/Pager";
-import { useSipSize } from "../components/SipSize";
 import { SipPerformance } from "../components/SipPerformance";
 import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
@@ -33,7 +31,7 @@ import { Button, Dialog, Ending, ErrorNote, Field, Fold, Title } from "../compon
 import { useAccounts } from "../lib/accounts";
 import { lowerFirst, longDate, percent, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import { counted } from "../lib/parts";
-import { type PriceTime, priceTimeText } from "../lib/priceTime";
+import { priceTimeText } from "../lib/priceTime";
 import { roughly, sizeText } from "../lib/sipSize";
 import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
@@ -61,7 +59,8 @@ const isOff = (item: Installment) => item.status === "SKIPPED" || item.status ==
 
 export function SipPage() {
   const { id = "" } = useParams();
-  const [dialog, setDialog] = useState<"edit" | "account" | "stop" | "delete" | null>(null);
+  const navigate = useNavigate();
+  const [dialog, setDialog] = useState<"edit" | "account" | "stop" | null>(null);
   const accounts = useAccounts();
   const sip = useQuery({ queryKey: ["sip", id], queryFn: () => sipsApi.get(id) });
   const change = useSave(
@@ -152,21 +151,19 @@ export function SipPage() {
       </dl>
       {data.posted_count > 0 && <SipPerformance title="Growth of this SIP" valueName="This SIP" sipId={data.id} />}
       <Installments sip={data} />
-      <Fold card title={running ? "Stop or delete this SIP" : "Delete this SIP"}>
-        <div className="endings">
-          {running && (
-            <Ending text="No more purchases are made. What you already bought stays in your portfolio.">
-              <Button onClick={() => setDialog("stop")}>Stop SIP</Button>
-            </Ending>
-          )}
-          <Ending text="The plan is removed. You choose whether its purchases stay.">
-            <Button kind="danger" onClick={() => setDialog("delete")}>
-              Delete SIP
-            </Button>
+      {running && (
+        <Fold card title="Stop this SIP">
+          <Ending text="No more purchases are made. What you already bought stays in your portfolio.">
+            <Button onClick={() => setDialog("stop")}>Stop SIP</Button>
           </Ending>
-        </div>
-      </Fold>
-      {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} />}
+        </Fold>
+      )}
+      {data.status === "STOPPED" && (
+        <Fold card title="Delete this SIP">
+          <DeleteSip sip={data} onDeleted={() => navigate("/sips")} />
+        </Fold>
+      )}
+      {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} onDeleted={() => navigate("/sips")} />}
       {dialog === "account" && <PayFrom sip={data} onClose={() => setDialog(null)} />}
       {dialog === "stop" && (
         <Dialog title="Stop this SIP?" onClose={() => setDialog(null)}>
@@ -180,59 +177,7 @@ export function SipPage() {
           </div>
         </Dialog>
       )}
-      {dialog === "delete" && <DeleteSip sip={data} onClose={() => setDialog(null)} />}
     </Page>
-  );
-}
-
-const PAST_TOO = "Purchases since the account's starting date come out of it too";
-
-function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
-  const size = useSipSize(sip.quantity ? { quantity: sip.quantity } : sip, sip.quantity ? "quantity" : "amount");
-  const [end, setEnd] = useState(sip.end_date ?? "");
-  const saved: PriceTime = { price_at: sip.price_at, price_time: sip.price_time?.slice(0, 5) ?? null };
-  const [time, setTime] = useState(saved);
-  const [finding, setFinding] = useState(false);
-  const isNewTime = time.price_at !== saved.price_at || (time.price_at === "CUSTOM" && time.price_time !== saved.price_time);
-  const account = useAccountChoice({ saved: sip.account_id });
-  const save = useSave(
-    () => {
-      const body: SipChange = size.by === "quantity" ? { quantity: size.quantity! } : { amount: size.amount! };
-      if (end !== (sip.end_date ?? "")) body.end_date = end || null;
-      if (isNewTime) Object.assign(body, time);
-      if (account.id !== sip.account_id) body.account_id = account.id;
-      return sipsApi.change(sip.id, body);
-    },
-    onClose,
-    "SIP changed",
-  );
-  return (
-    <Dialog title="Edit SIP" onClose={onClose}>
-      <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} error={save.error}>
-        {size.fields(sip.kind !== "FUND")}
-        <p className="hint">A new size applies from the next purchase. Past purchases keep theirs.</p>
-        {sip.kind !== "FUND" && (
-          <PriceTimeFields
-            value={time}
-            onChange={setTime}
-            onFind={() => setFinding(true)}
-            hint="Also changes past purchases, except prices you typed"
-          />
-        )}
-        <Field label="End date" hint="Leave empty to run until you stop it">
-          {(field) => <input {...field} type="date" min={today()} value={end} onChange={(e) => setEnd(e.target.value)} />}
-        </Field>
-        {account.field("Paid from", { hint: sip.account_id === null ? PAST_TOO : "Applies from the next purchase" })}
-      </Form>
-      {finding && (
-        <FindOrderTime
-          stock={{ symbol: sip.symbol!, name: sip.name }}
-          onFound={(price_time) => setTime({ price_at: "CUSTOM", price_time })}
-          onManual={() => setTime(saved)}
-          onClose={() => setFinding(false)}
-        />
-      )}
-    </Dialog>
   );
 }
 
@@ -251,40 +196,6 @@ function PayFrom({ sip, onClose }: { sip: Sip; onClose: () => void }) {
       >
         {account.field("Paid from", { hint: PAST_TOO })}
       </Form>
-    </Dialog>
-  );
-}
-
-function DeleteSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
-  const [withPurchases, setWithPurchases] = useState(false);
-  const navigate = useNavigate();
-  const remove = useSave(
-    () => sipsApi.remove(sip.id, withPurchases),
-    () => navigate("/sips"),
-    withPurchases ? "SIP and its purchases deleted" : "SIP deleted",
-  );
-  return (
-    <Dialog title="Delete this SIP?" onClose={onClose}>
-      <div className="stack">
-        <fieldset>
-          <legend>Its {sip.posted_count} purchases</legend>
-          <label className="choice">
-            <input type="radio" name="purchases" checked={!withPurchases} onChange={() => setWithPurchases(false)} />
-            Keep them in my portfolio
-          </label>
-          <label className="choice">
-            <input type="radio" name="purchases" checked={withPurchases} onChange={() => setWithPurchases(true)} />
-            Delete them too
-          </label>
-        </fieldset>
-        <ErrorNote error={remove.error} />
-        <div className="actions dialog-foot">
-          <Button onClick={onClose}>Keep SIP</Button>
-          <HoldButton className="button button-danger" onConfirm={() => remove.mutate(undefined)} disabled={remove.isPending}>
-            Hold to delete SIP
-          </HoldButton>
-        </div>
-      </div>
     </Dialog>
   );
 }

@@ -46,7 +46,7 @@ def get_sip(sip_id: SipId, user: CurrentUser, db: DbSession):
 
 @router.patch("/{sip_id}", response_model=SipOut)
 def change_sip(sip_id: SipId, details: SipChange, user: CurrentUser, db: DbSession):
-    """Change the amount or the end date, pause, resume or stop."""
+    """Change the size, the schedule or the end date, pause, resume or stop."""
     return sip_service.change(db, user.id, sip_id, details)
 
 

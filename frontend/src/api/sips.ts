@@ -121,6 +121,8 @@ export type InstallmentPage = Paged<Installment> & {
 export type SipChange = {
   amount?: string;
   quantity?: string;
+  /** How often it buys from the next purchase on. */
+  schedule?: { next_date: string; interval_count: number; interval_unit: IntervalUnit; repeat_on: RepeatOn };
   end_date?: string | null;
   status?: "ACTIVE" | "PAUSED" | "STOPPED";
   account_id?: Id | null;

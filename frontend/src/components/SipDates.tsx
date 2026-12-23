@@ -5,7 +5,7 @@ import { sipsApi } from "../api/sips";
 import { PAGE } from "../api/client";
 import { stocksApi } from "../api/stocks";
 import { transactionsApi } from "../api/transactions";
-import { lowerFirst, longDate, rupees, today, units, weekday } from "../lib/format";
+import { lowerFirst, longDate, rupees, rupeesShort, today, units, weekday, writtenDate } from "../lib/format";
 import { coveredBy, isTooMuch, wholeOf } from "../lib/sipSize";
 import { priceTimeText } from "../lib/priceTime";
 import { firstOf, type Gap, lastOf } from "../lib/purchasePlace";
@@ -104,6 +104,14 @@ export function countSelected({ changed, added }: SipEdits, preview: SipPreview,
     past: untouched + now.filter(isPast).length,
     money: Number(preview.past_amount) - money(rows.map(({ planned }) => planned)) + money(now),
   };
+}
+
+/** How much of a fixed amount the whole shares really cost. Null where all of it is always used, or no price is known. */
+function usedOf(item: PlannedDate, size: Size): { used: number; amount: number } | null {
+  const amount = Number(item.own_amount ?? size.amount);
+  const nav = Number(navOf(item));
+  if (!size.isShares || !item.selected || !amount || !nav || isOver(item, size)) return null;
+  return { used: Number(unitsOf(item, size)) * nav, amount };
 }
 
 /** Why the SIP can't be created yet, if some typed units cost more than their amount. */
@@ -245,7 +253,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
     if (!item.selected) return item.note ? `Skipped: ${item.note}` : "Skipped";
     if (item.own_nav) return "Your own price";
     if (item.note) return item.note;
-    if (item.nav_date && item.nav_date !== item.date) return `Price of ${longDate(item.nav_date)}`;
+    if (item.nav_date && item.nav_date !== item.date) return `Price of ${writtenDate(item.nav_date)}`;
     return item.sequence < 0 ? "Added by you" : "";
   };
 
@@ -260,7 +268,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
       <p aria-live="polite">
         <strong>{all ? `${count.past} of ${all} past purchases included.` : "Nothing to check yet, because no purchase is due."}</strong>{" "}
         {count.past > 0 && `${count.past === 1 ? "It adds" : "They add"} ${rupees(count.money)} to your portfolio now.`}{" "}
-        {firstPage.next_date && `The next purchase is on ${longDate(firstPage.next_date)} and is added for you once its price is out.`}
+        {firstPage.next_date && `The next purchase is on ${writtenDate(firstPage.next_date)} and is added for you once its price is out.`}
       </p>
       {all > 0 && (
         <>
@@ -298,13 +306,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                         onClick={(event) => selection.toggle(item.sequence, event)}
                         readOnly
                       />
-                      <input
-                        type="date"
-                        max={today()}
-                        aria-label={`Date of purchase ${numberOf(item)}`}
-                        value={item.date}
-                        onChange={(event) => move(item, event.target.value)}
-                      />
+                      <WrittenDate label={`Date of purchase ${numberOf(item)}`} value={item.date} onChange={(date) => move(item, date)} />
                       <span className="weekday">{weekday(item.date)}</span>
                     </span>
                   ),
@@ -312,15 +314,25 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                 },
                 {
                   label: "Amount (₹)",
-                  cell: (item) => (
-                    <NumberCell
-                      label={`Amount of purchase ${numberOf(item)}`}
-                      value={amountOf(item, size)}
-                      placeholder="Not yet"
-                      min={1}
-                      onCommit={(value) => setAmount([item.sequence], value)}
-                    />
-                  ),
+                  cell: (item) => {
+                    const spent = usedOf(item, size);
+                    return (
+                      <>
+                        <NumberCell
+                          label={`Amount of purchase ${numberOf(item)}`}
+                          value={amountOf(item, size)}
+                          placeholder="Not yet"
+                          min={1}
+                          onCommit={(value) => setAmount([item.sequence], value)}
+                        />
+                        {spent && (
+                          <span className="sub">
+                            ({rupeesShort(spent.used)} used out of {rupeesShort(spent.amount)})
+                          </span>
+                        )}
+                      </>
+                    );
+                  },
                 },
                 {
                   label: "Price (₹)",
@@ -378,6 +390,16 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
       )}
       {adding && <AddPurchase gap={adding.gap} amount={amount ?? ""} quantity={quantity} onAdd={add} onClose={() => setAdding(null)} />}
     </>
+  );
+}
+
+/** A past date in words. It turns into the usual date field while it is being changed. */
+function WrittenDate({ label, value, onChange }: { label: string; value: string; onChange: (date: string) => void }) {
+  return (
+    <span className="written-date">
+      <input type="date" max={today()} aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
+      <span aria-hidden>{writtenDate(value)}</span>
+    </span>
   );
 }
 
