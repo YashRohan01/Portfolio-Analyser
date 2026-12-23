@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { authApi, type User } from "../api/auth";
 import { ApiError, refreshSession, setAccessToken, setLoggedOutHandler } from "../api/client";
+import { forgetShapes } from "../lib/outlines";
 
 type Auth = {
   user: User | null;
@@ -26,6 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(null);
     setUser(null);
     queries.clear(); // the next person must never see this person's numbers
+    forgetShapes();
   }, [queries]);
 
   const reloadUser = useCallback(async () => setUser(await authApi.me()), []);

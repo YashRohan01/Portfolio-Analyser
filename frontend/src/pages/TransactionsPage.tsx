@@ -5,10 +5,11 @@ import { AddTransaction } from "../components/AddTransaction";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
 import { Segments } from "../components/Segments";
-import { CardSkeleton, Handoff } from "../components/Skeleton";
+import { Handoff } from "../components/Skeleton";
 import { StockTransactions } from "../components/StockTransactions";
 import { TransactionsTable } from "../components/TransactionsTable";
 import { Empty, ErrorNote, Title } from "../components/ui";
+import { transactionsOutline } from "../lib/outlines";
 
 const KINDS = [
   { value: "fund", label: "Mutual funds" },
@@ -33,15 +34,15 @@ function FundTransactions() {
   const page = usePages(["transactions"], transactionsApi.list);
   if (page.error) return <ErrorNote error={page.error} />;
   return (
-    <Handoff ready={!!page.data} what="transactions" skeleton={<CardSkeleton rows={8} />}>
-      {() =>
-        page.data!.total ? (
+    <Handoff data={page.data} outline={transactionsOutline} what="transactions">
+      {({ items, total }) =>
+        total ? (
           <section className="card">
             <div className="section-head">
               <Title icon={ArrowLeftRight}>Mutual funds</Title>
-              <span className="hint">{page.data!.total} in total</span>
+              <span className="hint">{total} in total</span>
             </div>
-            <TransactionsTable items={page.data!.items} />
+            <TransactionsTable items={items} />
             {page.pager}
           </section>
         ) : (

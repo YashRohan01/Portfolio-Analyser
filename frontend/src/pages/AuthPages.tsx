@@ -15,7 +15,7 @@ import { useDebounced } from "../lib/useDebounced";
 const HEADLINE = "Everything you own and spend, in one place.".split(" ");
 
 /** What the app is on the left, and the form on the right. On a phone the form comes right after the headline. */
-export function AuthShell({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+export function AuthShell({ title, lead, children }: { title: ReactNode; lead?: ReactNode; children: ReactNode }) {
   const [paused, setPaused] = useState(false);
   return (
     <div className="auth">
@@ -234,13 +234,16 @@ export function ChooseUsernamePage() {
   const answer = canCheck && !check.isFetching ? check.data : undefined;
   const isFree = answer?.problem === null;
   return (
-    <AuthShell title="Choose your username" lead={`Welcome${user?.first_name ? `, ${user.first_name}` : ""}. It is yours alone, and your pages will be found under it.`}>
+    <AuthShell
+      title="Choose your username"
+      lead={`Welcome${user?.first_name ? `, ${user.first_name}` : ""}. It is yours alone, and your pages will be found under it.`}
+    >
       <Form
         submit="Use this username"
         onSubmit={() => choose.mutate()}
         busy={choose.isPending}
         error={choose.error}
-        blocked={answer?.problem ? "Choose another username" : (!isFree && !check.error && "Checking whether it is free")}
+        blocked={answer?.problem ? "Choose another username" : !isFree && !check.error && "Checking whether it is free"}
       >
         <Field
           label="Username"

@@ -11,7 +11,7 @@ import { CategoryMark } from "../components/CategoryChoices";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
 import { Segments } from "../components/Segments";
-import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { StatementQuestion } from "../components/StatementQuestion";
 import { Table } from "../components/Table";
 import { Button, Dialog, Ending, ErrorNote, Fold, Title } from "../components/ui";
@@ -21,6 +21,7 @@ import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { useSave } from "../lib/useSave";
 import { periodOf } from "./StatementsPage";
+import { groupsOutline, importOutline, linesOutline, of } from "../lib/outlines";
 
 const PARENT = { to: "/statements", label: "Statements" };
 
@@ -28,54 +29,68 @@ export function StatementPage() {
   const id = useParams().id!;
   const found = useQuery({ queryKey: ["statement-import", id], queryFn: () => statementsApi.get(id) });
   const [saving, setSaving] = useState(false);
-  const statement = found.data;
-  if (!statement) {
+  const outline = importOutline(id);
+  const known = useKnown(found.data, outline);
+  if (found.error && !found.data) {
     return (
       <Page title="Statement" parent={PARENT}>
-        {found.error ? <ErrorNote error={found.error} /> : <PageSkeleton />}
+        <ErrorNote error={found.error} />
       </Page>
     );
   }
-  const toAdd = statement.counts.ASK + statement.counts.SORTED;
-  const inReview = statement.status === "REVIEW";
+  const toAdd = known.counts.ASK + known.counts.SORTED;
   return (
     <Page
       key={id}
-      title={periodOf(statement)}
+      title={periodOf(known)}
+      waiting={!found.data && "Statement"}
       lead={
         <>
-          <AccountName id={statement.account_id} name={statement.account_name} />, {statement.file_name}
+          <AccountName id={known.account_id} name={known.account_name} />, {known.file_name}
         </>
       }
       parent={PARENT}
       actions={
-        inReview ? (
+        known.status === "REVIEW" ? (
           <Button kind="primary" onClick={() => setSaving(true)}>
-            {toAdd ? `Add ${counted(toAdd, "transaction")}` : "Finish"}
+            {!found.data ? "Add transactions" : toAdd ? `Add ${counted(toAdd, "transaction")}` : "Finish"}
           </Button>
         ) : undefined
       }
     >
-      <Checks statement={statement} />
-      <dl className="stats">
-        <div>
-          <dt>Money out</dt>
-          <dd className="down">{rupees(statement.money_out)}</dd>
-        </div>
-        <div>
-          <dt>Money in</dt>
-          <dd className="up">{rupees(statement.money_in)}</dd>
-        </div>
-        <div>
-          <dt>{inReview ? "Still to sort" : "Added"}</dt>
-          <dd>{inReview ? counted(statement.asks, "payee") : counted(toAdd, "transaction")}</dd>
-          <dd>Out of {counted(statement.lines, "line")} in the statement</dd>
-        </div>
-      </dl>
-      <Lines statement={statement} />
-      <Throwing statement={statement} />
-      {saving && <SaveForm statement={statement} toAdd={toAdd} onClose={() => setSaving(false)} />}
+      <Handoff data={found.data} outline={outline} what="the statement">
+        {(statement) => (
+          <>
+            <Checks statement={statement} />
+            <Sums statement={statement} toAdd={toAdd} />
+            <Lines statement={statement} />
+            <Throwing statement={statement} />
+          </>
+        )}
+      </Handoff>
+      {saving && found.data && <SaveForm statement={found.data} toAdd={toAdd} onClose={() => setSaving(false)} />}
     </Page>
+  );
+}
+
+function Sums({ statement, toAdd }: { statement: StatementImport; toAdd: number }) {
+  const inReview = statement.status === "REVIEW";
+  return (
+    <dl className="stats">
+      <div>
+        <dt>Money out</dt>
+        <dd className="down">{rupees(statement.money_out)}</dd>
+      </div>
+      <div>
+        <dt>Money in</dt>
+        <dd className="up">{rupees(statement.money_in)}</dd>
+      </div>
+      <div>
+        <dt>{inReview ? "Still to sort" : "Added"}</dt>
+        <dd>{inReview ? counted(statement.asks, "payee") : counted(toAdd, "transaction")}</dd>
+        <dd>Out of {counted(statement.lines, "line")} in the statement</dd>
+      </div>
+    </dl>
   );
 }
 
@@ -154,6 +169,7 @@ function Lines({ statement }: { statement: StatementImport }) {
     enabled: inReview,
   });
   const toAsk = asks.data?.items ?? [];
+  const canSort = inReview && (asks.data ? toAsk.length : statement.asks) > 1;
   // Once it is saved there is nothing to do here any more
   const parts = inReview ? PARTS : PARTS.map((item) => (item.value === "ASK" ? OPEN : item));
   const all = { value: "ALL" as const, label: "All", count: statement.lines };
@@ -172,8 +188,8 @@ function Lines({ statement }: { statement: StatementImport }) {
     <section className="card">
       <div className="section-head">
         <Title icon={ListChecks}>Transactions</Title>
-        {(part === "ALL" || part === "ASK") && toAsk.length > 1 && (
-          <Button onClick={() => start({ group: toAsk[0], part: "ASK" })}>Sort one by one</Button>
+        {(part === "ALL" || part === "ASK") && canSort && (
+          <Button onClick={() => toAsk[0] && start({ group: toAsk[0], part: "ASK" })}>Sort one by one</Button>
         )}
       </div>
       <Segments
@@ -226,67 +242,69 @@ const toneOf = (isIn: boolean) => (isIn ? "up" : "down");
 function Everything({ statement, onOpen }: ListProps) {
   const inReview = statement.status === "REVIEW";
   const page = usePages(["statement-all", statement.id], (filter) => statementsApi.all(statement.id, filter));
-  const rows = page.data?.items ?? [];
   const isOpen = (line: PrintedLine) => inReview && line.part === "ASK";
   return (
     <>
       <ErrorNote error={page.error} />
-      {page.isPending && <CardSkeleton rows={8} />}
-      {page.data && (
-        <p className="hint">
-          In the order of your statement, the earliest first.
-          {inReview && statement.counts.ASK > 0 && " The highlighted ones still need sorting."}
-        </p>
-      )}
-      {!!rows.length && (
-        <Table
-          size="large"
-          rows={rows}
-          rowKey={(line) => line.id}
-          rowClass={(line) => (isOpen(line) ? "wants" : "")}
-          columns={[
-            { label: "Date", brief: "under", cell: (line) => <span className="one-line">{longDate(line.line_date)}</span> },
-            {
-              label: "Payee",
-              bare: true,
-              cell: (line) => (
-                <>
-                  {line.payee ?? "No name given"}
-                  <span className="sub bank-text">{line.description}</span>
-                  {line.note && <span className="sub">Note: {line.note}</span>}
-                </>
-              ),
-            },
-            {
-              label: "Amount",
-              brief: "value",
-              kind: "number",
-              tone: (line) => toneOf(line.group.is_in),
-              cell: (line) => amountOf(line.amount, line.group.is_in),
-            },
-            rows.some((line) => line.balance !== null) && {
-              label: "Balance",
-              kind: "number",
-              cell: (line) => (line.balance === null ? "" : rupeesExact(line.balance)),
-            },
-            { label: "Counts as", cell: (line) => <LineState line={line} isOpen={isOpen(line)} /> },
-            inReview && {
-              label: "Actions",
-              brief: "under",
-              kind: "actions",
-              cell: (line) =>
-                (line.part === "ASK" || line.part === "SORTED") && (
-                  <Button
-                    aria-label={`${line.part === "ASK" ? "Sort" : "Change"} ${line.payee ?? "no name given"} on ${longDate(line.line_date)}`}
-                    onClick={() => onOpen({ group: line.group, part: line.part })}
-                  >
-                    {line.part === "ASK" ? "Sort" : "Change"}
-                  </Button>
-                ),
-            },
-          ]}
-        />
-      )}
+      <Handoff data={page.data} outline={of(linesOutline, statement.id)} error={page.error}>
+        {({ items: rows }) => (
+          <>
+            <p className="hint">
+              In the order of your statement, the earliest first.
+              {inReview && statement.counts.ASK > 0 && " The highlighted ones still need sorting."}
+            </p>
+            {rows.length > 0 && (
+              <Table
+                size="large"
+                rows={rows}
+                rowKey={(line) => line.id}
+                rowClass={(line) => (isOpen(line) ? "wants" : "")}
+                columns={[
+                  { label: "Date", brief: "under", cell: (line) => <span className="one-line">{longDate(line.line_date)}</span> },
+                  {
+                    label: "Payee",
+                    bare: true,
+                    cell: (line) => (
+                      <>
+                        {line.payee ?? "No name given"}
+                        <span className="sub bank-text">{line.description}</span>
+                        {line.note && <span className="sub">Note: {line.note}</span>}
+                      </>
+                    ),
+                  },
+                  {
+                    label: "Amount",
+                    brief: "value",
+                    kind: "number",
+                    tone: (line) => toneOf(line.group.is_in),
+                    cell: (line) => amountOf(line.amount, line.group.is_in),
+                  },
+                  rows.some((line) => line.balance !== null) && {
+                    label: "Balance",
+                    kind: "number",
+                    cell: (line) => (line.balance === null ? "" : rupeesExact(line.balance)),
+                  },
+                  { label: "Counts as", cell: (line) => <LineState line={line} isOpen={isOpen(line)} /> },
+                  inReview && {
+                    label: "Actions",
+                    brief: "under",
+                    kind: "actions",
+                    cell: (line) =>
+                      (line.part === "ASK" || line.part === "SORTED") && (
+                        <Button
+                          aria-label={`${line.part === "ASK" ? "Sort" : "Change"} ${line.payee ?? "no name given"} on ${longDate(line.line_date)}`}
+                          onClick={() => onOpen({ group: line.group, part: line.part })}
+                        >
+                          {line.part === "ASK" ? "Sort" : "Change"}
+                        </Button>
+                      ),
+                  },
+                ]}
+              />
+            )}
+          </>
+        )}
+      </Handoff>
       {page.pager}
     </>
   );
@@ -317,61 +335,64 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
   return (
     <>
       <ErrorNote error={page.error ?? add.error} />
-      {page.isPending && <CardSkeleton rows={5} />}
-      {page.data && <p className="hint">{page.data.total ? about : empty}</p>}
-      {!!page.data?.total && (
-        <>
-          <Table
-            size="medium"
-            rows={page.data.items}
-            rowKey={idOf}
-            columns={[
-              {
-                label: "Payee",
-                bare: true,
-                cell: (group) => (
-                  <>
-                    {group.payee ?? "No name given"}
-                    <span className="sub bank-text">{part === "KNOWN" ? `Same as ${group.same_as}` : group.sample}</span>
-                    {group.note && <span className="sub">Note: {group.note}</span>}
-                  </>
-                ),
-              },
-              {
-                label: "When",
-                brief: "under",
-                cell: (group) => (group.count > 1 ? `${group.count} times since ${longDate(group.since)}` : longDate(group.since)),
-              },
-              {
-                label: "Amount",
-                brief: "value",
-                kind: "number",
-                tone: (group) => toneOf(group.is_in),
-                cell: (group) => amountOf(group.total, group.is_in),
-              },
-              (part === "SORTED" || part === "LEFT_OUT") && { label: "Counts as", cell: (group) => <CountsAs group={group} /> },
-              inReview && {
-                label: "Actions",
-                brief: "under",
-                kind: "actions",
-                cell: (group) => {
-                  const name = group.payee ?? "no name given";
-                  return part === "KNOWN" || part === "LEFT_OUT" ? (
-                    <Button aria-label={`Add ${name} anyway`} disabled={add.isPending} onClick={() => add.mutate(group)}>
-                      Add anyway
-                    </Button>
-                  ) : (
-                    <Button aria-label={`${part === "ASK" ? "Sort" : "Change"} ${name}`} onClick={() => onOpen({ group, part })}>
-                      {part === "ASK" ? "Sort" : "Change"}
-                    </Button>
-                  );
-                },
-              },
-            ]}
-          />
-          {page.pager}
-        </>
-      )}
+      <Handoff data={page.data} outline={of(groupsOutline, statement.id, part)} error={page.error}>
+        {({ items, total }) => (
+          <>
+            <p className="hint">{total ? about : empty}</p>
+            {total > 0 && (
+              <Table
+                size="medium"
+                rows={items}
+                rowKey={idOf}
+                columns={[
+                  {
+                    label: "Payee",
+                    bare: true,
+                    cell: (group) => (
+                      <>
+                        {group.payee ?? "No name given"}
+                        <span className="sub bank-text">{part === "KNOWN" ? `Same as ${group.same_as}` : group.sample}</span>
+                        {group.note && <span className="sub">Note: {group.note}</span>}
+                      </>
+                    ),
+                  },
+                  {
+                    label: "When",
+                    brief: "under",
+                    cell: (group) => (group.count > 1 ? `${group.count} times since ${longDate(group.since)}` : longDate(group.since)),
+                  },
+                  {
+                    label: "Amount",
+                    brief: "value",
+                    kind: "number",
+                    tone: (group) => toneOf(group.is_in),
+                    cell: (group) => amountOf(group.total, group.is_in),
+                  },
+                  (part === "SORTED" || part === "LEFT_OUT") && { label: "Counts as", cell: (group) => <CountsAs group={group} /> },
+                  inReview && {
+                    label: "Actions",
+                    brief: "under",
+                    kind: "actions",
+                    cell: (group) => {
+                      const name = group.payee ?? "no name given";
+                      return part === "KNOWN" || part === "LEFT_OUT" ? (
+                        <Button aria-label={`Add ${name} anyway`} disabled={add.isPending} onClick={() => add.mutate(group)}>
+                          Add anyway
+                        </Button>
+                      ) : (
+                        <Button aria-label={`${part === "ASK" ? "Sort" : "Change"} ${name}`} onClick={() => onOpen({ group, part })}>
+                          {part === "ASK" ? "Sort" : "Change"}
+                        </Button>
+                      );
+                    },
+                  },
+                ]}
+              />
+            )}
+            {page.pager}
+          </>
+        )}
+      </Handoff>
     </>
   );
 }

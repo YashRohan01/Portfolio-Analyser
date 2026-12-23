@@ -14,58 +14,56 @@ import { Page } from "../components/Layout";
 import { LineChart } from "../components/LineChart";
 import { PlannedPayments } from "../components/PlannedPayments";
 import { Against, SpendingRing } from "../components/SpendingRing";
-import { Bone, DashboardSkeleton, Handoff } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { Button, Empty, ErrorNote, Field, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
 import { longDate, rupees, share } from "../lib/format";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { type Period, PERIODS, periodDates } from "../lib/range";
+import { accountsOutline, of, spendingOutline, trendOutline } from "../lib/outlines";
 
 /** The first page: the money in the accounts and what goes in and out from day to day. Investments are not on it. */
 export function DashboardPage() {
   const [adding, setAdding] = useState(false);
   const accounts = useAccounts();
-  const open = accounts.data?.filter((item) => !item.closed_on) ?? [];
+  const known = useKnown(accounts.data, accountsOutline);
+  const isOpen = (item: Account) => !item.closed_on;
   return (
     <Page
       title="Dashboard"
       lead="The money in your accounts, and what goes in and out from day to day."
       actions={
-        open.length > 0 ? (
+        known.some(isOpen) ? (
           <AddMoney />
         ) : (
-          accounts.data && (
-            <Button kind="primary" onClick={() => setAdding(true)}>
-              <Plus size={16} aria-hidden />
-              Add account
-            </Button>
-          )
+          <Button kind="primary" onClick={() => setAdding(true)}>
+            <Plus size={16} aria-hidden />
+            Add account
+          </Button>
         )
       }
     >
       <ErrorNote error={accounts.error} />
-      {!accounts.error && (
-        <Handoff ready={!!accounts.data} what="your accounts" skeleton={<DashboardSkeleton />}>
-          {() =>
-            open.length > 0 ? (
-              <Everyday accounts={open} />
-            ) : (
-              <Empty
-                icon={Landmark}
-                title="Start with the accounts you pay from"
-                steps={[
-                  "Press “Add account” at the top right for your bank account, card, wallet or cash, with what is in it now.",
-                  "Add what you spend and receive, typed or spoken.",
-                  "Come back here to see your balance, where the money goes and what is due next.",
-                ]}
-              >
-                <Link to="/portfolio">Go to your investments</Link>
-              </Empty>
-            )
-          }
-        </Handoff>
-      )}
+      <Handoff data={accounts.data} outline={accountsOutline} error={accounts.error} what="your accounts">
+        {(accounts) =>
+          accounts.some(isOpen) ? (
+            <Everyday accounts={accounts.filter(isOpen)} />
+          ) : (
+            <Empty
+              icon={Landmark}
+              title="Start with the accounts you pay from"
+              steps={[
+                "Press “Add account” at the top right for your bank account, card, wallet or cash, with what is in it now.",
+                "Add what you spend and receive, typed or spoken.",
+                "Come back here to see your balance, where the money goes and what is due next.",
+              ]}
+            >
+              <Link to="/portfolio">Go to your investments</Link>
+            </Empty>
+          )
+        }
+      </Handoff>
       {adding && <AccountForm onClose={() => setAdding(false)} />}
     </Page>
   );
@@ -124,11 +122,7 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
     placeholderData: keepPreviousData,
   });
   const sign = isOwed ? -1 : 1;
-  const { data } = trend;
-  const change = sign * Number(data?.change ?? 0);
-  const start = Math.abs(Number(data?.before ?? 0) + Number(data?.added ?? 0));
   const owed = -cards.reduce((sum, item) => sum + Math.min(0, Number(item.balance)), 0);
-  const isGood = isOwed ? change < 0 : change > 0;
   return (
     <section className="card">
       <div className="section-head">
@@ -141,31 +135,37 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
         {!isOwed && owed > 0 && <span className="hint">You owe {rupees(owed)} on cards</span>}
       </div>
       <ErrorNote error={trend.error} />
-      {trend.isPending && <Bone height={20} />}
-      {data && (
-        <>
-          <p className="big-figure">
-            <strong>{rupees(sign * Number(data.now))}</strong>
-            <span className={change ? (isGood ? "sub up" : "sub down") : "sub"}>
-              {change
-                ? `${rupees(Math.abs(change))} ${change > 0 ? "more" : "less"} than on ${longDate(since)}`
-                : `The same as on ${longDate(since)}`}
-              {change !== 0 && start > 0 && `, ${change > 0 ? "+" : "−"}${share(Math.abs(change) / start)}`}
-            </span>
-          </p>
-          <LineChart
-            label="Balance over time"
-            rows={data.points.map((point) => ({ date: point.date, balance: sign * point.balance }))}
-            series={[{ key: "balance", name: isOwed ? "Owed" : "Balance", color: "var(--series-1)" }]}
-            height={Math.min(window.innerWidth < 900 ? 260 : 430, Math.max(200, window.innerHeight * 0.6))}
-            area
-            waiting={trend.isPlaceholderData}
-          />
-          {Number(data.added) !== 0 && (
-            <p className="hint">{rupees(data.added)} came with accounts that start within this period. It isn't counted as a change.</p>
-          )}
-        </>
-      )}
+      <Handoff data={trend.data} outline={trendOutline} error={trend.error}>
+        {(data) => {
+          const change = sign * Number(data.change);
+          const start = Math.abs(Number(data.before) + Number(data.added));
+          const isGood = isOwed ? change < 0 : change > 0;
+          return (
+            <>
+              <p className="big-figure">
+                <strong>{rupees(sign * Number(data.now))}</strong>
+                <span className={change ? (isGood ? "sub up" : "sub down") : "sub"}>
+                  {change
+                    ? `${rupees(Math.abs(change))} ${change > 0 ? "more" : "less"} than on ${longDate(since)}`
+                    : `The same as on ${longDate(since)}`}
+                  {change !== 0 && start > 0 && `, ${change > 0 ? "+" : "−"}${share(Math.abs(change) / start)}`}
+                </span>
+              </p>
+              <LineChart
+                label="Balance over time"
+                rows={data.points.map((point) => ({ date: point.date, balance: sign * point.balance }))}
+                series={[{ key: "balance", name: isOwed ? "Owed" : "Balance", color: "var(--series-1)" }]}
+                height={Math.min(window.innerWidth < 900 ? 260 : 430, Math.max(200, window.innerHeight * 0.6))}
+                area
+                waiting={trend.isPlaceholderData}
+              />
+              {Number(data.added) !== 0 && (
+                <p className="hint">{rupees(data.added)} came with accounts that start within this period. It isn't counted as a change.</p>
+              )}
+            </>
+          );
+        }}
+      </Handoff>
     </section>
   );
 }
@@ -177,7 +177,6 @@ function Expenses({ accounts, since, until, period }: PartProps & { accounts: Id
     queryFn: () => entriesApi.spending({ since, until, account_id: accounts }),
     placeholderData: keepPreviousData,
   });
-  const { data } = spending;
   return (
     <section className="card">
       <div>
@@ -185,16 +184,22 @@ function Expenses({ accounts, since, until, period }: PartProps & { accounts: Id
         <span className="hint">{period}</span>
       </div>
       <ErrorNote error={spending.error} />
-      {spending.isPending && <Bone height={16} />}
-      {data && (
-        <p className="big-figure">
-          <strong>{rupees(data.total)}</strong>
-          <Against now={data.total} before={data.previous} />
-        </p>
-      )}
-      {data && <SpendingRing spending={data} single={accounts.length === 1} />}
-      {data && !Number(data.total) && <p className="hint">Nothing was spent in this period.</p>}
-      {Number(data?.total) > 0 && <Link to="/spending">See all spending</Link>}
+      <Handoff data={spending.data} outline={of(spendingOutline, "dashboard", accounts)} error={spending.error}>
+        {(data) => (
+          <>
+            <p className="big-figure">
+              <strong>{rupees(data.total)}</strong>
+              <Against now={data.total} before={data.previous} />
+            </p>
+            <SpendingRing spending={data} single={accounts.length === 1} />
+            {Number(data.total) > 0 ? (
+              <Link to="/spending">See all spending</Link>
+            ) : (
+              <p className="hint">Nothing was spent in this period.</p>
+            )}
+          </>
+        )}
+      </Handoff>
     </section>
   );
 }

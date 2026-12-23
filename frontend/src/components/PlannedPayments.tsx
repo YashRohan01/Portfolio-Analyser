@@ -8,7 +8,8 @@ import { rupees } from "../lib/format";
 import { roughly } from "../lib/sipSize";
 import { AccountName } from "./AccountCards";
 import { DueDate } from "./DueDate";
-import { Bone } from "./Skeleton";
+import { plannedOutline } from "../lib/outlines";
+import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { Button, ErrorNote, Title } from "./ui";
 
 const FEW = 5;
@@ -27,46 +28,57 @@ export function PlannedPayments({ accounts }: { accounts: Id[] }) {
     queryFn: () => accountsApi.planned({ account_id: accounts }),
     placeholderData: keepPreviousData,
   });
-  const { items = [], month = "0", total = 0 } = planned.data ?? {};
+  const { month, total } = useKnown(planned.data, plannedOutline);
   return (
     <section className="card">
       <div>
         <Title icon={CalendarClock}>Upcoming planned payments</Title>
-        {total > 0 && <span className="hint">{rupees(month)} in the next 30 days</span>}
+        {total > 0 && (
+          <span className="hint">
+            <Unknown waiting={!planned.data}>{rupees(month)} in the next 30 days</Unknown>
+          </span>
+        )}
       </div>
       <ErrorNote error={planned.error} />
-      {planned.isPending && <Bone height={12} />}
-      <ul className="records">
-        {(all ? items : items.slice(0, FEW)).map((item) => {
-          const { icon: Icon, what, color, to } = KINDS[item.kind];
-          return (
-            <li key={`${item.kind}-${item.ref}`} className="record">
-              <span className="round-icon" style={{ "--color": color } as CSSProperties}>
-                <Icon size={18} aria-hidden />
-              </span>
-              <span className="record-what">
-                <Link to={to(item.ref)}>{item.name}</Link>
-                <span className="sub">{what}</span>
-                <span className="sub">
-                  {item.account_id === null ? "No account chosen" : <AccountName id={item.account_id} name={item.account_name!} />}
-                </span>
-              </span>
-              <span className="record-money">
-                <b className="down">{item.is_estimate ? roughly(item) : `−${rupees(item.amount)}`}</b>
-                <DueDate date={item.on} />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {planned.data && !total && (
-        <p className="hint">Nothing is planned from here. A SIP, a recurring deposit, a loan EMI or a card bill shows up with its date.</p>
-      )}
-      {items.length > FEW && !all && (
-        <div>
-          <Button onClick={() => setAll(true)}>Show {items.length - FEW} more</Button>
-        </div>
-      )}
+      <Handoff data={planned.data} outline={plannedOutline} error={planned.error}>
+        {({ items, total }) => (
+          <>
+            <ul className="records">
+              {(all ? items : items.slice(0, FEW)).map((item) => {
+                const { icon: Icon, what, color, to } = KINDS[item.kind];
+                return (
+                  <li key={`${item.kind}-${item.ref}`} className="record">
+                    <span className="round-icon" style={{ "--color": color } as CSSProperties}>
+                      <Icon size={18} aria-hidden />
+                    </span>
+                    <span className="record-what">
+                      <Link to={to(item.ref)}>{item.name}</Link>
+                      <span className="sub">{what}</span>
+                      <span className="sub">
+                        {item.account_id === null ? "No account chosen" : <AccountName id={item.account_id} name={item.account_name!} />}
+                      </span>
+                    </span>
+                    <span className="record-money">
+                      <b className="down">{item.is_estimate ? roughly(item) : `−${rupees(item.amount)}`}</b>
+                      <DueDate date={item.on} />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {!total && (
+              <p className="hint">
+                Nothing is planned from here. A SIP, a recurring deposit, a loan EMI or a card bill shows up with its date.
+              </p>
+            )}
+            {items.length > FEW && !all && (
+              <div>
+                <Button onClick={() => setAll(true)}>Show {items.length - FEW} more</Button>
+              </div>
+            )}
+          </>
+        )}
+      </Handoff>
     </section>
   );
 }

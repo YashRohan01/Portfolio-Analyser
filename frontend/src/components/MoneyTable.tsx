@@ -9,6 +9,7 @@ import { categoriesIn, useCategories } from "./CategoryFields";
 import { MoneyForm } from "./MoneyForm";
 import { RowActions } from "./RowActions";
 import { Table } from "./Table";
+import { useGhost } from "./Skeleton";
 import { ErrorNote } from "./ui";
 
 export function entryTitle(entry: Entry): string {
@@ -48,10 +49,13 @@ export function useEntryActions() {
 }
 
 const QUICK = 4;
+/** Drawn in the outline, before the categories are there. */
+const UNKNOWN = ["0", "1", "2", "3"];
 
 /** Asks what a payment was for. The answer is remembered for its payee, unless several categories fit that payee. */
 function AskCategory({ entry }: { entry: Entry }) {
   const categories = useCategories();
+  const isGhost = useGhost();
   const all = categories.data ?? [];
   const isClash = entry.category_options.length > 1;
   const isRemembered = !!entry.payee && !isClash;
@@ -78,12 +82,12 @@ function AskCategory({ entry }: { entry: Entry }) {
         .filter((item) => item.kind === entry.kind && !item.is_hidden)
         .slice(0, QUICK)
         .map((item) => item.id);
-  if (!choices.length) return null;
+  if (!choices.length && !isGhost) return null;
   return (
     <span className="ask" role="group" aria-label={`What was ${entryTitle(entry)} for?`}>
       {isClash ? "Which one was it?" : "What was this for?"}
       <CategoryPicks
-        options={choices}
+        options={choices.length ? choices : UNKNOWN}
         value={null}
         disabled={save.isPending}
         onPick={(id) => save.mutate(all.find((item) => item.id === id)!)}
