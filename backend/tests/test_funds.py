@@ -120,3 +120,36 @@ def test_plan_names_are_stored_and_searchable(api, db, make_fund, network):
         "Motilal Oswal Midcap Fund - Direct Plan - Growth",
         True,
     )
+
+
+def houses(api, text):
+    return [item["name"] for item in api.get("/mf/houses", params={"q": text}).json()]
+
+
+def test_a_fund_house_is_suggested_until_the_words_mean_a_fund(api, make_fund):
+    make_fund(1, "Bandhan Small Cap Fund - Regular Plan - Growth", fund_house="Bandhan Mutual Fund")
+    make_fund(2, "Bandhan Small Cap Fund - Direct Plan - Growth", fund_house="Bandhan Mutual Fund")
+    make_fund(3, "Bandhan Arbitrage Fund - Direct Plan - Growth", fund_house="Bandhan Mutual Fund")
+    make_fund(4, "Bandhan Closed Fund", nav=None, on=None, fund_house="Bandhan Mutual Fund")
+    make_fund(5, "SBI Bandhan Fund", fund_house="SBI Mutual Fund")
+    assert api.get("/mf/houses", params={"q": "band"}).json() == [{"name": "Bandhan Mutual Fund", "count": 3}]
+    assert houses(api, "bandhan mutual fund") == houses(api, "Bandhan AMC") == ["Bandhan Mutual Fund"]
+    assert houses(api, "bandhan sma") == houses(api, "mutual fund") == houses(api, "han") == []
+    assert (
+        names(api.get("/mf/search", params={"q": "bandhan sma"}))[0] == "Bandhan Small Cap Fund - Direct Plan - Growth"
+    )
+
+
+def test_everything_of_one_fund_house(api, make_fund):
+    make_fund(1, "Bandhan Small Cap Fund - Regular Plan - Growth", fund_house="Bandhan Mutual Fund")
+    make_fund(2, "Bandhan Small Cap Fund - Direct Plan - Growth", fund_house="Bandhan Mutual Fund")
+    make_fund(3, "Bandhan Arbitrage Fund", fund_house="Bandhan Mutual Fund")
+    make_fund(4, "SBI Bandhan Fund", fund_house="SBI Mutual Fund")
+    house = {"house": "Bandhan Mutual Fund"}
+    assert names(api.get("/mf/search", params=house)) == [
+        "Bandhan Arbitrage Fund",
+        "Bandhan Small Cap Fund - Direct Plan - Growth",
+        "Bandhan Small Cap Fund - Regular Plan - Growth",
+    ]
+    assert names(api.get("/mf/search", params={**house, "q": "arbi"})) == ["Bandhan Arbitrage Fund"]
+    assert api.get("/mf/search").status_code == 422

@@ -1,3 +1,4 @@
+import { ChartLine } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type AssetType, portfolioApi, type Timeline, type TimelineFilter } from "../api/portfolio";
@@ -6,7 +7,7 @@ import { LineChart, type Row, type Series } from "./LineChart";
 import { Table } from "./Table";
 import { useRange } from "./RangePicker";
 import { Bone } from "./Skeleton";
-import { ErrorNote, Fold } from "./ui";
+import { ErrorNote, Fold, Title } from "./ui";
 
 /** Each index keeps its colour, whichever others are shown. */
 export const INDEXES = [
@@ -165,7 +166,7 @@ export function Performance({
     <section className="card">
       <div className="section-head">
         <div className="toolbar">
-          <h2>{title}</h2>
+          <Title icon={ChartLine}>{title}</Title>
           {picker}
         </div>
         {range.picker}

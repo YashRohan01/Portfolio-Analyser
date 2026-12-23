@@ -2,11 +2,18 @@ import { useState } from "react";
 import type { IntervalUnit } from "../api/sips";
 import { monthlyChoices, type Recurrence, repeatOnFor, UNITS } from "../lib/recurrence";
 import { Form } from "./Form";
+import { Choose } from "./Choose";
 import { Dialog, Field } from "./ui";
 
 type Props = { value: Recurrence; start: string; onDone: (value: Recurrence) => void; onClose: () => void };
 
 /** How often a SIP repeats and when it ends. Nothing changes until OK. */
+const ENDS = [
+  { value: "never", label: "Never, until you stop it" },
+  { value: "date", label: "On a date" },
+  { value: "count", label: "After a number of purchases" },
+] as const;
+
 export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
   const [draft, setDraft] = useState({ ...value, repeatOn: repeatOnFor(value, start) });
   const [count, setCount] = useState(String(value.count));
@@ -25,13 +32,12 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
         <div className="field-row">
           <Field label="Repeat">
             {(field) => (
-              <select {...field} value={draft.unit} onChange={(event) => change({ unit: event.target.value as IntervalUnit })}>
-                {Object.entries(UNITS).map(([key, item]) => (
-                  <option key={key} value={key}>
-                    {item.repeat}
-                  </option>
-                ))}
-              </select>
+              <Choose
+                {...field}
+                value={draft.unit}
+                choices={Object.entries(UNITS).map(([key, item]) => ({ value: key as IntervalUnit, label: item.repeat }))}
+                onChange={(unit) => change({ unit })}
+              />
             )}
           </Field>
           <Field label={`Every how many ${unit.many}`}>
@@ -70,13 +76,7 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
         )}
         <div className="field-row">
           <Field label="Ends">
-            {(field) => (
-              <select {...field} value={draft.end} onChange={(event) => change({ end: event.target.value as Recurrence["end"] })}>
-                <option value="never">Never, until you stop it</option>
-                <option value="date">On a date</option>
-                <option value="count">After a number of purchases</option>
-              </select>
-            )}
+            {(field) => <Choose {...field} value={draft.end} choices={ENDS} onChange={(end) => change({ end })} />}
           </Field>
           {draft.end === "date" && (
             <Field label="End date">

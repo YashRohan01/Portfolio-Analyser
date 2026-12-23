@@ -7,11 +7,20 @@ import { saveTurn, voiceTurn } from "../lib/turn";
 import { fakeApi, show } from "../test/render";
 import { AddMoney } from "./AddMoney";
 import { MoneyForm } from "./MoneyForm";
+import { choose } from "../test/choose";
 
 const recorder = vi.hoisted(() => ({ record: vi.fn(), canRecord: vi.fn() }));
 vi.mock("../lib/recorder", async (original) => ({ ...(await original<object>()), ...recorder }));
 
-const account = (id: number, name: string, more = {}) => ({ id, name, type: "SAVINGS", closed_on: null, balance: "3200.00", last_used: false, ...more });
+const account = (id: number, name: string, more = {}) => ({
+  id,
+  name,
+  type: "SAVINGS",
+  closed_on: null,
+  balance: "3200.00",
+  last_used: false,
+  ...more,
+});
 
 const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
   request_id: 9,
@@ -73,7 +82,12 @@ test("a spoken expense fills the form and is saved with one tap", async () => {
   // Speaking and saving wait separately, so this works at once
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
   await waitFor(() =>
-    expect(sent.find((item) => item.call === "POST /entries")?.body).toMatchObject({ voice_request_id: 9, amount: "450.00", payee: "Swiggy", category_id: 1 }),
+    expect(sent.find((item) => item.call === "POST /entries")?.body).toMatchObject({
+      voice_request_id: 9,
+      amount: "450.00",
+      payee: "Swiggy",
+      category_id: 1,
+    }),
   );
 });
 
@@ -115,7 +129,7 @@ test("what isn't sure is pointed out until it is changed", async () => {
   const from = screen.getByLabelText("Paid from");
   expect(from).toHaveValue("");
   expect(from).toBeRequired();
-  await userEvent.selectOptions(from, "2");
+  await choose(from, "ICICI");
   expect(screen.queryByText(/More than one account fits/)).not.toBeInTheDocument();
 });
 
@@ -140,7 +154,10 @@ test("counts down when it is too soon, and never records in between", async () =
 });
 
 test("says what went wrong, and typing still works", async () => {
-  const down = () => new Response(JSON.stringify({ detail: "Speech is not available right now. Try again in a while, or type it instead." }), { status: 503 });
+  const down = () =>
+    new Response(JSON.stringify({ detail: "Speech is not available right now. Try again in a while, or type it instead." }), {
+      status: 503,
+    });
   fakeApi(answers({ "POST /voice/transactions": down }));
   show(<AddMoney />);
   await speak();

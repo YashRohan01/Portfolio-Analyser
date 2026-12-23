@@ -5,7 +5,7 @@ import { DRAW_TIME, drawingOf, isStill } from "../lib/drawing";
 import { compactRupees, rupees, share } from "../lib/format";
 import { partColors, REST } from "../lib/partColors";
 
-const SHOWN = 5;
+const SHOWN = 6;
 const OTHER = "Everything else";
 
 /** The largest slices, and the rest as one. */
@@ -13,6 +13,7 @@ export function foldSlices(slices: Slice[]): (Slice & { color: string })[] {
   const colors = partColors(slices.map((slice) => slice.name));
   const top = slices.slice(0, SHOWN).map((slice, index) => ({ ...slice, color: colors[index] }));
   const rest = slices.slice(SHOWN);
+  if (rest.length === 1) return [...top, { ...rest[0], color: REST }];
   if (!rest.length) return top;
   const sum = (key: "value" | "share") => String(rest.reduce((total, slice) => total + Number(slice[key]), 0));
   return [...top, { name: OTHER, value: sum("value"), share: sum("share"), color: REST }];
@@ -23,6 +24,8 @@ type Props = {
   label: string;
   /** Replaces the total in the middle, where only the shares matter. */
   middle?: ReactNode;
+  /** Whether each part says its amount. Without a `middle` it always does. */
+  amounts?: boolean;
   /** What the total in the middle is. */
   unit?: string;
   /** The largest part goes in the middle, instead of the total. */
@@ -32,7 +35,7 @@ type Props = {
 };
 
 /** Turns open from the top each time it shows something else. */
-export function Donut({ slices, label, middle, unit = "worth now", lead, note }: Props) {
+export function Donut({ slices, label, middle, amounts = !middle, unit = "worth now", lead, note }: Props) {
   const shown = foldSlices(slices);
   const whole = slices.reduce((sum, slice) => sum + Number(slice.value), 0);
   const largest = slices.reduce((most, slice) => (Number(slice.value) > Number(most.value) ? slice : most), slices[0]);
@@ -69,7 +72,7 @@ export function Donut({ slices, label, middle, unit = "worth now", lead, note }:
                   <div className="chart-tip">
                     <p>{slice.name}</p>
                     <p>
-                      {!middle && `${rupees(slice.value)}, `}
+                      {amounts && `${rupees(slice.value)}, `}
                       <b>{share(slice.share)}</b>
                     </p>
                   </div>
@@ -78,21 +81,21 @@ export function Donut({ slices, label, middle, unit = "worth now", lead, note }:
             />
           </PieChart>
         </ResponsiveContainer>
-        <p className="donut-middle">
+        <div className="donut-middle">
           {middle ?? (
             <>
               <strong>{lead ? share(largest.share) : compactRupees(whole)}</strong>
               <span className="sub">{lead ? largest.name : unit}</span>
             </>
           )}
-        </p>
+        </div>
       </div>
       <ul className="donut-legend" aria-label={label}>
         {shown.map((slice) => (
           <li key={slice.name}>
             <i style={{ background: slice.color }} />
             <span className="bar-name">{slice.name}</span>
-            {!middle && <span className="num">{rupees(slice.value)}</span>}
+            {amounts && <span className="num">{rupees(slice.value)}</span>}
             <span className="num">{share(slice.share)}</span>
             {note?.(slice) && <span className="sub">{note(slice)}</span>}
           </li>

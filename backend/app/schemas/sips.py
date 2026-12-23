@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.calculations.schedule import is_last_of_its_weekday
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.pages import Page
+from app.schemas.stocks import Symbol
 
 IntervalUnit = Literal["DAY", "WEEK", "MONTH", "YEAR"]
 RepeatOn = Literal["SAME_DAY", "SAME_WEEKDAY", "LAST_WEEKDAY"]
@@ -23,7 +24,9 @@ EARLIEST, LATEST = date(1990, 1, 1), date(2100, 1, 1)
 class SipPlan(BaseModel):
     """What the user fills in before seeing the list of purchase dates."""
 
-    scheme_code: int
+    # One of these: a fund, or a stock or ETF
+    scheme_code: int | None = None
+    symbol: Symbol | None = None
     amount: Decimal = Field(ge=1, max_digits=15, decimal_places=2)
     interval_count: int = Field(ge=1, le=365)
     interval_unit: IntervalUnit
@@ -33,6 +36,12 @@ class SipPlan(BaseModel):
     # At most one of these. With neither, the SIP runs until it is stopped.
     end_date: date | None = Field(default=None, le=LATEST)
     installment_count: int | None = Field(default=None, ge=1, le=3000)
+
+    @model_validator(mode="after")
+    def buys_one_thing(self):
+        if (self.scheme_code is None) == (self.symbol is None):
+            raise ValueError("Pick one fund, stock or ETF")
+        return self
 
     @model_validator(mode="after")
     def one_way_to_end(self):
@@ -143,7 +152,7 @@ class InstallmentOut(BaseModel):
     sequence: int  # negative for a purchase that was added by hand
     date: Date
     amount: Rupees
-    # WAITING means the date has passed but its NAV isn't published yet
+    # WAITING means the date has passed but its price isn't published yet
     status: Literal["POSTED", "SCHEDULED", "WAITING", "SKIPPED", "FAILED"]
     transaction_id: int | None
     nav: Price | None
@@ -155,8 +164,10 @@ class InstallmentOut(BaseModel):
 
 class SipOut(BaseModel):
     id: int
-    scheme_code: int
-    scheme_name: str | None
+    kind: Literal["FUND", "STOCK", "ETF"]
+    name: str
+    scheme_code: int | None  # of a fund
+    symbol: str | None  # of a stock or ETF
     amount: Rupees
     frequency: str
     interval_count: int

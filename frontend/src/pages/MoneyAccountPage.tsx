@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ReceiptIndianRupee } from "lucide-react";
+import { ChartLine, ReceiptIndianRupee, ReceiptText } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Account, accountsApi } from "../api/accounts";
@@ -15,7 +15,7 @@ import { usePages } from "../components/Pager";
 import { useRange } from "../components/RangePicker";
 import { Bone, CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Button, Empty, Ending, ErrorNote, Fold } from "../components/ui";
+import { Button, Empty, Ending, ErrorNote, Fold, Title } from "../components/ui";
 import { accountDetails, balanceText, colorName, colorOf } from "../lib/accounts";
 import { holdingLink } from "../lib/assets";
 import { longDate, rupees, rupeesExact, tone } from "../lib/format";
@@ -169,7 +169,7 @@ function History({ account }: { account: Account }) {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>{name} over time</h2>
+        <Title icon={ChartLine}>{name} over time</Title>
         {picker}
       </div>
       <ErrorNote error={history.error} />
@@ -212,7 +212,7 @@ function Statement({ account }: { account: Account }) {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>Statement</h2>
+        <Title icon={ReceiptText}>Statement</Title>
         <span className="hint">{page.data.total} in total</span>
       </div>
       {form}

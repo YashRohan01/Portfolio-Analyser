@@ -5,6 +5,7 @@ import { rupeesExact, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { Segments } from "./Segments";
+import { Choose } from "./Choose";
 import { Dialog, Field } from "./ui";
 
 /** What each kind of entry is called for this asset. */
@@ -114,11 +115,7 @@ export function EntryForm({ asset, kind: type, existing, onClose }: Props) {
           {kind === "DEPOSIT" && type.labels.length > 0 && (
             <Field label="Whose share?">
               {(field) => (
-                <select {...field} value={label} onChange={(event) => setLabel(event.target.value)}>
-                  {type.labels.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
+                <Choose {...field} value={label} choices={type.labels.map((item) => ({ value: item, label: item }))} onChange={setLabel} />
               )}
             </Field>
           )}

@@ -1,9 +1,11 @@
+import { ArrowLeftRight, ChartColumn, ChartPie, Landmark } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Account } from "../api/accounts";
 import { entriesApi, type Spending, type SpendingPart } from "../api/entries";
-import { AccountPicks } from "../components/AccountCards";
+import { accountChoices } from "../components/AccountField";
+import { ChooseMany } from "../components/Choose";
 import { AddMoney } from "../components/AddMoney";
 import { BarChart } from "../components/BarChart";
 import { Page } from "../components/Layout";
@@ -13,7 +15,7 @@ import { usePeriod } from "../components/PeriodPicker";
 import { Segments } from "../components/Segments";
 import { CardSkeleton, Handoff } from "../components/Skeleton";
 import { SpendingBars } from "../components/SpendingBars";
-import { ErrorNote, Field, Fold } from "../components/ui";
+import { ErrorNote, Field, Fold, Title } from "../components/ui";
 import { accountColors, useAccounts } from "../lib/accounts";
 import { longDate, rupees } from "../lib/format";
 import { counted } from "../lib/parts";
@@ -35,7 +37,7 @@ export function SpendingPage() {
   const { since, until, isValid, picker } = usePeriod();
   const accounts = useAccounts().data ?? [];
   const [params] = useSearchParams();
-  const [picked, setPicked] = useKept<number[]>("accounts", params.has("account") ? [Number(params.get("account"))] : []);
+  const [picked, setPicked] = useKept<number[]>("accounts", params.getAll("account").map(Number));
   const [chosen, setChosen] = useKept<Chosen | null>("chosen", null);
   const list = useRef<HTMLDivElement>(null);
   const spending = useQuery({
@@ -73,7 +75,21 @@ export function SpendingPage() {
       )}
       <div className="stack">
         {picker}
-        {accounts.length > 1 && <AccountPicks accounts={accounts} chosen={picked} onChange={setPicked} />}
+        {accounts.length > 1 && (
+          <div className="toolbar">
+            <Field label="Accounts">
+              {(field) => (
+                <ChooseMany
+                  {...field}
+                  all="All accounts"
+                  values={picked.map(String)}
+                  choices={accountChoices(accounts)}
+                  onChange={(values) => setPicked(values.map(Number))}
+                />
+              )}
+            </Field>
+          </div>
+        )}
       </div>
       <ErrorNote error={spending.error} />
       {!spending.error && (
@@ -136,7 +152,7 @@ function Report({ spending, accounts, onShow }: ReportProps) {
       {(total > 0 || previous > 0) && (
         <div className="halves">
           <section className="card">
-            <h2>Spending by category</h2>
+            <Title icon={ChartPie}>Spending by category</Title>
             <SpendingBars
               parts={spending.by_category}
               onShow={(part) =>
@@ -145,7 +161,7 @@ function Report({ spending, accounts, onShow }: ReportProps) {
             />
           </section>
           <section className="card">
-            <h2>Spending by account</h2>
+            <Title icon={Landmark}>Spending by account</Title>
             <SpendingBars
               parts={spending.by_account}
               colors={accountColors(spending.by_account, accounts)}
@@ -156,7 +172,7 @@ function Report({ spending, accounts, onShow }: ReportProps) {
       )}
       {total > 0 && (
         <section className="card">
-          <h2>Spending over time</h2>
+          <Title icon={ChartColumn}>Spending over time</Title>
           <BarChart label="Spending over time" name="Spent" rows={spending.points} step={spending.step} />
         </section>
       )}
@@ -204,7 +220,7 @@ function Transactions({ period, accounts, chosen, onClear }: TransactionsProps) 
   return (
     <section className="card">
       <div className="section-head">
-        <h2>{chosen ? name : "Transactions"}</h2>
+        <Title icon={ArrowLeftRight}>{chosen ? name : "Transactions"}</Title>
         {chosen ? (
           <button type="button" className="text-button" onClick={onClear}>
             Show all transactions

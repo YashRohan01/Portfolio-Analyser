@@ -1,3 +1,4 @@
+import { ArrowLeftRight, ClipboardList } from "lucide-react";
 import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
@@ -17,7 +18,7 @@ import { ReturnCalculator } from "../components/ReturnCalculator";
 import { Segments } from "../components/Segments";
 import { PageSkeleton } from "../components/Skeleton";
 import { TransactionsTable } from "../components/TransactionsTable";
-import { ErrorNote } from "../components/ui";
+import { ErrorNote, Title } from "../components/ui";
 import { MUTUAL_FUND } from "../lib/assets";
 import { crore, longDate, percent, price, rupees, signedRupees, tone, units } from "../lib/format";
 
@@ -117,7 +118,7 @@ function Overview({ scheme, data }: { scheme: string; data: FundDetail }) {
       <div className="split">
         <PriceGraph title="Price history" name="NAV" of={`fund-${scheme}`} load={(period) => fundsApi.prices(scheme, period)} />
         <section className="card">
-          <h2>Key facts</h2>
+          <Title icon={ClipboardList}>Key facts</Title>
           <Facts
             items={[
               {
@@ -164,7 +165,7 @@ function Mine({ scheme }: { scheme: string }) {
       <ErrorNote error={transactions.error} />
       {transactions.data && (
         <section className="card">
-          <h2>Transactions</h2>
+          <Title icon={ArrowLeftRight}>Transactions</Title>
           <TransactionsTable items={transactions.data.items} showFund={false} />
           {transactions.pager}
         </section>

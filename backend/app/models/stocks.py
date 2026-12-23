@@ -61,6 +61,7 @@ class StockTransactions(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=False)
+    sip_id = Column(Integer, ForeignKey("sips.id"), index=True)  # empty = one-off transaction
     txn_type = Column(String, nullable=False)
     trade_date = Column(Date, nullable=False)
     quantity = Column(Integer, nullable=False)

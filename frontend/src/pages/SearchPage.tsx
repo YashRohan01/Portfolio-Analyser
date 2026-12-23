@@ -1,21 +1,31 @@
+import { ChartCandlestick, ChartPie, Landmark, type LucideIcon, Wallet } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { fundsApi } from "../api/funds";
+import { type Fund, fundsApi } from "../api/funds";
 import { portfolioApi } from "../api/portfolio";
 import { stocksApi } from "../api/stocks";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
 import { Bone } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Empty, ErrorNote } from "../components/ui";
+import { Empty, ErrorNote, Field, Title } from "../components/ui";
 import { longDate, price } from "../lib/format";
-import { type Found, foundFund, foundHolding, foundStock } from "../lib/useFound";
+import { useDebounced } from "../lib/useDebounced";
+import { type Found, foundFund, foundHolding, foundHouse, foundStock, houseName } from "../lib/useFound";
 
 /** Everything that matches the words, a page at a time. */
 export function SearchPage() {
   const [params] = useSearchParams();
   const query = (params.get("q") ?? "").trim();
+  const house = params.get("house");
+  if (house) {
+    return (
+      <Page title={houseName(house)} lead={`Every fund of ${house}.`}>
+        <HouseFunds key={house} house={house} />
+      </Page>
+    );
+  }
   if (query.length < 2) {
     return (
       <Page title="Search">
@@ -32,11 +42,41 @@ export function SearchPage() {
   );
 }
 
+const withNav = (fund: Fund) => ({ ...foundFund(fund), nav: `${price(fund.latest_nav)} on ${longDate(fund.latest_nav_date)}` });
+
+function HouseFunds({ house }: { house: string }) {
+  const [text, setText] = useState("");
+  const words = useDebounced(text.trim());
+  const query = words.length > 1 ? words : "";
+  const funds = usePages(["find-all", "house", house, query], (page) => fundsApi.search(query, { house, ...page }));
+  return (
+    <>
+      <div className="toolbar">
+        <Field label="Search in these funds">
+          {(field) => (
+            <input {...field} type="search" placeholder="e.g. small cap" value={text} onChange={(event) => setText(event.target.value)} />
+          )}
+        </Field>
+      </div>
+      {funds.data?.total === 0 && <p className="hint">None of its funds match those words. Try fewer of them.</p>}
+      <Group
+        icon={ChartPie}
+        title="Mutual funds"
+        items={funds.data?.items.map((fund) => ({ ...withNav(fund), sub: fund.category ?? "Mutual fund" }))}
+        count={funds.data?.total}
+        error={funds.error}
+        pager={funds.pager}
+      />
+    </>
+  );
+}
+
 function Results({ query }: { query: string }) {
   const keep = { staleTime: 600_000, retry: false };
   const mine = usePages(["find-all", "mine", query], (page) => portfolioApi.holdings({ q: query, ...page }));
   const funds = usePages(["find-all", "funds", query], (page) => fundsApi.search(query, page), keep);
   const stocks = useQuery({ queryKey: ["stock-search", query], queryFn: () => stocksApi.search(query), ...keep });
+  const houses = useQuery({ queryKey: ["find", "houses", query], queryFn: () => fundsApi.houses(query), ...keep });
   const none = mine.data?.total === 0 && funds.data?.total === 0 && stocks.data?.length === 0;
   return (
     <>
@@ -48,14 +88,13 @@ function Results({ query }: { query: string }) {
           </p>
         </Empty>
       )}
-      <Group title="You hold" items={mine.data?.items.map(foundHolding)} error={mine.error} pager={mine.pager} />
-      <Group title="Stocks and ETFs" items={stocks.data?.map(foundStock)} error={stocks.error} />
+      <Group icon={Landmark} title="Fund house" items={houses.data?.map(foundHouse) ?? []} error={houses.error} />
+      <Group icon={Wallet} title="You hold" items={mine.data?.items.map(foundHolding)} error={mine.error} pager={mine.pager} />
+      <Group icon={ChartCandlestick} title="Stocks and ETFs" items={stocks.data?.map(foundStock)} error={stocks.error} />
       <Group
+        icon={ChartPie}
         title="Mutual funds"
-        items={funds.data?.items.map((fund) => ({
-          ...foundFund(fund),
-          nav: `${price(fund.latest_nav)} on ${longDate(fund.latest_nav_date)}`,
-        }))}
+        items={funds.data?.items.map(withNav)}
         count={funds.data?.total}
         error={funds.error}
         pager={funds.pager}
@@ -64,14 +103,21 @@ function Results({ query }: { query: string }) {
   );
 }
 
-type GroupProps = { title: string; items: (Found & { nav?: string })[] | undefined; count?: number; error: unknown; pager?: ReactNode };
+type GroupProps = {
+  icon: LucideIcon;
+  title: string;
+  items: (Found & { nav?: string })[] | undefined;
+  count?: number;
+  error: unknown;
+  pager?: ReactNode;
+};
 
-function Group({ title, items, count, error, pager }: GroupProps) {
+function Group({ icon, title, items, count, error, pager }: GroupProps) {
   if (items?.length === 0) return null;
   return (
     <section className="card">
       <div className="section-head">
-        <h2>{title}</h2>
+        <Title icon={icon}>{title}</Title>
         {!!count && <span className="hint">{count === 1 ? "1 match" : `${count} matches`}</span>}
       </div>
       <ErrorNote error={error} />

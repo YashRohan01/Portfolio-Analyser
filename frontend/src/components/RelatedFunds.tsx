@@ -1,3 +1,4 @@
+import { Shapes } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Paged, PageFilter } from "../api/client";
 import type { RelatedFund } from "../api/funds";
@@ -5,7 +6,7 @@ import { crore, price } from "../lib/format";
 import { usePages } from "./Pager";
 import { Bone } from "./Skeleton";
 import { Table } from "./Table";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Title } from "./ui";
 
 type Props = {
   title: string;
@@ -21,7 +22,7 @@ export function RelatedFunds({ title, of, load, none }: Props) {
   const items = funds.data?.items ?? [];
   return (
     <section className="card">
-      <h2>{title}</h2>
+      <Title icon={Shapes}>{title}</Title>
       <ErrorNote error={funds.error} />
       {funds.isPending && <Bone height={8} />}
       {funds.data?.total === 0 && <p className="hint">{none}</p>}

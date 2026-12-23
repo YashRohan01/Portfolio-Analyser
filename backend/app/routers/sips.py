@@ -27,7 +27,8 @@ def preview_sip(plan: SipPlan, user: CurrentUser, db: DbSession, paging: Paging)
 
 @router.post("", response_model=SipOut, status_code=201)
 def create_sip(details: SipCreate, user: CurrentUser, db: DbSession, background: BackgroundTasks):
-    background.add_task(fund_portfolio_service.ensure, details.scheme_code)
+    if details.scheme_code is not None:
+        background.add_task(fund_portfolio_service.ensure, details.scheme_code)
     return sip_service.create(db, user.id, details)
 
 

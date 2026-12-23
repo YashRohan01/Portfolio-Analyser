@@ -19,3 +19,7 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+// jsdom hides popovers but can't open them.
+HTMLElement.prototype.showPopover = function () {
+  this.style.display = "block";
+};

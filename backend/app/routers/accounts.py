@@ -3,9 +3,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.dependencies import CurrentUser, DbSession
-from app.schemas.accounts import AccountIn, AccountOut, BalanceIn, BalancePoint, StatementPage
-from app.services import account_service, balance_service
+from app.dependencies import AccountIds, CurrentUser, DbSession
+from app.schemas.accounts import (
+    AccountIn,
+    AccountOut,
+    BalanceIn,
+    BalancePoint,
+    BalanceTrend,
+    PlannedPage,
+    StatementPage,
+)
+from app.schemas.pages import Paging
+from app.services import account_service, balance_service, planned_service
 
 router = APIRouter(prefix="/accounts", tags=["Accounts"])
 
@@ -19,6 +28,27 @@ def list_accounts(user: CurrentUser, db: DbSession):
 @router.post("", response_model=AccountOut, status_code=201)
 def add_account(details: AccountIn, user: CurrentUser, db: DbSession):
     return balance_service.account(db, user.id, account_service.add(db, user.id, details))
+
+
+# These two come before the page of one account, whose address would match them too
+
+
+@router.get("/trend", response_model=BalanceTrend)
+def get_trend(
+    user: CurrentUser,
+    db: DbSession,
+    account_id: AccountIds = None,
+    since: date | None = None,
+    until: date | None = None,
+):
+    """The balance of several accounts together over time, and how much it changed."""
+    return balance_service.trend(db, user.id, account_id, since, until)
+
+
+@router.get("/planned", response_model=PlannedPage)
+def get_planned(user: CurrentUser, db: DbSession, paging: Paging, account_id: AccountIds = None):
+    """The next SIP, instalment, EMI and card bill of each kind that these accounts pay."""
+    return planned_service.list_page(db, user.id, account_id, paging)
 
 
 @router.get("/{account_id}", response_model=AccountOut)

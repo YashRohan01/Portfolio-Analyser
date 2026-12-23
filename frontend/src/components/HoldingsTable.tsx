@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Layers } from "lucide-react";
 import { Link } from "react-router-dom";
 import { type AssetType, type Holding, type HoldingSort, portfolioApi } from "../api/portfolio";
 import { ASSET_NAMES, holdingLink } from "../lib/assets";
@@ -10,7 +10,8 @@ import { usePages } from "./Pager";
 import { Sparkline } from "./Sparkline";
 import { Bone } from "./Skeleton";
 import { type Column, Table } from "./Table";
-import { Button, ErrorNote, Field } from "./ui";
+import { Choose } from "./Choose";
+import { Button, ErrorNote, Field, Title } from "./ui";
 
 type Props = {
   /** Only one kind of investment. */
@@ -62,7 +63,7 @@ export function HoldingsTable({ assetType, detailed }: Props) {
     <>
       <div className="section-head">
         <div>
-          <h2>Holdings</h2>
+          <Title icon={Layers}>Holdings</Title>
           <span className="hint">
             {total === held ? held : `${total} of ${held}`} {held === 1 ? "investment" : "investments"}
           </span>
@@ -76,12 +77,12 @@ export function HoldingsTable({ assetType, detailed }: Props) {
           {categories.length > 1 && (
             <Field label="Category">
               {(field) => (
-                <select {...field} value={category} onChange={(event) => setCategory(event.target.value)}>
-                  <option value="">All categories</option>
-                  {categories.map((name) => (
-                    <option key={name}>{name}</option>
-                  ))}
-                </select>
+                <Choose
+                  {...field}
+                  value={category}
+                  choices={[{ value: "", label: "All categories" }, ...categories.map((name) => ({ value: name, label: name }))]}
+                  onChange={setCategory}
+                />
               )}
             </Field>
           )}

@@ -23,6 +23,11 @@ class FundPage(Page[FundOut]):
     pass
 
 
+class FundHouse(BaseModel):
+    name: str
+    count: int  # funds and plans that are still open
+
+
 class Weight(BaseModel):
     name: str
     weight: float  # percent of the fund

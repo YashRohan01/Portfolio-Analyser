@@ -10,7 +10,7 @@ import { SipPerformance } from "../components/SipPerformance";
 import { AddSip } from "../components/AddSip";
 import { Handoff, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Empty, ErrorNote } from "../components/ui";
+import { Empty, ErrorNote, Title } from "../components/ui";
 import { lowerFirst, rupees, signedRupees, tone } from "../lib/format";
 
 export const SIP_STATUS: Record<Sip["status"], string> = {
@@ -44,24 +44,24 @@ export function SipsPage() {
                   icon={CalendarSync}
                   title="Set up a SIP once, and its purchases add themselves"
                   steps={[
-                    "Pick the fund, the amount and how often you invest.",
+                    "Pick a fund, stock or ETF, the amount and how often you invest.",
                     "Check the list of purchase dates. Skip, move or correct any of them, or add one in between.",
-                    "From then on, each purchase is added as soon as its NAV is published.",
+                    "From then on, each purchase is added as soon as the price of that day is known.",
                   ]}
                 />
               )}
               {!!sips.data?.total && (
                 <section className="card">
-                  <h2>Your SIPs</h2>
+                  <Title icon={CalendarSync}>Your SIPs</Title>
                   <Table
                     rows={sips.data.items}
                     rowKey={(sip) => sip.id}
                     columns={[
                       {
-                        label: "Fund",
+                        label: "Investment",
                         cell: (sip) => (
-                          <WithLogo name={sip.scheme_name ?? "Fund"}>
-                            <Link to={`/sips/${sip.id}`}>{sip.scheme_name}</Link>
+                          <WithLogo name={sip.name ?? "SIP"}>
+                            <Link to={`/sips/${sip.id}`}>{sip.name}</Link>
                             <span className="sub">
                               {rupees(sip.amount)} {lowerFirst(sip.frequency)}
                             </span>

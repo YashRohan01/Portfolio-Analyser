@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Landmark, Plus } from "lucide-react";
+import { BellRing, CalendarDays, ChartLine, ChartPie, Landmark, Layers, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { entriesApi } from "../api/entries";
@@ -16,13 +16,13 @@ import { useRange } from "../components/RangePicker";
 import { Segments } from "../components/Segments";
 import { Bone, DashboardSkeleton, Handoff } from "../components/Skeleton";
 import { SpendingBars } from "../components/SpendingBars";
-import { Button, Empty, ErrorNote } from "../components/ui";
+import { Button, Empty, ErrorNote, Title } from "../components/ui";
 import { ACCOUNT_TYPES, accountColors, useAccounts } from "../lib/accounts";
 import { ASSET_NAMES } from "../lib/assets";
 import { useKept } from "../lib/place";
 import { monthYear, rupees, share, signedRupees, tone } from "../lib/format";
 
-/** The first page: everything owned less everything owed, and what needs a look. */
+/** Everything owned less everything owed, and what needs a look. */
 export function WealthPage() {
   const [adding, setAdding] = useState(false);
   const wealth = useQuery({ queryKey: ["wealth"], queryFn: wealthApi.get });
@@ -70,7 +70,7 @@ function Everything({ wealth, hasAccounts }: { wealth: Wealth; hasAccounts: bool
             "Add any loan below. This page then shows your true total and how it changes.",
           ]}
         >
-          <Link to="/investments">Go to investments</Link>
+          <Link to="/portfolio">Go to investments</Link>
         </Empty>
       ) : (
         <>
@@ -144,7 +144,7 @@ function ToDo({ items }: { items: Attention[] }) {
   const [all, setAll] = useState(false);
   return (
     <section className="card">
-      <h2>Needs attention</h2>
+      <Title icon={BellRing}>Needs attention</Title>
       <ul className="to-do">
         {(all ? items : items.slice(0, FEW)).map((item) => {
           const { label, to } = DO[item.kind];
@@ -191,7 +191,7 @@ function OverTime() {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>Wealth over time</h2>
+        <Title icon={ChartLine}>Wealth over time</Title>
         {picker}
       </div>
       <ErrorNote error={timeline.error} />
@@ -232,7 +232,7 @@ function MadeOf({ parts }: { parts: WealthPart[] }) {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>What it's made of</h2>
+        <Title icon={Layers}>What it's made of</Title>
         <Segments label="Split by" options={SPLITS} value={by} onChange={setBy} />
       </div>
       {owned.length > 0 ? (
@@ -276,7 +276,7 @@ function ThisMonth({ month }: { month: Wealth["month"] }) {
   ];
   return (
     <section className="card">
-      <h2>{monthYear(month.since)} so far</h2>
+      <Title icon={CalendarDays}>{monthYear(month.since)} so far</Title>
       <dl className="totals">
         <div className="lead">
           <dt>{left < 0 ? "More went out than came in" : "Left over"}</dt>
@@ -317,7 +317,7 @@ function Spent() {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>Where it went</h2>
+        <Title icon={ChartPie}>Where it went</Title>
         <Segments label="Split spending by" options={GROUPS} value={group} onChange={setGroup} />
       </div>
       {picker}

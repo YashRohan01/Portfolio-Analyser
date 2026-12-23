@@ -53,10 +53,15 @@ export type RelatedFund = {
   expense_ratio: number | null;
 };
 
+/** Every fund of one fund house, such as "Bandhan Mutual Fund". */
+export type FundHouse = { name: string; count: number };
+
 const at = (scheme: string) => `/mf/${scheme}`;
 
 export const fundsApi = {
-  search: (q: string, page: PageFilter = {}) => request<Paged<Fund>>(`/mf/search${toQuery({ q, ...page })}`),
+  /** Empty once the words mean one fund rather than the house. */
+  houses: (q: string) => request<FundHouse[]>(`/mf/houses${toQuery({ q })}`),
+  search: (q: string, page: PageFilter & { house?: string } = {}) => request<Paged<Fund>>(`/mf/search${toQuery({ q, ...page })}`),
   details: (scheme: string) => request<FundDetail>(`${at(scheme)}/details`),
   prices: (scheme: string, period: { since?: string; until?: string }) => request<PriceHistory>(`${at(scheme)}/prices${toQuery(period)}`),
   whatIf: (scheme: string, input: WhatIfInput) => request<WhatIf>(`${at(scheme)}/what-if${toQuery(input)}`),

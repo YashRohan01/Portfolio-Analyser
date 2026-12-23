@@ -1,6 +1,6 @@
 import { Form } from "../components/Form";
 import { useQuery } from "@tanstack/react-query";
-import { CircleX, Pencil, SkipForward, Undo2 } from "lucide-react";
+import { CircleX, Pencil, ShoppingCart, SkipForward, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { PageFilter } from "../api/client";
@@ -25,7 +25,7 @@ import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
 import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Button, Dialog, Ending, ErrorNote, Field, Fold } from "../components/ui";
+import { Button, Dialog, Ending, ErrorNote, Field, Fold, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
 import { lowerFirst, longDate, percent, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import { counted } from "../lib/parts";
@@ -37,7 +37,7 @@ import { SIP_CHIP, SIP_STATUS } from "./SipsPage";
 const STATUS: Record<Installment["status"], string> = {
   POSTED: "Bought",
   SCHEDULED: "Upcoming",
-  WAITING: "Waiting for NAV",
+  WAITING: "Waiting for the price",
   SKIPPED: "Skipped",
   FAILED: "Bank didn't pay",
 };
@@ -80,7 +80,7 @@ export function SipPage() {
   const running = data.status === "ACTIVE" || data.status === "PAUSED";
   return (
     <Page
-      title={data.scheme_name ?? "SIP"}
+      title={data.name ?? "SIP"}
       parent={{ to: "/sips", label: "SIPs" }}
       actions={
         <>
@@ -341,7 +341,7 @@ function Installments({ sip }: { sip: Sip }) {
               <span>
                 {item.status === "SCHEDULED" && sip.status === "ACTIVE" ? <DueDate date={item.date} /> : longDate(item.date)}
                 {item.nav_date && item.nav_date !== item.date && !item.nav_is_custom && (
-                  <span className="sub">NAV of {longDate(item.nav_date)}</span>
+                  <span className="sub">Price of {longDate(item.nav_date)}</span>
                 )}
               </span>
             </span>
@@ -395,7 +395,7 @@ function Installments({ sip }: { sip: Sip }) {
     <>
       <section className="card">
         <div className="section-head">
-          <h2>Purchases</h2>
+          <Title icon={ShoppingCart}>Purchases</Title>
           <label className="check">
             <input type="checkbox" checked={selection.all} onChange={selection.toggleAll} />
             Select all shown
@@ -495,14 +495,14 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
           </Field>
         </div>
         <div className="field-row">
-          <Field label="Price per unit (₹)" hint="Leave empty to use the NAV">
+          <Field label="Price per unit (₹)" hint="Leave empty to use the price of that day">
             {(field) => (
               <input
                 {...field}
                 {...number}
                 min="0.000001"
                 step="0.000001"
-                placeholder={item.nav && !item.nav_is_custom ? String(Number(item.nav)) : "NAV of that day"}
+                placeholder={item.nav && !item.nav_is_custom ? String(Number(item.nav)) : "Price of that day"}
                 value={values.nav}
                 onChange={set("nav")}
               />

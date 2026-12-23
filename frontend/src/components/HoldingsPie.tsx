@@ -1,3 +1,4 @@
+import { ChartPie } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -6,7 +7,7 @@ import { toSlices } from "../lib/parts";
 import { Donut } from "./Donut";
 import { Segments } from "./Segments";
 import { Bone } from "./Skeleton";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Title } from "./ui";
 
 export const useAnalysis = () => useQuery({ queryKey: ["analysis"], queryFn: portfolioApi.analysis });
 
@@ -24,7 +25,7 @@ export function HoldingsPie() {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>Asset mix</h2>
+        <Title icon={ChartPie}>Asset mix</Title>
         <Link to="/analysis">Holdings analysis</Link>
       </div>
       <ErrorNote error={error} />

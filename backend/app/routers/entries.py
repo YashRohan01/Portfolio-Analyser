@@ -3,13 +3,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 
-from app.dependencies import CurrentUser, DbSession
+from app.dependencies import AccountIds, CurrentUser, DbSession
 from app.schemas.entries import EntryDraft, EntryIn, EntryOut, EntryPage, PayeeOut, SpendingOut, Warning
 from app.services import entry_check_service, entry_service, spending_service
 from app.services.rate_limiter import entry_throttle
-
-# Repeat it for several accounts: ?account_id=1&account_id=2
-AccountIds = Annotated[list[int] | None, Query(max_length=100)]
 
 router = APIRouter(prefix="/entries", tags=["Expenses, income and transfers"])
 

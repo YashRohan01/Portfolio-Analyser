@@ -1,234 +1,224 @@
-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { CalendarSync, Wallet } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ChartPie, Landmark, Plus, TrendingUp } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { type Holding, type Insights as InsightData, portfolioApi, type Summary, type UpcomingEvent } from "../api/portfolio";
-import { Allocation } from "../components/Allocation";
-import { HoldingName, holdingKey } from "../components/HoldingsTable";
-import { Health } from "../components/Health";
-import { HoldingsPie } from "../components/HoldingsPie";
-import { Risk, riskSummary, Spread, spreadSummary } from "../components/Insights";
+import { type Account, accountsApi } from "../api/accounts";
+import { entriesApi } from "../api/entries";
+import { AccountForm } from "../components/AccountForm";
+import { AccountPickCards } from "../components/AccountCards";
+import { AddMoney } from "../components/AddMoney";
+import { Choose } from "../components/Choose";
+import { Donut } from "../components/Donut";
+import { LastRecords } from "../components/LastRecords";
 import { Page } from "../components/Layout";
-import { Performance } from "../components/Performance";
-import { Segments } from "../components/Segments";
-import { CardSkeleton, DashboardSkeleton, Handoff } from "../components/Skeleton";
-import { SpendingGlance } from "../components/SpendingGlance";
-import { Table } from "../components/Table";
-import { Totals } from "../components/Totals";
-import { AddTransaction } from "../components/AddTransaction";
-import { usePages } from "../components/Pager";
-import { EventDate, EventName, Upcoming } from "../components/Upcoming";
-import { Empty, ErrorNote, Field, Fold } from "../components/ui";
-import { percent, rupees, share, signedRupees, tone } from "../lib/format";
+import { LineChart } from "../components/LineChart";
+import { PlannedPayments } from "../components/PlannedPayments";
+import { Bone, DashboardSkeleton, Handoff } from "../components/Skeleton";
+import { Button, Empty, ErrorNote, Field, Title } from "../components/ui";
+import { useAccounts } from "../lib/accounts";
+import { compactRupees, longDate, rupees, share } from "../lib/format";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
-import { notices } from "../lib/due";
+import { type Period, PERIODS, periodDates } from "../lib/range";
 
-/** How the investments do. The whole wealth, with accounts and loans, is on the first page. */
+/** The first page: the money in the accounts and what goes in and out from day to day. Investments are not on it. */
 export function DashboardPage() {
-  const [tab, setTab] = useKept<"holdings" | "upcoming">("tab", "holdings");
-  const summary = useQuery({ queryKey: ["summary"], queryFn: () => portfolioApi.summary() });
-  const holdings = useQuery({ queryKey: ["holdings", "largest"], queryFn: () => portfolioApi.holdings({}) });
-  const upcoming = usePages(["upcoming"], portfolioApi.upcoming);
-  const insights = useQuery({ queryKey: ["insights"], queryFn: portfolioApi.insights });
-  const error = summary.error ?? holdings.error ?? upcoming.error;
-  const ready = summary.data && holdings.data;
-  const urgent = upcoming.data ? notices(upcoming.data) : [];
-
+  const [adding, setAdding] = useState(false);
+  const accounts = useAccounts();
+  const open = accounts.data?.filter((item) => !item.closed_on) ?? [];
   return (
-    <Page title="Dashboard" lead="How your investments are doing, and what you spend." actions={<AddTransaction />}>
-      <ErrorNote error={error} />
-      {urgent.length > 0 && tab === "holdings" && (
-        <p className="notice">
-          {urgent.join(". ")}.{" "}
-          <button type="button" className="text-button" onClick={() => setTab("upcoming")}>
-            See them
-          </button>
-        </p>
-      )}
-      {!error && (
-        <Handoff ready={!!ready} what="your portfolio" skeleton={<DashboardSkeleton />}>
-          {() => (
-            <>
-              <Segments
-                tabs
-                label="Investments"
-                value={tab}
-                onChange={setTab}
-                options={[
-                  {
-                    value: "holdings",
-                    label: (
-                      <>
-                        <Wallet size={16} aria-hidden />
-                        Overview
-                      </>
-                    ),
-                  },
-                  {
-                    value: "upcoming",
-                    label: (
-                      <>
-                        <CalendarSync size={16} aria-hidden />
-                        Upcoming
-                        {!!upcoming.data?.total && <span className="count">{upcoming.data.total}</span>}
-                      </>
-                    ),
-                  },
+    <Page
+      title="Dashboard"
+      lead="The money in your accounts, and what goes in and out from day to day."
+      actions={
+        open.length > 0 ? (
+          <AddMoney />
+        ) : (
+          accounts.data && (
+            <Button kind="primary" onClick={() => setAdding(true)}>
+              <Plus size={16} aria-hidden />
+              Add account
+            </Button>
+          )
+        )
+      }
+    >
+      <ErrorNote error={accounts.error} />
+      {!accounts.error && (
+        <Handoff ready={!!accounts.data} what="your accounts" skeleton={<DashboardSkeleton />}>
+          {() =>
+            open.length > 0 ? (
+              <Everyday accounts={open} />
+            ) : (
+              <Empty
+                icon={Landmark}
+                title="Start with the accounts you pay from"
+                steps={[
+                  "Press “Add account” at the top right for your bank account, card, wallet or cash, with what is in it now.",
+                  "Add what you spend and receive, typed or spoken.",
+                  "Come back here to see your balance, where the money goes and what is due next.",
                 ]}
-              />
-              {tab === "upcoming" && upcoming.data && <Upcoming events={upcoming.data.items} pager={upcoming.pager} />}
-              {tab === "holdings" && !holdings.data!.held && (
-                <Empty
-                  icon={Wallet}
-                  title="Start with one thing you own"
-                  steps={[
-                    "Press “Add transaction” at the top right and pick a mutual fund, stock, deposit or other asset.",
-                    "Enter the date and the amount. Prices and interest are looked up for you, also for dates years ago.",
-                    "Come back here to see what it is worth, where your money is and how it compares with an index.",
-                  ]}
-                >
-                  <p>Investing every month? Set up a SIP instead, and all its past purchases are added at once.</p>
-                  <Link to="/sips">Go to SIPs</Link>
-                </Empty>
-              )}
-              {tab === "holdings" && holdings.data!.held > 0 && (
-                <Overview
-                  summary={summary.data!}
-                  largest={holdings.data!.items}
-                  insights={insights}
-                  coming={upcoming.data?.items ?? []}
-                  onUpcoming={() => {
-                    setTab("upcoming");
-                    window.scrollTo(0, 0);
-                  }}
-                />
-              )}
-            </>
-          )}
+              >
+                <Link to="/portfolio">Go to your investments</Link>
+              </Empty>
+            )
+          }
         </Handoff>
       )}
+      {adding && <AccountForm onClose={() => setAdding(false)} />}
     </Page>
   );
 }
 
-type OverviewProps = {
-  summary: Summary;
-  largest: Holding[];
-  insights: UseQueryResult<InsightData>;
-  coming: UpcomingEvent[];
-  onUpcoming: () => void;
-};
-
-const FEW = 5;
-
-/** The money first, then what it is in and what comes next. The finer points are folded away with their main result. */
-function Overview({ summary, largest, insights, coming, onUpcoming }: OverviewProps) {
-  const [scope, setScope] = useKept("graph", "");
-  const chosen = largest.find((item) => holdingKey(item) === scope);
-  const kinds = Object.values(summary.by_asset_type).filter((totals) => Number(totals.value) > 0).length;
+function Everyday({ accounts }: { accounts: Account[] }) {
+  const [kept, setChosen] = useKept<number[]>("accounts", []);
+  const [period, setPeriod] = useKept<Period>("period", "30D");
+  const chosen = kept.filter((id) => accounts.some((item) => item.id === id));
+  const { since, until } = periodDates(period);
+  const name = PERIODS.find((item) => item.value === period)!.label;
+  const looked = accounts.filter((item) => !chosen.length || chosen.includes(item.id));
   return (
     <>
-      <Totals totals={summary.total} note={`Across ${counted(summary.holding_count, "holding")}`} />
-      <div className="split">
-        <Performance
-          title={chosen?.name ?? "Worth against invested"}
-          valueName={chosen?.name ?? "Your portfolio"}
-          assetType={chosen?.asset_type}
-          refId={chosen?.ref}
-          picker={
-            <Field label="Show">
-              {(field) => (
-                <select {...field} value={chosen ? scope : ""} onChange={(event) => setScope(event.target.value)}>
-                  <option value="">All holdings</option>
-                  {largest.map((item) => (
-                    <option key={holdingKey(item)} value={holdingKey(item)}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          }
-        >
-          {chosen && <Totals totals={chosen} inline />}
-        </Performance>
-        <HoldingsPie />
-      </div>
-      <SpendingGlance />
-      <section className="card">
+      <section className="stack">
         <div className="section-head">
-          <h2>Largest holdings</h2>
-          <Link to="/portfolio">My portfolio</Link>
-        </div>
-        <Table
-          size="medium"
-          rows={largest.slice(0, FEW)}
-          rowKey={holdingKey}
-          columns={[
-            {
-              label: "Name",
-              bare: true,
-              cell: (item) => <HoldingName item={item} />,
-            },
-            { label: "Invested", kind: "number", cell: (item) => rupees(item.invested) },
-            { label: "Worth", kind: "number", cell: (item) => rupees(item.value) },
-            {
-              label: "Gain",
-              kind: "number",
-              tone: (item) => tone(item.total_gain),
-              cell: (item) => (
-                <>
-                  {signedRupees(item.total_gain)}
-                  <span className={`sub ${tone(item.total_gain)}`}>{percent(item.gain_ratio)}</span>
-                </>
-              ),
-            },
-            { label: "Share", kind: "number", cell: (item) => share(item.share) },
-          ]}
-        />
-      </section>
-      <div className="halves">
-        <section className="card">
-          <div className="section-head">
-            <h2>Coming up</h2>
-            {coming.length > 0 && (
-              <button type="button" className="text-button" onClick={onUpcoming}>
-                See all
+          <p className="hint">
+            {chosen.length
+              ? `Showing ${looked.map((item) => item.name).join(", ")}.`
+              : "Showing all accounts. Tick one or more to see only those."}{" "}
+            {chosen.length > 0 && (
+              <button type="button" className="text-button" onClick={() => setChosen([])}>
+                Show all accounts
               </button>
             )}
+          </p>
+          <div className="toolbar">
+            <Field label="Period">{(field) => <Choose {...field} value={period} choices={PERIODS} onChange={setPeriod} />}</Field>
           </div>
-          {coming.length ? (
-            <ul className="coming">
-              {coming.slice(0, FEW - 1).map((item) => (
-                <li key={`${item.what}-${item.ref}`}>
-                  <div>
-                    <EventName item={item} />
-                  </div>
-                  <div>
-                    <EventDate item={item} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hint">Set up a SIP or add a deposit, and its next payments show up here.</p>
-          )}
-        </section>
-        <Allocation title="Where it is" start={kinds > 1 ? "asset_type" : "category"} ring />
-      </div>
-      <ErrorNote error={insights.error} />
-      {insights.isPending && <CardSkeleton rows={2} />}
-      {insights.data && (
-        <div className="halves folds">
-          <Fold card title="How well it is spread" summary={spreadSummary(insights.data)} remember="spread">
-            <Spread data={insights.data} />
-          </Fold>
-          <Fold card title="Health and risk" summary={riskSummary(insights.data)} remember="health">
-            <Health health={insights.data.health} />
-            <Risk data={insights.data} />
-          </Fold>
         </div>
-      )}
+        <AccountPickCards accounts={accounts} chosen={chosen} onChange={setChosen} />
+      </section>
+      <div className="split">
+        <Balance accounts={looked} since={since} until={until} />
+        <Expenses accounts={chosen} since={since} until={until} period={name} />
+      </div>
+      <div className="halves">
+        <LastRecords accounts={chosen} since={since} until={until} period={name} />
+        <PlannedPayments accounts={chosen} />
+      </div>
     </>
   );
+}
+
+type PartProps = { since: string; until: string };
+
+/** What the accounts hold together. A card is owed, not held, so it is said beside the balance and never mixed in. */
+function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }) {
+  const cards = accounts.filter((item) => item.type === "CREDIT_CARD");
+  const own = accounts.filter((item) => item.type !== "CREDIT_CARD");
+  const isOwed = !own.length;
+  const ids = (isOwed ? cards : own).map((item) => item.id);
+  const trend = useQuery({
+    queryKey: ["trend", ids, since, until],
+    queryFn: () => accountsApi.trend({ account_id: ids, since, until }),
+    placeholderData: keepPreviousData,
+  });
+  const sign = isOwed ? -1 : 1;
+  const { data } = trend;
+  const change = sign * Number(data?.change ?? 0);
+  const start = Math.abs(Number(data?.before ?? 0) + Number(data?.added ?? 0));
+  const owed = -cards.reduce((sum, item) => sum + Math.min(0, Number(item.balance)), 0);
+  const isGood = isOwed ? change < 0 : change > 0;
+  return (
+    <section className="card">
+      <div className="section-head">
+        <div>
+          <Title icon={TrendingUp}>{isOwed ? "Owed on cards" : "Balance"}</Title>
+          <span className="hint">
+            Today, in {accounts.length === 1 ? accounts[0].name : counted((isOwed ? cards : own).length, isOwed ? "card" : "account")}
+          </span>
+        </div>
+        {!isOwed && owed > 0 && <span className="hint">You owe {rupees(owed)} on cards</span>}
+      </div>
+      <ErrorNote error={trend.error} />
+      {trend.isPending && <Bone height={20} />}
+      {data && (
+        <>
+          <p className="big-figure">
+            <strong>{rupees(sign * Number(data.now))}</strong>
+            <span className={change ? (isGood ? "sub up" : "sub down") : "sub"}>
+              {change
+                ? `${rupees(Math.abs(change))} ${change > 0 ? "more" : "less"} than on ${longDate(since)}`
+                : `The same as on ${longDate(since)}`}
+              {change !== 0 && start > 0 && `, ${change > 0 ? "+" : "−"}${share(Math.abs(change) / start)}`}
+            </span>
+          </p>
+          <LineChart
+            label="Balance over time"
+            rows={data.points.map((point) => ({ date: point.date, balance: sign * point.balance }))}
+            series={[{ key: "balance", name: isOwed ? "Owed" : "Balance", color: "var(--series-1)" }]}
+            height={window.innerWidth < 900 ? 260 : 430}
+            area
+            waiting={trend.isPlaceholderData}
+          />
+          {Number(data.added) !== 0 && (
+            <p className="hint">{rupees(data.added)} came with accounts that start within this period. It isn't counted as a change.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** What was spent, as a ring with the largest category in the middle, next to the period before. */
+function Expenses({ accounts, since, until, period }: PartProps & { accounts: number[]; period: string }) {
+  const spending = useQuery({
+    queryKey: ["spending", since, until, accounts],
+    queryFn: () => entriesApi.spending({ since, until, account_id: accounts }),
+    placeholderData: keepPreviousData,
+  });
+  const { data } = spending;
+  const parts = data?.by_category.filter((part) => Number(part.amount) > 0) ?? [];
+  const [largest] = parts;
+  return (
+    <section className="card">
+      <div>
+        <Title icon={ChartPie}>Expenses</Title>
+        <span className="hint">{period}</span>
+      </div>
+      <ErrorNote error={spending.error} />
+      {spending.isPending && <Bone height={16} />}
+      {data && (
+        <p className="big-figure">
+          <strong>{rupees(data.total)}</strong>
+          <Against now={data.total} before={data.previous} />
+        </p>
+      )}
+      {largest && (
+        <Donut
+          slices={parts.map((part) => ({ name: part.name, value: part.amount, share: String(part.share) }))}
+          label="Expenses by category"
+          amounts
+          middle={
+            <>
+              <span className="sub">{largest.name}</span>
+              <strong>{compactRupees(Number(largest.amount))}</strong>
+              <Against now={largest.amount} before={largest.previous} short />
+            </>
+          }
+        />
+      )}
+      {data && !largest && <p className="hint">Nothing was spent in this period.</p>}
+      {largest && <Link to="/spending">See all spending</Link>}
+    </section>
+  );
+}
+
+/** Spending more is shown in red and less in green, and always in words too. */
+function Against({ now, before, short }: { now: string; before: string; short?: boolean }) {
+  const [present, past] = [Number(now), Number(before)];
+  if (!past) return <span className="sub">{short ? "new" : "Nothing to compare with yet"}</span>;
+  const change = present / past - 1;
+  if (Math.abs(change) < 0.005) return <span className="sub">same as before</span>;
+  const text = `${share(Math.abs(change))} ${change > 0 ? "more" : "less"}`;
+  return <span className={change > 0 ? "sub down" : "sub up"}>{short ? text : `${text} than the period before`}</span>;
 }

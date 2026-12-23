@@ -1,4 +1,4 @@
-import { ChartPie } from "lucide-react";
+import { Building2, ChartPie } from "lucide-react";
 import type { ReactNode } from "react";
 import { type Part } from "../api/portfolio";
 import { AddTransaction } from "../components/AddTransaction";
@@ -10,8 +10,9 @@ import { Inside } from "../components/Inside";
 import { Credit } from "../components/Insights";
 import { Page } from "../components/Layout";
 import { Segments } from "../components/Segments";
+import { SharePie } from "../components/SharePie";
 import { Handoff, PageSkeleton } from "../components/Skeleton";
-import { Empty, ErrorNote } from "../components/ui";
+import { Empty, ErrorNote, Title } from "../components/ui";
 import { rupees, share } from "../lib/format";
 import { counted, type Money, toSlices } from "../lib/parts";
 import { useKept } from "../lib/place";
@@ -46,6 +47,7 @@ export function AnalysisPage() {
                   <Sizes money={money} parts={data!.sizes} />
                 </div>
                 <div className="thirds">
+                  <SharePie />
                   <Chart {...chart} title="What you invested in" parts={data!.instruments} one="investment" />
                   <Chart {...chart} title="What your debt is in" parts={data!.debt} one="holding" />
                   <Chart {...chart} title="Indexes you follow" parts={data!.indexes} one="fund">
@@ -79,7 +81,7 @@ function Sizes({ parts, money }: { parts: Part[]; money: Money }) {
   if (!slices.length) return null;
   return (
     <section className="card">
-      <h2>Large, mid and small companies</h2>
+      <Title icon={Building2}>Large, mid and small companies</Title>
       <dl className="sizes">
         {slices.map((slice) => (
           <div key={slice.name}>
@@ -103,7 +105,7 @@ function Chart({ title, parts, money, bars, one, children }: ChartProps) {
   const middle = money === "invested" ? "put in" : "worth now";
   return (
     <section className="card">
-      <h2>{title}</h2>
+      <Title icon={ChartPie}>{title}</Title>
       {bars ? (
         <ShareBars slices={slices} />
       ) : (

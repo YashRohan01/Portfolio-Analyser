@@ -9,19 +9,36 @@ import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { countSelected, NO_EDITS, SipDates, toRequest } from "./SipDates";
+import { Segments } from "./Segments";
+import { type PickedStock, StockPicker } from "./StockPicker";
 import { Form, Progress } from "./Form";
 import { Dialog, Field } from "./ui";
 
 /** What is already known when a SIP starts from a transaction. */
-export type SipStart = { fund: PickedFund; amount: string; date: string; nav: string | null; units: string | null; account_id: number | null };
+export type SipStart = {
+  fund?: PickedFund;
+  stock?: PickedStock;
+  amount: string;
+  date: string;
+  nav: string | null;
+  units: string | null;
+  account_id: number | null;
+};
 
-const STEPS = ["Fund, amount and how often", "Check the purchase dates"];
+const STEPS = ["What, how much and how often", "Check the purchase dates"];
+
+const KINDS = [
+  { value: "fund", label: "Mutual fund" },
+  { value: "stock", label: "Stock or ETF" },
+] as const;
 
 type Props = { start?: SipStart; onClose: () => void; onCreated?: (sip: Sip) => void };
 
 /** Two steps: describe the plan, then check the full list of purchase dates before anything is saved. */
 export function SipForm({ start: given, onClose, onCreated }: Props) {
+  const [kind, setKind] = useState<"fund" | "stock">(given?.stock ? "stock" : "fund");
   const [fund, setFund] = useState<PickedFund | null>(given?.fund ?? null);
+  const [stock, setStock] = useState<PickedStock | null>(given?.stock ?? null);
   const [amount, setAmount] = useState(given?.amount ?? "");
   const [start, setStart] = useState(given?.date ?? "");
   const [recurrence, setRecurrence] = useState(MONTHLY);
@@ -31,7 +48,7 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
   const [edits, setEdits] = useState(NO_EDITS);
 
   const plan = (): SipPlan => ({
-    scheme_code: fund!.scheme_code,
+    ...(kind === "stock" ? { symbol: stock!.symbol } : { scheme_code: fund!.scheme_code }),
     amount,
     interval_count: recurrence.count,
     interval_unit: recurrence.unit,
@@ -44,7 +61,8 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
   const load = useMutation({
     mutationFn: () => sipsApi.preview(plan()),
     onSuccess: (result) => {
-      const own = given?.date === start && given.fund.scheme_code === fund?.scheme_code ? given : null;
+      const isSame = kind === "stock" ? given?.stock?.symbol === stock?.symbol : given?.fund?.scheme_code === fund?.scheme_code;
+      const own = given?.date === start && isSame ? given : null;
       setPreview(result);
       const [planned] = result.items;
       const row = own && { ...planned, own_nav: own.nav, own_units: own.amount === amount ? own.units : null };
@@ -73,7 +91,13 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
           error={save.error}
         >
           <Progress titles={STEPS} at={1} />
-          <SipDates fund={fund!} plan={plan()} preview={preview} edits={edits} onChange={setEdits} />
+          <SipDates
+            name={(kind === "stock" ? stock!.name : fund!.scheme_name) ?? "Fund"}
+            plan={plan()}
+            preview={preview}
+            edits={edits}
+            onChange={setEdits}
+          />
         </Form>
       </Dialog>
     );
@@ -83,9 +107,10 @@ export function SipForm({ start: given, onClose, onCreated }: Props) {
     <Dialog title="Set up a SIP" onClose={onClose} steady>
       <Form submit="Continue" busyText="Working out the dates…" onSubmit={() => load.mutate()} busy={load.isPending} error={load.error}>
         <Progress titles={STEPS} at={0} />
-        <FundPicker value={fund} onChange={setFund} />
+        <Segments label="Investment" options={KINDS} value={kind} onChange={setKind} />
+        {kind === "stock" ? <StockPicker value={stock} onChange={setStock} /> : <FundPicker value={fund} onChange={setFund} />}
         <div className="field-row">
-          <Field label="Amount each time (₹)">
+          <Field label="Amount each time (₹)" hint={kind === "stock" && "Buys as many whole shares as it covers"}>
             {(field) => (
               <input
                 {...field}

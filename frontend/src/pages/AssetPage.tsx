@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { CalendarClock, ClipboardList, List, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Asset, type AssetField, type AssetKind, assetsApi, type Entry, type Payment } from "../api/assets";
@@ -18,7 +18,7 @@ import { RowActions } from "../components/RowActions";
 import { PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
-import { Button, Ending, ErrorNote, Fold } from "../components/ui";
+import { Button, Ending, ErrorNote, Fold, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
 import { INVESTMENT } from "../lib/assets";
 import { longDate, price, rupees, rupeesExact, today, units } from "../lib/format";
@@ -82,7 +82,7 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
       {kind.retired && !asset.closed_on && <MoveToAccounts asset={asset} />}
       <Totals totals={asset} />
       <section className="card">
-        <h2>Details</h2>
+        <Title icon={ClipboardList}>Details</Title>
         <dl className="facts">
           <Fact name="Type">{asset.type_name}</Fact>
           {asset.rate !== null && <Fact name="Interest rate">{Number(asset.rate)}% a year</Fact>}
@@ -246,7 +246,7 @@ function Money({ title, of, load }: MoneyProps) {
   if (!rows.data?.total) return null;
   return (
     <section className="card">
-      <h2>{title}</h2>
+      <Title icon={CalendarClock}>{title}</Title>
       <Table
         size="small"
         rows={rows.data.items.map((row, index) => ({ ...row, index }))}
@@ -270,7 +270,7 @@ function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
   const unit = asset.unit ?? "unit";
   return (
     <section className="card">
-      <h2>Entries</h2>
+      <Title icon={List}>Entries</Title>
       <ErrorNote error={remove.error} />
       <Table
         rows={entries.data.items}

@@ -5,6 +5,7 @@ import type { Account } from "../api/accounts";
 import { saveTurn } from "../lib/turn";
 import { fakeApi, show } from "../test/render";
 import { MoneyForm } from "./MoneyForm";
+import { choose, offered } from "../test/choose";
 
 const account = (id: number, name: string, more: Partial<Account> = {}): Account => ({
   id,
@@ -59,9 +60,10 @@ test("starts on the account used last and leaves out closed ones", async () => {
   fakeApi(answers());
   show(<MoneyForm onClose={vi.fn()} />);
   expect(await screen.findByLabelText("Paid from")).toHaveValue("2");
-  expect(screen.queryByRole("option", { name: /Old/ })).not.toBeInTheDocument();
-  await screen.findByRole("option", { name: "Food" });
-  expect(screen.queryByRole("option", { name: "Taxes" })).not.toBeInTheDocument();
+  expect((await offered(screen.getByLabelText("Paid from"))).join()).not.toContain("Old");
+  const categories = await offered(screen.getByLabelText("Category"));
+  expect(categories).toContain("Food");
+  expect(categories).not.toContain("Taxes");
 });
 
 test("asks once about an unknown payee and sends the answer", async () => {
@@ -71,7 +73,7 @@ test("asks once about an unknown payee and sends the answer", async () => {
   await fill("Ramesh");
   expect(await screen.findByText("Ramesh is new. What was it for?")).toBeInTheDocument();
   expect(screen.queryByText("For Ramesh, next time")).not.toBeInTheDocument();
-  await userEvent.selectOptions(screen.getByLabelText("Category"), "Home");
+  await choose(screen.getByLabelText("Category"), "Home");
   expect(screen.getByRole("button", { name: "Always this" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
   await waitFor(() => expect(closed).toHaveBeenCalled());
@@ -101,7 +103,7 @@ test("another choice for a known payee is for once unless told otherwise", async
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Swiggy");
   await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
-  await userEvent.selectOptions(screen.getByLabelText("Category"), "Home");
+  await choose(screen.getByLabelText("Category"), "Home");
   expect(screen.getByRole("button", { name: "Just this once" })).toHaveAttribute("aria-pressed", "true");
   await userEvent.click(screen.getByRole("button", { name: "Ask each time" }));
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
@@ -123,9 +125,9 @@ test("a transfer needs two accounts and has no payee or category", async () => {
   show(<MoneyForm start={{ kind: "TRANSFER", account_id: 1 }} onClose={vi.fn()} />);
   await userEvent.type(await screen.findByLabelText("Amount (₹)"), "1000");
   expect(screen.queryByLabelText("Paid to")).not.toBeInTheDocument();
-  await userEvent.selectOptions(screen.getByLabelText("To"), "2");
+  await choose(screen.getByLabelText("To"), "ICICI");
   // Choosing the same account on both sides swaps them
-  await userEvent.selectOptions(screen.getByLabelText("From"), "2");
+  await choose(screen.getByLabelText("From"), "ICICI");
   expect(screen.getByLabelText("To")).toHaveValue("1");
   await userEvent.click(screen.getByRole("button", { name: "Save transfer" }));
   await waitFor(() => expect(posted(sent)).toMatchObject({ kind: "TRANSFER", account_id: 2, to_account_id: 1, payee: null }));
@@ -134,8 +136,9 @@ test("a transfer needs two accounts and has no payee or category", async () => {
 test("income has its own categories", async () => {
   fakeApi(answers());
   show(<MoneyForm start={{ kind: "INCOME" }} onClose={vi.fn()} />);
-  expect(await screen.findByRole("option", { name: "Salary" })).toBeInTheDocument();
-  expect(screen.queryByRole("option", { name: "Food" })).not.toBeInTheDocument();
+  const categories = await offered(await screen.findByLabelText("Category"));
+  expect(categories).toContain("Salary");
+  expect(categories).not.toContain("Food");
 });
 
 test("the button counts down after a transaction, and when the server says it is too soon", async () => {
@@ -174,7 +177,7 @@ test("an old transaction keeps its category and can be saved without waiting", a
   saveTurn.used();
   const sent = fakeApi(answers({ "PUT /entries/7": { id: 7 }, "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }));
   show(<MoneyForm existing={existing} onClose={vi.fn()} />);
-  await screen.findByRole("option", { name: "Home" });
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveTextContent("Home"));
   expect(screen.getByLabelText("Category")).toHaveValue("2");
   expect(screen.getByLabelText("Paid from")).toHaveValue("3");
   fireEvent.change(screen.getByLabelText("Amount (₹)"), { target: { value: "60" } });

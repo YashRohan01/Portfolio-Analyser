@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.calculations.sampling import sample_dates
 from app.core.errors import Conflict
 from app.models import Accounts
-from app.schemas.accounts import AccountOut, BalancePoint, StatementLine, StatementPage
+from app.schemas.accounts import AccountOut, BalancePoint, BalanceTrend, StatementLine, StatementPage
 from app.services import account_service, entry_service, investment_service, stock_service, transaction_service
 from app.services.contracts import AccountMovement
 from app.services.transaction_service import lock_user
@@ -146,6 +146,28 @@ def history(db: Session, user_id: int, account_id: int, since: date | None, unti
         return []
     found = book(db, user_id)
     return [BalancePoint(date=day, balance=float(found.balance(account_id, day))) for day in sample_dates(start, end)]
+
+
+def trend(
+    db: Session, user_id: int, account_ids: list[int] | None, since: date | None, until: date | None
+) -> BalanceTrend:
+    """The balance of several accounts together, or of all of them."""
+    found = book(db, user_id)
+    if account_ids:
+        for account_id in account_ids:
+            account_service.find(db, user_id, account_id)
+    chosen = [found.accounts[key] for key in sorted(set(account_ids or found.accounts))]
+    end = min(until or today(), today())
+    first = min((account.opened_on for account in chosen), default=end)
+    start = max(first, since or first)
+
+    def together(day: date) -> Decimal:
+        return sum((found.balance(account.id, day) for account in chosen), ZERO)
+
+    points = [BalancePoint(date=day, balance=float(together(day))) for day in sample_dates(start, end) if chosen]
+    before, now = (together(start), together(end)) if points else (ZERO, ZERO)
+    added = sum((account.opening_balance for account in chosen if start < account.opened_on <= end), ZERO)
+    return BalanceTrend(points=points, now=now, before=before, added=added, change=now - before - added)
 
 
 def correct(db: Session, user_id: int, account_id: int, stated: Decimal) -> None:

@@ -6,6 +6,7 @@ import { fakeApi, show } from "../test/render";
 import { AssetForm, officialRate } from "./AssetForm";
 import { ClosingForm } from "./ClosingForm";
 import { EntryForm } from "./EntryForm";
+import { choose } from "../test/choose";
 
 const field = (name: string, label: string, kind: AssetField["kind"], more: Partial<AssetField> = {}): AssetField => ({
   name,
@@ -117,7 +118,7 @@ test("a monthly contribution keeps its share, and a new rate drops both", async 
   const sent = fakeApi({ "POST /investments/7/entries": null });
   show(<EntryForm asset={ASSET} kind={EPF} onClose={vi.fn()} />);
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "1800");
-  await userEvent.selectOptions(screen.getByLabelText("Whose share?"), "Employer's share");
+  await choose(screen.getByLabelText("Whose share?"), "Employer's share");
   await userEvent.click(screen.getByLabelText("Repeat every month"));
   await userEvent.click(screen.getByRole("button", { name: "Save entry" }));
   await waitFor(() => expect(posted(sent)).toHaveLength(1));
@@ -217,6 +218,6 @@ test.each([
 
 test("a deposit that pays its interest out has no such figures", async () => {
   await openDeposit();
-  await userEvent.selectOptions(screen.getByLabelText("Interest is paid"), "Every quarter");
+  await choose(screen.getByLabelText("Interest is paid"), "Every quarter");
   expect(screen.queryByLabelText("Maturity amount (₹)")).not.toBeInTheDocument();
 });

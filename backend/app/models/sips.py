@@ -22,12 +22,15 @@ class SIPS(Base):
     __tablename__ = "sips"
     __table_args__ = (
         CheckConstraint("repeat_on IN ('SAME_DAY', 'SAME_WEEKDAY', 'LAST_WEEKDAY')", name="ck_sips_repeat_on"),
+        CheckConstraint("num_nonnulls(scheme_code, stock_id) = 1", name="ck_sips_one_asset"),
         Index("ix_sips_user_id", "user_id"),
     )
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    scheme_code = Column(Integer, ForeignKey("mutual_funds.scheme_code"), nullable=False)
+    # What it buys: a fund, or a stock or ETF
+    scheme_code = Column(Integer, ForeignKey("mutual_funds.scheme_code"))
+    stock_id = Column(Integer, ForeignKey("stocks.id"))
     amount = Column(MONEY)
     frequency = Column(String)  # in words, such as "Every 2 weeks"
     interval_count = Column(Integer, nullable=False, server_default="1")
@@ -43,7 +46,7 @@ class SIPS(Base):
 
 
 class SipInstallments(Base):
-    """One purchase date of a SIP. It turns into a transaction once its NAV is published."""
+    """One purchase date of a SIP. It turns into a transaction once its NAV or closing price is out."""
 
     __tablename__ = "sip_installments"
     __table_args__ = (
@@ -65,3 +68,9 @@ class SipInstallments(Base):
     # Skipped because the bank didn't pay it
     is_failed = Column(Boolean, nullable=False, server_default="false", default=False)
     transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)
+    stock_transaction_id = Column(Integer, ForeignKey("stock_transactions.id", ondelete="SET NULL"), unique=True)
+
+    @property
+    def bought_id(self) -> int | None:
+        """The transaction it became, in the table of what the SIP buys."""
+        return self.stock_transaction_id if self.transaction_id is None else self.transaction_id

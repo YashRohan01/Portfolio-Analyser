@@ -8,7 +8,7 @@ import { Segments } from "../components/Segments";
 import { CardSkeleton, Handoff } from "../components/Skeleton";
 import { StockTransactions } from "../components/StockTransactions";
 import { TransactionsTable } from "../components/TransactionsTable";
-import { Empty, ErrorNote } from "../components/ui";
+import { Empty, ErrorNote, Title } from "../components/ui";
 
 const KINDS = [
   { value: "fund", label: "Mutual funds" },
@@ -38,7 +38,7 @@ function FundTransactions() {
         page.data!.total ? (
           <section className="card">
             <div className="section-head">
-              <h2>Mutual funds</h2>
+              <Title icon={ArrowLeftRight}>Mutual funds</Title>
               <span className="hint">{page.data!.total} in total</span>
             </div>
             <TransactionsTable items={page.data!.items} />

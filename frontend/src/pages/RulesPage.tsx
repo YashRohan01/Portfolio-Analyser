@@ -1,18 +1,19 @@
-import { Eye, EyeOff, Pencil, Plus } from "lucide-react";
+import { Eye, EyeOff, Pencil, Plus, Tags, WandSparkles } from "lucide-react";
 import { useState } from "react";
 import { categoriesApi, type Category, type CategoryKind, type Rule, type RuleInput } from "../api/categories";
 import { Form } from "../components/Form";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
-import { useCategories } from "../components/MoneyForm";
+import { categoryChoices, useCategories } from "../components/MoneyForm";
 import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
 import { Segments } from "../components/Segments";
 import { CardSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
-import { Button, Dialog, ErrorNote, Field, Fold } from "../components/ui";
+import { Button, Dialog, ErrorNote, Field, Fold, Title } from "../components/ui";
 import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
+import { Choose } from "../components/Choose";
 import { useSave } from "../lib/useSave";
 
 const KINDS = [
@@ -50,7 +51,7 @@ function Rules() {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>Your rules</h2>
+        <Title icon={WandSparkles}>Your rules</Title>
         {(!!rules.data?.total || text) && (
           <div className="toolbar">
             <Field label="Search rules">
@@ -178,19 +179,13 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
         </Field>
         <Field label="Category">
           {(field) => (
-            <select
+            <Choose
               {...field}
               required={match === "KEYWORD"}
-              value={categoryId ?? ""}
-              onChange={(event) => setCategoryId(Number(event.target.value) || null)}
-            >
-              <option value="">{match === "PAYEE" ? "Ask me each time" : "Choose a category"}</option>
-              {shown.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              value={categoryId === null ? "" : String(categoryId)}
+              choices={categoryChoices(shown, match === "PAYEE" ? "Ask me each time" : "Choose a category")}
+              onChange={(value) => setCategoryId(Number(value) || null)}
+            />
           )}
         </Field>
         {categoryId !== null && (
@@ -238,7 +233,7 @@ function CategoryList() {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>Categories</h2>
+        <Title icon={Tags}>Categories</Title>
         <div className="toolbar">
           <Segments label="Categories for" options={KINDS} value={kind} onChange={setKind} />
           <Button onClick={() => setNaming("new")}>

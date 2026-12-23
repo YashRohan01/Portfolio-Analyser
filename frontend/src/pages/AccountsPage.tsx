@@ -6,7 +6,7 @@ import { AccountForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
 import { Page } from "../components/Layout";
 import { CardSkeleton, Handoff } from "../components/Skeleton";
-import { Button, Empty, ErrorNote, Fold } from "../components/ui";
+import { Button, Empty, ErrorNote, Fold, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
 import { dueText, isSoon } from "../lib/due";
 import { longDate, rupees } from "../lib/format";
@@ -104,7 +104,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
       {groups.map(({ title, items }) => (
         <section key={title} className="stack">
           <div className="section-head">
-            <h2>{title}</h2>
+            <Title icon={Landmark}>{title}</Title>
             <span className="hint">{total(items) < 0 ? `Total owed ${rupees(-total(items))}` : `Total ${rupees(total(items))}`}</span>
           </div>
           <AccountCards accounts={items} />

@@ -11,13 +11,16 @@ type Props<Value extends string> = {
 };
 
 const DURATION = 340;
+const BORDER = 1;
 
 /** A row of choices. The pill glides to the chosen one: its front edge first, then its back edge. */
 export function Segments<Value extends string>({ label, options, value, onChange, tabs }: Props<Value>) {
   const track = useRef<HTMLDivElement>(null);
+  // Two layers glide together: a grey one, and one a pixel smaller on top of it. What shows between them is the border.
+  const line = useRef<HTMLSpanElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
   const resting = useRef<Edges | null>(null);
-  const moving = useRef<{ animation: Animation; frames: Edges[] } | null>(null);
+  const moving = useRef<{ animations: Animation[]; frames: Edges[] } | null>(null);
 
   const measure = (): Edges | null => {
     const chosen = track.current?.querySelector<HTMLElement>("[data-chosen]");
@@ -28,30 +31,34 @@ export function Segments<Value extends string>({ label, options, value, onChange
 
   const rest = () => {
     resting.current = measure();
-    if (resting.current && pill.current) pill.current.style.clipPath = toClip(resting.current);
+    if (!resting.current || !line.current || !pill.current) return;
+    line.current.style.clipPath = toClip(resting.current);
+    pill.current.style.clipPath = toClip(resting.current, BORDER);
   };
 
   useLayoutEffect(() => {
     const last = resting.current;
     let from = last;
     const now = moving.current;
-    if (now && now.animation.playState === "running") {
+    if (now && now.animations[0].playState === "running") {
       // Tapped again on the way: carry on from where the pill is
-      const progress = Number(now.animation.effect?.getComputedTiming().progress ?? 1);
+      const progress = Number(now.animations[0].effect?.getComputedTiming().progress ?? 1);
       from = now.frames[Math.round(progress * (now.frames.length - 1))];
     }
-    now?.animation.cancel();
+    for (const animation of now?.animations ?? []) animation.cancel();
     moving.current = null;
     rest();
     const to = resting.current;
     const isStill = matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!from || !to || isStill || !pill.current?.animate || (from.left === to.left && from.top === to.top)) return;
+    if (!from || !to || isStill || !line.current?.animate || !pill.current || (from.left === to.left && from.top === to.top)) return;
     const frames = glideFrames(from, to);
     moving.current = {
       frames,
-      animation: pill.current.animate(
-        frames.map((edges) => ({ clipPath: toClip(edges) })),
-        { duration: DURATION },
+      animations: [line.current, pill.current].map((layer, index) =>
+        layer.animate(
+          frames.map((edges) => ({ clipPath: toClip(edges, index * BORDER) })),
+          { duration: DURATION },
+        ),
       ),
     };
   }, [value]);
@@ -64,6 +71,7 @@ export function Segments<Value extends string>({ label, options, value, onChange
 
   return (
     <div ref={track} className={tabs ? "segments tabs" : "segments"} role={tabs ? "tablist" : "group"} aria-label={label}>
+      <span ref={line} className="pill pill-line" aria-hidden />
       <span ref={pill} className="pill" aria-hidden />
       {options.map((option) => {
         const chosen = option.value === value;

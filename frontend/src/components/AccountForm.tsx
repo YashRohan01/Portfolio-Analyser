@@ -5,6 +5,7 @@ import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { ColorStep } from "./ColorStep";
 import { Form, type Step } from "./Form";
+import { Choose } from "./Choose";
 import { Dialog, Field } from "./ui";
 
 type Values = Record<"name" | "bank" | "last4" | "upi" | "balance" | "opened" | "low" | "limit" | "statement" | "due", string>;
@@ -76,17 +77,7 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
   const names = (
     <>
       <div className="field-row">
-        <Field label="Type">
-          {(field) => (
-            <select {...field} value={type} onChange={(event) => setType(event.target.value as AccountType)}>
-              {types.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <Field label="Type">{(field) => <Choose {...field} value={type} choices={types} onChange={setType} />}</Field>
         {input("name", "Name", "What you call it, such as HDFC", { required: true, placeholder: "e.g. HDFC savings" })}
       </div>
       {!isCash && (

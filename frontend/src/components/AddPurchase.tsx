@@ -101,7 +101,7 @@ export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props)
         <div className="field-row">
           <Field label="Price per unit (₹)">
             {(field) => (
-              <input {...field} {...number} min="0.000001" step="0.000001" placeholder="NAV" value={values.nav} onChange={set("nav")} />
+              <input {...field} {...number} min="0.000001" step="0.000001" placeholder="Price that day" value={values.nav} onChange={set("nav")} />
             )}
           </Field>
           <Field label="Units">

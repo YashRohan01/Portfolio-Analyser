@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Holding } from "../api/portfolio";
 import { fakeApi, show } from "../test/render";
 import { HoldingsTable } from "./HoldingsTable";
+import { choose } from "../test/choose";
 
 const holding = (name: string, category: string, value: string, gain: string): Holding => ({
   asset_type: "MUTUAL_FUND",
@@ -65,7 +66,7 @@ test("sorts as numbers, largest first, and flips on a second click", async () =>
 test("filters by name and by category", async () => {
   serve();
   show(<HoldingsTable />);
-  await userEvent.selectOptions(await screen.findByLabelText("Category"), "Mid Cap Fund");
+  await choose(await screen.findByLabelText("Category"), "Mid Cap Fund");
   await waitFor(() => expect(names()).toEqual(["Alpha", "Gamma"]));
   await userEvent.type(screen.getByLabelText("Filter by name"), "gam");
   await waitFor(() => expect(names()).toEqual(["Gamma"]));

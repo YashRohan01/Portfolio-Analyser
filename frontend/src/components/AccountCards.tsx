@@ -1,4 +1,3 @@
-import { Check, CircleCheck } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Account } from "../api/accounts";
@@ -88,29 +87,7 @@ type PickProps = { accounts: Account[]; chosen: number[]; onChange: (chosen: num
 
 const toggled = (chosen: number[], id: number) => (chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id]);
 
-/** Which accounts to look at, as a row of small buttons. None chosen means all. */
-export function AccountPicks({ accounts, chosen, onChange }: PickProps) {
-  return (
-    <div className="picks" role="group" aria-label="Accounts">
-      <button type="button" className="pick" aria-pressed={!chosen.length} onClick={() => onChange([])}>
-        {!chosen.length && <Check size={16} aria-hidden />}
-        All accounts
-      </button>
-      {accounts.map((item) => {
-        const isChosen = chosen.includes(item.id);
-        return (
-          <button key={item.id} type="button" className="pick" aria-pressed={isChosen} onClick={() => onChange(toggled(chosen, item.id))}>
-            {isChosen && <Check size={16} aria-hidden />}
-            <Dot color={colorOf(item)} />
-            {item.name}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** The same choice as cards that also show what is in each account. */
+/** Accounts to tick, as cards that show what is in each. */
 export function AccountPickCards({ accounts, chosen, onChange }: PickProps) {
   return (
     <div className="account-picks" role="group" aria-label="Accounts">
@@ -128,7 +105,7 @@ export function AccountPickCards({ accounts, chosen, onChange }: PickProps) {
             <b>{item.name}</b>
             <span className="sub">{typeName(item.type)}</span>
             <strong>{balanceText(item)}</strong>
-            {isChosen && <CircleCheck size={16} aria-hidden />}
+            <i className="mark mark-check" aria-hidden />
           </button>
         );
       })}

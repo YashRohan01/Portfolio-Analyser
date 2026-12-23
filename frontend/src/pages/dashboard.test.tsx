@@ -1,0 +1,122 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ACCOUNT } from "../test/accounts";
+import { choose } from "../test/choose";
+import { fakeApi, show } from "../test/render";
+import { DashboardPage } from "./DashboardPage";
+
+beforeEach(() => sessionStorage.clear());
+afterEach(() => vi.unstubAllGlobals());
+
+const KOTAK = { ...ACCOUNT, name: "Kotak", balance: "9000" };
+const ZEN = { ...ACCOUNT, id: 2, type: "CREDIT_CARD" as const, name: "Zen", balance: "-2500" };
+const OLD = { ...ACCOUNT, id: 3, name: "Old", closed_on: "2024-01-01" };
+const entry = (id: number, values: object) => ({
+  id,
+  kind: "EXPENSE",
+  account_id: 1,
+  account_name: "Kotak",
+  to_account_id: null,
+  to_account_name: null,
+  entry_date: "2024-03-02",
+  amount: "450",
+  payee: "Swiggy",
+  category_id: 1,
+  category_name: "Food",
+  note: null,
+  ...values,
+});
+const PLANS = Array.from({ length: 7 }, (_, index) => ({
+  kind: index ? "SIP" : "EMI",
+  name: `Plan ${index}`,
+  on: "2099-01-01",
+  amount: "500",
+  ref: String(index),
+  account_id: 1,
+  account_name: "Kotak",
+}));
+const API = {
+  "GET /accounts": [KOTAK, ZEN, OLD],
+  "GET /accounts/trend": (_: unknown, url: URL) => {
+    const isCard = url.searchParams.getAll("account_id").join() === "2";
+    const now = isCard ? "-2500" : "9000";
+    return {
+      points: [{ date: "2024-03-01", balance: Number(now) }],
+      now,
+      before: isCard ? "-2000" : "8000",
+      added: "0",
+      change: isCard ? "-500" : "1000",
+    };
+  },
+  "GET /accounts/planned": { total: 7, items: PLANS, month: "3500" },
+  "GET /entries/spending": {
+    total: "1200",
+    previous: "1000",
+    by_category: [
+      { ref: 1, name: "Food", amount: "900", share: 0.75, previous: "600" },
+      { ref: 2, name: "Travel", amount: "300", share: 0.25, previous: "400" },
+    ],
+  },
+  "GET /entries": {
+    total: 2,
+    items: [
+      entry(1, { note: "dinner" }),
+      entry(2, { kind: "INCOME", payee: "Acme", category_id: null, category_name: "Salary", amount: "95000" }),
+    ],
+  },
+  "GET /categories": [{ id: 1, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false }],
+  "GET /voice": { enabled: true, max_seconds: 30, sent_to: ["Groq"] },
+};
+
+test("the dashboard is about the money in the accounts, and nothing on it is about holdings", async () => {
+  const sent = fakeApi(API);
+  show(<DashboardPage />);
+  expect(await screen.findByText("₹9,000", { selector: ".big-figure strong" })).toBeInTheDocument();
+  expect(screen.getByText(/^₹1,000 more than on .*\+12\.5%$/)).toBeInTheDocument();
+  expect(screen.getByText("You owe ₹2,500 on cards")).toBeInTheDocument();
+  expect(await screen.findByText("20% more than the period before")).toBeInTheDocument();
+  expect(screen.getByText("50% more")).toBeInTheDocument(); // the largest category, in the ring
+  expect(screen.getByText("−₹450.00")).toBeInTheDocument();
+  expect(screen.getByText("+₹95,000.00")).toBeInTheDocument();
+  expect(screen.getByText("“dinner”")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add expense" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Old/ })).not.toBeInTheDocument();
+  expect(sent.some((item) => item.call.includes("/portfolio"))).toBe(false);
+});
+
+test("ticking an account and picking a period changes every card", async () => {
+  const sent = fakeApi(API);
+  show(<DashboardPage />);
+  const zen = await screen.findByRole("button", { name: /^Zen/ });
+  await userEvent.click(zen);
+  expect(zen).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("heading", { name: "Owed on cards" })).toBeInTheDocument();
+  expect(await screen.findByText(/^₹500 more than on .*\+25%$/)).toHaveClass("down"); // more debt is not good
+  for (const call of ["GET /accounts/trend", "GET /accounts/planned", "GET /entries/spending", "GET /entries"]) {
+    await waitFor(() => expect(sent.filter((item) => item.call === call).at(-1)?.url).toMatch(/account_id=2(&|$)/));
+  }
+  expect(screen.getByRole("link", { name: "Show more" })).toHaveAttribute("href", "/spending?account=2");
+  await choose(screen.getByLabelText("Period"), "This year");
+  await waitFor(() => expect(sent.filter((item) => item.call === "GET /entries").at(-1)?.url).toMatch(/since=\d{4}-01-01/));
+  await userEvent.click(screen.getByRole("button", { name: "Show all accounts" }));
+  expect(zen).toHaveAttribute("aria-pressed", "false");
+});
+
+test("planned payments start short and say what the next 30 days take", async () => {
+  fakeApi(API);
+  show(<DashboardPage />);
+  const card = (await screen.findByRole("heading", { name: "Upcoming planned payments" })).closest("section")!;
+  expect(await within(card).findByText("₹3,500 in the next 30 days")).toBeInTheDocument();
+  expect(within(card).queryByText("Plan 5")).not.toBeInTheDocument();
+  await userEvent.click(within(card).getByRole("button", { name: "Show 2 more" }));
+  expect(within(card).getByRole("link", { name: "Plan 6" })).toHaveAttribute("href", "/sips/6");
+});
+
+test("without an account it says how to start", async () => {
+  fakeApi({ ...API, "GET /accounts": [OLD] });
+  show(<DashboardPage />);
+  expect(await screen.findByText("Start with the accounts you pay from")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Add account" }));
+  expect(screen.getByRole("dialog", { name: "Add account" })).toBeInTheDocument();
+});

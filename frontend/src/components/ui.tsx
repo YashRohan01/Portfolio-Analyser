@@ -91,6 +91,16 @@ export function ErrorNote({ error }: { error: unknown }) {
   );
 }
 
+/** The heading of a card, with a picture of what it is about. */
+export function Title({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <h2 className="title">
+      <Icon size={18} aria-hidden />
+      <span>{children}</span>
+    </h2>
+  );
+}
+
 export function Loading({ what }: { what: string }) {
   return <p className="loading">Loading {what}…</p>;
 }

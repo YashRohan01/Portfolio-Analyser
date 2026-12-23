@@ -1,0 +1,282 @@
+"""What a SIP can buy: a mutual fund, or a stock or ETF.
+
+sip_service plans dates and keeps the schedule. Everything that differs between the two is here: where the
+prices come from, how much an amount buys, and which table the purchases go into.
+"""
+
+from abc import ABC, abstractmethod
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_DOWN, Decimal
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import Session
+
+from app.calculations.corporate_actions import split_factor
+from app.calculations.price_series import PriceSeries
+from app.core.errors import InvalidRequest
+from app.models import SIPS, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
+from app.schemas.sips import SipPlan
+from app.services import fund_service, holding_service, nav_service, stock_price_service, stock_service
+from app.services.contracts import Position
+from app.services.transaction_service import UNIT
+from app.utils.dates import today
+from app.utils.money import rupees
+
+
+@dataclass(frozen=True)
+class Bought:
+    """A purchase that was made, whichever table it is in."""
+
+    id: int
+    on: date
+    price_date: date
+    amount: Decimal
+    price: Decimal
+    is_own_price: bool
+    units: Decimal
+    account_id: int | None
+
+
+class Asset(ABC):
+    trades: type[Transactions] | type[StockTransactions]
+    kind: str
+    name: str
+    noun: str  # "fund", in a sentence
+    price_noun: str  # "NAV", in a sentence
+    price_title: str  # "NAV", at the start of one
+    one: str = "one unit"
+    scheme_code: int | None = None
+    symbol: str | None = None
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    @property
+    @abstractmethod
+    def link(self) -> dict[str, int]:
+        """The column of a SIP that points here."""
+
+    @abstractmethod
+    def prices(self, until: date | None = None) -> PriceSeries:
+        """Prices as they were on each day. Newer ones are fetched if there are none from `until` on."""
+
+    @abstractmethod
+    def units(self, amount: Decimal, price: Decimal) -> Decimal:
+        """What an amount buys. Zero if it isn't enough for anything."""
+
+    @abstractmethod
+    def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
+        """Make the purchase and tie it to its place in the SIP. False if the amount buys nothing."""
+
+    @abstractmethod
+    def bought(self, items: Iterable[SipInstallments]) -> dict[int, Bought]:
+        """The purchases behind these places in the SIP, by installment id."""
+
+    @abstractmethod
+    def settle(self, user_id: int) -> None:
+        """Bring the holding in line after a change. Refuses a change that leaves a sale short."""
+
+    def check_units(self, units: Decimal | None) -> None:
+        """Refuse a number of units that can't be bought."""
+        return None
+
+    def take_back(self, ids: list[int]) -> None:
+        if ids:
+            self.db.execute(delete(self.trades).where(self.trades.id.in_(ids)))
+
+    def forget_sip(self, sip_id: int, with_purchases: bool) -> None:
+        mine = self.trades.sip_id == sip_id
+        self.db.execute(delete(self.trades).where(mine) if with_purchases else _set(self.trades, mine, sip_id=None))
+
+    def pay_from(self, sip_id: int, account_id: int | None) -> None:
+        """Only for past purchases that no account paid. The others keep theirs."""
+        no_account = (self.trades.sip_id == sip_id, self.trades.account_id.is_(None))
+        self.db.execute(_set(self.trades, *no_account, account_id=account_id))
+
+
+def _set(table, *conditions, **values):
+    return update(table).where(*conditions).values(**values)
+
+
+class Fund(Asset):
+    trades = Transactions
+    kind, noun, price_noun, price_title = "FUND", "fund", "NAV", "NAV"
+
+    def __init__(self, db: Session, fund: Mutual_Funds):
+        super().__init__(db)
+        self.scheme_code, self.name = fund.scheme_code, fund.full_name
+
+    @property
+    def link(self) -> dict[str, int]:
+        return {"scheme_code": self.scheme_code}
+
+    def prices(self, until: date | None = None) -> PriceSeries:
+        return nav_service.history(self.scheme_code, until)
+
+    def units(self, amount: Decimal, price: Decimal) -> Decimal:
+        return (amount / price).quantize(UNIT)
+
+    def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
+        amount = item.amount or sip.amount
+        txn = Transactions(
+            user_id=sip.user_id,
+            scheme_code=self.scheme_code,
+            sip_id=sip.id,
+            txn_type="BUY",
+            txn_date=item.purchase_date,
+            nav_date=price_date,
+            amount=amount,
+            nav=price,
+            nav_is_custom=item.custom_nav is not None,
+            units=item.custom_units or self.units(amount, price),
+            account_id=account_id,
+        )
+        self.db.add(txn)
+        self.db.flush()
+        item.transaction_id = txn.id
+        return True
+
+    def bought(self, items: Iterable[SipInstallments]) -> dict[int, Bought]:
+        places = {item.transaction_id: item.id for item in items if item.transaction_id is not None}
+        found = self.db.scalars(select(Transactions).where(Transactions.id.in_(places)))
+        return {
+            places[txn.id]: Bought(
+                id=txn.id,
+                on=txn.txn_date,
+                price_date=txn.nav_date,
+                amount=txn.amount,
+                price=txn.nav,
+                is_own_price=txn.nav_is_custom,
+                units=txn.units,
+                account_id=txn.account_id,
+            )
+            for txn in found
+        }
+
+    def settle(self, user_id: int) -> None:
+        holding_service.rebuild(self.db, user_id, self.scheme_code)
+
+
+class Share(Asset):
+    """A stock or ETF. Only whole ones can be bought, so what is left of the amount isn't spent."""
+
+    trades = StockTransactions
+    price_noun, price_title = "price", "Price"
+
+    def __init__(self, db: Session, stock: Stocks):
+        super().__init__(db)
+        self.stock, self.name, self.symbol, self.kind = stock, stock.name, stock.symbol, stock.kind
+        self.noun, self.one = ("ETF", "one unit") if stock.kind == "ETF" else ("stock", "one share")
+
+    @property
+    def link(self) -> dict[str, int]:
+        return {"stock_id": self.stock.id}
+
+    def prices(self, until: date | None = None) -> PriceSeries:
+        if until is not None:
+            stock_price_service.catch_up(self.db, self.stock, min(until, today()))
+        market = stock_price_service.load(self.db, [self.stock.id])[self.stock.id]
+        saved = zip(market.prices.dates, market.prices.prices, strict=True)
+        return PriceSeries((day, close * split_factor(market.splits, day)) for day, close in saved)
+
+    def units(self, amount: Decimal, price: Decimal) -> Decimal:
+        return (amount / price).quantize(Decimal(1), rounding=ROUND_DOWN)
+
+    def check_units(self, units: Decimal | None) -> None:
+        if units is not None and units != units.to_integral_value():
+            raise InvalidRequest(f"Only whole {self.one.removeprefix('one ')}s can be bought. Enter a number like 3.")
+
+    def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
+        budget = item.amount or sip.amount
+        count = item.custom_units or self.units(budget, price)
+        if not count:
+            return False
+        txn = StockTransactions(
+            user_id=sip.user_id,
+            stock_id=self.stock.id,
+            sip_id=sip.id,
+            txn_type="BUY",
+            trade_date=price_date,
+            quantity=int(count),
+            price=price,
+            charges=Decimal(0),
+            account_id=account_id,
+        )
+        self.db.add(txn)
+        self.db.flush()
+        item.stock_transaction_id = txn.id
+        item.amount = budget  # the purchase only shows what the whole shares cost
+        return True
+
+    def bought(self, items: Iterable[SipInstallments]) -> dict[int, Bought]:
+        places = {item.stock_transaction_id: item for item in items if item.stock_transaction_id is not None}
+        found = self.db.scalars(select(StockTransactions).where(StockTransactions.id.in_(places)))
+        return {
+            places[txn.id].id: Bought(
+                id=txn.id,
+                on=places[txn.id].purchase_date,
+                price_date=txn.trade_date,
+                amount=stock_service.amount_of(txn),
+                price=txn.price,
+                is_own_price=places[txn.id].custom_nav is not None,
+                units=Decimal(txn.quantity),
+                account_id=txn.account_id,
+            )
+            for txn in found
+        }
+
+    def settle(self, user_id: int) -> None:
+        stock_service.check_sales(self.db, user_id, self.stock.id)
+
+
+def of_plan(db: Session, plan: SipPlan) -> Asset:
+    """The first time somebody picks a stock, its whole price history is fetched and stored."""
+    if plan.scheme_code is not None:
+        return Fund(db, fund_service.get(db, plan.scheme_code))
+    return Share(db, stock_price_service.get_or_add(db, plan.symbol))
+
+
+def of_sip(db: Session, sip: SIPS) -> Asset:
+    if sip.scheme_code is not None:
+        return Fund(db, db.get(Mutual_Funds, sip.scheme_code))
+    return Share(db, db.get(Stocks, sip.stock_id))
+
+
+def too_little(asset: Asset, amount: Decimal, price: Decimal) -> str:
+    return f"{rupees(amount)} doesn't buy {asset.one} at {rupees(price)}. Enter a larger amount."
+
+
+def positions(db: Session, user_id: int, sip_id: int | None = None) -> dict[int, Position]:
+    """What each SIP bought, by the id of the SIP, as if nothing was sold."""
+    return {**_fund_positions(db, user_id, sip_id), **_share_positions(db, user_id, sip_id)}
+
+
+def _by_sip(db: Session, query, trades, user_id: int, sip_id: int | None) -> dict[int, tuple]:
+    chosen = trades.sip_id.is_not(None) if sip_id is None else trades.sip_id == sip_id
+    query = query.where(trades.user_id == user_id, chosen)
+    groups: dict[int, tuple] = {}
+    for txn, asset in db.execute(query.order_by(trades.sip_id)):
+        groups.setdefault(txn.sip_id, (asset, []))[1].append(txn)
+    return groups
+
+
+def _fund_positions(db: Session, user_id: int, sip_id: int | None) -> dict[int, Position]:
+    query = select(Transactions, Mutual_Funds).join(Mutual_Funds, Mutual_Funds.scheme_code == Transactions.scheme_code)
+    result = {}
+    for key, (fund, transactions) in _by_sip(db, query, Transactions, user_id, sip_id).items():
+        result[key] = holding_service.build_position(fund, transactions)
+        result[key].prices = nav_service.history_or_empty(fund.scheme_code)
+    return result
+
+
+def _share_positions(db: Session, user_id: int, sip_id: int | None) -> dict[int, Position]:
+    query = select(StockTransactions, Stocks).join(Stocks, Stocks.id == StockTransactions.stock_id)
+    groups = _by_sip(db, query, StockTransactions, user_id, sip_id)
+    market = stock_price_service.load(db, {stock.id for stock, _ in groups.values()})
+    result = {}
+    for key, (stock, transactions) in groups.items():
+        result[key] = stock_service.build_position(stock, transactions, market[stock.id])
+        result[key].prices = market[stock.id].prices
+    return result

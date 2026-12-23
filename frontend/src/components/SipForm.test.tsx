@@ -5,6 +5,7 @@ import type { PlannedDate } from "../api/sips";
 import { fakeApi, show } from "../test/render";
 import { SipForm } from "./SipForm";
 import { Toasts } from "./Toasts";
+import { choose, offered } from "../test/choose";
 
 const FUND = {
   scheme_code: 100,
@@ -61,7 +62,7 @@ async function reachDates(answers = {}) {
   await userEvent.type(screen.getByLabelText("Amount each time (₹)"), "1000");
   fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2021-01-05" } });
   await userEvent.click(screen.getByLabelText("Recurrence"));
-  await userEvent.selectOptions(screen.getByLabelText("Repeat"), "Repeat weekly");
+  await choose(screen.getByLabelText("Repeat"), "Repeat weekly");
   fireEvent.change(screen.getByLabelText("Every how many weeks"), { target: { value: "2" } });
   await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
   expect(screen.getByLabelText("Recurrence")).toHaveTextContent("Every 2 weeks, forever");
@@ -73,12 +74,11 @@ test("the recurrence offers the weekday of the first purchase, and has no bi-wee
   const sent = fakeApi({ "POST /sips/preview": PREVIEW });
   show(<SipForm start={{ fund: FUND, amount: "500", date: "2025-02-28", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
   await userEvent.click(screen.getByLabelText("Recurrence"));
-  const options = within(screen.getByLabelText("Repeat")).getAllByRole("option");
-  expect(options.map((option) => option.textContent)).toEqual(["Repeat daily", "Repeat weekly", "Repeat monthly", "Repeat yearly"]);
+  expect(await offered(screen.getByLabelText("Repeat"))).toEqual(["Repeat daily", "Repeat weekly", "Repeat monthly", "Repeat yearly"]);
   expect(screen.getByLabelText("on the same day each month")).toBeChecked();
   expect(screen.getByLabelText("on every last Friday")).toBeInTheDocument();
   await userEvent.click(screen.getByLabelText("on every fourth Friday"));
-  await userEvent.selectOptions(screen.getByLabelText("Ends"), "After a number of purchases");
+  await choose(screen.getByLabelText("Ends"), "After a number of purchases");
   await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() =>
@@ -95,7 +95,7 @@ test("cancelling the recurrence keeps the old one", async () => {
   fakeApi({});
   show(<SipForm onClose={vi.fn()} />);
   await userEvent.click(screen.getByLabelText("Recurrence"));
-  await userEvent.selectOptions(screen.getByLabelText("Repeat"), "Repeat daily");
+  await choose(screen.getByLabelText("Repeat"), "Repeat daily");
   await userEvent.click(within(screen.getByRole("dialog", { name: "Set recurrence" })).getByRole("button", { name: "Close" }));
   expect(screen.getByLabelText("Recurrence")).toHaveTextContent("Every month, forever");
 });
@@ -114,7 +114,7 @@ test("shows every date, lets each be skipped or moved, and only then creates the
   await userEvent.click(screen.getByRole("button", { name: "Skip 19 Jan 2021" }));
   expect(screen.getByText("2 of 3 purchases included.")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Date of purchase 3"), { target: { value: "2021-02-06" } });
-  expect(await screen.findByText("NAV of 8 Feb 2021")).toBeInTheDocument();
+  expect(await screen.findByText("Price of 8 Feb 2021")).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() => expect(closed).toHaveBeenCalled());
@@ -243,4 +243,30 @@ test("an added purchase can be removed again", async () => {
   await userEvent.click(within(dialog).getByRole("button", { name: "Add purchase" }));
   await userEvent.click(screen.getByRole("button", { name: "Remove 12 Jan 2021" }));
   expect(screen.getByText("3 of 3 purchases included.")).toBeInTheDocument();
+});
+
+test("a stock can be bought regularly too, in whole shares", async () => {
+  const sent = fakeApi({
+    "GET /stocks/search": [{ symbol: "NIFTYBEES.NS", name: "Nippon Nifty BeES", exchange: "NSE", kind: "ETF", sector: null }],
+    "POST /sips/preview": { ...PREVIEW, items: [{ ...planned(0, "2021-01-05"), nav: "300" }] },
+    "GET /stocks/quote": { price: "450", price_date: "2021-01-08" },
+    "POST /sips": { id: 7 },
+  });
+  show(<SipForm onClose={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Stock or ETF" }));
+  await userEvent.type(screen.getByLabelText("Stock or ETF"), "nifty");
+  await userEvent.click(await screen.findByText("Nippon Nifty BeES"));
+  await userEvent.type(screen.getByLabelText("Amount each time (₹)"), "1000");
+  fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2021-01-05" } });
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByLabelText("Units of purchase 1")).toHaveValue(3);
+  expect(screen.getByText(/Only whole shares are bought/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Date of purchase 1"), { target: { value: "2021-01-08" } });
+  await waitFor(() => expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(2));
+  await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
+  const saved = () => sent.find((item) => item.call === "POST /sips");
+  await waitFor(() => expect(saved()).toBeDefined());
+  const body = saved()!.body as Record<string, unknown>;
+  expect(body.symbol).toBe("NIFTYBEES.NS");
+  expect(body).not.toHaveProperty("scheme_code");
 });

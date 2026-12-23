@@ -7,7 +7,7 @@ import { daysUntil } from "../lib/due";
 import { lowerFirst, rupees } from "../lib/format";
 import { DueDate } from "./DueDate";
 import { Table } from "./Table";
-import { Empty } from "./ui";
+import { Empty, Title } from "./ui";
 
 const KINDS = {
   SIP: { what: "SIP", verb: "Due", page: "/sips" },
@@ -49,7 +49,7 @@ export function Upcoming({ events, pager }: { events: UpcomingEvent[]; pager?: R
   }
   return (
     <section className="card">
-      <h2>Upcoming</h2>
+      <Title icon={CalendarClock}>Upcoming</Title>
       <Table
         size="small"
         rows={events}

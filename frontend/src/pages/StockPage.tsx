@@ -1,3 +1,4 @@
+import { ChartColumn, ClipboardList, HandCoins, Layers, Split } from "lucide-react";
 import { WithLogo } from "../components/Logo";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
@@ -18,7 +19,7 @@ import { Segments } from "../components/Segments";
 import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
 import { StockTransactions } from "../components/StockTransactions";
 import { Table } from "../components/Table";
-import { ErrorNote } from "../components/ui";
+import { ErrorNote, Title } from "../components/ui";
 import { STOCK } from "../lib/assets";
 import { crore, decimal, longDate, percent, price, rupees, rupeesExact, share, signedRupees, tone, units } from "../lib/format";
 
@@ -114,7 +115,7 @@ function Overview({ data }: { data: StockDetail }) {
           load={(period) => stocksApi.prices(stock.symbol, period)}
         />
         <section className="card">
-          <h2>Key facts</h2>
+          <Title icon={ClipboardList}>Key facts</Title>
           <Facts
             items={[
               {
@@ -185,7 +186,7 @@ function Results({ symbol }: { symbol: string }) {
   const inCrore = (value: number | null) => crore(value === null ? null : value / CRORE);
   return (
     <section className="card">
-      <h2>Results of the last years</h2>
+      <Title icon={ChartColumn}>Results of the last years</Title>
       {!results.data.years.length && <p className="hint">No results are published for this company.</p>}
       {results.data.years.length > 0 && (
         <Table
@@ -223,7 +224,7 @@ function Funds({ symbol }: { symbol: string }) {
   return (
     <section className="card">
       <div className="section-head">
-        <h2>Mutual funds that own it</h2>
+        <Title icon={Layers}>Mutual funds that own it</Title>
         <span className="hint">
           {total} of the {checked} funds whose holdings are known
         </span>
@@ -261,7 +262,7 @@ function Events({ data }: { data: StockDetail }) {
   if (!data.dividends.length && !data.splits.length) return null;
   return (
     <section className="card">
-      <h2>Dividends, splits and bonuses</h2>
+      <Title icon={Split}>Dividends, splits and bonuses</Title>
       {data.splits.map((split) => (
         <p key={split.on}>
           On {longDate(split.on)} each share became {units(split.ratio)}. All prices here are in today's shares.
@@ -293,7 +294,7 @@ function Mine({ data }: { data: StockHolding }) {
       <ErrorNote error={dividends.error} />
       {!!dividends.data?.total && (
         <section className="card">
-          <h2>Dividends you received</h2>
+          <Title icon={HandCoins}>Dividends you received</Title>
           <Table
             size="small"
             rows={dividends.data.items}
