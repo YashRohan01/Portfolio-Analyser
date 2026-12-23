@@ -14,6 +14,8 @@
   --background: #000;
   --side: #0d0d0d;
   --card: #0d0d0d;
+  /* A card on the page, with its top lit softly */
+  --lit-card: linear-gradient(to bottom, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.02) 2.5rem, rgb(255 255 255 / 0.007) 5.5rem, transparent 9rem) var(--card);
   --raised: #1a1a1a;
   --raised-2: #262626;
   --line: #333;
@@ -52,6 +54,18 @@
   --series-7: #e5484d;
   --series-8: #ededed;
   --series-other: var(--box);
+
+  /* The green light in the menu, in dialogs and under the mouse. It fades in slow steps, so no edge shows. */
+  --light: radial-gradient(
+    closest-side,
+    rgb(0 194 120 / 0.18) 0%,
+    rgb(0 194 120 / 0.155) 18%,
+    rgb(0 194 120 / 0.11) 38%,
+    rgb(0 194 120 / 0.055) 58%,
+    rgb(0 194 120 / 0.018) 78%,
+    rgb(0 194 120 / 0.004) 92%,
+    transparent 100%
+  );
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --small: 0.875rem;
@@ -224,8 +238,24 @@ samp {
   }
 }
 
-.page-body {
-  animation: appear 160ms var(--ease);
+/* What is on a page comes up in turn, from top to bottom */
+.page-body > * {
+  animation: rise 320ms calc(var(--turn, 5) * 45ms) var(--ease) backwards;
+}
+.page-body > :nth-child(1) {
+  --turn: 0;
+}
+.page-body > :nth-child(2) {
+  --turn: 1;
+}
+.page-body > :nth-child(3) {
+  --turn: 2;
+}
+.page-body > :nth-child(4) {
+  --turn: 3;
+}
+.page-body > :nth-child(5) {
+  --turn: 4;
 }
 .dialog[open] {
   animation: rise 200ms var(--ease);
@@ -300,9 +330,35 @@ button.record,
   }
 }
 
+/* ---------- A light under the mouse, where the page is empty ---------- */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.backdrop-light {
+  position: absolute;
+  top: -18rem;
+  left: -18rem;
+  width: 36rem;
+  height: 36rem;
+  background: var(--light);
+  opacity: 0;
+  transition: opacity 700ms ease-out;
+  will-change: transform, opacity;
+}
+.backdrop-light[data-lit] {
+  opacity: 1;
+  transition-duration: 200ms;
+}
+
 /* ---------- Frame ---------- */
 
 .shell {
+  isolation: isolate;
   --side-width: 15rem;
   display: grid;
   grid-template-columns: var(--side-width) minmax(0, 1fr);
@@ -342,7 +398,7 @@ button.record,
   display: flex;
   flex-direction: column;
   padding: 0 1rem 1rem;
-  background: var(--side);
+  background: var(--light) -14rem -15rem / 34rem 34rem no-repeat var(--side);
   box-shadow: inset -1px 0 0 var(--line);
   overflow: hidden auto;
 }
@@ -478,7 +534,29 @@ button.record,
   gap: 0.5rem 1rem;
   min-height: 5.5rem;
   padding: 1rem max(2rem, (100% - 116rem) / 2);
-  background: var(--background);
+}
+/* Hides what scrolls under the bar, and lets the light through while nothing does */
+.topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -1.5rem;
+  z-index: -1;
+  background: linear-gradient(
+    to top,
+    transparent,
+    rgb(0 0 0 / 0.1) 0.3rem,
+    rgb(0 0 0 / 0.42) 0.75rem,
+    rgb(0 0 0 / 0.8) 1.15rem,
+    #000 1.5rem
+  );
+  pointer-events: none;
+}
+@supports (animation-timeline: scroll()) {
+  .topbar::before {
+    animation: appear linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 3rem;
+  }
 }
 .crumbs a {
   display: inline-flex;
@@ -510,7 +588,7 @@ button.record,
   align-content: start;
   padding: 1.5rem;
   border-radius: 12px;
-  background: var(--card);
+  background: var(--lit-card);
 }
 .section-head {
   display: flex;
@@ -922,12 +1000,13 @@ fieldset {
   color: var(--ink-soft);
 }
 .button-primary {
-  background: var(--primary);
-  box-shadow: none;
+  --sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05) 45%, transparent);
+  background: var(--sheen) var(--primary);
+  box-shadow: 0 0.25rem 1.25rem -0.5rem rgb(0 194 120 / 0.5);
   color: var(--on-primary);
 }
 .button-primary:hover {
-  background: var(--primary-hover);
+  background: var(--sheen) var(--primary-hover);
   color: var(--on-primary);
 }
 .button-quiet {
@@ -1038,7 +1117,7 @@ input:disabled {
 }
 .empty {
   padding: 2rem 1.25rem;
-  background: var(--card);
+  background: var(--lit-card);
   border-radius: 12px;
   display: grid;
   gap: 0.75rem;
@@ -1720,7 +1799,7 @@ tbody tr.between:hover td {
   padding: 1.5rem;
   border: 0;
   border-radius: 16px;
-  background: var(--card);
+  background: var(--light) 50% -15rem / 44rem 26rem no-repeat var(--card);
   color: var(--ink);
   overflow: hidden auto;
 }
@@ -1829,17 +1908,17 @@ tbody tr.between:hover td {
   gap: inherit;
   align-content: start;
 }
-.card {
-  --surface: var(--card);
-}
 .ghost.leaving {
   position: absolute; /* the page alone decides how tall this is */
   inset: 0;
   z-index: 1;
   overflow-y: clip;
-  background: var(--surface, var(--background));
   animation: leave 260ms var(--ease) forwards;
   pointer-events: none;
+}
+/* The page shows between the cards of both, so one comes while the other goes */
+.handoff-page:has(+ .leaving) {
+  animation: appear 260ms var(--ease);
 }
 .handoff:has(> .leaving) {
   position: relative;
@@ -2904,7 +2983,7 @@ td.down > div::before {
   align-content: start;
   padding: 1.5rem;
   border-radius: 12px;
-  background: var(--card);
+  background: var(--lit-card);
 }
 /* Five or six go on two rows of three, so none is left alone */
 .stats:has(> :nth-child(5)) > div {
@@ -3084,7 +3163,7 @@ button.record:hover:not(:disabled) {
   height: 100%;
   padding: 1.75rem 1.5rem 1.25rem;
   border-radius: 12px;
-  background: var(--card);
+  background: var(--lit-card);
   overflow: hidden;
 }
 .account-card::before,
@@ -3189,7 +3268,7 @@ button.record:hover:not(:disabled) {
   padding: 1.35rem 1rem 1rem;
   border: 0;
   border-radius: 12px;
-  background: var(--card);
+  background: var(--lit-card);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink);
   font: inherit;
@@ -4251,6 +4330,9 @@ input[type="file"]::file-selector-button {
   }
   .side {
     display: none;
+  }
+  .topbar::before {
+    content: none; /* it does not stay at the top here */
   }
   .phone-bar {
     position: fixed;

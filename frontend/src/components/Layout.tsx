@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Backdrop } from "./Backdrop";
 import { Ghost } from "./Skeleton";
 import { useCameFrom, useScrollMemory } from "../lib/place";
 import { PhoneBar } from "./PhoneBar";
@@ -92,6 +93,7 @@ export function Layout({ items }: { items: NavItem[] }) {
   useScrollMemory();
   return (
     <div className={folded ? "shell folded" : "shell"}>
+      <Backdrop />
       <a className="skip" href="#main">
         Skip to content
       </a>
