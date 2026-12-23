@@ -217,7 +217,7 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
         item.sip_id = sip.id
     db.add_all(items)
     db.flush()
-    _post_due(db, sip)
+    _post_due(db, sip, is_new=True)
     db.commit()
     return get(db, user_id, sip.id)
 
@@ -232,7 +232,7 @@ def _refuse_dates_before_first_price(asset: Asset, days: list[date]) -> None:
         raise InvalidRequest(f"{min(days):%d %b %Y} is before {first}")
 
 
-def _post_due(db: Session, sip: SIPS) -> int:
+def _post_due(db: Session, sip: SIPS, is_new: bool = False) -> int:
     """Post every date that has come up. Safe to repeat. The caller commits.
 
     A paused SIP still posts purchases from before the pause that were waiting for their price.
@@ -249,7 +249,7 @@ def _post_due(db: Session, sip: SIPS) -> int:
         .order_by(SipInstallments.purchase_date)
         .execution_options(populate_existing=True)
     ).all()
-    return _post(db, sip, due)
+    return _post(db, sip, due, refuses_overspending=is_new)
 
 
 def _post(
@@ -258,11 +258,13 @@ def _post(
     due: Sequence[SipInstallments],
     paid_from: dict[int, int | None] | None = None,
     is_asked: bool = False,
+    refuses_overspending: bool = False,
 ) -> int:
     """Turn purchases into transactions. Those without a price yet stay scheduled.
 
     `paid_from` has the accounts of purchases that are posted again, by installment. An amount that doesn't buy
-    a whole share is skipped, or refused if the user asked for this very purchase.
+    a whole share is skipped, or refused if the user asked for this very purchase. Typed units that cost more than
+    the amount are refused while somebody is there to correct them, and cut down to what it covers otherwise.
     """
     if not due:
         return 0
@@ -279,6 +281,8 @@ def _post(
             continue
         price_date, price = found or (item.purchase_date, item.custom_nav)
         price = item.custom_nav or price
+        if (is_asked or refuses_overspending) and (problem := asset.overspent(sip, item, price)):
+            raise InvalidRequest(problem)
         if asset.buy(sip, item, price_date, price, (paid_from or {}).get(item.id, sip.account_id)):
             item.status = "POSTED"
             posted += 1
@@ -389,6 +393,8 @@ def _summaries(db: Session, sips: Sequence[SIPS], held: list[Position]) -> list[
 
 def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | None, held: Position | None) -> dict:
     asset = sip_assets.of_sip(db, sip)
+    price = asset.latest_price
+    is_short = sip.quantity is None and price is not None and not asset.units(sip.amount, price)
     finished = sip.status == "ACTIVE" and not counts.get("SCHEDULED") and sip.end_date is not None
     return {
         "id": sip.id,
@@ -397,7 +403,8 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
         "scheme_code": asset.scheme_code,
         "symbol": asset.symbol,
         "quantity": sip.quantity,
-        "amount": sip.amount if sip.quantity is None else sip_assets.cost(sip.quantity, asset.latest_price),
+        "amount": sip.amount if sip.quantity is None else sip_assets.cost(sip.quantity, price),
+        "warning": sip_assets.too_little(asset, sip.amount, price) if is_short else None,
         "price_at": sip.price_at,
         "price_time": sip.price_time,
         "frequency": sip.frequency or describe(sip.interval_count, sip.interval_unit, sip.start_date, sip.repeat_on),
@@ -578,7 +585,7 @@ def _price_again(db: Session, sip: SIPS) -> None:
             SipInstallments.sip_id == sip.id, SipInstallments.status == "POSTED", SipInstallments.custom_nav.is_(None)
         )
     ).all()
-    _repost(db, sip, posted, InstallmentValues())
+    _repost(db, sip, posted, InstallmentValues(), is_asked=False)
 
 
 def _resize(db: Session, sip: SIPS, details: SipChange) -> None:
@@ -704,7 +711,13 @@ def _apply(db: Session, sip: SIPS, items: list[SipInstallments], details: Instal
     db.commit()
 
 
-def _repost(db: Session, sip: SIPS, items: Sequence[SipInstallments], details: InstallmentValues) -> None:
+def _repost(
+    db: Session,
+    sip: SIPS,
+    items: Sequence[SipInstallments],
+    details: InstallmentValues,
+    is_asked: bool = True,
+) -> None:
     """Change the purchases. Posted ones are taken back and posted again. The caller commits."""
     given = details.model_fields_set
     asset = sip_assets.of_sip(db, sip)
@@ -733,7 +746,7 @@ def _repost(db: Session, sip: SIPS, items: Sequence[SipInstallments], details: I
     db.flush()
     asset.take_back([item.id for item in bought.values()])
     due = [item for item in items if item.status == "SCHEDULED" and item.purchase_date <= today()]
-    _post(db, sip, due, {key: item.account_id for key, item in bought.items()}, is_asked=True)
+    _post(db, sip, due, {key: item.account_id for key, item in bought.items()}, is_asked=is_asked)
     if bought:
         asset.settle(sip.user_id)
 

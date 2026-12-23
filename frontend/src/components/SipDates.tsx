@@ -6,7 +6,7 @@ import { PAGE } from "../api/client";
 import { stocksApi } from "../api/stocks";
 import { transactionsApi } from "../api/transactions";
 import { lowerFirst, longDate, rupees, today, units, weekday } from "../lib/format";
-import { wholeOf } from "../lib/sipSize";
+import { coveredBy, isTooMuch, wholeOf } from "../lib/sipSize";
 import { priceTimeText } from "../lib/priceTime";
 import { firstOf, type Gap, lastOf } from "../lib/purchasePlace";
 import { toast } from "../lib/toasts";
@@ -59,8 +59,17 @@ function unitsOf(item: PlannedDate, size: Size): string {
   if (item.own_units) return item.own_units;
   if (size.quantity && !item.own_amount) return size.quantity;
   const nav = Number(navOf(item));
-  const count = nav ? Number(amountOf(item, size)) / nav : 0;
-  return count ? String(size.isShares ? wholeOf(count) : Number(count.toFixed(3))) : "";
+  if (!nav) return "";
+  const amount = Number(amountOf(item, size));
+  const count = size.isShares ? coveredBy(amount, nav) : Number((amount / nav).toFixed(3));
+  return count ? String(count) : "";
+}
+
+/** Typed units that cost more than the amount of the purchase. A fixed quantity costs what it costs. */
+function isOver(item: PlannedDate, size: Size): boolean {
+  const limit = item.own_amount ?? size.amount;
+  const nav = Number(navOf(item));
+  return item.selected && size.isShares && !!limit && !!item.own_units && !!nav && isTooMuch(Number(item.own_units), nav, Number(limit));
 }
 
 const typed = (item: PlannedDate): AddedDate => ({
@@ -92,6 +101,13 @@ export function countSelected({ changed, added }: SipEdits, preview: SipPreview,
     past: untouched + now.filter(isPast).length,
     money: Number(preview.past_amount) - money(rows.map(({ planned }) => planned)) + money(now),
   };
+}
+
+/** Why the SIP can't be created yet, if some typed units cost more than their amount. */
+export function overspent({ changed, added }: SipEdits, preview: SipPreview, plan: SipPlan): string | false {
+  const size = sizeOf(plan, preview);
+  const over = [...Object.values(changed).map(({ row }) => row), ...added].find((item) => isOver(item, size));
+  return !!over && `The units on ${longDate(over.date)} cost more than ${rupees(over.own_amount ?? size.amount)}. Lower them`;
 }
 
 /** The purchases before anything is saved, a page at a time. All fields can be changed, one by one or many at once. */
@@ -220,6 +236,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
 
   const note = (item: PlannedDate) => {
     if (repeated.has(item.date)) return "Same date twice. Change one of them.";
+    if (isOver(item, size)) return `Costs more than ${rupees(item.own_amount ?? size.amount)}`;
     if (!item.selected) return item.note ? `Skipped: ${item.note}` : "Skipped";
     if (item.own_nav) return "Your own price";
     if (item.note) return item.note;
@@ -232,7 +249,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
       <p>
         {name}, {quantity ? `${units(quantity)} units` : rupees(amount)} {lowerFirst(firstPage.frequency)}
         {isShares && ` at ${priceTimeText({ price_at: plan.price_at ?? "CLOSE", price_time: plan.price_time ?? null })}`}.
-        {isShares && !quantity && " Only whole units are bought, so a purchase can cost a little more or less."}
+        {isShares && !quantity && " Only whole units are bought, so a purchase can cost less than the amount, but never more."}
       </p>
       {firstPage.warning && <p className="error-note">{firstPage.warning}</p>}
       <p aria-live="polite">

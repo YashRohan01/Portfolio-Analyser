@@ -15,11 +15,13 @@ type Props = {
   hint?: string;
   /** A price can also be typed without saying when. */
   isTimeOptional?: boolean;
+  /** For somebody who doesn't know when their orders run. */
+  onFind?: () => void;
 };
 
 /** Which price of the day a stock or ETF is bought at. Always two fields wide, so nothing moves. */
-export function PriceTimeFields({ value, onChange, hint, isTimeOptional }: Props) {
-  return (
+export function PriceTimeFields({ value, onChange, hint, isTimeOptional, onFind }: Props) {
+  const fields = (
     <div className="field-row">
       <Field label="Price at" hint={hint}>
         {(field) => (
@@ -42,5 +44,17 @@ export function PriceTimeFields({ value, onChange, hint, isTimeOptional }: Props
         </Field>
       )}
     </div>
+  );
+  if (!onFind) return fields;
+  return (
+    <>
+      {fields}
+      <p className="hint">
+        Not sure when your orders run?{" "}
+        <button type="button" className="text-button" onClick={onFind}>
+          Find the time from past orders
+        </button>
+      </p>
+    </>
   );
 }

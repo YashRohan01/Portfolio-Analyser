@@ -7,10 +7,11 @@ import type { PriceTime } from "../lib/priceTime";
 import { firstPurchase, MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
+import { FindOrderTime } from "./FindOrderTime";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { PriceTimeFields } from "./PriceTimeFields";
 import { RecurrenceDialog } from "./RecurrenceDialog";
-import { countSelected, NO_EDITS, SipDates, toRequest } from "./SipDates";
+import { countSelected, NO_EDITS, overspent, SipDates, toRequest } from "./SipDates";
 import { Segments } from "./Segments";
 import { useSipSize } from "./SipSize";
 import { MakeSip } from "./MakeSip";
@@ -66,6 +67,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
   );
   const account = useAccountChoice({ start: given?.account_id ?? undefined });
   const [choosing, setChoosing] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [preview, setPreview] = useState<SipPreview | null>(null);
   const [edits, setEdits] = useState(NO_EDITS);
 
@@ -123,7 +125,9 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
           onSubmit={() => save.mutate(undefined)}
           onBack={() => setPreview(null)}
           busy={save.isPending}
-          blocked={!countSelected(edits, preview, plan()).included && "Include at least one purchase"}
+          blocked={
+            (!countSelected(edits, preview, plan()).included && "Include at least one purchase") || overspent(edits, preview, plan())
+          }
           error={save.error}
         >
           <Progress titles={STEPS} at={1} />
@@ -160,9 +164,17 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
             )}
           </Field>
         </div>
-        {kind === "stock" && <PriceTimeFields value={time} onChange={setTime} />}
+        {kind === "stock" && <PriceTimeFields value={time} onChange={setTime} onFind={stock ? () => setFinding(true) : undefined} />}
         {account.field("Paid from", { hint: "Each purchase takes its amount out of this account" })}
       </Form>
+      {finding && (
+        <FindOrderTime
+          stock={stock!}
+          onFound={(price_time) => setTime({ price_at: "CUSTOM", price_time })}
+          onManual={() => setTime({ price_at: "OPEN", price_time: null })}
+          onClose={() => setFinding(false)}
+        />
+      )}
       {choosing && <RecurrenceDialog value={recurrence} start={start} onDone={setRecurrence} onClose={() => setChoosing(false)} />}
     </Dialog>
   );

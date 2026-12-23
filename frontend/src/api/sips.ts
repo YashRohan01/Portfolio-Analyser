@@ -72,6 +72,8 @@ export type Sip = {
   /** Bought each time. Then the amount is an estimate at the latest price. */
   quantity: string | null;
   amount: string;
+  /** The amount no longer buys a whole share. */
+  warning: string | null;
   price_at: PriceAt;
   price_time: string | null;
   frequency: string;

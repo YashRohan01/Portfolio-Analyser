@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -32,6 +32,50 @@ class StockQuote(BaseModel):
     price: Price
     price_date: date
     price_at: PriceAt  # differs from what was asked if Yahoo has no price for that time
+
+
+class PastOrder(BaseModel):
+    on: date
+    price: Decimal = Field(gt=0, max_digits=16, decimal_places=6)
+
+    _date = field_validator("on")(not_in_future)
+
+
+class OrderTimeIn(BaseModel):
+    """What somebody paid on a few days, to find out when their orders run."""
+
+    symbol: Symbol
+    orders: list[PastOrder] = Field(min_length=3, max_length=5)
+
+    @field_validator("orders")
+    @classmethod
+    def one_per_day(cls, orders: list[PastOrder]) -> list[PastOrder]:
+        if len({item.on for item in orders}) < len(orders):
+            raise ValueError("Pick a different day for each order")
+        return orders
+
+
+class TimeWindow(BaseModel):
+    """All orders fit anywhere from `since` to `until`, and best at `time`."""
+
+    time: time
+    since: time
+    until: time
+
+
+class PastOrderOut(BaseModel):
+    """`was_reached` is false if the price was never paid on that day."""
+
+    on: date
+    price: Price
+    low: Price
+    high: Price
+    was_reached: bool
+
+
+class OrderTimeOut(BaseModel):
+    times: list[TimeWindow]  # the best first, empty if no time fits all orders
+    orders: list[PastOrderOut]
 
 
 class StockTransactionIn(BaseModel):
