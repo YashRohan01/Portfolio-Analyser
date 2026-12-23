@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { IntervalUnit } from "../api/sips";
-import { monthlyChoices, type Recurrence, repeatOnFor, UNITS } from "../lib/recurrence";
+import { monthlyChoices, type Recurrence, repeatOnFor, UNITS, WEEKDAYS, weekdayOf } from "../lib/recurrence";
 import { Form } from "./Form";
 import { Choose } from "./Choose";
 import { Dialog, Field } from "./ui";
@@ -20,12 +20,13 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
   const [times, setTimes] = useState(String(value.times));
   const change = (part: Partial<Recurrence>) => setDraft({ ...draft, ...part });
   const unit = UNITS[draft.unit];
+  const weekday = weekdayOf(draft, start) ?? 1;
   return (
     <Dialog title="Set recurrence" onClose={onClose} narrow>
       <Form
         submit="Set recurrence"
         onSubmit={() => {
-          onDone({ ...draft, count: Number(count), times: Number(times) || value.times });
+          onDone({ ...draft, weekday: draft.unit === "WEEK" ? weekday : null, count: Number(count), times: Number(times) || value.times });
           onClose();
         }}
       >
@@ -57,6 +58,13 @@ export function RecurrenceDialog({ value, start, onDone, onClose }: Props) {
             )}
           </Field>
         </div>
+        {draft.unit === "WEEK" && (
+          <Field label="Day of the week" hint="On a market holiday it buys on the next working day">
+            {(field) => (
+              <Choose {...field} value={String(weekday)} choices={WEEKDAYS} onChange={(value) => change({ weekday: Number(value) })} />
+            )}
+          </Field>
+        )}
         {draft.unit === "MONTH" && (
           <fieldset>
             <legend>Day of the month</legend>

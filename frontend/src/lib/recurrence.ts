@@ -5,12 +5,14 @@ export type Recurrence = {
   unit: IntervalUnit;
   count: number;
   repeatOn: RepeatOn;
+  /** For weeks: 0 is Sunday. Empty follows the first date. */
+  weekday: number | null;
   end: "never" | "date" | "count";
   endDate: string;
   times: number;
 };
 
-export const MONTHLY: Recurrence = { unit: "MONTH", count: 1, repeatOn: "SAME_DAY", end: "never", endDate: "", times: 12 };
+export const MONTHLY: Recurrence = { unit: "MONTH", count: 1, repeatOn: "SAME_DAY", weekday: null, end: "never", endDate: "", times: 12 };
 
 export const UNITS: Record<IntervalUnit, { repeat: string; one: string; many: string; max: number }> = {
   DAY: { repeat: "Repeat daily", one: "day", many: "days", max: 365 },
@@ -18,6 +20,28 @@ export const UNITS: Record<IntervalUnit, { repeat: string; one: string; many: st
   MONTH: { repeat: "Repeat monthly", one: "month", many: "months", max: 60 },
   YEAR: { repeat: "Repeat yearly", one: "year", many: "years", max: 20 },
 };
+
+/** Monday first. */
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((label, index) => ({
+  value: String((index + 1) % 7),
+  label,
+}));
+
+const dateOf = (iso: string) => {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
+};
+
+/** The weekday a weekly plan buys on. Null while there is nothing to go by. */
+export const weekdayOf = (value: Recurrence, start: string): number | null => value.weekday ?? (start ? dateOf(start).getUTCDay() : null);
+
+/** The first purchase: the picked date, or the first chosen weekday from then on. */
+export function firstPurchase(value: Recurrence, start: string): string {
+  if (!start || value.unit !== "WEEK" || value.weekday === null) return start;
+  const day = dateOf(start);
+  day.setUTCDate(day.getUTCDate() + ((value.weekday - day.getUTCDay() + 7) % 7));
+  return day.toISOString().slice(0, 10);
+}
 
 const ORDINALS = ["first", "second", "third", "fourth"];
 
@@ -48,12 +72,15 @@ export function recurrenceText(value: Recurrence, start: string): string {
   const unit = UNITS[value.unit];
   const every = value.count === 1 ? `Every ${unit.one}` : `Every ${value.count} ${unit.many}`;
   const rule = repeatOnFor(value, start);
+  const weekday = value.unit === "WEEK" ? weekdayOf(value, start) : null;
   const day =
-    rule === "SAME_DAY"
-      ? ""
-      : ` ${monthlyChoices(start)
-          .find((choice) => choice.value === rule)!
-          .label.replace("every", "the")}`;
+    weekday !== null
+      ? ` on ${WEEKDAYS.find((choice) => choice.value === String(weekday))!.label}`
+      : rule === "SAME_DAY"
+        ? ""
+        : ` ${monthlyChoices(start)
+            .find((choice) => choice.value === rule)!
+            .label.replace("every", "the")}`;
   const end = { never: "forever", date: `until ${longDate(value.endDate)}`, count: `${value.times} times` }[value.end];
   return `${every}${day}, ${end}`;
 }

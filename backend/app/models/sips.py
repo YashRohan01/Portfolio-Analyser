@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Time,
     UniqueConstraint,
     func,
 )
@@ -24,6 +25,8 @@ class SIPS(Base):
         CheckConstraint("repeat_on IN ('SAME_DAY', 'SAME_WEEKDAY', 'LAST_WEEKDAY')", name="ck_sips_repeat_on"),
         CheckConstraint("num_nonnulls(scheme_code, stock_id) = 1", name="ck_sips_one_asset"),
         CheckConstraint("quantity > 0", name="ck_sips_quantity"),
+        CheckConstraint("price_at IN ('OPEN', 'CLOSE', 'CUSTOM')", name="ck_sips_price_at"),
+        CheckConstraint("(price_at = 'CUSTOM') = (price_time IS NOT NULL)", name="ck_sips_price_time"),
         Index("ix_sips_user_id", "user_id"),
     )
 
@@ -35,6 +38,9 @@ class SIPS(Base):
     # What it buys each time: one of these
     amount = Column(MONEY)
     quantity = Column(UNITS)
+    # Which price of the day a stock or ETF is bought at. A fund has only its NAV.
+    price_at = Column(String, nullable=False, server_default="CLOSE", default="CLOSE")  # OPEN, CLOSE or CUSTOM
+    price_time = Column(Time)  # for CUSTOM, in India
     frequency = Column(String)  # in words, such as "Every 2 weeks"
     interval_count = Column(Integer, nullable=False, server_default="1")
     interval_unit = Column(String, nullable=False, server_default="MONTH")  # DAY, WEEK, MONTH or YEAR

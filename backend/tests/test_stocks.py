@@ -24,7 +24,7 @@ def stamp(day: date) -> int:
     return int(datetime(day.year, day.month, day.day, 3, 45, tzinfo=UTC).timestamp())
 
 
-def chart(closes, splits=None, dividends=None, **meta):
+def chart(closes, splits=None, dividends=None, opens=None, **meta):
     days = sorted(closes)
     return {
         "chart": {
@@ -38,7 +38,11 @@ def chart(closes, splits=None, dividends=None, **meta):
                         **meta,
                     },
                     "timestamp": [stamp(day) for day in days],
-                    "indicators": {"quote": [{"close": [closes[day] for day in days]}]},
+                    "indicators": {
+                        "quote": [
+                            {"close": [closes[day] for day in days], "open": [(opens or {}).get(day) for day in days]}
+                        ]
+                    },
                     "events": {
                         "splits": {
                             str(stamp(day)): {"date": stamp(day), "numerator": new, "denominator": old}
@@ -134,7 +138,7 @@ def test_search_only_offers_shares_and_etfs_in_india(api):
 
 def test_quote_is_in_the_shares_of_that_day(api):
     before = api.get("/stocks/quote", params={"symbol": ACME, "on": "2023-03-01"}).json()
-    assert before == {"price": "100.000000", "price_date": "2023-03-01"}
+    assert before == {"price": "100.000000", "price_date": "2023-03-01", "price_at": "CLOSE"}
     after = api.get("/stocks/quote", params={"symbol": ACME, "on": "2024-01-16"}).json()
     assert after["price"] == "24.000000"
 

@@ -34,7 +34,7 @@ test("every field to type in has an example or a value inside", () => {
   const bare = globSync("src/**/*.tsx", { exclude: ["**/*.test.tsx"] }).flatMap((file) =>
     [...readFileSync(file, "utf8").matchAll(/<input\b(?:=>|[^>])*>/g)]
       .map(([input]) => input)
-      .filter((input) => !/type="(checkbox|radio|date|color|file)"|placeholder=|\{\.\.\.input\(/.test(input))
+      .filter((input) => !/type="(checkbox|radio|date|time|color|file)"|placeholder=|\{\.\.\.input\(/.test(input))
       .map((input) => `${file}: ${input}`),
   );
   expect(bare).toEqual([]);

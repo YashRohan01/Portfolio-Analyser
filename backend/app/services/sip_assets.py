@@ -13,12 +13,19 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.calculations.corporate_actions import split_factor
 from app.calculations.price_series import PriceSeries
 from app.core.errors import InvalidRequest
 from app.models import SIPS, Mutual_Funds, SipInstallments, StockPrices, Stocks, StockTransactions, Transactions
+from app.schemas.price_time import AT_CLOSE, PriceAt, PriceTime
 from app.schemas.sips import SipPlan
-from app.services import fund_service, holding_service, nav_service, stock_price_service, stock_service
+from app.services import (
+    fund_service,
+    holding_service,
+    nav_service,
+    stock_price_service,
+    stock_service,
+    trading_price_service,
+)
 from app.services.contracts import Position
 from app.services.transaction_service import UNIT
 from app.utils.dates import today
@@ -83,6 +90,10 @@ class Asset(ABC):
     @property
     @abstractmethod
     def latest_price(self) -> Decimal | None: ...
+
+    def note(self, price_date: date) -> str | None:
+        """What the user should know about the price of a day. Only after `prices`."""
+        return None
 
     def closest(self, units: Decimal | None) -> Decimal | None:
         """The nearest number of units that can be bought. Refuses one that rounds to nothing."""
@@ -181,8 +192,10 @@ class Share(Asset):
     trades = StockTransactions
     price_noun, price_title = "price", "Price"
 
-    def __init__(self, db: Session, stock: Stocks):
+    def __init__(self, db: Session, stock: Stocks, when: PriceTime):
         super().__init__(db)
+        self.when = when
+        self.instead: dict[date, PriceAt] = {}
         self.stock, self.name, self.symbol, self.kind = stock, stock.name, stock.symbol, stock.kind
         self.noun, self.one = ("ETF", "one unit") if stock.kind == "ETF" else ("stock", "one share")
 
@@ -193,9 +206,16 @@ class Share(Asset):
     def prices(self, until: date | None = None) -> PriceSeries:
         if until is not None:
             stock_price_service.catch_up(self.db, self.stock, min(until, today()))
-        market = stock_price_service.load(self.db, [self.stock.id])[self.stock.id]
-        saved = zip(market.prices.dates, market.prices.prices, strict=True)
-        return PriceSeries((day, close * split_factor(market.splits, day)) for day, close in saved)
+        # Without a purchase to price, only the dates matter, and those are the same at every time
+        traded = trading_price_service.at_time(self.db, self.stock, AT_CLOSE if until is None else self.when)
+        self.instead = traded.instead
+        return traded.prices
+
+    def note(self, price_date: date) -> str | None:
+        if (used := self.instead.get(price_date)) is None:
+            return None
+        wanted = "opening price" if self.when.at == "OPEN" else f"{self.when.time:%H:%M} price"
+        return f"No {wanted} for this day, so it is the {'opening' if used == 'OPEN' else 'closing'} price"
 
     def units(self, amount: Decimal, price: Decimal) -> Decimal:
         return (amount / price).quantize(Decimal(1), rounding=ROUND_HALF_UP)
@@ -259,13 +279,13 @@ def of_plan(db: Session, plan: SipPlan) -> Asset:
     """The first time somebody picks a stock, its whole price history is fetched and stored."""
     if plan.scheme_code is not None:
         return Fund(db, fund_service.get(db, plan.scheme_code))
-    return Share(db, stock_price_service.get_or_add(db, plan.symbol))
+    return Share(db, stock_price_service.get_or_add(db, plan.symbol), PriceTime(plan.price_at, plan.price_time))
 
 
 def of_sip(db: Session, sip: SIPS) -> Asset:
     if sip.scheme_code is not None:
         return Fund(db, db.get(Mutual_Funds, sip.scheme_code))
-    return Share(db, db.get(Stocks, sip.stock_id))
+    return Share(db, db.get(Stocks, sip.stock_id), PriceTime(sip.price_at, sip.price_time))
 
 
 def cost(units: Decimal, price: Decimal | None) -> Decimal:

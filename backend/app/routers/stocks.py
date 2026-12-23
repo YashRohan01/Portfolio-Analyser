@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.clients import yahoo_client
+from app.core.errors import InvalidRequest
 from app.dependencies import CurrentUser, DbSession
 from app.schemas.market import (
     HoldingFunds,
@@ -15,6 +16,7 @@ from app.schemas.market import (
     WhatIfYears,
 )
 from app.schemas.pages import Paging
+from app.schemas.price_time import PriceAt, PriceTime, TradingTime
 from app.schemas.stocks import (
     StockOut,
     StockQuote,
@@ -35,9 +37,18 @@ def search_stocks(user: CurrentUser, q: Annotated[str, Query(min_length=2, max_l
 
 
 @router.get("/quote", response_model=StockQuote)
-def get_quote(user: CurrentUser, db: DbSession, symbol: Annotated[Symbol, Query()], on: date):
-    """The closing price on a day. The form fills it in, and the user can change it."""
-    return stock_service.quote(db, symbol, on)
+def get_quote(
+    user: CurrentUser,
+    db: DbSession,
+    symbol: Annotated[Symbol, Query()],
+    on: date,
+    price_at: PriceAt = "CLOSE",
+    price_time: TradingTime | None = None,
+):
+    """The price on a day, at the opening, the close or another time. The form fills it in."""
+    if price_at == "CUSTOM" and price_time is None:
+        raise InvalidRequest("Enter the time of the purchase")
+    return stock_service.quote(db, symbol, on, PriceTime(price_at, price_time))
 
 
 @router.get("/transactions", response_model=StockTransactionPage)

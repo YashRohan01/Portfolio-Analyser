@@ -1,4 +1,5 @@
 import { type Paged, type PageFilter, request, toQuery } from "./client";
+import type { PriceAt } from "./stocks";
 import type { HoldingLine, Timeline } from "./portfolio";
 
 export type IntervalUnit = "DAY" | "WEEK" | "MONTH" | "YEAR";
@@ -10,6 +11,9 @@ export type SipPlan = ({ scheme_code: number } | { symbol: string }) & {
   /** One of these: the same money or the same number of units each time. */
   amount: string | null;
   quantity: string | null;
+  /** Which price of the day, for a stock or ETF. */
+  price_at?: PriceAt;
+  price_time?: string | null;
   interval_count: number;
   interval_unit: IntervalUnit;
   repeat_on: RepeatOn;
@@ -37,9 +41,13 @@ export type PlannedDate = {
 export type AddedDate = { date: string; amount?: string; nav?: string; units?: string };
 export type ChangedDate = AddedDate & { sequence: number; selected: boolean };
 
-/** One page of the planned purchases. The counts are for all of them. */
+/** One page of the purchases up to today, newest first. `selected` also counts the later ones. */
 export type SipPreview = Paged<PlannedDate> & {
   frequency: string;
+  /** Where the plan starts. */
+  first: PlannedDate;
+  /** The first one after today. */
+  next_date: string | null;
   /** A whole number for a stock or ETF, also when a fraction was typed. */
   quantity: string | null;
   selected: number;
@@ -47,7 +55,7 @@ export type SipPreview = Paged<PlannedDate> & {
   /** What the selected past ones cost. */
   past_amount: string;
   last_date: string;
-  /** The planned dates next to this page. */
+  /** The past dates next to this page: `before` is older, `after` is newer. */
   before: string | null;
   after: string | null;
   first_nav_date: string | null;
@@ -63,6 +71,8 @@ export type Sip = {
   /** Bought each time. Then the amount is an estimate at the latest price. */
   quantity: string | null;
   amount: string;
+  price_at: PriceAt;
+  price_time: string | null;
   frequency: string;
   interval_count: number;
   interval_unit: IntervalUnit;
@@ -111,6 +121,9 @@ export type SipChange = {
   end_date?: string | null;
   status?: "ACTIVE" | "PAUSED" | "STOPPED";
   account_id?: number | null;
+  /** Past purchases without a typed price follow it too. */
+  price_at?: PriceAt;
+  price_time?: string | null;
 };
 /** A null NAV or units goes back to the published figures. */
 export type InstallmentValues = {

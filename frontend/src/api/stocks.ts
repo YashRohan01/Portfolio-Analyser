@@ -4,6 +4,12 @@ import type { OpenLot, Sale } from "./portfolio";
 
 export type Stock = { symbol: string; name: string; exchange: string; kind: "STOCK" | "ETF"; sector: string | null };
 
+/** The price when the market opens, when it closes, or at a time in between. */
+export type PriceAt = "OPEN" | "CLOSE" | "CUSTOM";
+
+/** `price_at` differs from what was asked if there is no price for that time. */
+export type StockQuote = { price: string; price_date: string; price_at: PriceAt };
+
 export type StockTransaction = {
   id: number;
   symbol: string;
@@ -73,7 +79,8 @@ const mine = (symbol: string) => `/portfolio/stocks/${encodeURIComponent(symbol)
 
 export const stocksApi = {
   search: (q: string) => request<Stock[]>(`/stocks/search${toQuery({ q })}`),
-  quote: (symbol: string, on: string) => request<{ price: string; price_date: string }>(`/stocks/quote${toQuery({ symbol, on })}`),
+  quote: (symbol: string, on: string, when: { price_at: PriceAt; price_time: string | null }) =>
+    request<StockQuote>(`/stocks/quote${toQuery({ symbol, on, price_at: when.price_at, price_time: when.price_time ?? undefined })}`),
   transactions: (filter: PageFilter & { symbol?: string }) => request<Paged<StockTransaction>>(`/stocks/transactions${toQuery(filter)}`),
   save: (id: number | null, body: StockTransactionInput) =>
     id === null

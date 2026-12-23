@@ -2,11 +2,13 @@ import { useMutation } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useState } from "react";
 import { type Sip, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
-import { today } from "../lib/format";
-import { MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
+import { longDate, today, weekday } from "../lib/format";
+import type { PriceTime } from "../lib/priceTime";
+import { firstPurchase, MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
+import { PriceTimeFields } from "./PriceTimeFields";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { countSelected, NO_EDITS, SipDates, toRequest } from "./SipDates";
 import { Segments } from "./Segments";
@@ -27,6 +29,8 @@ export type SipStart = {
   units: string | null;
   account_id: number | null;
   charges?: string;
+  /** For a stock or ETF. */
+  time?: PriceTime;
 };
 
 const STEPS = ["What, how much and how often", "Check the purchase dates"];
@@ -56,19 +60,25 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
   );
   const [start, setStart] = useState(given?.date ?? "");
   const [recurrence, setRecurrence] = useState(MONTHLY);
+  const first = firstPurchase(recurrence, start);
+  const [time, setTime] = useState<PriceTime>(
+    given?.time && (given.time.price_at !== "CUSTOM" || given.time.price_time) ? given.time : { price_at: "OPEN", price_time: null },
+  );
   const account = useAccountChoice({ start: given?.account_id ?? undefined });
   const [choosing, setChoosing] = useState(false);
   const [preview, setPreview] = useState<SipPreview | null>(null);
   const [edits, setEdits] = useState(NO_EDITS);
 
   const plan = (): SipPlan => ({
-    ...(kind === "stock" ? { symbol: stock!.symbol } : { scheme_code: fund!.scheme_code }),
+    ...(kind === "stock"
+      ? { symbol: stock!.symbol, price_at: time.price_at, price_time: time.price_at === "CUSTOM" ? time.price_time : null }
+      : { scheme_code: fund!.scheme_code }),
     amount: size.amount,
     quantity: size.quantity,
     interval_count: recurrence.count,
     interval_unit: recurrence.unit,
-    repeat_on: repeatOnFor(recurrence, start),
-    start_date: start,
+    repeat_on: repeatOnFor(recurrence, first),
+    start_date: first,
     end_date: recurrence.end === "date" ? recurrence.endDate : null,
     installment_count: recurrence.end === "count" ? recurrence.times : null,
   });
@@ -77,9 +87,9 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
     mutationFn: () => sipsApi.preview(plan()),
     onSuccess: (result) => {
       const isSame = kind === "stock" ? given?.stock?.symbol === stock?.symbol : given?.fund?.scheme_code === fund?.scheme_code;
-      const own = given?.date === start && isSame ? given : null;
+      const own = given?.date === first && result.first.is_past && isSame ? given : null;
       setPreview(result);
-      const [planned] = result.items;
+      const planned = result.first;
       const row = own && {
         ...planned,
         own_nav: own.nav,
@@ -96,6 +106,13 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
     },
     "SIP created",
   );
+
+  const firstHint =
+    first !== start
+      ? `The first purchase is then on ${weekday(first)}, ${longDate(first)}`
+      : start && start < today()
+        ? "Past purchases are added for you"
+        : "It can be in the past";
 
   if (preview) {
     return (
@@ -131,7 +148,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
         {kind === "stock" ? <StockPicker value={stock} onChange={setStock} /> : <FundPicker value={fund} onChange={setFund} />}
         {size.fields(kind === "stock")}
         <div className="field-row">
-          <Field label="First purchase" hint={start && start < today() ? "Past purchases are added for you" : "It can be in the past"}>
+          <Field label="First purchase" hint={firstHint}>
             {(field) => <input {...field} type="date" required value={start} onChange={(e) => setStart(e.target.value)} />}
           </Field>
           <Field label="Recurrence">
@@ -143,6 +160,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
             )}
           </Field>
         </div>
+        {kind === "stock" && <PriceTimeFields value={time} onChange={setTime} />}
         {account.field("Paid from", { hint: "Each purchase takes its amount out of this account" })}
       </Form>
       {choosing && <RecurrenceDialog value={recurrence} start={start} onDone={setRecurrence} onClose={() => setChoosing(false)} />}

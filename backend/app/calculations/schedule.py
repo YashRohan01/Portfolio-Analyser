@@ -67,6 +67,8 @@ def occurrences(
 def describe(count: int, unit: str, start: date | None = None, repeat_on: str = SAME_DAY) -> str:
     name = unit.lower()
     words = f"Every {name}" if count == 1 else f"Every {count} {name}s"
+    if unit == "WEEK" and start is not None:
+        return f"{words} on {start:%A}"
     if unit != "MONTH" or repeat_on == SAME_DAY or start is None:
         return words
     week = 4 if repeat_on == LAST_WEEKDAY else _week_of_month(start)

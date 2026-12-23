@@ -59,7 +59,7 @@ def show(api, sip_id):
 def create(api, edit=None, added=(), **changes):
     """Preview, optionally edit the dates, then create: what the screens do."""
     keys = ("sequence", "date", "selected")
-    dates = [{key: item[key] for key in keys} for item in preview(api, **changes)["items"]]
+    dates = [{key: item[key] for key in keys} for item in reversed(preview(api, **changes)["items"])]
     planned = [dict(item) for item in dates]
     if edit:
         edit(dates)
@@ -99,21 +99,28 @@ def bought_on(db):
 # ---------- The list of dates ----------
 
 
-def test_preview_lists_every_date_with_its_nav(api):
+def test_preview_lists_the_past_dates_newest_first_with_their_nav(api):
     result = preview(api)
     assert result["frequency"] == "Every month"
-    assert [item["date"] for item in result["items"]] == [
+    assert [item["date"] for item in result["items"]] == ["2024-01-10", "2023-12-10", "2023-11-10"]
+    assert (result["total"], result["selected"], result["selected_past"]) == (3, 6, 3)
+    assert (result["first"]["date"], result["next_date"], result["last_date"]) == (
         "2023-11-10",
-        "2023-12-10",
-        "2024-01-10",
         "2024-02-10",
-        "2024-03-10",
         "2024-04-10",
-    ]
+    )
     sunday = result["items"][1]
     assert (sunday["nav_date"], sunday["units"], sunday["is_past"]) == ("2023-12-11", "100.000000", True)
-    upcoming = result["items"][3]
-    assert (upcoming["nav"], upcoming["is_past"], upcoming["selected"]) == (None, False, True)
+
+
+def test_a_plan_that_starts_later_has_nothing_to_check(api):
+    result = preview(api, start_date="2024-02-10")
+    assert (result["items"], result["total"], result["selected"], result["next_date"]) == ([], 0, 3, "2024-02-10")
+    assert (result["first"]["nav"], result["first"]["is_past"], result["first"]["selected"]) == (None, False, True)
+
+
+def test_a_plan_that_has_ended_has_no_next_date(api):
+    assert preview(api, end_date="2023-12-31")["next_date"] is None
 
 
 def test_preview_saves_nothing(api, db):
@@ -123,12 +130,12 @@ def test_preview_saves_nothing(api, db):
 
 def test_preview_by_number_of_purchases(api):
     result = preview(api, end_date=None, installment_count=3, interval_count=2, interval_unit="WEEK")
-    assert [item["date"] for item in result["items"]] == ["2023-11-10", "2023-11-24", "2023-12-08"]
+    assert [item["date"] for item in result["items"]] == ["2023-12-08", "2023-11-24", "2023-11-10"]
 
 
 def test_open_ended_preview_shows_a_year_ahead(api):
     assert preview(api, end_date=None)["last_date"] == "2025-01-10"
-    assert preview(api, end_date=None, start_date="2030-01-01")["items"][0]["date"] == "2030-01-01"
+    assert preview(api, end_date=None, start_date="2030-01-01")["first"]["date"] == "2030-01-01"
 
 
 def test_daily_preview_leaves_weekends_unselected(api):
@@ -142,7 +149,7 @@ def test_daily_preview_leaves_weekends_unselected(api):
 
 
 def test_dates_before_the_fund_began_are_unselected(api):
-    first = preview(api, start_date="2022-12-10")["items"][0]
+    first = preview(api, start_date="2022-12-10")["first"]
     assert (first["selected"], first["note"]) == (False, "Before the fund's first NAV")
 
 
@@ -151,7 +158,7 @@ def test_preview_still_works_when_navs_cannot_be_reached(api, network, nav_folde
     network.replace("GET", MFAPI, status=500)
     result = preview(api)
     assert "mfapi.in" in result["warning"]
-    assert len(result["items"]) == 6
+    assert len(result["items"]) == 3
 
 
 @pytest.mark.parametrize(
@@ -180,9 +187,9 @@ def test_preview_comes_in_pages_with_the_neighbours_of_each(api):
     body = plan(interval_unit="DAY", start_date="2023-11-01", end_date="2024-01-31")
     first = api.post("/sips/preview", json=body).json()
     second = api.post("/sips/preview", json=body, params={"offset": 30}).json()
-    assert (first["total"], len(first["items"]), first["before"]) == (92, 30, None)
-    assert (first["items"][-1]["date"], first["after"]) == ("2023-11-30", "2023-12-01")
-    assert (second["before"], second["items"][0]["sequence"]) == ("2023-11-30", 30)
+    assert (first["total"], len(first["items"]), first["after"]) == (92, 30, None)
+    assert (first["items"][-1]["date"], first["before"]) == ("2024-01-02", "2024-01-01")
+    assert (second["after"], second["items"][0]["sequence"]) == ("2024-01-02", 61)
     assert first["last_date"] == "2024-01-31"
     assert first["selected"] == first["selected_past"] == 66  # working days
     assert api.post("/sips/preview", json=body, params={"limit": 31}).status_code == 422
@@ -551,9 +558,11 @@ def test_every_field_of_a_date_can_be_set_before_creating(api, db):
     def edit(dates):
         dates[0].update(amount="2000", nav="8")
         dates[1].update(units="99.5")
-        dates[4].update(amount="1500", nav="11")  # still to come
 
     sip = create(api, edit)
+    later = row(sip, "2024-03-10")
+    api.patch(f"/sips/{sip['id']}/installments/{later['id']}", json={"amount": "1500", "nav": "11"})
+    sip = show(api, sip["id"])
     first, second, upcoming = (row(sip, day) for day in ("2023-11-10", "2023-12-10", "2024-03-10"))
     assert (first["amount"], first["nav"], first["units"], first["nav_is_custom"]) == (
         "2000.00",
@@ -566,7 +575,8 @@ def test_every_field_of_a_date_can_be_set_before_creating(api, db):
 
 
 def test_an_upcoming_custom_price_is_used_on_its_day(api, db, set_today):
-    sip = create(api, lambda dates: dates[3].update(nav="12.5"))
+    sip = create(api)
+    api.patch(f"/sips/{sip['id']}/installments/{row(sip, '2024-02-10')['id']}", json={"nav": "12.5"})
     set_today(date(2024, 2, 12))
     sip_service.run_all(db)
     bought = row(show(api, sip["id"]), "2024-02-10")
@@ -666,7 +676,7 @@ def test_the_last_weekday_rule_needs_a_last_weekday(api):
     body = plan(start_date="2023-11-10", repeat_on="LAST_WEEKDAY")
     assert api.post("/sips/preview", json=body).status_code == 422
     weekly = plan(interval_unit="WEEK", repeat_on="SAME_WEEKDAY")  # weeks always keep their weekday
-    assert api.post("/sips/preview", json=weekly).json()["frequency"] == "Every week"
+    assert api.post("/sips/preview", json=weekly).json()["frequency"] == "Every week on Friday"
 
 
 # ---------- The same quantity each time ----------

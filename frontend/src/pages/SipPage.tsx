@@ -21,6 +21,7 @@ import { DueDate } from "../components/DueDate";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
+import { PriceTimeFields } from "../components/PriceTimeFields";
 import { usePages } from "../components/Pager";
 import { useSipSize } from "../components/SipSize";
 import { SipPerformance } from "../components/SipPerformance";
@@ -30,6 +31,7 @@ import { Button, Dialog, Ending, ErrorNote, Field, Fold, Title } from "../compon
 import { useAccounts } from "../lib/accounts";
 import { lowerFirst, longDate, percent, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import { counted } from "../lib/parts";
+import { type PriceTime, priceTimeText } from "../lib/priceTime";
 import { roughly, sizeText } from "../lib/sipSize";
 import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
@@ -112,6 +114,7 @@ export function SipPage() {
       <section className="card">
         <p>
           <span className={`chip ${SIP_CHIP[data.status]}`}>{SIP_STATUS[data.status]}</span> {sizeText(data)} {lowerFirst(data.frequency)}
+          {data.kind !== "FUND" && ` at ${priceTimeText(data)}`}
           {data.quantity && ` (${roughly({ ...data, is_estimate: true })} each time)`} from {longDate(data.start_date)}
           {data.end_date ? ` to ${longDate(data.end_date)}` : " until you stop it"}.
           {data.account_id !== null && (
@@ -184,11 +187,15 @@ const PAST_TOO = "Purchases since the account's starting date come out of it too
 function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   const size = useSipSize(sip.quantity ? { quantity: sip.quantity } : sip, sip.quantity ? "quantity" : "amount");
   const [end, setEnd] = useState(sip.end_date ?? "");
+  const saved: PriceTime = { price_at: sip.price_at, price_time: sip.price_time?.slice(0, 5) ?? null };
+  const [time, setTime] = useState(saved);
+  const isNewTime = time.price_at !== saved.price_at || (time.price_at === "CUSTOM" && time.price_time !== saved.price_time);
   const account = useAccountChoice({ saved: sip.account_id });
   const save = useSave(
     () => {
       const body: SipChange = size.by === "quantity" ? { quantity: size.quantity! } : { amount: size.amount! };
       if (end !== (sip.end_date ?? "")) body.end_date = end || null;
+      if (isNewTime) Object.assign(body, time);
       if (account.id !== sip.account_id) body.account_id = account.id;
       return sipsApi.change(sip.id, body);
     },
@@ -199,7 +206,10 @@ function EditSip({ sip, onClose }: { sip: Sip; onClose: () => void }) {
     <Dialog title="Edit SIP" onClose={onClose}>
       <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} error={save.error}>
         {size.fields(sip.kind !== "FUND")}
-        <p className="hint">A change applies from the next purchase. Past purchases stay as they are.</p>
+        <p className="hint">A new size applies from the next purchase. Past purchases keep theirs.</p>
+        {sip.kind !== "FUND" && (
+          <PriceTimeFields value={time} onChange={setTime} hint="Also changes past purchases, except prices you typed" />
+        )}
         <Field label="End date" hint="Leave empty to run until you stop it">
           {(field) => <input {...field} type="date" min={today()} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>

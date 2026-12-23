@@ -49,10 +49,9 @@ def test_the_plan_shows_whole_shares_at_the_price_of_each_day(api):
     found = api.post("/sips/preview", json=plan()).json()
     shown = [(item["date"], item["nav_date"], item["nav"], item["units"]) for item in found["items"]]
     assert shown == [
-        ("2023-11-10", "2023-11-10", "100.000000", "10.000000"),
-        ("2023-12-10", "2023-12-11", "100.000000", "10.000000"),  # a Sunday
         ("2024-01-10", "2024-01-10", "100.000000", "10.000000"),
-        ("2024-02-10", None, None, None),
+        ("2023-12-10", "2023-12-11", "100.000000", "10.000000"),  # a Sunday
+        ("2023-11-10", "2023-11-10", "100.000000", "10.000000"),
     ]
 
 

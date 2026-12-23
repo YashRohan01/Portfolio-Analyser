@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { foldSlices } from "../components/Donut";
 import { monthsBefore, periodDates } from "./range";
-import { MONTHLY, monthlyChoices, recurrenceText, repeatOnFor } from "./recurrence";
+import { firstPurchase, MONTHLY, monthlyChoices, recurrenceText, repeatOnFor } from "./recurrence";
 
 test("months are counted back to a day that exists", () => {
   expect(monthsBefore("2025-03-31", 1)).toBe("2025-02-28");
@@ -33,4 +33,14 @@ test("a period ends today and counts today as one of its days", () => {
   expect(periodDates("30D", "2026-12-22").since).toBe("2026-11-23");
   expect(periodDates("MONTH", "2026-12-22").since).toBe("2026-12-01");
   expect(periodDates("YEAR", "2026-12-22").since).toBe("2026-01-01");
+});
+
+test("a weekly plan starts on the first chosen weekday from the picked date on", () => {
+  const mondays = { ...MONTHLY, unit: "WEEK" as const, weekday: 1 };
+  expect(firstPurchase(mondays, "2026-12-01")).toBe("2026-12-07");
+  expect(firstPurchase(mondays, "2026-12-07")).toBe("2026-12-07");
+  expect(firstPurchase(mondays, "2026-12-29")).toBe("2027-01-04");
+  expect(firstPurchase({ ...mondays, unit: "MONTH" }, "2026-12-01")).toBe("2026-12-01"); // only for weeks
+  expect(recurrenceText(mondays, "")).toBe("Every week on Monday, forever");
+  expect(recurrenceText({ ...mondays, weekday: null }, "2026-12-02")).toBe("Every week on Wednesday, forever");
 });

@@ -14,6 +14,7 @@ from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import SipInstallments, Stocks, StockTransactions
 from app.schemas.pages import PageRequest
+from app.schemas.price_time import AT_CLOSE, PriceTime
 from app.schemas.stocks import (
     DividendOut,
     StockHoldingOut,
@@ -22,7 +23,7 @@ from app.schemas.stocks import (
     StockTransactionOut,
     StockTransactionPage,
 )
-from app.services import account_service, stock_price_service
+from app.services import account_service, stock_price_service, trading_price_service
 from app.services.contracts import AccountMovement, CashFlow, Position, Snapshot
 from app.services.lots import open_lots, sales
 from app.services.stock_price_service import MarketData
@@ -190,15 +191,17 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
 # ---------- Trades ----------
 
 
-def quote(db: Session, symbol: str, on: date) -> StockQuote:
-    """The close on a day, or the last one before it. Undoes later splits to match a contract note."""
+def quote(db: Session, symbol: str, on: date, when: PriceTime = AT_CLOSE) -> StockQuote:
+    """The price on a day, or the last one before it. Undoes later splits to match a contract note."""
     stock = stock_price_service.get_or_add(db, symbol)
-    market = stock_price_service.load(db, [stock.id])[stock.id]
-    found = market.prices.on_or_before(on)
+    traded = trading_price_service.at_time(db, stock, when)
+    if on == today() != traded.prices.last_date and (price := trading_price_service.today_so_far(stock, when)):
+        return StockQuote(price=price, price_date=on, price_at=when.at)
+    found = traded.prices.on_or_before(on)
     if found is None:
-        raise InvalidRequest(f"{stock.name} has prices from {market.prices.first_date:%d %b %Y} on. Pick a later date.")
-    day, close = found
-    return StockQuote(price=close * split_factor(market.splits, day), price_date=day)
+        raise InvalidRequest(f"{stock.name} has prices from {traded.prices.first_date:%d %b %Y} on. Pick a later date.")
+    day, price = found
+    return StockQuote(price=price, price_date=day, price_at=traded.instead.get(day, when.at))
 
 
 def _count(shares: Decimal) -> str:
