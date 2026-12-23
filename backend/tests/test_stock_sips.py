@@ -1,7 +1,7 @@
 """SIPs in stocks and ETFs, on Wednesday 31 January 2024.
 
 ACME costs 100 until its 1:5 split on 15 January 2024, and 24 after it. Only whole shares are
-bought, as many as come closest to the amount.
+bought, as many as the amount covers.
 """
 
 from datetime import date, timedelta
@@ -120,7 +120,7 @@ def test_skipping_and_bringing_back(api, db):
     assert db.scalar(select(func.count(StockTransactions.id))) == 2
     change(api, sip, past(api, sip)["2023-11-10"], skipped=False)
     # The amount is still the 1,040 of the plan, not the 1,000 that ten shares cost
-    change(api, sip, past(api, sip)["2023-11-10"], nav="105")
+    change(api, sip, past(api, sip)["2023-11-10"], nav="104")
     assert past(api, sip)["2023-11-10"]["units"] == "10.000000"
 
 
@@ -171,7 +171,7 @@ def test_the_daily_job_fetches_the_price_and_buys(api, db, network, set_today):
     assert stock_price_service.refresh_traded(db) == 1  # nobody has traded it, but it has a SIP
     assert sip_service.run_all(db) == 1
     txn = db.scalar(select(StockTransactions))
-    assert (txn.trade_date, txn.quantity, txn.price) == (day, 42, 25)
+    assert (txn.trade_date, txn.quantity, txn.price) == (day, 41, 25)
 
 
 def test_navs_are_not_asked_for_a_stock(api, db):
@@ -208,10 +208,52 @@ def test_an_etf_says_so(api, network):
     assert (sip["kind"], sip["posted_count"], sip["units"]) == ("ETF", 1, "104.000000")
 
 
-def test_an_amount_buys_the_nearest_whole_number_of_shares(api):
+def test_an_amount_never_buys_more_than_it_covers(api):
     found = api.post("/sips/preview", json=plan(amount="1060")).json()
-    assert found["items"][0]["units"] == "11.000000"  # 1,100 is closer than 1,000
-    assert past(api, create(api, amount="1060"))["2023-11-10"]["amount"] == "1100.00"
+    assert found["items"][0]["units"] == "10.000000"  # 1,100 would be too much
+    assert past(api, create(api, amount="1060"))["2023-11-10"]["amount"] == "1000.00"
+    for amount, count in (("299.99", "2.000000"), ("300", "3.000000"), ("300.01", "3.000000")):
+        assert api.post("/sips/preview", json=plan(amount=amount)).json()["items"][0]["units"] == count
+
+
+def test_typed_units_cannot_cost_more_than_the_amount(api):
+    edited = {"sequence": 0, "date": "2023-11-10", "selected": True, "units": "3"}
+    refused = create(api, 422, amount="299.9", changed=[edited])["detail"]
+    assert refused == "3 at ₹100 on 10 Nov 2023 cost more than ₹299.90. Enter fewer units or a larger amount."
+    sip = create(api, amount="299.9", changed=[{**edited, "amount": "300"}])
+    bought = past(api, sip)
+    assert (bought["2023-11-10"]["units"], bought["2023-12-10"]["units"]) == ("3.000000", "2.000000")
+    assert "cost more" in change(api, sip, bought["2023-12-10"], 422, units="3")["detail"]
+
+
+def test_units_typed_for_later_are_cut_down_if_the_price_has_risen(api, db, set_today, network):
+    sip = create(api, amount="100")
+    [later] = rows(api, f"/sips/{sip['id']}/installments", upcoming=True)
+    change(api, sip, later, units="4")  # 96 at the latest price
+    day = date(2024, 2, 12)
+    set_today(day)
+    network.replace("GET", chart_url(), json=chart({TODAY: 24.0, day: 30.0}))
+    db.query(Stocks).update({"checked_at": None})
+    db.commit()
+    sip_service.run_all(db)
+    assert past(api, sip)["2024-02-10"]["units"] == "3.000000"
+
+
+def test_purchases_from_the_old_rounding_stay_until_they_are_changed(api, db):
+    sip = create(api, amount="1060")
+    trade_of_old = db.scalar(select(StockTransactions).order_by(StockTransactions.trade_date))
+    trade_of_old.quantity = 11
+    db.commit()
+    sip_service.run_all(db)
+    item = past(api, sip)["2023-11-10"]
+    assert item["units"] == "11.000000"
+    change(api, sip, item, nav=None)
+    assert past(api, sip)["2023-11-10"]["units"] == "10.000000"
+
+
+def test_a_sip_says_when_its_amount_buys_nothing_any_more(api):
+    assert create(api)["warning"] is None
+    assert create(api, amount="20")["warning"] == "₹20 doesn't buy one share at ₹24. Enter a larger amount."
 
 
 # ---------- The same quantity each time ----------
