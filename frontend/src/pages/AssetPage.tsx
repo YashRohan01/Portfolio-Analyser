@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ClipboardList, List, Plus } from "lucide-react";
 import { useState } from "react";
@@ -27,7 +28,7 @@ import { useSave } from "../lib/useSave";
 const PARENT = { to: "/assets", label: "Other assets" };
 
 export function AssetPage() {
-  const id = Number(useParams().id);
+  const id = useParams().id!;
   const asset = useQuery({ queryKey: ["asset", id], queryFn: () => assetsApi.get(id) });
   const types = useAssetTypes();
   const kind = types.data?.find((item) => item.key === asset.data?.type);
@@ -123,7 +124,7 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
         </dl>
       </section>
       {asset.yearly_return !== null || Number(asset.value) > 0 ? (
-        <Performance title="Growth over time" valueName={asset.type_name} assetType={INVESTMENT} refId={String(asset.id)} />
+        <Performance title="Growth over time" valueName={asset.type_name} assetType={INVESTMENT} refId={asset.id} />
       ) : null}
       {hasReceipt(kind) && <Interest id={asset.id} />}
       <OpenLots of={`asset-${asset.id}`} load={(page) => assetsApi.lots(asset.id, page)} unit={unit} />
@@ -212,7 +213,7 @@ function Endings({ asset, onClose }: { asset: Asset; onClose: () => void }) {
 }
 
 /** How a bank deposit grows, quarter by quarter, to compare with the bank's own figures. */
-function Interest({ id }: { id: number }) {
+function Interest({ id }: { id: Id }) {
   const steps = usePages(["interest", id], (page) => assetsApi.interest(id, page));
   if (steps.error) return <ErrorNote error={steps.error} />;
   if (!steps.data?.total) return null;
@@ -263,7 +264,7 @@ function Money({ title, of, load }: MoneyProps) {
 
 function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
   const [editing, setEditing] = useState<Entry | null>(null);
-  const remove = useSave((entry: number) => assetsApi.removeEntry(asset.id, entry), undefined, "Entry deleted");
+  const remove = useSave((entry: Id) => assetsApi.removeEntry(asset.id, entry), undefined, "Entry deleted");
   const entries = usePages(["entries", asset.id], (page) => assetsApi.entries(asset.id, page));
   if (entries.error) return <ErrorNote error={entries.error} />;
   if (!entries.data?.total) return null;

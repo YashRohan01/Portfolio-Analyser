@@ -1,4 +1,4 @@
-import { type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { PriceAt } from "./stocks";
 import type { HoldingLine, Timeline } from "./portfolio";
 
@@ -64,7 +64,7 @@ export type SipPreview = Paged<PlannedDate> & {
 };
 
 export type Sip = {
-  id: number;
+  id: Id;
   kind: "FUND" | "STOCK" | "ETF";
   name: string | null;
   scheme_code: number | null;
@@ -91,17 +91,17 @@ export type Sip = {
   units: string;
   value: string;
   /** The account it is paid from. */
-  account_id: number | null;
+  account_id: Id | null;
   account_name: string | null;
 };
 
 export type Installment = {
-  id: number;
+  id: Id;
   sequence: number;
   date: string;
   amount: string;
   status: "POSTED" | "SCHEDULED" | "WAITING" | "SKIPPED" | "FAILED";
-  transaction_id: number | null;
+  transaction_id: Id | null;
   nav: string | null;
   nav_is_custom: boolean;
   units_are_custom: boolean;
@@ -123,7 +123,7 @@ export type SipChange = {
   quantity?: string;
   end_date?: string | null;
   status?: "ACTIVE" | "PAUSED" | "STOPPED";
-  account_id?: number | null;
+  account_id?: Id | null;
   /** Past purchases without a typed price follow it too. */
   price_at?: PriceAt;
   price_time?: string | null;
@@ -139,23 +139,23 @@ export type InstallmentValues = {
 };
 export type InstallmentChange = InstallmentValues & { date?: string };
 
-type SipFilter = { sip_id?: number; benchmark?: string[]; since?: string; until?: string };
+type SipFilter = { sip_id?: Id; benchmark?: string[]; since?: string; until?: string };
 
 export const sipsApi = {
   preview: (plan: SipPlan, offset = 0) => request<SipPreview>(`/sips/preview${toQuery({ offset })}`, { method: "POST", body: plan }),
-  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[]; account_id: number | null }) =>
+  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[]; account_id: Id | null }) =>
     request<Sip>("/sips", { method: "POST", body: plan }),
   list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
   get: (id: string) => request<Sip>(`/sips/${id}`),
-  change: (id: number, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),
-  installments: (id: number, filter: PageFilter & { upcoming: boolean }) =>
+  change: (id: Id, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),
+  installments: (id: Id, filter: PageFilter & { upcoming: boolean }) =>
     request<InstallmentPage>(`/sips/${id}/installments${toQuery(filter)}`),
-  addInstallment: (id: number, body: AddedDate) => request<Sip>(`/sips/${id}/installments`, { method: "POST", body }),
-  changeInstallment: (id: number, installment: number, body: InstallmentChange) =>
+  addInstallment: (id: Id, body: AddedDate) => request<Sip>(`/sips/${id}/installments`, { method: "POST", body }),
+  changeInstallment: (id: Id, installment: Id, body: InstallmentChange) =>
     request<Sip>(`/sips/${id}/installments/${installment}`, { method: "PATCH", body }),
-  changeInstallments: (id: number, body: InstallmentValues & { ids: number[] }) =>
+  changeInstallments: (id: Id, body: InstallmentValues & { ids: Id[] }) =>
     request<Sip>(`/sips/${id}/installments`, { method: "PATCH", body }),
-  remove: (id: number, with_transactions: boolean) => request<void>(`/sips/${id}${toQuery({ with_transactions })}`, { method: "DELETE" }),
+  remove: (id: Id, with_transactions: boolean) => request<void>(`/sips/${id}${toQuery({ with_transactions })}`, { method: "DELETE" }),
   timeline: (filter: SipFilter) => request<Timeline>(`/portfolio/sips/timeline${toQuery(filter)}`),
   lines: (filter: { since?: string; until?: string }) => request<HoldingLine[]>(`/portfolio/sips/timeline/by-holding${toQuery(filter)}`),
 };

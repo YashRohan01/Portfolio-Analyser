@@ -116,9 +116,9 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
                 <Choose
                   {...field}
                   required
-                  value={otherId === null ? "" : String(otherId)}
+                  value={otherId ?? ""}
                   choices={accountChoices(others)}
-                  onChange={(value) => setOtherId(Number(value))}
+                  onChange={(value) => setOtherId(value)}
                 />
               )}
             </Field>

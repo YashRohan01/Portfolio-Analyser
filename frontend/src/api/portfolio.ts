@@ -1,4 +1,4 @@
-import { type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 
 export type AssetType = string;
 
@@ -60,7 +60,7 @@ export type HoldingLine = {
 };
 
 export type OpenLot = {
-  transaction_id: number;
+  transaction_id: Id;
   bought_on: string;
   held_days: number;
   units_bought: string;
@@ -74,7 +74,7 @@ export type OpenLot = {
 };
 
 export type Sale = {
-  transaction_id: number;
+  transaction_id: Id;
   sold_on: string;
   units: string;
   amount: string;

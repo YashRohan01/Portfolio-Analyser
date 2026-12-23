@@ -1,7 +1,7 @@
 import { FileUp } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ApiError } from "../api/client";
+import { type Id, ApiError } from "../api/client";
 import { LOCKED, type StatementImport, statementsApi } from "../api/statements";
 import { useAccounts } from "../lib/accounts";
 import { useSave } from "../lib/useSave";
@@ -12,7 +12,7 @@ import { PasswordInput } from "./PasswordInput";
 import { Button, Dialog, ErrorNote, Field, Loading } from "./ui";
 
 /** The button, and the form behind it. */
-export function ImportStatement({ accountId, primary }: { accountId?: number; primary?: boolean }) {
+export function ImportStatement({ accountId, primary }: { accountId?: Id; primary?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -27,11 +27,11 @@ export function ImportStatement({ accountId, primary }: { accountId?: number; pr
 
 const TYPES = ".pdf,.csv,.txt,.xls,.xlsx";
 
-function ImportForm({ accountId, onClose }: { accountId?: number; onClose: () => void }) {
+function ImportForm({ accountId, onClose }: { accountId?: Id; onClose: () => void }) {
   const go = useNavigate();
   const accounts = useAccounts();
   const usable = (accounts.data ?? []).filter((item) => !item.closed_on);
-  const [picked, setPicked] = useState<number | null>(accountId ?? null);
+  const [picked, setPicked] = useState<Id | null>(accountId ?? null);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
   const [isLocked, setLocked] = useState(false);
@@ -75,7 +75,7 @@ function ImportForm({ accountId, onClose }: { accountId?: number; onClose: () =>
                 required
                 value={chosen === null ? "" : String(chosen)}
                 choices={accountChoices(usable)}
-                onChange={(value) => setPicked(Number(value))}
+                onChange={(value) => setPicked(value)}
               />
             )}
           </Field>

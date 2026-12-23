@@ -1,6 +1,6 @@
 import { Mic, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../api/client";
+import { type Id, ApiError } from "../api/client";
 import type { EntryKind } from "../api/entries";
 import { type VoiceDraft, voiceApi } from "../api/voice";
 import { type Recording, record } from "../lib/recorder";
@@ -21,7 +21,7 @@ const TITLES: Record<EntryKind, string> = {
 
 type Props = {
   kind: EntryKind;
-  accountId?: number;
+  accountId?: Id;
   maxSeconds: number;
   /** The companies that may get the recording. */
   sentTo: string[];
