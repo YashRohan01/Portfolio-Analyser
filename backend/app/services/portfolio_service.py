@@ -212,7 +212,15 @@ def _split(items: list[Position], group: str) -> list[SliceOut]:
 def upcoming(db: Session, user_id: int, paging: PageRequest) -> UpcomingPage:
     """SIP purchases, instalments, interest and maturities in one list, nearest first."""
     items = [
-        UpcomingOut(what="SIP", ref=str(sip.id), name=sip.name, detail=sip.frequency, on=on, amount=sip.amount)
+        UpcomingOut(
+            what="SIP",
+            ref=str(sip.id),
+            name=sip.name,
+            detail=sip.frequency,
+            on=on,
+            amount=sip.amount,
+            is_estimate=sip.quantity is not None,
+        )
         for sip in sip_service.list_all(db, user_id)
         if (on := sip.next_date) is not None
     ]

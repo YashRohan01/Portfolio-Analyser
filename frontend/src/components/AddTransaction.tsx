@@ -29,23 +29,42 @@ const KINDS = [
 export function AddTransaction({ start = "fund", fund, stock }: Props) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>(stock ? "stock" : start);
-  const [sip, setSip] = useState<SipStart | null>(null);
+  const [draft, setDraft] = useState<SipStart | null>(null);
+  const [recurring, setRecurring] = useState(false);
   const navigate = useNavigate();
   const close = () => {
     setOpen(false);
-    setSip(null);
+    setDraft(null);
+    setRecurring(false);
   };
-  const choice = !fund && !stock && <Segments label="Investment" options={KINDS} value={kind} onChange={setKind} />;
+  const toSip = (filled: SipStart) => {
+    setDraft(filled);
+    setRecurring(true);
+  };
+  const pick = (next: Kind) => {
+    setKind(next);
+    setDraft(null); // it was about something else
+  };
+  const choice = !fund && !stock && <Segments label="Investment" options={KINDS} value={kind} onChange={pick} />;
   return (
     <>
       <Button kind="primary" onClick={() => setOpen(true)}>
         <Plus size={16} aria-hidden />
         {start === "asset" ? "Add asset" : "Add transaction"}
       </Button>
-      {open && kind === "fund" && !sip && <TransactionForm fund={fund} onClose={close} top={choice} onRecurring={setSip} />}
-      {open && kind === "stock" && !sip && <StockForm stock={stock} onClose={close} top={choice} onRecurring={setSip} />}
+      {open && kind === "fund" && !recurring && (
+        <TransactionForm fund={fund} onClose={close} top={choice} draft={draft} onRecurring={toSip} />
+      )}
+      {open && kind === "stock" && !recurring && <StockForm stock={stock} onClose={close} top={choice} draft={draft} onRecurring={toSip} />}
       {open && kind === "asset" && <AssetForm onClose={close} top={choice} />}
-      {sip && <SipForm start={sip} onClose={close} onCreated={(created) => navigate(`/sips/${created.id}`)} />}
+      {open && recurring && (
+        <SipForm
+          start={draft!}
+          onUndo={() => setRecurring(false)}
+          onClose={close}
+          onCreated={(created) => navigate(`/sips/${created.id}`)}
+        />
+      )}
     </>
   );
 }

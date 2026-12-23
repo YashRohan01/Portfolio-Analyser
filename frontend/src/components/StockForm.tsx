@@ -8,7 +8,8 @@ import type { SipStart } from "./SipForm";
 import { useAccountChoice } from "./AccountField";
 import { Segments } from "./Segments";
 import { type PickedStock, StockPicker } from "./StockPicker";
-import { MakeSip, TRADES } from "./TransactionForm";
+import { MakeSip } from "./MakeSip";
+import { TRADES } from "./TransactionForm";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
 
 type Props = {
@@ -16,21 +17,24 @@ type Props = {
   stock?: PickedStock;
   onClose: () => void;
   top?: ReactNode;
-  /** As in TransactionForm. */ onRecurring?: (start: SipStart) => void;
+  /** As in TransactionForm. */ draft?: SipStart | null;
+  onRecurring?: (start: SipStart) => void;
 };
 
-export function StockForm({ existing, stock: startStock, onClose, top, onRecurring }: Props) {
-  const [stock, setStock] = useState<PickedStock | null>(existing ?? startStock ?? null);
+export function StockForm({ existing, stock: startStock, onClose, top, draft, onRecurring }: Props) {
+  const [stock, setStock] = useState<PickedStock | null>(existing ?? draft?.stock ?? startStock ?? null);
   const [type, setType] = useState<"BUY" | "SELL">(existing?.txn_type ?? "BUY");
-  const [date, setDate] = useState(existing?.trade_date ?? "");
-  const [quantity, setQuantity] = useState(existing ? String(existing.quantity) : "");
-  const [paid, setPaid] = useState(existing ? String(Number(existing.price)) : "");
-  const [charges, setCharges] = useState(existing && Number(existing.charges) ? existing.charges : "");
-  const account = useAccountChoice({ saved: existing?.account_id });
+  const [date, setDate] = useState(existing?.trade_date ?? draft?.date ?? "");
+  const [quantity, setQuantity] = useState(existing ? String(existing.quantity) : (draft?.units ?? ""));
+  const [paid, setPaid] = useState(existing ? String(Number(existing.price)) : (draft?.nav ?? ""));
+  const [charges, setCharges] = useState(existing && Number(existing.charges) ? existing.charges : (draft?.charges ?? ""));
+  const account = useAccountChoice({ saved: existing?.account_id, start: draft?.account_id ?? undefined });
 
-  const [recurring, setRecurring] = useState(false);
-  const canRecur = !!onRecurring && !existing && type === "BUY";
-  const toSip = canRecur && recurring;
+  const toSip = () => {
+    const cost = Number(quantity) * Number(paid);
+    const amount = cost ? cost.toFixed(2) : "";
+    onRecurring!({ stock, amount, date, nav: paid || null, units: quantity || null, account_id: account.id, charges });
+  };
 
   const quote = useQuery({
     queryKey: ["stock-quote", stock?.symbol, date],
@@ -57,18 +61,15 @@ export function StockForm({ existing, stock: startStock, onClose, top, onRecurri
   return (
     <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={onClose} steady>
       <Form
-        submit={toSip ? "Continue to SIP" : "Save transaction"}
-        onSubmit={() => {
-          if (!toSip) return save.mutate(undefined);
-          const amount = (Number(quantity) * Number(paid)).toFixed(2);
-          onRecurring({ stock: stock!, amount, date, nav: paid, units: quantity, account_id: account.id });
-        }}
+        submit="Save transaction"
+        onSubmit={() => save.mutate(undefined)}
         busy={save.isPending}
         blocked={total <= 0 && !!Number(quantity) && !!Number(paid) && "The charges are higher than the sale itself"}
         error={save.error}
       >
         {top}
         <Segments label="Type" options={TRADES} value={type} onChange={setType} />
+        {onRecurring && !existing && type === "BUY" && <MakeSip checked={false} onChange={toSip} />}
         <StockPicker value={stock} onChange={setStock} />
         <div className="field-row">
           <Field label="Date">
@@ -141,7 +142,6 @@ export function StockForm({ existing, stock: startStock, onClose, top, onRecurri
             {type === "BUY" ? "You paid" : "You received"} <strong>{rupeesExact(total)}</strong>
           </p>
         )}
-        {canRecur && <MakeSip checked={recurring} onChange={setRecurring} />}
       </Form>
     </Dialog>
   );

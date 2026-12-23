@@ -76,3 +76,4 @@ class DuePayment:
     on: date
     amount: Decimal
     account_id: int | None
+    is_estimate: bool = False  # the amount depends on a price that isn't known yet

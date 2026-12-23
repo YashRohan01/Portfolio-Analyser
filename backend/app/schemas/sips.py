@@ -27,7 +27,9 @@ class SipPlan(BaseModel):
     # One of these: a fund, or a stock or ETF
     scheme_code: int | None = None
     symbol: Symbol | None = None
-    amount: Decimal = Field(ge=1, max_digits=15, decimal_places=2)
+    # One of these: the same money each time, or the same number of units
+    amount: OwnAmount | None = None
+    quantity: OwnUnits | None = None
     interval_count: int = Field(ge=1, le=365)
     interval_unit: IntervalUnit
     # Only for months: the same date, the same weekday (fourth Friday) or the last such weekday
@@ -41,6 +43,12 @@ class SipPlan(BaseModel):
     def buys_one_thing(self):
         if (self.scheme_code is None) == (self.symbol is None):
             raise ValueError("Pick one fund, stock or ETF")
+        return self
+
+    @model_validator(mode="after")
+    def one_size(self):
+        if (self.amount is None) == (self.quantity is None):
+            raise ValueError("Enter an amount or a quantity")
         return self
 
     @model_validator(mode="after")
@@ -75,8 +83,10 @@ class SipPreview(Page[PlannedDate]):
     """One page of the planned purchases, and counts of all of them."""
 
     frequency: str
+    quantity: Units | None  # a whole number for a stock or ETF, also when the user typed a fraction
     selected: int
     selected_past: int
+    past_amount: Rupees  # what the selected past ones cost
     last_date: date
     before: date | None  # the planned dates next to this page
     after: date | None
@@ -115,10 +125,18 @@ class SipCreate(SipPlan):
 
 
 class SipChange(BaseModel):
-    amount: Decimal | None = Field(default=None, ge=1, max_digits=15, decimal_places=2)
+    # A new amount or a new quantity. The one that is given is what counts from then on.
+    amount: OwnAmount | None = None
+    quantity: OwnUnits | None = None
     end_date: date | None = Field(default=None, le=LATEST)
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
     account_id: int | None = None  # also for past purchases that have none
+
+    @model_validator(mode="after")
+    def one_size(self):
+        if self.amount is not None and self.quantity is not None:
+            raise ValueError("Enter an amount or a quantity, not both")
+        return self
 
 
 class InstallmentValues(BaseModel):
@@ -160,6 +178,7 @@ class InstallmentOut(BaseModel):
     units_are_custom: bool
     nav_date: Date | None
     units: Units | None
+    is_estimate: bool  # the amount isn't known until the price is
 
 
 class SipOut(BaseModel):
@@ -168,6 +187,7 @@ class SipOut(BaseModel):
     name: str
     scheme_code: int | None  # of a fund
     symbol: str | None  # of a stock or ETF
+    quantity: Units | None  # bought each time. Then the amount is an estimate at the latest price.
     amount: Rupees
     frequency: str
     interval_count: int

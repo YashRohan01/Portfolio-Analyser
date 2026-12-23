@@ -175,7 +175,9 @@ def _payments(db: Session, user_id: int, everything: Everything) -> list[Attenti
     left = {key: everything.book.available(key) for key in everything.book.accounts}
     result = []
     for item in coming:
-        text = f"Your {rupees(item.amount)} {WORDS[item.kind]} {item.name} is due {in_days(item.on, today())}"
+        what = f"{WORDS[item.kind]} {item.name}"
+        size = f"{what} for about {rupees(item.amount)}" if item.is_estimate else f"{rupees(item.amount)} {what}"
+        text = f"Your {size} is due {in_days(item.on, today())}"
         is_short = item.account_id is not None and left[item.account_id] < item.amount
         if item.account_id is not None:
             if is_short:
