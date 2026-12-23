@@ -10,9 +10,9 @@ export type PriceAt = "OPEN" | "CLOSE" | "CUSTOM";
 /** `price_at` differs from what was asked if there is no price for that time. */
 export type StockQuote = { price: string; price_date: string; price_at: PriceAt };
 
-/** `times` has the best one first, and is empty if no time fits all orders. */
+/** `times` has the best one first, and is empty if no time fits. `orders` has those that could be compared. */
 export type OrderTime = {
-  times: { time: string; since: string; until: string }[];
+  times: { time: string; since: string; until: string; fits: number }[];
   /** `was_reached` is false if that price was never paid on the day. */
   orders: { on: string; price: string; low: string; high: string; was_reached: boolean }[];
 };
@@ -88,8 +88,8 @@ export const stocksApi = {
   search: (q: string) => request<Stock[]>(`/stocks/search${toQuery({ q })}`),
   quote: (symbol: string, on: string, when: { price_at: PriceAt; price_time: string | null }) =>
     request<StockQuote>(`/stocks/quote${toQuery({ symbol, on, price_at: when.price_at, price_time: when.price_time ?? undefined })}`),
-  orderTime: (symbol: string, orders: { on: string; price: string }[]) =>
-    request<OrderTime>("/stocks/order-time", { method: "POST", body: { symbol, orders } }),
+  orderTime: (symbol: string, orders: { on: string; price: string }[], skip_unknown = false) =>
+    request<OrderTime>("/stocks/order-time", { method: "POST", body: { symbol, orders, skip_unknown } }),
   transactions: (filter: PageFilter & { symbol?: string }) => request<Paged<StockTransaction>>(`/stocks/transactions${toQuery(filter)}`),
   save: (id: Id | null, body: StockTransactionInput) =>
     id === null
