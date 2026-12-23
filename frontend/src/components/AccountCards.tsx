@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Account } from "../api/accounts";
@@ -9,7 +10,7 @@ import { Logo } from "./Logo";
 export const Dot = ({ color }: { color: string }) => <i className="dot" style={{ background: color }} aria-hidden />;
 
 /** The name of an account with its colour before it. */
-export function AccountName({ id, name }: { id: number; name: string }) {
+export function AccountName({ id, name }: { id: Id; name: string }) {
   const account = useAccounts().data?.find((item) => item.id === id);
   return (
     <span className="with-dot">
@@ -83,9 +84,9 @@ export function AccountCards({ accounts }: { accounts: Account[] }) {
   );
 }
 
-type PickProps = { accounts: Account[]; chosen: number[]; onChange: (chosen: number[]) => void };
+type PickProps = { accounts: Account[]; chosen: Id[]; onChange: (chosen: Id[]) => void };
 
-const toggled = (chosen: number[], id: number) => (chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id]);
+const toggled = (chosen: Id[], id: Id) => (chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id]);
 
 /** Accounts to tick, as cards that show what is in each. */
 export function AccountPickCards({ accounts, chosen, onChange }: PickProps) {

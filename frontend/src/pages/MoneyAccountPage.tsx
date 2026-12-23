@@ -30,7 +30,7 @@ import { useSave } from "../lib/useSave";
 const PARENT = { to: "/accounts", label: "Accounts" };
 
 export function MoneyAccountPage() {
-  const id = Number(useParams().id);
+  const id = useParams().id!;
   const account = useQuery({ queryKey: ["account", id], queryFn: () => accountsApi.get(id) });
   if (!account.data) {
     return (

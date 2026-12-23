@@ -1,12 +1,12 @@
 import { type MouseEvent, useRef, useState } from "react";
 
 /** Which rows are ticked. Holding Shift ticks everything between the last row and this one. */
-export function useSelection(ids: number[]) {
-  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
-  const last = useRef<number | null>(null);
+export function useSelection<Key extends string | number>(ids: Key[]) {
+  const [chosen, setChosen] = useState<ReadonlySet<Key>>(new Set());
+  const last = useRef<Key | null>(null);
   const selected = ids.filter((id) => chosen.has(id));
 
-  const toggle = (id: number, event?: MouseEvent) => {
+  const toggle = (id: Key, event?: MouseEvent) => {
     const next = new Set(chosen);
     const on = !chosen.has(id);
     const from = last.current === null ? -1 : ids.indexOf(last.current);
@@ -19,7 +19,7 @@ export function useSelection(ids: number[]) {
 
   return {
     selected,
-    has: (id: number) => chosen.has(id),
+    has: (id: Key) => chosen.has(id),
     toggle,
     all: ids.length > 0 && selected.length === ids.length,
     toggleAll: () => setChosen(selected.length === ids.length ? new Set() : new Set(ids)),

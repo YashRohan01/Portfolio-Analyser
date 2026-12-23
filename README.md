@@ -50,6 +50,18 @@ payee, add an example to `test_statements.py` and adjust `narrations.py`.
 **One transaction every 5 seconds** for each user, typed or spoken (lines of a statement don't count), and 50 spoken ones a day (`VOICE_PER_DAY`). All users
 together stay under `NVIDIA_REQUESTS_PER_MINUTE` and `GROQ_REQUESTS_PER_MINUTE`.
 
+**Usernames and addresses:** everybody picks a username at their first login, and their pages are under it, such as
+`/asha/spending`. It is only for reading: what is shown always belongs to whoever is signed in. A Bloom filter answers most
+checks for a free username without the database, and the database's unique rule has the last word. A new page needs its first word in
+`frontend/src/auth/addresses.ts` and in `RESERVED` in `username_service.py`; the tests say so when one is missing.
+
+**Ids:** rows have a number inside and a random `public_id` outside. Only `public_id` appears in addresses and answers.
+Use the types in `backend/app/schemas/ids.py` for a new field; sending a number out by mistake is an error.
+
+**Limits:** 5 wrong passwords in 15 minutes for an account from one address, 300 requests a minute for a user and 60 for an
+address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`). They are counted in memory, so each server
+process counts for itself.
+
 ## Work on it
 
 ```
@@ -88,6 +100,10 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/statement_reader.py` | Opens PDF, Excel and CSV files, locked ones too. |
 | `backend/app/services/statement_sorter.py` | Suggests a category for each line, and finds what is in the app already. |
 | `backend/app/services/statement_service.py` | The review of a statement, saving it and undoing it. |
+| `backend/app/services/public_id_service.py` | Turns public ids into row numbers, only for rows the user owns. |
+| `backend/app/services/username_service.py` | Which usernames are allowed and free. |
+| `backend/app/services/rate_limiter.py` | All limits on tries and requests. |
+| `backend/app/core/protection.py` | What every request passes first: the limits and the private headers. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
 | `backend/app/services/analysis_service.py` | Looks through the funds: what the money is really in, and which funds hold a stock. |
 | `frontend/src` | The React app: `api`, `components`, `pages`. |

@@ -1,5 +1,8 @@
 /** Every request goes through here: it adds the access token and renews it once when it expires. */
 
+/** The public id of a row: random text. The server never sends the row's number. */
+export type Id = string;
+
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
 let accessToken: string | null = null;

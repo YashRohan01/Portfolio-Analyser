@@ -1,10 +1,11 @@
+import type { Id } from "../api/client";
 import type { CSSProperties, ReactNode } from "react";
 import type { Category } from "../api/categories";
 import { categoryColor, categoryIcon } from "../lib/categoryIcons";
 import { useCategories } from "./CategoryFields";
 
 /** The picture of a category, in front of its name. */
-export function CategoryMark({ id }: { id: number | null }) {
+export function CategoryMark({ id }: { id: Id | null }) {
   const categories = useCategories().data ?? [];
   const category = categories.find((item) => item.id === id);
   if (!category) return null;
@@ -18,9 +19,9 @@ export function CategoryMark({ id }: { id: number | null }) {
 
 type Props = {
   /** The ids of the categories to choose from. */
-  options: number[];
-  value: number | null;
-  onPick: (id: number) => void;
+  options: Id[];
+  value: Id | null;
+  onPick: (id: Id) => void;
 };
 
 /** A subcategory such as a cab can be in Party and in Transport. This shows which one is chosen, and switches with a tap. */

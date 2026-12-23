@@ -17,7 +17,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const CARD = {
   ...ACCOUNT,
-  id: 2,
+  id: "2",
   type: "CREDIT_CARD",
   name: "Regalia",
   balance: "-2500.00",
@@ -26,7 +26,7 @@ const CARD = {
 };
 
 test("accounts show what is there and what is owed separately", async () => {
-  fakeApi({ "GET /accounts": [ACCOUNT, CARD, { ...ACCOUNT, id: 3, name: "Old", balance: "0", closed_on: "2024-01-01" }] });
+  fakeApi({ "GET /accounts": [ACCOUNT, CARD, { ...ACCOUNT, id: "3", name: "Old", balance: "0", closed_on: "2024-01-01" }] });
   show(<AccountsPage />);
   expect(await screen.findByText("In your accounts")).toBeInTheDocument();
   expect(screen.getAllByText("₹1,25,000")).toHaveLength(2);
@@ -132,11 +132,11 @@ const SPENDING = {
   step: "DAY",
   points: [{ date: "2024-01-01", amount: 1000 }],
   by_category: [
-    { ref: 1, name: "Food", amount: "600.00", share: 0.6, previous: "1500.00" },
+    { ref: "1", name: "Food", amount: "600.00", share: 0.6, previous: "1500.00" },
     { ref: null, name: "Without a category", amount: "400.00", share: 0.4, previous: "0.00" },
   ],
   by_payee: [{ ref: null, name: "Swiggy", amount: "1000.00", share: 1, previous: "0.00" }],
-  by_account: [{ ref: 1, name: "HDFC", amount: "1000.00", share: 1, previous: "0.00" }],
+  by_account: [{ ref: "1", name: "HDFC", amount: "1000.00", share: 1, previous: "0.00" }],
 };
 
 test("spending is compared with the period before, and a part opens its transactions", async () => {
@@ -164,11 +164,11 @@ test("a category inside an account opens only its transactions from there", asyn
 });
 
 test("subcategories are listed in their category, and can be added there", async () => {
-  const home = { id: 1, key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false };
+  const home = { id: "1", key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false };
   const sent = fakeApi({
-    "GET /categories": [home, { ...home, id: 2, key: "RENT", parent_id: 1, name: "Rent" }],
+    "GET /categories": [home, { ...home, id: "2", key: "RENT", parent_id: "1", name: "Rent" }],
     "GET /rules": { total: 0, items: [] },
-    "POST /categories": { ...home, id: 3, key: null, parent_id: 1, name: "Plants" },
+    "POST /categories": { ...home, id: "3", key: null, parent_id: "1", name: "Plants" },
   });
   show(<RulesPage />);
   const fold = (await screen.findByText("Home")).closest("details")!;
@@ -182,21 +182,21 @@ test("subcategories are listed in their category, and can be added there", async
     expect(sent.find((item) => item.call === "POST /categories")?.body).toEqual({
       kind: "EXPENSE",
       name: "Plants",
-      parent_id: 1,
+      parent_id: "1",
     }),
   );
 });
 
 test("the same subcategory in two categories is pointed out", async () => {
-  const party = { id: 1, key: "PARTY", parent_id: null, kind: "EXPENSE", name: "Party", is_hidden: false };
-  const transport = { ...party, id: 2, key: "TRANSPORT", name: "Transport" };
+  const party = { id: "1", key: "PARTY", parent_id: null, kind: "EXPENSE", name: "Party", is_hidden: false };
+  const transport = { ...party, id: "2", key: "TRANSPORT", name: "Transport" };
   fakeApi({
     "GET /categories": [
       party,
       transport,
-      { ...party, id: 3, key: "PARTY_CABS", parent_id: 1, name: "Cabs" },
-      { ...party, id: 4, key: "CABS", parent_id: 2, name: "Cabs" },
-      { ...party, id: 5, key: "PARKING", parent_id: 2, name: "Parking" },
+      { ...party, id: "3", key: "PARTY_CABS", parent_id: "1", name: "Cabs" },
+      { ...party, id: "4", key: "CABS", parent_id: "2", name: "Cabs" },
+      { ...party, id: "5", key: "PARKING", parent_id: "2", name: "Parking" },
     ],
     "GET /rules": { total: 0, items: [] },
   });
@@ -221,12 +221,12 @@ test("transactions without a category can be sorted from the notice, whatever th
 
 test("rules are listed with their category, and a new one can change past transactions", async () => {
   const sent = fakeApi({
-    "GET /categories": [{ id: 1, key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false }],
+    "GET /categories": [{ id: "1", key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false }],
     "GET /rules": {
       total: 1,
-      items: [{ id: 5, kind: "EXPENSE", match: "PAYEE", text: "Ramesh", category_id: null, category_name: null, used: 3 }],
+      items: [{ id: "5", kind: "EXPENSE", match: "PAYEE", text: "Ramesh", category_id: null, category_name: null, used: 3 }],
     },
-    "POST /rules": { id: 6, changed: 2 },
+    "POST /rules": { id: "6", changed: 2 },
   });
   show(<RulesPage />);
   const row = (await screen.findByText("Ramesh")).closest("tr")!;
@@ -242,7 +242,7 @@ test("rules are listed with their category, and a new one can change past transa
       kind: "EXPENSE",
       match: "KEYWORD",
       text: "maid",
-      category_id: 1,
+      category_id: "1",
       apply_to: "ALL",
     }),
   );

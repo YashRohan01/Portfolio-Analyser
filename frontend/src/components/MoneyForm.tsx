@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { Account } from "../api/accounts";
@@ -33,7 +34,7 @@ const ANSWERS = [
 
 export type MoneyStart = {
   kind?: EntryKind;
-  account_id?: number;
+  account_id?: Id;
 };
 
 type Props = {
@@ -68,15 +69,15 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   const lastUsed = accounts.find((item) => item.last_used) ?? accounts[0];
   const [kind, setKind] = useState<EntryKind>((existing?.kind as EntryKind) ?? start?.kind ?? "EXPENSE");
   const [amount, setAmount] = useState(existing?.amount ?? spoken?.amount ?? "");
-  const [accountId, setAccountId] = useState<number | null>(
+  const [accountId, setAccountId] = useState<Id | null>(
     spoken ? spoken.account_id : (existing?.account_id ?? start?.account_id ?? lastUsed.id),
   );
-  const [toId, setToId] = useState<number | null>(existing?.to_account_id ?? spoken?.to_account_id ?? null);
+  const [toId, setToId] = useState<Id | null>(existing?.to_account_id ?? spoken?.to_account_id ?? null);
   const [date, setDate] = useState(existing?.entry_date ?? spoken?.entry_date ?? today());
   const [payee, setPayee] = useState(existing?.payee ?? spoken?.payee ?? "");
   const [note, setNote] = useState(existing?.note ?? spoken?.note ?? "");
   // Until the user picks a category, it follows the payee
-  const [own, setOwn] = useState<number | null | undefined>(existing ? existing.category_id : undefined);
+  const [own, setOwn] = useState<Id | null | undefined>(existing ? existing.category_id : undefined);
   const [answer, setAnswer] = useState<Remember | null>(null);
   // A field that was pointed out is fine once the user has changed it
   const [seen, setSeen] = useState<VoiceField[]>([]);
@@ -143,8 +144,8 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   const accountPicker = (
     label: string,
     name: "account_id" | "to_account_id",
-    value: number | null,
-    onChange: (id: number) => void,
+    value: Id | null,
+    onChange: (id: Id) => void,
     list: Account[],
   ) => (
     <Field label={label} check={check(name)}>
@@ -152,11 +153,11 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
         <Choose
           {...field}
           required
-          value={value === null ? "" : String(value)}
+          value={value ?? ""}
           choices={accountChoices(list)}
           onChange={(next) => {
             changed(name);
-            onChange(Number(next));
+            onChange(next);
           }}
         />
       )}
@@ -320,7 +321,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
 const BUTTON_NAMES: Record<EntryKind, string> = { EXPENSE: "Add expense", INCOME: "Add income", TRANSFER: "Transfer" };
 const kindName = (kind: EntryKind) => ({ EXPENSE: "an expense", INCOME: "income", TRANSFER: "a transfer" })[kind];
 
-function categoryHint(suggestion: Suggestion | undefined, payee: string, categoryId: number | null): string {
+function categoryHint(suggestion: Suggestion | undefined, payee: string, categoryId: Id | null): string {
   if (!suggestion) return "Filled in from who it was paid to";
   if (suggestion.reason === "UNKNOWN") return categoryId ? "" : `${payee} is new. What was it for?`;
   if (suggestion.reason === "ASK") return `You asked to choose each time for ${payee}`;

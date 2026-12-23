@@ -1,10 +1,10 @@
-import { request, toQuery } from "./client";
+import { type Id, request, toQuery } from "./client";
 
 export type CategoryKind = "EXPENSE" | "INCOME";
 /** One with a parent is a subcategory. */
 export type Category = {
-  id: number;
-  parent_id: number | null;
+  id: Id;
+  parent_id: Id | null;
   key: string | null;
   kind: CategoryKind;
   name: string;
@@ -13,10 +13,10 @@ export type Category = {
 
 export type Suggestion = {
   /** A subcategory when one fits, otherwise a main category. */
-  category_id: number | null;
+  category_id: Id | null;
   reason: "REMEMBERED" | "KEYWORD" | "MERCHANT" | "WORDS" | "ASK" | "UNKNOWN";
   /** All that fit, when there are several. */
-  options: number[];
+  options: Id[];
 };
 
 export type RuleInput = {
@@ -24,12 +24,12 @@ export type RuleInput = {
   match: "PAYEE" | "KEYWORD";
   text: string;
   /** Empty means ask each time. */
-  category_id: number | null;
+  category_id: Id | null;
   apply_to: "NONE" | "UNCATEGORISED" | "ALL";
 };
 
 export type Rule = Omit<RuleInput, "apply_to"> & {
-  id: number;
+  id: Id;
   category_name: string | null;
   subcategory_name: string | null;
   used: number;
@@ -37,17 +37,17 @@ export type Rule = Omit<RuleInput, "apply_to"> & {
 
 export const categoriesApi = {
   list: () => request<Category[]>("/categories"),
-  add: (body: { kind: CategoryKind; name: string; parent_id: number | null }) =>
+  add: (body: { kind: CategoryKind; name: string; parent_id: Id | null }) =>
     request<Category>("/categories", { method: "POST", body }),
-  change: (id: number, body: { name?: string; is_hidden?: boolean }) =>
+  change: (id: Id, body: { name?: string; is_hidden?: boolean }) =>
     request<Category>(`/categories/${id}`, { method: "PATCH", body }),
   suggest: (payee: string, kind: CategoryKind, note?: string) =>
     request<Suggestion>(`/categories/suggestion${toQuery({ payee, kind, note })}`),
   rules: (page: { q?: string; limit?: number; offset?: number }) =>
     request<{ total: number; items: Rule[] }>(`/rules${toQuery(page)}`),
-  saveRule: (id: number | null, body: RuleInput) =>
+  saveRule: (id: Id | null, body: RuleInput) =>
     id === null
       ? request<Rule & { changed: number }>("/rules", { method: "POST", body })
       : request<Rule & { changed: number }>(`/rules/${id}`, { method: "PUT", body }),
-  removeRule: (id: number) => request<void>(`/rules/${id}`, { method: "DELETE" }),
+  removeRule: (id: Id) => request<void>(`/rules/${id}`, { method: "DELETE" }),
 };

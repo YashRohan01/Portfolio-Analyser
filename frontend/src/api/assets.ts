@@ -1,4 +1,4 @@
-import { type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { OpenLot, Sale } from "./portfolio";
 
 /** Everything that is not a fund, stock or ETF: deposits, bonds, metals, accounts, property and more. */
@@ -49,13 +49,13 @@ export type EntryInput = {
   monthly?: boolean;
   until?: string | null;
   /** When it isn't the account of the asset. */
-  account_id?: number | null;
+  account_id?: Id | null;
 };
 
-export type Entry = Required<EntryInput> & { id: number };
+export type Entry = Required<EntryInput> & { id: Id };
 
 export type Asset = {
-  id: number;
+  id: Id;
   type: string;
   type_name: string;
   group: string;
@@ -68,10 +68,10 @@ export type Asset = {
   closed_on: string | null;
   closed_amount: string | null;
   /** Paid from, and paid into when it was closed. */
-  account_id: number | null;
-  closed_account_id: number | null;
+  account_id: Id | null;
+  closed_account_id: Id | null;
   /** The account that a savings account became. */
-  moved_to_id: number | null;
+  moved_to_id: Id | null;
   values: Values;
   invested: string;
   value: string;
@@ -106,31 +106,31 @@ export type Estimate = {
 
 export type InterestStep = { begin: string; end: string; days: number; opening: string; added: string; interest: string; closing: string };
 
-const at = (id: number) => `/investments/${id}`;
+const at = (id: Id) => `/investments/${id}`;
 
 export const assetsApi = {
   types: () => request<AssetKind[]>("/investments/types"),
-  get: (id: number) => request<Asset>(at(id)),
-  entries: (id: number, page: PageFilter) => request<Paged<Entry>>(`${at(id)}/entries${toQuery(page)}`),
-  payouts: (id: number, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/payouts${toQuery(page)}`),
-  credited: (id: number, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/credited${toQuery(page)}`),
-  lots: (id: number, page: PageFilter) => request<Paged<OpenLot>>(`${at(id)}/lots${toQuery(page)}`),
-  sales: (id: number, page: PageFilter) => request<Paged<Sale>>(`${at(id)}/sales${toQuery(page)}`),
-  interest: (id: number, page: PageFilter) => request<Paged<InterestStep> & { rules: string }>(`${at(id)}/interest${toQuery(page)}`),
+  get: (id: Id) => request<Asset>(at(id)),
+  entries: (id: Id, page: PageFilter) => request<Paged<Entry>>(`${at(id)}/entries${toQuery(page)}`),
+  payouts: (id: Id, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/payouts${toQuery(page)}`),
+  credited: (id: Id, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/credited${toQuery(page)}`),
+  lots: (id: Id, page: PageFilter) => request<Paged<OpenLot>>(`${at(id)}/lots${toQuery(page)}`),
+  sales: (id: Id, page: PageFilter) => request<Paged<Sale>>(`${at(id)}/sales${toQuery(page)}`),
+  interest: (id: Id, page: PageFilter) => request<Paged<InterestStep> & { rules: string }>(`${at(id)}/interest${toQuery(page)}`),
   estimate: (type: string, values: Values) => request<Estimate>("/investments/estimate", { method: "POST", body: { type, values } }),
-  add: (type: string, values: Values, account_id: number | null) =>
-    request<{ id: number }>("/investments", { method: "POST", body: { type, values, account_id } }),
-  change: (id: number, values: Values, account_id: number | null) =>
+  add: (type: string, values: Values, account_id: Id | null) =>
+    request<{ id: Id }>("/investments", { method: "POST", body: { type, values, account_id } }),
+  change: (id: Id, values: Values, account_id: Id | null) =>
     request<void>(at(id), { method: "PUT", body: { values, account_id } }),
-  remove: (id: number) => request<void>(at(id), { method: "DELETE" }),
-  close: (id: number, body: { closed_on: string; amount: string; account_id: number | null }) =>
+  remove: (id: Id) => request<void>(at(id), { method: "DELETE" }),
+  close: (id: Id, body: { closed_on: string; amount: string; account_id: Id | null }) =>
     request<void>(`${at(id)}/closing`, { method: "PUT", body }),
-  reopen: (id: number) => request<void>(`${at(id)}/closing`, { method: "DELETE" }),
+  reopen: (id: Id) => request<void>(`${at(id)}/closing`, { method: "DELETE" }),
   /** Answers with the id of the account it became. */
-  moveToAccounts: (id: number) => request<{ id: number }>(`${at(id)}/move-to-accounts`, { method: "POST" }),
-  saveEntry: (id: number, entry: number | null, body: EntryInput) =>
+  moveToAccounts: (id: Id) => request<{ id: Id }>(`${at(id)}/move-to-accounts`, { method: "POST" }),
+  saveEntry: (id: Id, entry: Id | null, body: EntryInput) =>
     entry === null
       ? request<void>(`${at(id)}/entries`, { method: "POST", body })
       : request<void>(`${at(id)}/entries/${entry}`, { method: "PUT", body }),
-  removeEntry: (id: number, entry: number) => request<void>(`${at(id)}/entries/${entry}`, { method: "DELETE" }),
+  removeEntry: (id: Id, entry: Id) => request<void>(`${at(id)}/entries/${entry}`, { method: "DELETE" }),
 };

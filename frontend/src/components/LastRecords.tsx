@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -14,7 +15,7 @@ import { ErrorNote, Title } from "./ui";
 
 const FEW = 8;
 
-type Props = { accounts: number[]; since: string; until: string; period: string };
+type Props = { accounts: Id[]; since: string; until: string; period: string };
 
 /** The newest transactions of the chosen accounts. A press on one opens it. */
 export function LastRecords({ accounts, since, until, period }: Props) {

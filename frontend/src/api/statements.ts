@@ -1,12 +1,12 @@
 import type { EntryKind } from "./entries";
-import { type Paged, type PageFilter, request, requestFile, toQuery } from "./client";
+import { type Id, type Paged, type PageFilter, request, requestFile, toQuery } from "./client";
 
 /** What still needs an answer, what is sorted, what Kosha has already, and what the user leaves out. */
 export type Part = "ASK" | "SORTED" | "KNOWN" | "LEFT_OUT";
 
 export type StatementImport = {
-  id: number;
-  account_id: number;
+  id: Id;
+  account_id: Id;
   account_name: string;
   file_name: string;
   status: "REVIEW" | "SAVED";
@@ -37,10 +37,10 @@ export type StatementImport = {
 type Answer = {
   kind: EntryKind;
   payee: string | null;
-  category_id: number | null;
+  category_id: Id | null;
   category_name: string | null;
   subcategory_name: string | null;
-  other_account_id: number | null;
+  other_account_id: Id | null;
   note: string | null;
   same_as: string | null;
 };
@@ -61,7 +61,7 @@ export type StatementGroup = Answer & {
   sample: string;
 };
 
-export type BankLine = Answer & { id: number; line_date: string; description: string; amount: string; is_left_out: boolean };
+export type BankLine = Answer & { id: Id; line_date: string; description: string; amount: string; is_left_out: boolean };
 
 /** A line in its place in the statement. */
 export type PrintedLine = BankLine & {
@@ -77,10 +77,10 @@ export type LineChoice = {
   key: string;
   is_in: boolean;
   /** Left out for the whole group. */
-  line_ids?: number[];
+  line_ids?: Id[];
   kind?: EntryKind;
-  category_id?: number | null;
-  other_account_id?: number | null;
+  category_id?: Id | null;
+  other_account_id?: Id | null;
   is_left_out?: boolean;
   /** Left out to keep what is there. An empty text takes it away. */
   note?: string;
@@ -90,26 +90,26 @@ export type LineChoice = {
 /** The answer of the server when a file is locked. */
 export const LOCKED = 423;
 
-const at = (id: number) => `/statements/${id}`;
+const at = (id: Id) => `/statements/${id}`;
 
 export const statementsApi = {
-  read: ({ account_id, file, password }: { account_id: number; file: File; password: string }) => {
+  read: ({ account_id, file, password }: { account_id: Id; file: File; password: string }) => {
     const body = new FormData();
-    body.set("account_id", String(account_id));
+    body.set("account_id", account_id);
     body.set("file", file);
     if (password) body.set("password", password);
     return request<StatementImport>("/statements", { method: "POST", body });
   },
-  list: (filter: PageFilter & { account_id?: number }) => request<Paged<StatementImport>>(`/statements${toQuery(filter)}`),
-  get: (id: number) => request<StatementImport>(at(id)),
-  groups: (id: number, filter: PageFilter & { part: Part }) =>
+  list: (filter: PageFilter & { account_id?: Id }) => request<Paged<StatementImport>>(`/statements${toQuery(filter)}`),
+  get: (id: Id) => request<StatementImport>(at(id)),
+  groups: (id: Id, filter: PageFilter & { part: Part }) =>
     request<Paged<StatementGroup>>(`${at(id)}/groups${toQuery(filter)}`),
-  all: (id: number, filter: PageFilter) => request<Paged<PrintedLine>>(`${at(id)}/all${toQuery(filter)}`),
-  lines: (id: number, filter: PageFilter & { part: Part; key: string; is_in: boolean }) =>
+  all: (id: Id, filter: PageFilter) => request<Paged<PrintedLine>>(`${at(id)}/all${toQuery(filter)}`),
+  lines: (id: Id, filter: PageFilter & { part: Part; key: string; is_in: boolean }) =>
     request<Paged<BankLine>>(`${at(id)}/lines${toQuery(filter)}`),
-  choose: (id: number, choice: LineChoice) => request<{ changed: number }>(`${at(id)}/lines`, { method: "PATCH", body: choice }),
-  save: (id: number, start_here: boolean) => request<StatementImport>(`${at(id)}/save`, { method: "POST", body: { start_here } }),
-  remove: (id: number) => request<void>(at(id), { method: "DELETE" }),
-  download: (account_id: number, period: { since?: string; until?: string }) =>
+  choose: (id: Id, choice: LineChoice) => request<{ changed: number }>(`${at(id)}/lines`, { method: "PATCH", body: choice }),
+  save: (id: Id, start_here: boolean) => request<StatementImport>(`${at(id)}/save`, { method: "POST", body: { start_here } }),
+  remove: (id: Id) => request<void>(at(id), { method: "DELETE" }),
+  download: (account_id: Id, period: { since?: string; until?: string }) =>
     requestFile(`/accounts/${account_id}/statement/file${toQuery(period)}`),
 };

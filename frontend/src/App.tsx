@@ -13,12 +13,14 @@ import {
   Tags,
   Wallet,
 } from "lucide-react";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useHref, useLocation } from "react-router-dom";
+import { GoHome } from "./auth/UserPages";
+import { rememberPlace } from "./auth/addresses";
 import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
-import { LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { ChooseUsernamePage, LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
@@ -56,24 +58,28 @@ const NAV: NavItem[] = [
 
 function LoggedIn() {
   const { user } = useAuth();
-  return user ? <Layout items={NAV} /> : <Navigate to="/login" replace />;
-}
-
-function LoggedOut() {
-  const { user } = useAuth();
-  return user ? <Navigate to="/" replace /> : <Outlet />;
+  const { pathname, search } = useLocation();
+  if (user) return <Layout items={NAV} />;
+  if (pathname !== "/") rememberPlace(pathname + search);
+  return <Navigate to="/login" replace />;
 }
 
 export function App() {
-  const { loading } = useAuth();
-  if (loading) return null;
+  const { user } = useAuth();
+  const isHome = useHref("/") !== "/"; // under the username
+  if (user && !user.username) return <ChooseUsernamePage />;
+  if (user && !isHome)
+    return (
+      <Routes>
+        <Route path="/link-google" element={<LinkGooglePage />} />
+        <Route path="*" element={<GoHome />} />
+      </Routes>
+    );
   return (
     <Routes>
-      <Route element={<LoggedOut />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
-      <Route path="/link-google" element={<LinkGooglePage />} />
+      {!user && <Route path="/login" element={<LoginPage />} />}
+      {!user && <Route path="/register" element={<RegisterPage />} />}
+      {!user && <Route path="/link-google" element={<LinkGooglePage />} />}
       <Route element={<LoggedIn />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/wealth" element={<WealthPage />} />

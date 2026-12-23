@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { Form } from "../components/Form";
 import { useQuery } from "@tanstack/react-query";
 import { CircleX, Pencil, ShoppingCart, SkipForward, Undo2 } from "lucide-react";
@@ -64,7 +65,7 @@ export function SipPage() {
   const accounts = useAccounts();
   const sip = useQuery({ queryKey: ["sip", id], queryFn: () => sipsApi.get(id) });
   const change = useSave(
-    (body: SipChange) => sipsApi.change(Number(id), body),
+    (body: SipChange) => sipsApi.change(id!, body),
     () => setDialog(null),
     (body) => (body.status === "PAUSED" ? "SIP paused" : body.status === "ACTIVE" ? "SIP resumed" : "SIP stopped"),
   );
@@ -299,7 +300,7 @@ function Installments({ sip }: { sip: Sip }) {
   const shown = [...(upcoming.data?.items ?? []), ...(past.data?.items ?? [])];
   const selection = useSelection(shown.filter(canChange).map((item) => item.id));
   const change = useSave(
-    (body: InstallmentValues & { ids: number[] }) => sipsApi.changeInstallments(sip.id, body),
+    (body: InstallmentValues & { ids: Id[] }) => sipsApi.changeInstallments(sip.id, body),
     selection.clear,
     ({ ids, skipped, failed }) => {
       const what = failed ? "marked as not paid" : skipped === undefined ? "changed" : skipped ? "skipped" : "included";

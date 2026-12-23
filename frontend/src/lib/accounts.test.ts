@@ -3,24 +3,18 @@ import { ACCOUNT } from "../test/accounts";
 import { accountColors, colorName, colorOf, freeColor } from "./accounts";
 import { barColors, partColors, REST } from "./partColors";
 
-test("an account keeps the colour that was picked, or gets one that never changes", () => {
-  expect(colorOf({ id: 1, color: "#E5484D" })).toBe("#E5484D");
-  expect(colorOf({ id: 1, color: null })).toBe(colorOf({ id: 1, color: null }));
-  expect(colorOf({ id: 1, color: null })).not.toBe(colorOf({ id: 2, color: null }));
-});
-
 test("a colour is named where it has a name", () => {
   expect(colorName("#e5484d")).toBe("Red");
   expect(colorName("#2dd4bf")).toBe("#2DD4BF");
 });
 
 test("a new account starts with a colour that is still free", () => {
-  const accounts = [1, 2, 3].map((id) => ({ ...ACCOUNT, id }));
+  const accounts = ["#3E63DD", "#F76B15"].map((color, index) => ({ ...ACCOUNT, id: String(index), color }));
   expect(accounts.map(colorOf)).not.toContain(freeColor(accounts));
 });
 
 test("a split by account uses the colours of the accounts", () => {
-  expect(accountColors([{ ref: 1 }, { ref: null }], [{ ...ACCOUNT, color: "#F5D90A" }])).toEqual(["#F5D90A", undefined]);
+  expect(accountColors([{ ref: "1" }, { ref: null }], [{ ...ACCOUNT, color: "#F5D90A" }])).toEqual(["#F5D90A", undefined]);
 });
 
 test("equity and debt keep their colours whatever their order", () => {

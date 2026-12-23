@@ -1,4 +1,4 @@
-import { type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { Entry } from "./entries";
 
 export type AccountType = "SAVINGS" | "SALARY" | "CURRENT" | "CREDIT_CARD" | "WALLET" | "CASH";
@@ -21,7 +21,9 @@ export type AccountInput = {
 };
 
 export type Account = AccountInput & {
-  id: number;
+  id: Id;
+  /** One of ours until the user picks one. */
+  color: string;
   closed_on: string | null;
   /** Less than zero when it is owed. */
   balance: string;
@@ -59,26 +61,26 @@ export type Planned = {
   amount: string;
   is_estimate: boolean;
   ref: string;
-  account_id: number | null;
+  account_id: Id | null;
   account_name: string | null;
 };
 
-const at = (id: number) => `/accounts/${id}`;
+const at = (id: Id) => `/accounts/${id}`;
 
 export const accountsApi = {
   list: () => request<Account[]>("/accounts"),
-  trend: (filter: { account_id: number[]; since?: string; until?: string }) => request<Trend>(`/accounts/trend${toQuery(filter)}`),
-  planned: (filter: PageFilter & { account_id: number[] }) =>
+  trend: (filter: { account_id: Id[]; since?: string; until?: string }) => request<Trend>(`/accounts/trend${toQuery(filter)}`),
+  planned: (filter: PageFilter & { account_id: Id[] }) =>
     request<Paged<Planned> & { month: string }>(`/accounts/planned${toQuery(filter)}`),
-  get: (id: number) => request<Account>(at(id)),
-  save: (id: number | null, body: AccountInput) =>
+  get: (id: Id) => request<Account>(at(id)),
+  save: (id: Id | null, body: AccountInput) =>
     id === null ? request<Account>("/accounts", { method: "POST", body }) : request<Account>(at(id), { method: "PUT", body }),
-  remove: (id: number) => request<void>(at(id), { method: "DELETE" }),
-  statement: (id: number, page: { limit?: number; offset?: number }) =>
+  remove: (id: Id) => request<void>(at(id), { method: "DELETE" }),
+  statement: (id: Id, page: { limit?: number; offset?: number }) =>
     request<{ total: number; items: StatementLine[] }>(`${at(id)}/statement${toQuery(page)}`),
-  history: (id: number, period: { since?: string; until?: string }) =>
+  history: (id: Id, period: { since?: string; until?: string }) =>
     request<{ date: string; balance: number }[]>(`${at(id)}/history${toQuery(period)}`),
-  correct: (id: number, balance: string) => request<Account>(`${at(id)}/correction`, { method: "POST", body: { balance } }),
-  close: (id: number) => request<void>(`${at(id)}/closing`, { method: "PUT" }),
-  reopen: (id: number) => request<void>(`${at(id)}/closing`, { method: "DELETE" }),
+  correct: (id: Id, balance: string) => request<Account>(`${at(id)}/correction`, { method: "POST", body: { balance } }),
+  close: (id: Id) => request<void>(`${at(id)}/closing`, { method: "PUT" }),
+  reopen: (id: Id) => request<void>(`${at(id)}/closing`, { method: "DELETE" }),
 };

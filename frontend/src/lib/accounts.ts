@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { useQuery } from "@tanstack/react-query";
 import { type Account, type AccountType, accountsApi } from "../api/accounts";
 import { rupees } from "./format";
@@ -38,8 +39,8 @@ const TURNS = ["Blue", "Orange", "Teal", "Pink", "Yellow", "Purple", "Green", "R
   (name) => ACCOUNT_COLORS.find((item) => item.name === name)!.value,
 );
 
-/** The colour the user picked, or one of ours that stays the same for this account. */
-export const colorOf = ({ id, color }: Pick<Account, "id" | "color">) => color ?? TURNS[(id - 1) % TURNS.length];
+/** The colour the user picked, or the one the server gives an account until then. */
+export const colorOf = ({ color }: Pick<Account, "color">) => color;
 
 export const colorName = (color: string) => ACCOUNT_COLORS.find((item) => item.value === color.toUpperCase())?.name ?? color.toUpperCase();
 
@@ -50,7 +51,7 @@ export const freeColor = (accounts: Account[]) => {
 };
 
 /** The colour of each account in a split by account. */
-export const accountColors = (parts: { ref: number | null }[], accounts: Account[] = []) =>
+export const accountColors = (parts: { ref: Id | null }[], accounts: Account[] = []) =>
   parts.map((part) => {
     const account = accounts.find((item) => item.id === part.ref);
     return account && colorOf(account);

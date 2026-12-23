@@ -19,7 +19,7 @@ test("adds a purchase: find a fund, see its NAV, save", async () => {
   const sent = fakeApi({
     "GET /mf/search": { total: 1, items: [FUND] },
     "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" },
-    "POST /transactions": { id: 1 },
+    "POST /transactions": { id: "1" },
   });
   const closed = vi.fn();
   show(<TransactionForm onClose={closed} />);
@@ -62,7 +62,7 @@ test("shows why a sale was refused and keeps the form open", async () => {
 });
 
 test("takes a price of your own and works out the units from it", async () => {
-  const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "POST /transactions": { id: 1 } });
+  const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "POST /transactions": { id: "1" } });
   show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "1000");
@@ -73,7 +73,7 @@ test("takes a price of your own and works out the units from it", async () => {
 });
 
 const EXISTING = {
-  id: 5,
+  id: "5",
   scheme_code: 100,
   scheme_name: "Alpha Fund",
   txn_type: "BUY" as const,
@@ -88,7 +88,7 @@ const EXISTING = {
 };
 
 test("changing the amount of a saved purchase drops its old units", async () => {
-  const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "PUT /transactions/5": { id: 5 } });
+  const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "PUT /transactions/5": { id: "5" } });
   show(<TransactionForm existing={EXISTING} onClose={vi.fn()} />);
   expect(screen.getByLabelText("Units, optional")).toHaveValue(40);
   await userEvent.clear(screen.getByLabelText("Amount (₹)"));

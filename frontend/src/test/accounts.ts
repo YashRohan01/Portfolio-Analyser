@@ -1,11 +1,11 @@
 import type { Account } from "../api/accounts";
 
 export const ACCOUNT: Account = {
-  id: 1,
+  id: "1",
   type: "SAVINGS",
   name: "HDFC",
   bank: "HDFC Bank",
-  color: null,
+  color: "#3E63DD",
   last4: "4821",
   upi_ids: [],
   opening_balance: "0",

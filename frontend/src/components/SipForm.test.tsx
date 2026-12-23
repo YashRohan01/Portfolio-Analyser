@@ -53,7 +53,7 @@ async function reachDates(answers = {}) {
     "GET /mf/search": { total: 1, items: [FUND] },
     "POST /sips/preview": PREVIEW,
     "GET /transactions/nav": { nav: "20", nav_date: "2021-02-08" },
-    "POST /sips": { id: 7 },
+    "POST /sips": { id: "7" },
     ...answers,
   });
   const closed = vi.fn();
@@ -256,7 +256,7 @@ test("a stock can be bought regularly too, in whole shares", async () => {
     "GET /stocks/search": [{ symbol: "NIFTYBEES.NS", name: "Nippon Nifty BeES", exchange: "NSE", kind: "ETF", sector: null }],
     "POST /sips/preview": { ...PREVIEW, items: [{ ...planned(0, "2021-01-05"), nav: "300" }] },
     "GET /stocks/quote": { price: "450", price_date: "2021-01-08", price_at: "OPEN" },
-    "POST /sips": { id: 7 },
+    "POST /sips": { id: "7" },
   });
   show(<SipForm onClose={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "Stock or ETF" }));
@@ -286,7 +286,7 @@ test("a SIP can buy the same quantity each time", async () => {
       past_amount: "1500.00",
       items: PREVIEW.items.map((item) => ({ ...item, units: "50" })),
     },
-    "POST /sips": { id: 7 },
+    "POST /sips": { id: "7" },
   });
   show(<SipForm start={{ fund: FUND, amount: "", date: "2021-01-05", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
   await choose(screen.getByLabelText("Each purchase is for"), "Fixed quantity");
@@ -329,7 +329,7 @@ test("the SIP box moves between a transaction and a SIP, and nothing typed is lo
 });
 
 test("a weekly SIP can buy on Mondays, whatever day was picked first", async () => {
-  const sent = fakeApi({ "POST /sips/preview": PREVIEW, "POST /sips": { id: 7 } });
+  const sent = fakeApi({ "POST /sips/preview": PREVIEW, "POST /sips": { id: "7" } });
   // A Wednesday
   show(<SipForm start={{ fund: FUND, amount: "500", date: "2021-01-06", nav: "9", units: null, account_id: null }} onClose={vi.fn()} />);
   await userEvent.click(screen.getByLabelText("Recurrence"));
