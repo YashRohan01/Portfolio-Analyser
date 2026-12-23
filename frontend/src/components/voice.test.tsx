@@ -42,7 +42,7 @@ const answers = (more: Record<string, unknown> = {}) => ({
   "GET /accounts": [account(1, "HDFC"), account(2, "ICICI", { last_used: true })],
   "GET /categories": [{ id: 1, key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
   "GET /entries/payees": [],
-  "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" },
+  "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT", options: [] },
   "POST /entries/check": [],
   "POST /entries": { id: 1 },
   "POST /voice/transactions": draft(),

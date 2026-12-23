@@ -330,6 +330,15 @@ def test_an_answer_covers_the_group_and_is_remembered(api, add_account, read):
     )
 
 
+def test_a_payee_that_fits_several_categories_is_asked_about(api, add_account, read):
+    statement = read(add_account(balance="5000"), files.workbook())
+    group = part(api, statement, "ASK")["uber"]
+    assert (group["reason"], group["category_id"]) == ("CLASH", None)
+    party = category(api, "PARTY_CABS")
+    choose(api, statement, group, kind="EXPENSE", category_id=party)
+    assert part(api, statement, "SORTED")["uber"]["category_id"] == party
+
+
 def test_single_lines_can_differ_from_their_group(api, add_account, read):
     statement = read(add_account(balance="50000"), files.hdfc())
     group = part(api, statement, "SORTED")["swiggy"]

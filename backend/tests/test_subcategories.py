@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.calculations.payees import plain
 from app.models import AccountEntries, Accounts, Categories, PayeeRules
-from app.services.merchant_list import ALL, BUILT_IN
+from app.services.merchant_list import ALL, BUILT_IN, PLACES, REPLACED
 
 
 @pytest.fixture
@@ -23,11 +23,13 @@ def test_the_built_in_list_is_in_order():
         return [value for value, count in Counter(values).items() if count > 1]
 
     assert twice(item.key for item, _, _ in ALL) == []
-    assert twice(plain(name) for item, _, _ in ALL for name in item.merchants) == []
-    assert twice((kind, plain(word)) for item, kind, _ in ALL for word in item.words) == []
     assert all(plain(name) for item, _, _ in ALL for name in (*item.merchants, *item.words))
+    assert not REPLACED.keys() & PLACES.keys() and set(REPLACED.values()) <= PLACES.keys()
     for main in BUILT_IN:
         assert len(main.parts) >= 2, main.key
+        # The same shop or word may stand in two categories, but only once in each
+        assert twice(plain(name) for item in (main, *main.parts) for name in item.merchants) == []
+        assert twice(plain(word) for item in (main, *main.parts) for word in item.words) == []
         assert twice(part.name for part in main.parts) == []
         assert all(not part.parts for part in main.parts)
 
@@ -36,9 +38,9 @@ def test_everybody_gets_them_below_their_main_category(categories):
     assert len(categories) == len(ALL)
     assert categories["FOOD"]["parent_id"] is None
     assert categories["FOOD_DELIVERY"]["parent_id"] == categories["FOOD"]["id"]
-    assert (categories["DIVIDEND"]["kind"], categories["DIVIDEND"]["parent_id"]) == (
+    assert (categories["SALARY"]["kind"], categories["SALARY"]["parent_id"]) == (
         "INCOME",
-        categories["INTEREST"]["id"],
+        categories["OTHER_INCOME"]["id"],
     )
 
 
@@ -60,8 +62,8 @@ def before(user, db):
     """A user from before there were subcategories."""
 
     def build(*entries: tuple, rules: tuple = (), own: tuple[str, ...] = ()) -> dict[str, int]:
-        mains = [Categories(user_id=user.id, key=item.key, kind=item.kind, name=item.name) for item in BUILT_IN[:12]]
-        mains = [item for item in mains if item.key not in ("PERSONAL_CARE", "FAMILY", "PETS")]
+        names = {"FOOD": "Restaurants and food delivery", "TRANSPORT": "Transport and fuel", "TRAVEL": "Travel"}
+        mains = [Categories(user_id=user.id, key=key, kind="EXPENSE", name=name) for key, name in names.items()]
         db.add_all([*mains, *(Categories(user_id=user.id, kind="EXPENSE", name=name) for name in own)])
         db.flush()
         ids = {item.key or item.name: item.id for item in db.scalars(select(Categories))}
@@ -111,11 +113,11 @@ def test_older_payments_move_into_a_subcategory_of_the_same_category(api, before
 
 
 def test_totals_of_older_payments_stay_the_same(api, before):
-    before(("Swiggy", "FOOD", None), ("Zomato", "FOOD", None), ("Uber", "TRANSPORT", None), ("Ramesh", None, None))
+    before(("Swiggy", "FOOD", None), ("Zomato", "FOOD", None), ("Metro", "TRANSPORT", None), ("Ramesh", None, None))
     parts = api.get("/entries/spending").json()["by_category"]  # the very first thing that is asked for
     assert [(part["name"], part["amount"], [item["name"] for item in part["parts"]]) for part in parts] == [
         ("Restaurants and food delivery", "20.00", ["Food delivery"]),
-        ("Transport and fuel", "10.00", ["Cabs, autos and bike taxis"]),
+        ("Transport", "10.00", ["Metro, bus and local train"]),
         ("Without a category", "10.00", []),
     ]
 
@@ -147,7 +149,175 @@ def test_choosing_only_the_main_category_is_respected(api, categories, add_accou
     api.get("/categories")
     assert (entry["category_id"], entry["subcategory_name"]) == (food, None)
     assert api.get("/entries").json()["items"][0]["category_id"] == food
-    assert api.get("/categories/suggestion?payee=Swiggy").json() == {"category_id": food, "reason": "REMEMBERED"}
+    assert api.get("/categories/suggestion?payee=Swiggy").json() == {
+        "category_id": food,
+        "reason": "REMEMBERED",
+        "options": [],
+    }
+
+
+# ---------- When the list changes ----------
+
+# Part of the list from before 23 December 2026: the key, its main category and its name
+OLD = (
+    ("FOOD", None, "Restaurants and food delivery"),
+    ("BARS", "FOOD", "Bars and alcohol"),
+    ("GROCERIES", None, "Groceries"),
+    ("DAIRY", "GROCERIES", "Milk and dairy"),
+    ("TRANSPORT", None, "Transport and fuel"),
+    ("FUEL", "TRANSPORT", "Fuel and charging"),
+    ("CABS", "TRANSPORT", "Rides"),  # renamed by the user
+    ("BILLS", None, "Bills and recharges"),
+    ("ELECTRICITY", "BILLS", "Electricity"),
+    ("SALARY", None, "Salary"),
+    ("BONUS", "SALARY", "Bonus and incentives"),
+    ("OTHER_INCOME", None, "Other income"),
+    ("SOLD", "OTHER_INCOME", "Things sold"),
+)
+INCOME_KEYS = ("SALARY", "BONUS", "OTHER_INCOME", "SOLD")
+
+
+@pytest.fixture
+def old_list(user, db):
+    """A user with the older list, one payment and one rule in each category, and one of their own in two of them."""
+    ids: dict[str, int] = {}
+    account = add_account_row(db, user)
+    for key, parent, name in (*OLD, ("OWN_FOOD", "GROCERIES", "Organic box"), ("OWN_PAY", "SALARY", "Overtime")):
+        is_own = key.startswith("OWN")
+        kind = "INCOME" if key in (*INCOME_KEYS, "OWN_PAY") else "EXPENSE"
+        row = Categories(user_id=user.id, key=None if is_own else key, kind=kind, name=name, parent_id=ids.get(parent))
+        db.add(row)
+        db.flush()
+        ids[key] = row.id
+        about = {"user_id": user.id, "kind": kind, "category_id": row.id}
+        db.add(
+            AccountEntries(account_id=account, entry_date="2024-01-30", amount=10, payee=key, payee_key=key, **about)
+        )
+        db.add(PayeeRules(match="PAYEE", pattern=plain(key), label=key, **about))
+    db.commit()
+    return ids
+
+
+def test_payments_and_rules_follow_a_changed_list(api, old_list):
+    api.get("/categories")
+    expected = {
+        "FOOD": ("Restaurants and food delivery", None),
+        "BARS": ("Bar and cafe", "Bars and pubs"),
+        "GROCERIES": ("Home", "Groceries"),
+        "DAIRY": ("Home", "Groceries"),
+        "TRANSPORT": ("Transport", None),
+        "FUEL": ("Vehicle", "Fuel"),
+        "CABS": ("Transport", "Rides"),
+        "BILLS": ("Bills and recharges", None),
+        "ELECTRICITY": ("Home", "Energy and utilities"),
+        "SALARY": ("Income", "Wage and invoices"),
+        "BONUS": ("Income", "Wage and invoices"),
+        "OTHER_INCOME": ("Income", None),
+        "SOLD": ("Income", "Sale"),
+        "OWN_FOOD": ("Home", "Organic box"),
+        "OWN_PAY": ("Income", "Overtime"),
+    }
+    for path, name in (("/entries", "payee"), ("/rules", "text")):
+        items = api.get(path).json()["items"]
+        assert {item[name]: (item["category_name"], item["subcategory_name"]) for item in items} == expected
+
+
+def test_a_changed_list_removes_no_rows_and_shows_none_twice(api, db, old_list):
+    listed = api.get("/categories").json()
+    assert set(old_list.values()) <= set(db.scalars(select(Categories.id)))
+    assert [item["key"] for item in listed if item["key"]] == [item.key for item, _, _ in ALL]
+    mains = {item["id"] for item in listed if item["parent_id"] is None}
+    assert {item["parent_id"] for item in listed} - {None} <= mains  # two levels
+    assert api.get("/categories").json() == listed  # and it happens only once
+
+
+def test_an_older_version_of_the_app_does_no_harm(api, db, user, old_list):
+    """It adds back what it misses, and the next look tidies that up again."""
+    listed = api.get("/categories").json()
+    db.add(Categories(user_id=user.id, key="DAIRY", kind="EXPENSE", name="Milk", parent_id=old_list["GROCERIES"]))
+    db.commit()
+    assert api.get("/categories").json() == listed
+
+
+def test_a_line_that_is_gone_can_not_be_chosen_any_more(api, old_list):
+    account = api.get("/accounts").json()[0]["id"]
+    entry = {"kind": "EXPENSE", "account_id": account, "amount": "5", "entry_date": "2024-01-31"}
+    api.get("/categories")
+    assert api.post("/entries", json={**entry, "category_id": old_list["DAIRY"]}).status_code == 404
+    assert api.post("/entries", json={**entry, "category_id": old_list["GROCERIES"]}).status_code == 201
+
+
+def test_a_name_the_user_chose_is_kept_and_can_be_given_again(api, categories):
+    """An old name is only replaced while the list changes."""
+    fuel = categories["FUEL"]["id"]
+    api.patch(f"/categories/{fuel}", json={"name": "Fuel and charging"})
+    assert next(item["name"] for item in api.get("/categories").json() if item["id"] == fuel) == "Fuel and charging"
+
+
+# ---------- More than one fits ----------
+
+
+@pytest.fixture
+def suggest(api):
+    def ask(payee: str, **more) -> dict:
+        return api.get("/categories/suggestion", params={"payee": payee, **more}).json()
+
+    return ask
+
+
+@pytest.mark.parametrize(
+    ("payee", "keys"),
+    [
+        ("Uber", ["CABS", "PARTY_CABS"]),
+        ("Apollo Pharmacy", ["DRUGSTORE", "MEDICINES"]),
+        ("gifts", ["SHOPPING_GIFTS", "GIFT"]),
+        ("Nykaa", ["HEALTH_BEAUTY", "COSMETICS"]),
+    ],
+)
+def test_a_payee_that_fits_several_categories_is_asked_about(categories, suggest, payee, keys):
+    ids = [categories[key]["id"] for key in keys]
+    assert suggest(payee) == {"category_id": None, "reason": "CLASH", "options": ids}
+
+
+def test_the_payment_can_say_which_one_it_is(categories, suggest):
+    assert suggest("Uber", note="to the party")["category_id"] == categories["PARTY_CABS"]["id"]
+    assert suggest("birthday cab")["category_id"] == categories["PARTY"]["id"]
+    assert suggest("Uber", note="to the office")["reason"] == "CLASH"
+
+
+def test_an_answer_ends_the_question_and_ask_each_time_keeps_the_choices(categories, suggest, add_account, add_entry):
+    hdfc, cab = add_account(), categories["CABS"]["id"]
+    options = [cab, categories["PARTY_CABS"]["id"]]
+    add_entry(hdfc, payee="Uber", category_id=cab, remember="ASK")
+    assert suggest("Uber") == {"category_id": None, "reason": "ASK", "options": options}
+    add_entry(hdfc, payee="Uber", category_id=cab, remember="ALWAYS")
+    assert suggest("Uber") == {"category_id": cab, "reason": "REMEMBERED", "options": []}
+
+
+def test_a_hidden_category_is_no_choice(api, categories, suggest):
+    api.patch(f"/categories/{categories['PARTY']['id']}", json={"is_hidden": True})
+    assert (suggest("Uber")["category_id"], suggest("Uber")["reason"]) == (categories["CABS"]["id"], "MERCHANT")
+
+
+def test_the_users_own_subcategory_with_the_same_name_is_a_choice_too(api, categories, suggest):
+    work = api.post("/categories", json={"name": "Goa trip"}).json()["id"]
+    own = api.post("/categories", json={"name": "Fuel", "parent_id": work}).json()["id"]
+    assert suggest("Indian Oil")["options"] == [categories["FUEL"]["id"], own]
+    assert suggest("Indian Oil", note="Goa trip")["category_id"] == own
+
+
+def test_a_list_offers_what_fits_a_payment_without_a_category(api, categories, add_account, add_entry):
+    hdfc = add_account()
+    for payee in ("Uber", "Ramesh", "Swiggy"):
+        add_entry(hdfc, payee=payee)
+    add_entry(hdfc, payee="Zomato", category_id=None)
+    options = {item["payee"]: item["category_options"] for item in api.get("/entries").json()["items"]}
+    assert options == {
+        "Uber": [categories["CABS"]["id"], categories["PARTY_CABS"]["id"]],
+        "Ramesh": [],
+        "Swiggy": [],
+        "Zomato": [categories["FOOD_DELIVERY"]["id"]],
+    }
 
 
 # ---------- The user's own ----------
@@ -195,23 +365,23 @@ def test_hidden_ones_are_not_suggested(api, categories):
 def test_a_main_category_finds_everything_in_it(api, categories, add_account, add_entry):
     hdfc = add_account()
     add_entry(hdfc, "1", payee="Swiggy")
-    add_entry(hdfc, "2", payee="Starbucks")
+    add_entry(hdfc, "2", payee="Haldiram's")
     add_entry(hdfc, "3", payee="Ramesh", category_id=categories["FOOD"]["id"])
-    add_entry(hdfc, "4", payee="Uber")
+    add_entry(hdfc, "4", payee="Metro")
 
     def found(**query) -> list[int]:
         return [int(float(item["amount"])) for item in api.get("/entries", params=query).json()["items"]]
 
     assert found(category_id=categories["FOOD"]["id"]) == [3, 2, 1]
-    assert found(category_id=categories["CAFES"]["id"]) == [2]
+    assert found(category_id=categories["EATING_OUT"]["id"]) == [2]
     assert found(q="restaurants") == [3, 2, 1]
-    assert found(q="cafes") == [2]
+    assert found(q="eating") == [2]
 
 
 def test_spending_in_parts_for_each_account(api, categories, add_account, add_entry):
     hdfc, icici = add_account(), add_account("ICICI")
     add_entry(hdfc, "300", payee="Swiggy")
-    add_entry(hdfc, "100", payee="Starbucks", entry_date="2023-12-10")
+    add_entry(hdfc, "100", payee="Biryani House", entry_date="2023-12-10")
     add_entry(hdfc, "100", payee="Ramesh", category_id=categories["FOOD"]["id"])
     add_entry(hdfc, "400", payee="Amazon")
     add_entry(icici, "150", payee="Zomato")
@@ -230,7 +400,7 @@ def test_spending_in_parts_for_each_account(api, categories, add_account, add_en
             [
                 ("Food delivery", "450.00", 0.82, []),
                 ("No subcategory", "100.00", 0.18, []),
-                ("Cafes, tea and snacks", "0.00", 0, []),
+                ("Eating out", "0.00", 0, []),
             ],
         ),
         ("Shopping", "400.00", 0.4, []),
@@ -247,7 +417,7 @@ def test_spending_in_parts_for_each_account(api, categories, add_account, add_en
     assert [item["ref"] for item in part["parts"]] == [
         categories["FOOD_DELIVERY"]["id"],
         None,
-        categories["CAFES"]["id"],
+        categories["EATING_OUT"]["id"],
     ]
     # Every level adds up to the one above it
     for main in report["by_category"]:

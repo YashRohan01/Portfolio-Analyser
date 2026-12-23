@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Account } from "../api/accounts";
@@ -41,7 +41,7 @@ const answers = (more: Record<string, unknown> = {}) => ({
   "GET /accounts": [account(1, "HDFC"), account(2, "ICICI", { last_used: true }), account(3, "Old", { closed_on: "2024-01-01" })],
   "GET /categories": CATEGORIES,
   "GET /entries/payees": [],
-  "GET /categories/suggestion": { category_id: null, reason: "UNKNOWN" },
+  "GET /categories/suggestion": { category_id: null, reason: "UNKNOWN", options: [] },
   "POST /entries/check": [],
   "POST /entries": { id: 1 },
   ...more,
@@ -96,7 +96,7 @@ test("a category offers its subcategories, and a payee can fill in both", async 
   const sent = fakeApi(
     answers({
       "GET /categories": [...CATEGORIES, ...more],
-      "GET /categories/suggestion": { category_id: 11, reason: "MERCHANT" },
+      "GET /categories/suggestion": { category_id: 11, reason: "MERCHANT", options: [] },
     }),
   );
   show(<MoneyForm onClose={vi.fn()} />);
@@ -111,8 +111,43 @@ test("a category offers its subcategories, and a payee can fill in both", async 
   await waitFor(() => expect(posted(sent)).toMatchObject({ category_id: 12 }));
 });
 
+const CABS = [
+  { id: 5, key: "PARTY", parent_id: null, kind: "EXPENSE", name: "Party", is_hidden: false },
+  { id: 6, key: "TRANSPORT", parent_id: null, kind: "EXPENSE", name: "Transport", is_hidden: false },
+  { id: 7, key: "PARTY_CABS", parent_id: 5, kind: "EXPENSE", name: "Cabs", is_hidden: false },
+  { id: 8, key: "CABS", parent_id: 6, kind: "EXPENSE", name: "Cabs", is_hidden: false },
+];
+
+test("a payee that fits several categories shows them, and the answer is for once", async () => {
+  const sent = fakeApi(
+    answers({
+      "GET /categories": [...CATEGORIES, ...CABS],
+      "GET /categories/suggestion": { category_id: null, reason: "CLASH", options: [8, 7] },
+    }),
+  );
+  show(<MoneyForm onClose={vi.fn()} />);
+  await fill("Uber");
+  const choices = within(await screen.findByRole("group", { name: "Which category is Uber in?" }));
+  expect(choices.getAllByRole("button").map((item) => item.textContent)).toEqual(["Transport: Cabs", "Party: Cabs"]);
+  await userEvent.click(choices.getByRole("button", { name: "Party: Cabs" }));
+  expect(choices.getByRole("button", { name: "Party: Cabs" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByLabelText("Category")).toHaveValue("5");
+  expect(screen.getByLabelText("Subcategory")).toHaveValue("7");
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ category_id: 7, remember: "ONCE" }));
+});
+
+test("the note helps to find the category", async () => {
+  const sent = fakeApi(answers());
+  show(<MoneyForm onClose={vi.fn()} />);
+  await fill("Uber");
+  await userEvent.click(screen.getByText("Add a note"));
+  await userEvent.type(screen.getByLabelText("Note"), "to the party");
+  await waitFor(() => expect(sent.some((item) => /note=to(\+|%20)the(\+|%20)party/.test(item.url))).toBe(true));
+});
+
 test("fills in the category of a known payee without asking", async () => {
-  const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }));
+  const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT", options: [] } }));
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Swiggy");
   await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
@@ -123,7 +158,7 @@ test("fills in the category of a known payee without asking", async () => {
 });
 
 test("another choice for a known payee is for once unless told otherwise", async () => {
-  const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }));
+  const sent = fakeApi(answers({ "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT", options: [] } }));
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Swiggy");
   await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("1"));
@@ -197,12 +232,13 @@ test("an old transaction keeps its category and can be saved without waiting", a
     category_id: 2,
     category_name: "Home",
     subcategory_name: null,
+    category_options: [],
     note: null,
     source: "VOICE" as const,
   };
   saveTurn.used();
   const sent = fakeApi(
-    answers({ "PUT /entries/7": { id: 7 }, "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }),
+    answers({ "PUT /entries/7": { id: 7 }, "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT", options: [] } }),
   );
   show(<MoneyForm existing={existing} onClose={vi.fn()} />);
   await waitFor(() => expect(screen.getByLabelText("Category")).toHaveTextContent("Home"));

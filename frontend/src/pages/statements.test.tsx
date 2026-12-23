@@ -73,8 +73,28 @@ const PRINTED = {
   total: 3,
   items: [
     { ...LINES.items[0], part: "ASK", balance: "8500.00", group: GROUP },
-    { ...LINES.items[1], id: 80, payee: "Swiggy", line_date: "2024-01-05", category_name: "Food", subcategory_name: "Eating out", part: "SORTED", balance: "8300.00", group: { ...GROUP, key: "swiggy" } },
-    { ...LINES.items[1], id: 81, payee: "Infosys", line_date: "2024-01-20", amount: "5000.00", part: "KNOWN", same_as: "Salary", balance: "13300.00", group: { ...GROUP, key: "infosys", is_in: true } },
+    {
+      ...LINES.items[1],
+      id: 80,
+      payee: "Swiggy",
+      line_date: "2024-01-05",
+      category_name: "Food",
+      subcategory_name: "Eating out",
+      part: "SORTED",
+      balance: "8300.00",
+      group: { ...GROUP, key: "swiggy" },
+    },
+    {
+      ...LINES.items[1],
+      id: 81,
+      payee: "Infosys",
+      line_date: "2024-01-20",
+      amount: "5000.00",
+      part: "KNOWN",
+      same_as: "Salary",
+      balance: "13300.00",
+      group: { ...GROUP, key: "infosys", is_in: true },
+    },
   ],
 };
 const BASE = {
@@ -211,7 +231,9 @@ test("a line can be sorted from the list, with all others of its payee", async (
   await userEvent.click(await screen.findByRole("button", { name: /^Sort Rahul Sharma on/ }));
   const dialog = await screen.findByRole("dialog", { name: "Rahul Sharma" });
   await userEvent.click(within(dialog).getByRole("button", { name: "Leave out" }));
-  await waitFor(() => expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({ part: "ASK", is_left_out: true }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({ part: "ASK", is_left_out: true }),
+  );
 });
 
 test("a payee can be skipped without an answer", async () => {
@@ -238,8 +260,32 @@ test("single payments can get their own answer, which is not remembered for all"
   await choose(await screen.findByLabelText("Category"), "Food");
   await userEvent.click(screen.getByRole("button", { name: "Save 1 payment" }));
   await waitFor(() => expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(true));
-  expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({ line_ids: [71], category_id: 10, remember: false });
+  expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({
+    line_ids: [71],
+    category_id: 10,
+    remember: false,
+  });
   expect(onDone).not.toHaveBeenCalled(); // the other payment is still open
+});
+
+test("a payee that fits several categories shows them, and isn't remembered by itself", async () => {
+  const party = { id: 30, parent_id: null, key: "PARTY", kind: "EXPENSE", name: "Party", is_hidden: false };
+  const sent = fakeApi({
+    ...BASE,
+    "GET /categories": [...CATEGORIES, party, { ...party, id: 31, parent_id: 30, key: "PARTY_FOOD", name: "Food and drinks" }],
+    "GET /categories/suggestion": { category_id: null, reason: "CLASH", options: [11, 31] },
+  });
+  const group = { ...GROUP, reason: "CLASH" };
+  show(<StatementQuestion statement={STATEMENT} group={group} part="ASK" onDone={vi.fn()} onClose={vi.fn()} hasNext={false} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Party: Food and drinks" }));
+  expect(screen.getByLabelText(/^Always use this/)).not.toBeChecked();
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PATCH /statements/5/lines")?.body).toMatchObject({
+      category_id: 31,
+      remember: false,
+    }),
+  );
 });
 
 test("money between own accounts asks for the other account", async () => {
