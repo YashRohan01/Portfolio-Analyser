@@ -65,6 +65,14 @@
 html {
   scroll-padding-top: 6rem; /* so the top bar never covers what has the focus */
 }
+/* Behind an open dialog nothing scrolls: not the page, and not a dialog that opened this one */
+html:has(dialog[open]),
+.dialog:has(dialog[open]) {
+  overflow: hidden;
+}
+html:has(dialog[open]) {
+  padding-right: var(--scrollbar, 0); /* so nothing moves when the scrollbar goes away */
+}
 
 body {
   margin: 0;
@@ -802,6 +810,10 @@ input:hover,
 }
 .choose-list > li[data-active] {
   background: var(--raised);
+}
+.choose-list > li[aria-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 /* Drawn like the real radio buttons and checkboxes */
 .mark {
@@ -1683,6 +1695,13 @@ tbody tr.between:hover td {
 
 /* ---------- Dialog ---------- */
 
+/* Whatever opens over something else keeps the scrolling to itself, also at its end */
+.dialog,
+.choose-list,
+.combobox-list,
+.search-results {
+  overscroll-behavior: contain;
+}
 .dialog {
   width: min(34rem, calc(100% - 2rem));
   max-height: calc(100svh - 2rem);
@@ -3166,8 +3185,19 @@ button.record:hover:not(:disabled) {
   overflow: hidden;
   cursor: pointer;
 }
+.account-pick-name {
+  display: flex;
+  flex-wrap: wrap; /* on a narrow card the name goes below the logo */
+  align-items: start;
+  gap: 0.6rem;
+  padding-right: 1.75rem;
+}
+.account-pick-name > span:last-child {
+  flex: 1 1 5.5rem;
+  display: grid;
+  min-width: 0;
+}
 .account-pick b {
-  padding-right: 1.5rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }

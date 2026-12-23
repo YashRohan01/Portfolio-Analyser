@@ -16,13 +16,11 @@ import { ErrorNote, Title } from "./ui";
 
 const FEW = 8;
 
-type Props = { accounts: Id[]; since: string; until: string; period: string };
-
 /** The newest transactions of the chosen accounts. A press on one opens it. */
-export function LastRecords({ accounts, since, until, period }: Props) {
+export function LastRecords({ accounts }: { accounts: Id[] }) {
   const { edit, form } = useEntryActions();
   const categories = useCategories();
-  const filter = { account_id: accounts, since, until, limit: FEW };
+  const filter = { account_id: accounts, limit: FEW };
   const page = useQuery({
     queryKey: ["entries", "last", filter],
     queryFn: () => entriesApi.list(filter),
@@ -32,10 +30,7 @@ export function LastRecords({ accounts, since, until, period }: Props) {
   return (
     <section className="card">
       <div className="section-head">
-        <div>
-          <Title icon={History}>Last records</Title>
-          <span className="hint">{period}</span>
-        </div>
+        <Title icon={History}>Last records</Title>
         <Link to={more}>Show more</Link>
       </div>
       <ErrorNote error={page.error} />
@@ -43,7 +38,7 @@ export function LastRecords({ accounts, since, until, period }: Props) {
       <Handoff data={page.data} outline={of(entriesOutline, "last")} error={page.error}>
         {({ items, total }) =>
           total === 0 ? (
-            <p className="hint">Nothing in this period. Add what you spend or receive with the buttons at the top, typed or spoken.</p>
+            <p className="hint">Nothing here yet. Add what you spend or receive with the buttons at the top, typed or spoken.</p>
           ) : (
             <ul className="records">
               {items.map((entry) => {

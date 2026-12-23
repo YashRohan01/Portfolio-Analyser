@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart as Chart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { GAIN_COLORS, gainStops } from "../lib/gainColors";
-import { compactRupees, longDate, monthYear, rupees, rupeesExact } from "../lib/format";
+import { compactRupees, longDate, monthYear, percent, rupees, rupeesExact, share } from "../lib/format";
 import { ChartOutline } from "./ChartOutline";
 import { useGhost } from "./Skeleton";
 import { Table } from "./Table";
@@ -28,6 +28,8 @@ type Props = {
   againstInvested?: boolean;
   /** For prices: paise matter, and the axis starts near the lowest one. */
   prices?: boolean;
+  /** For ratios: 0.12 is shown as 12%. */
+  percents?: boolean;
   /** One line with its surface filled in, on an axis that starts near the lowest value. */
   area?: boolean;
   /** Something else was chosen and is still on its way. */
@@ -39,6 +41,10 @@ const GAIN_LEGEND: LegendItem[] = [
   { name: "Close to invested", color: GAIN_COLORS.near },
   { name: "Below invested", color: GAIN_COLORS.below },
 ];
+
+type Unit = Pick<Props, "prices" | "percents">;
+
+const written = ({ prices, percents }: Unit) => (percents ? percent : prices ? rupeesExact : rupees);
 
 /** Fades out without an edge. */
 const EASED = [
@@ -71,13 +77,12 @@ function ChartTooltip({
   active,
   payload,
   series,
-  prices,
+  ...unit
 }: {
   active?: boolean;
   payload?: readonly { payload: Row }[];
   series: Series[];
-  prices?: boolean;
-}) {
+} & Unit) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
   const ordered = series.filter((item) => row[item.key] != null).sort((a, b) => Number(row[b.key] ?? 0) - Number(row[a.key] ?? 0));
@@ -88,14 +93,14 @@ function ChartTooltip({
         <p key={item.key} className="chart-tip-row">
           <Swatch color={item.color} dashed={item.dashed} />
           <span>{item.name}</span>
-          <b>{prices ? rupeesExact(row[item.key]) : rupees(row[item.key])}</b>
+          <b>{written(unit)(row[item.key])}</b>
         </p>
       ))}
     </div>
   );
 }
 
-export function LineChart({ label, rows, series, height = 320, againstInvested, prices, area, waiting }: Props) {
+export function LineChart({ label, rows, series, height = 320, againstInvested, prices, percents, area, waiting }: Props) {
   const gradient = useId();
   const isGhost = useGhost();
   const [asTable, setAsTable] = useState(false);
@@ -140,7 +145,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
       {isGhost ? (
         <ChartOutline height={height} />
       ) : asTable ? (
-        <DataTable rows={rows} series={series} prices={prices} />
+        <DataTable rows={rows} series={series} prices={prices} percents={percents} />
       ) : (
         <div className={waiting ? "plot waiting" : "plot"}>
           <ResponsiveContainer width="100%" height={height}>
@@ -180,15 +185,15 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
               <YAxis
                 width={62}
                 tickCount={4}
-                domain={againstInvested || prices || area ? ["auto", "auto"] : [0, "auto"]}
-                tickFormatter={compactRupees}
+                domain={againstInvested || prices || percents || area ? ["auto", "auto"] : [0, "auto"]}
+                tickFormatter={percents ? share : compactRupees}
                 tick={{ fill: "var(--ink-soft)", fontSize: 14, fontWeight: 500 }}
                 tickLine={false}
                 axisLine={false}
               />
               <Tooltip
                 cursor={{ stroke: "var(--ink-soft)" }}
-                content={(props) => <ChartTooltip {...(props as object)} series={series} prices={prices} />}
+                content={(props) => <ChartTooltip {...(props as object)} series={series} prices={prices} percents={percents} />}
               />
               {area && (
                 <Area
@@ -239,7 +244,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
   );
 }
 
-function DataTable({ rows, series, prices }: { rows: Row[]; series: Series[]; prices?: boolean }) {
+function DataTable({ rows, series, ...unit }: { rows: Row[]; series: Series[] } & Unit) {
   const step = Math.max(1, Math.floor(rows.length / 24));
   const shown = rows.filter((_, index) => (rows.length - 1 - index) % step === 0).reverse();
   return (
@@ -252,7 +257,7 @@ function DataTable({ rows, series, prices }: { rows: Row[]; series: Series[]; pr
           { label: "Date", cell: (row) => longDate(row.date), bare: true },
           ...series.map((item) => ({
             label: item.name,
-            cell: (row: Row) => (prices ? rupeesExact : rupees)(row[item.key]),
+            cell: (row: Row) => written(unit)(row[item.key]),
             kind: "number" as const,
           })),
         ]}

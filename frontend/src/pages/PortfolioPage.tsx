@@ -5,7 +5,8 @@ import { Link } from "react-router-dom";
 import { type AssetType, type Holding, type Insights as InsightData, portfolioApi, type Summary } from "../api/portfolio";
 import { AddTransaction } from "../components/AddTransaction";
 import { Allocation } from "../components/Allocation";
-import { Choose } from "../components/Choose";
+import { ChooseMany } from "../components/Choose";
+import { ComparedHoldings, MOST_COMPARED } from "../components/ComparedHoldings";
 import { Health } from "../components/Health";
 import { HoldingLines } from "../components/HoldingLines";
 import { HoldingName, HoldingsTable, holdingKey } from "../components/HoldingsTable";
@@ -189,30 +190,32 @@ const FEW = 5;
 
 /** The money first, then what it is in and what comes next. The finer points are folded away with their main result. */
 function Overview({ summary, largest, insights, upcoming, onUpcoming, onHoldings }: OverviewProps) {
-  const [scope, setScope] = useKept("graph", "");
+  const [picked, setPicked] = useKept<string[]>("graph", []);
   const { total: coming } = useKnown(upcoming, upcomingOutline);
-  const chosen = largest.find((item) => holdingKey(item) === scope);
+  const shown = picked.flatMap((key) => largest.find((item) => holdingKey(item) === key) ?? []);
+  const chosen = shown.length === 1 ? shown[0] : undefined;
+  const several = shown.length > 1 ? shown.map(holdingKey) : null;
   const kinds = Object.values(summary.by_asset_type).filter((totals) => Number(totals.value) > 0).length;
   return (
     <>
       <Totals totals={summary.total} note={`Across ${counted(summary.holding_count, "holding")}`} />
       <div className="split">
         <Performance
-          title={chosen?.name ?? "Worth against invested"}
+          title={several ? "Holdings compared" : (chosen?.name ?? "Worth against invested")}
           valueName={chosen?.name ?? "Your portfolio"}
           assetType={chosen?.asset_type}
           refId={chosen?.ref}
+          instead={several ? (period) => <ComparedHoldings holdings={several} period={period} /> : undefined}
           picker={
             <Field label="Show">
               {(field) => (
-                <Choose
+                <ChooseMany
                   {...field}
-                  value={chosen ? scope : ""}
-                  choices={[
-                    { value: "", label: "All holdings" },
-                    ...largest.map((item) => ({ value: holdingKey(item), label: item.name })),
-                  ]}
-                  onChange={setScope}
+                  all="All holdings"
+                  values={shown.map(holdingKey)}
+                  choices={largest.map((item) => ({ value: holdingKey(item), label: item.name }))}
+                  onChange={setPicked}
+                  most={MOST_COMPARED}
                 />
               )}
             </Field>

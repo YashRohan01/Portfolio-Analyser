@@ -131,6 +131,20 @@ class HoldingLine(BaseModel):
     points: list[LinePoint]
 
 
+class ComparedPoint(LinePoint):
+    gain: float | None  # what is held is worth this much more than it cost, as a part of the cost
+
+
+class ComparedHolding(BaseModel):
+    """One of several holdings in the same graph."""
+
+    name: str
+    ref: Ref
+    asset_type: str
+    points: list[ComparedPoint]
+    period: PeriodOut | None  # empty when it was first bought after the period
+
+
 class BenchmarkInfo(BaseModel):
     key: str
     name: str
