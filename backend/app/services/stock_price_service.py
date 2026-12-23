@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.calculations.price_series import PriceSeries
 from app.clients import yahoo_client
 from app.core.errors import AppError, NotFound
+from app.db.session import MARKET
 from app.models import SIPS, StockEvents, StockPrices, Stocks, StockTransactions
 
 log = logging.getLogger(__name__)
@@ -70,7 +71,12 @@ def _sector(symbol: str) -> str | None:
         return None
 
 
+def _forget(db: Session, stock: Stocks) -> None:
+    db.info.get(MARKET, {}).pop(stock.id, None)
+
+
 def _save(db: Session, stock: Stocks, history: yahoo_client.History) -> None:
+    _forget(db, stock)
     rows = [
         {"stock_id": stock.id, "price_date": day, "close": close, "open": history.opens.get(day)}
         for day, close in history.closes.items()
@@ -125,7 +131,7 @@ def refresh(db: Session, stock: Stocks) -> bool:
 
 def catch_up(db: Session, stock: Stocks, until: date) -> None:
     """Fetch newer prices if a day is missing, at most once every few hours. The saved ones still do without."""
-    last = db.scalar(select(func.max(StockPrices.price_date)).where(StockPrices.stock_id == stock.id))
+    last = load(db, [stock.id])[stock.id].prices.last_date
     if last and last >= until or stock.checked_at and datetime.now(UTC) - stock.checked_at < ASK_AGAIN:
         return
     try:
@@ -133,6 +139,7 @@ def catch_up(db: Session, stock: Stocks, until: date) -> None:
         db.commit()
     except AppError as exc:
         db.rollback()
+        _forget(db, stock)
         log.warning("No new price for %s: %s", stock.symbol, exc.message)
 
 
@@ -166,8 +173,26 @@ def refresh_traded(db: Session) -> int:
 
 
 def load(db: Session, stock_ids: Iterable[int]) -> dict[int, MarketData]:
-    """Prices and events of several stocks in two queries."""
-    ids = list(stock_ids)
+    """Prices and events of several stocks. A request reads each stock once, however often it asks."""
+    ids = set(stock_ids)
+    kept = db.info.get(MARKET, {})
+    found = {stock_id: kept[stock_id] for stock_id in ids if stock_id in kept}
+    fresh = _read(db, ids - found.keys())
+    if MARKET in db.info:
+        kept.update(fresh)
+    return found | fresh
+
+
+def latest_close(db: Session, stock_id: int) -> Decimal | None:
+    if stock_id in (kept := db.info.get(MARKET, {})):
+        prices = kept[stock_id].prices
+        return prices.prices[-1] if prices else None
+    newest = select(StockPrices.close).where(StockPrices.stock_id == stock_id)
+    return db.scalar(newest.order_by(StockPrices.price_date.desc()).limit(1))
+
+
+def _read(db: Session, ids: set[int]) -> dict[int, MarketData]:
+    """In two queries."""
     points, opens, splits, dividends = defaultdict(list), defaultdict(dict), defaultdict(dict), defaultdict(dict)
     if ids:
         prices = select(StockPrices.stock_id, StockPrices.price_date, StockPrices.close, StockPrices.open)

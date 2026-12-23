@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { categoriesApi } from "../api/categories";
 import type { EntryKind } from "../api/entries";
-import { type LineChoice, type Part, type StatementGroup, type StatementImport, statementsApi } from "../api/statements";
+import { type Part, type StatementGroup, type StatementImport, statementsApi } from "../api/statements";
 import { useAccounts } from "../lib/accounts";
 import { longDate, rupeesExact } from "../lib/format";
 import { counted } from "../lib/parts";
-import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
+import { type Answer, reloadStatement, type Unsaved } from "../lib/useSorting";
 import { accountChoices } from "./AccountField";
 import { CategoryChoices, fullName } from "./CategoryChoices";
 import { useCategories } from "./CategoryFields";
@@ -27,16 +27,20 @@ type Props = {
   onDone: () => void;
   onClose: () => void;
   hasNext: boolean;
+  /** Takes the answer for the whole group and saves it in the background. Without it, the dialog waits. */
+  onAnswer?: (answer: Answer) => void;
+  /** An earlier answer that couldn't be saved. It is filled in again. */
+  unsaved?: Unsaved;
 };
 
 /** One payee of a statement: what was it for? */
-export function StatementQuestion({ statement, group, part, onDone, onClose, hasNext }: Props) {
+export function StatementQuestion({ statement, group, part, onDone, onClose, hasNext, onAnswer, unsaved }: Props) {
   const out = group.is_in ? "INCOME" : "EXPENSE";
-  const [kind, setKind] = useState<EntryKind>(group.kind);
-  const [categoryId, setCategoryId] = useState(group.category_id);
-  const [otherId, setOtherId] = useState(group.other_account_id);
-  const [note, setNote] = useState<string | null>(null); // empty until the user types, so other notes stay
-  const [remember, setRemember] = useState<boolean | null>(null);
+  const [kind, setKind] = useState<EntryKind>(unsaved?.answer.kind ?? group.kind);
+  const [categoryId, setCategoryId] = useState(unsaved?.answer.category_id ?? group.category_id);
+  const [otherId, setOtherId] = useState(unsaved?.answer.other_account_id ?? group.other_account_id);
+  const [note, setNote] = useState<string | null>(unsaved?.answer.note ?? null); // empty until the user types, so other notes stay
+  const [remember, setRemember] = useState<boolean | null>(unsaved?.answer.remember ?? null);
   const categories = useCategories();
   const accounts = useAccounts();
   const fitting = useQuery({
@@ -51,17 +55,22 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
   const name = group.payee ?? "this payee";
   const some = lines.selected.length > 0;
 
-  const choose = useSave((choice: Partial<LineChoice>) =>
-    statementsApi.choose(statement.id, {
-      part,
-      key: group.key,
-      is_in: group.is_in,
-      line_ids: some ? lines.selected : undefined,
-      ...choice,
-    }),
-  );
-  const send = (choice: Partial<LineChoice>) =>
-    choose.mutate(choice, {
+  const queries = useQueryClient();
+  const saving = useMutation({
+    mutationFn: (answer: Answer) =>
+      statementsApi.choose(statement.id, {
+        part,
+        key: group.key,
+        is_in: group.is_in,
+        line_ids: some ? lines.selected : undefined,
+        ...answer,
+      }),
+    onSuccess: () => reloadStatement(queries),
+  });
+  const choose = { ...saving, error: saving.error ?? unsaved?.error };
+  const send = (answer: Answer) => {
+    if (onAnswer && !some) return onAnswer(answer);
+    choose.mutate(answer, {
       onSuccess: () => {
         // What is left of the group stays open, so the rest can be sorted too
         if (some && lines.selected.length < group.count) {
@@ -70,6 +79,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
         } else onDone();
       },
     });
+  };
   const others = (accounts.data ?? []).filter((item) => item.id !== statement.account_id && !item.closed_on);
 
   return (

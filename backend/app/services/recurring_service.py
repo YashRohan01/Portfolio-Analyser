@@ -262,25 +262,27 @@ def _can_pay(db: Session, plan: RecurringPayments) -> bool:
 
 def _pay_due(db: Session, plan: RecurringPayments) -> int:
     """Record every payment that has come up. Safe to repeat. The caller has locked the user, and commits."""
-    paid = 0
-    while not plan.is_paused and (day := next_date(plan)) and day <= today():
-        if not _can_pay(db, plan):  # its account or investment was closed
-            plan.is_paused = True
-            break
-        _pay(db, plan, day)
-        plan.next_index += 1
-        paid += 1
+    due = []
+    if not plan.is_paused:
+        first = plan.next_index
+        while (day := next_date(plan)) and day <= today():
+            due.append(day)
+            plan.next_index += 1
+        if due and not _can_pay(db, plan):  # its account or investment was closed
+            plan.next_index, plan.is_paused, due = first, True, []
+    _pay(db, plan, due)
     db.flush()
-    return paid
+    return len(due)
 
 
-def _pay(db: Session, plan: RecurringPayments, day: date) -> None:
-    if plan.investment_id is not None:
+def _pay(db: Session, plan: RecurringPayments, days: list[date]) -> None:
+    """All of them at once, because the database can be far away."""
+    if plan.investment_id is not None and days:
         investment_service.deposit(
-            db, plan.user_id, plan.investment_id, day, plan.amount, plan.account_id, recurring_id=plan.id
+            db, plan.user_id, plan.investment_id, days, plan.amount, plan.account_id, recurring_id=plan.id
         )
         return
-    db.add(
+    db.add_all(
         AccountEntries(
             user_id=plan.user_id,
             account_id=plan.account_id,
@@ -294,6 +296,7 @@ def _pay(db: Session, plan: RecurringPayments, day: date) -> None:
             source=entry_service.RECURRING,
             recurring_id=plan.id,
         )
+        for day in days
     )
 
 

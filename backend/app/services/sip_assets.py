@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.calculations.price_series import PriceSeries
 from app.core.errors import InvalidRequest
-from app.models import SIPS, Mutual_Funds, SipInstallments, StockPrices, Stocks, StockTransactions, Transactions
+from app.models import SIPS, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
 from app.schemas.price_time import AT_CLOSE, PriceAt, PriceTime
 from app.schemas.sips import SipPlan
 from app.services import (
@@ -76,8 +76,14 @@ class Asset(ABC):
         """What an amount buys. Zero if it isn't enough for anything."""
 
     @abstractmethod
-    def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
-        """Make the purchase and tie it to its place in the SIP. False if the amount buys nothing."""
+    def buy(
+        self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None
+    ) -> Transactions | StockTransactions | None:
+        """The purchase, not saved yet. None if the amount buys nothing."""
+
+    @abstractmethod
+    def tie(self, sip: SIPS, item: SipInstallments, txn: Transactions | StockTransactions) -> None:
+        """Note at its place in the SIP which purchase it became."""
 
     @abstractmethod
     def bought(self, items: Iterable[SipInstallments]) -> dict[int, Bought]:
@@ -145,9 +151,11 @@ class Fund(Asset):
     def units(self, amount: Decimal, price: Decimal) -> Decimal:
         return (amount / price).quantize(UNIT)
 
-    def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
+    def buy(
+        self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None
+    ) -> Transactions:
         amount, units = self.order(sip, item, price)
-        txn = Transactions(
+        return Transactions(
             user_id=sip.user_id,
             scheme_code=self.scheme_code,
             sip_id=sip.id,
@@ -160,10 +168,9 @@ class Fund(Asset):
             units=units,
             account_id=account_id,
         )
-        self.db.add(txn)
-        self.db.flush()
+
+    def tie(self, sip: SIPS, item: SipInstallments, txn: Transactions) -> None:
         item.transaction_id = txn.id
-        return True
 
     @property
     def latest_price(self) -> Decimal | None:
@@ -199,6 +206,7 @@ class Share(Asset):
     def __init__(self, db: Session, stock: Stocks, when: PriceTime):
         super().__init__(db)
         self.when = when
+        self._newest: date | None = None  # up to when newer prices were looked for
         self.instead: dict[date, PriceAt] = {}
         self.stock, self.name, self.symbol, self.kind = stock, stock.name, stock.symbol, stock.kind
         self.noun, self.one = ("ETF", "one unit") if stock.kind == "ETF" else ("stock", "one share")
@@ -208,8 +216,9 @@ class Share(Asset):
         return {"stock_id": self.stock.id}
 
     def prices(self, until: date | None = None) -> PriceSeries:
-        if until is not None:
+        if until is not None and (self._newest is None or until > self._newest):
             stock_price_service.catch_up(self.db, self.stock, min(until, today()))
+            self._newest = until
         # Without a purchase to price, only the dates matter, and those are the same at every time
         traded = trading_price_service.at_time(self.db, self.stock, AT_CLOSE if until is None else self.when)
         self.instead = traded.instead
@@ -250,14 +259,15 @@ class Share(Asset):
 
     @property
     def latest_price(self) -> Decimal | None:
-        newest = select(StockPrices.close).where(StockPrices.stock_id == self.stock.id)
-        return self.db.scalar(newest.order_by(StockPrices.price_date.desc()).limit(1))
+        return stock_price_service.latest_close(self.db, self.stock.id)
 
-    def buy(self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None) -> bool:
-        amount, count = self.order(sip, item, price)
+    def buy(
+        self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None
+    ) -> StockTransactions | None:
+        _, count = self.order(sip, item, price)
         if not count:
-            return False
-        txn = StockTransactions(
+            return None
+        return StockTransactions(
             user_id=sip.user_id,
             stock_id=self.stock.id,
             sip_id=sip.id,
@@ -268,12 +278,11 @@ class Share(Asset):
             charges=Decimal(0),
             account_id=account_id,
         )
-        self.db.add(txn)
-        self.db.flush()
+
+    def tie(self, sip: SIPS, item: SipInstallments, txn: StockTransactions) -> None:
         item.stock_transaction_id = txn.id
         if sip.quantity is None:
-            item.amount = amount  # the purchase only shows what the whole shares cost
-        return True
+            item.amount = item.amount or sip.amount  # the purchase only shows what the whole shares cost
 
     def bought(self, items: Iterable[SipInstallments]) -> dict[int, Bought]:
         places = {item.stock_transaction_id: item for item in items if item.stock_transaction_id is not None}
@@ -320,7 +329,10 @@ def too_little(asset: Asset, amount: Decimal, price: Decimal) -> str:
 
 def positions(db: Session, user_id: int, sip_id: int | None = None) -> dict[int, Position]:
     """What each SIP bought, by the id of the SIP, as if nothing was sold."""
-    return {**_fund_positions(db, user_id, sip_id), **_share_positions(db, user_id, sip_id)}
+    sip = db.get(SIPS, sip_id) if sip_id is not None else None
+    funds = _fund_positions(db, user_id, sip_id) if sip is None or sip.scheme_code is not None else {}
+    shares = _share_positions(db, user_id, sip_id) if sip is None or sip.stock_id is not None else {}
+    return funds | shares
 
 
 def _by_sip(db: Session, query, trades, user_id: int, sip_id: int | None) -> dict[int, tuple]:

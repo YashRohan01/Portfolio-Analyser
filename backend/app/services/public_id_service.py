@@ -6,11 +6,13 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Select, select
+from sqlalchemy import Select, event, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import InvalidRequest, NotFound
 from app.db.base import Base
+from app.db.session import SessionLocal
+from app.models.public_id import HasPublicId
 from app.schemas.ids import PublicId, RowId
 
 # Tables without a user_id: the column that leads to the row they belong to, and its table
@@ -19,6 +21,8 @@ BELONGS_TO = {
     "sip_installments": ("sip_id", "sips"),
     "statement_lines": ("import_id", "statement_imports"),
 }
+# Where a session keeps the public ids it has seen, by table and number. They never change.
+SEEN = "public_ids"
 VALID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 
 
@@ -40,6 +44,12 @@ def _by_table(ids: Iterable) -> dict[str, list]:
     for item in ids:
         result[item.table].append(item)
     return result
+
+
+@event.listens_for(SessionLocal, "pending_to_persistent")
+def _note_added(db: Session, row: Any) -> None:
+    if isinstance(row, HasPublicId) and (public := row.__dict__.get("public_id")):
+        db.info.setdefault(SEEN, {})[row.__tablename__, row.id] = public
 
 
 def _owned(table_name: str, user_id: int) -> Select:
@@ -66,6 +76,7 @@ def to_numbers(db: Session, user_id: int, value: Any) -> Any:
         wanted = {str(item) for item in ids if VALID.fullmatch(item)}
         for public, number in db.execute(_owned(table_name, user_id).where(table.c.public_id.in_(wanted))):
             numbers[table_name, public] = number
+            db.info.setdefault(SEEN, {})[table_name, number] = public
 
     def number_of(item: PublicId) -> int:
         if (item.table, item) not in numbers:
@@ -91,8 +102,15 @@ def _swap(value: Any, change: Callable[[PublicId], int]) -> Any:
 
 
 def fill_public(db: Session, answer: Any) -> None:
-    """Look up the public id of every row in an answer, with one query for each table."""
-    missing = (item for item in _ids_in(answer) if isinstance(item, RowId) and item.public is None)
+    """Look up the public id of every row in an answer, with one query for each table. Rows that the request
+    named or added need none."""
+    known = db.info.get(SEEN, {})
+    missing = []
+    for item in _ids_in(answer):
+        if isinstance(item, RowId) and item.public is None:
+            item.public = known.get((item.table, int(item)))
+            if item.public is None:
+                missing.append(item)
     for table_name, ids in _by_table(missing).items():
         table = Base.metadata.tables[table_name]
         found = db.execute(select(table.c.id, table.c.public_id).where(table.c.id.in_({int(item) for item in ids})))

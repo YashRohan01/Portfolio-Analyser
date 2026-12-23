@@ -496,12 +496,12 @@ def check_not_paid_twice(db: Session, user_id: int, investment_id: int) -> None:
 
 
 def deposit(
-    db: Session, user_id: int, investment_id: int, on: date, amount: Decimal, account_id: int, recurring_id: int
+    db: Session, user_id: int, investment_id: int, days: list[date], amount: Decimal, account_id: int, recurring_id: int
 ) -> None:
-    """A recurring payment goes into the investment. The caller has locked the user, and commits."""
+    """Recurring payments go into the investment, one on each day. The caller has locked the user, and commits."""
     investment = _get(db, user_id, investment_id)
     labels = TYPES[investment.type].labels
-    db.add(
+    db.add_all(
         InvestmentEntries(
             investment_id=investment.id,
             kind="DEPOSIT",
@@ -511,6 +511,7 @@ def deposit(
             account_id=account_id,
             recurring_id=recurring_id,
         )
+        for on in days
     )
     _check(db, investment)
 
