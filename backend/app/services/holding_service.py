@@ -1,6 +1,8 @@
 """Mutual fund holdings: worked out from transactions."""
 
+from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,6 +19,16 @@ from app.services.lots import open_lots, sales
 from app.utils.dates import today
 
 ASSET_TYPE = "MUTUAL_FUND"
+
+
+@dataclass
+class Holding:
+    ledger: Ledger
+    prices: PriceSeries
+
+    @property
+    def price(self) -> tuple[date | None, Decimal]:
+        return self.prices.on_or_before(today()) or (None, self.ledger.average_cost)
 
 
 def _effective_date(txn: Transactions) -> date:
@@ -79,10 +91,9 @@ def positions(db: Session, user_id: int) -> list[Position]:
 
 
 def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Position:
-    ledger = replay(_trades(transactions))
-    prices = _prices(fund, transactions)
-    history = HoldingHistory(ledger, prices)
-    price_date, price = prices.on_or_before(today()) or (None, ledger.average_cost)
+    holding = _holding(fund, transactions)
+    ledger, (price_date, price) = holding.ledger, holding.price
+    history = HoldingHistory(ledger, holding.prices)
     return Position(
         asset_type=ASSET_TYPE,
         ref=str(fund.scheme_code),
@@ -103,14 +114,23 @@ def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Posi
     )
 
 
+def _holding(fund: Mutual_Funds, transactions: list[Transactions]) -> Holding:
+    return Holding(replay(_trades(transactions)), _prices(fund, transactions))
+
+
+def of_fund(db: Session, user_id: int, fund: Mutual_Funds) -> Holding:
+    """Everything the user has in one fund, whichever way it was bought. Empty if they have nothing."""
+    return _holding(fund, _transactions(db, user_id, fund.scheme_code))
+
+
 def detail(db: Session, user_id: int, scheme_code: int) -> FundHoldingOut:
     """One fund with every open lot and every sale matched to the purchases it came from."""
     transactions = _transactions(db, user_id, scheme_code)
     if not transactions:
         raise NotFound("You don't hold this fund")
     fund = db.get(Mutual_Funds, scheme_code)
-    ledger = replay(_trades(transactions))
-    price_date, price = _prices(fund, transactions).on_or_before(today()) or (None, ledger.average_cost)
+    holding = _holding(fund, transactions)
+    ledger, (price_date, price) = holding.ledger, holding.price
     return FundHoldingOut(
         scheme_code=scheme_code,
         scheme_name=fund.full_name,

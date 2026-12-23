@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.calculations.ledger import Ledger
 from app.calculations.price_series import PriceSeries
 from app.calculations.schedule import describe, occurrence, occurrences
 from app.core.errors import Conflict, InvalidRequest, NotFound, SourceUnavailable
@@ -27,6 +28,7 @@ from app.schemas.sips import (
     PlannedDate,
     SipChange,
     SipCreate,
+    SipDetail,
     SipOut,
     SipPage,
     SipPlan,
@@ -43,6 +45,7 @@ log = logging.getLogger(__name__)
 # A SIP without an end keeps this much of its schedule filled in.
 HORIZON = timedelta(days=365)
 MAX_DATES = 3000
+SKIPPED_SHOWN = 5
 
 
 # ---------- Planning ----------
@@ -442,6 +445,35 @@ def get(db: Session, user_id: int, sip_id: int) -> SipOut:
     return result
 
 
+def detail(db: Session, user_id: int, sip_id: int) -> SipDetail:
+    sip = _find(db, user_id, sip_id)
+    asset = sip_assets.of_sip(db, sip)
+    holding = asset.holding(user_id)
+    price_date, price = holding.price
+    next_purchase, skipped = _next_purchase(db, sip) if sip.status == "ACTIVE" else (None, [])
+    latest_price = asset.latest_price if sip.quantity else None
+    return SipDetail(
+        **dict(get(db, user_id, sip_id)),
+        held_units=holding.ledger.units,
+        average_price=holding.ledger.average_cost or None,
+        price=price or None,
+        price_date=price_date,
+        next_purchase=next_purchase and _installment(sip, next_purchase, None, latest_price),
+        skipped_before=[_installment(sip, item, None, latest_price) for item in skipped],
+    )
+
+
+def _next_purchase(db: Session, sip: SIPS) -> tuple[SipInstallments | None, list[SipInstallments]]:
+    """The next one that will be made, and the nearest ones before it that the user skipped."""
+    day = SipInstallments.purchase_date
+    upcoming = select(SipInstallments).where(SipInstallments.sip_id == sip.id, day > today()).order_by(day)
+    found = db.scalar(upcoming.where(SipInstallments.status == "SCHEDULED").limit(1))
+    before = upcoming.where(SipInstallments.status == "SKIPPED", day < (found.purchase_date if found else date.max))
+    if sip.interval_unit == "DAY":
+        before = before.where(func.extract("isodow", day) < 6)  # weekends are left out by themselves
+    return found, list(db.scalars(before.limit(SKIPPED_SHOWN)))
+
+
 def installments(db: Session, user_id: int, sip_id: int, upcoming: bool, paging: PageRequest) -> InstallmentPage:
     """Purchases after today, nearest first, or those up to today, newest first."""
     sip = _find(db, user_id, sip_id)
@@ -460,9 +492,10 @@ def installments(db: Session, user_id: int, sip_id: int, upcoming: bool, paging:
     asset = sip_assets.of_sip(db, sip)
     bought = asset.bought(rows)
     latest_price = asset.latest_price if sip.quantity else None
+    ledger = asset.holding(user_id).ledger if bought else None
     return InstallmentPage(
         total=db.scalar(select(func.count(SipInstallments.id)).where(*wanted)),
-        items=[_installment(sip, item, bought.get(item.id), latest_price) for item in rows],
+        items=[_installment(sip, item, bought.get(item.id), latest_price, ledger) for item in rows],
         before=db.scalar(select(func.max(day)).where(mine, day < min(shown))) if shown else None,
         after=db.scalar(select(func.min(day)).where(mine, day > max(shown))) if shown else None,
         first=first,
@@ -483,7 +516,11 @@ def _expected(sip: SIPS, item: SipInstallments, latest_price: Decimal | None) ->
 
 
 def _installment(
-    sip: SIPS, item: SipInstallments, bought: Bought | None, latest_price: Decimal | None
+    sip: SIPS,
+    item: SipInstallments,
+    bought: Bought | None,
+    latest_price: Decimal | None,
+    ledger: Ledger | None = None,
 ) -> InstallmentOut:
     waiting = item.status == "SCHEDULED" and item.purchase_date <= today()
     trades = Transactions if sip.stock_id is None else StockTransactions
@@ -499,6 +536,7 @@ def _installment(
         units_are_custom=item.custom_units is not None,
         nav_date=bought and bought.price_date,
         units=bought.units if bought else item.custom_units or (sip.quantity if item.amount is None else None),
+        held_units=ledger.units_on(bought.price_date or bought.on) if bought and ledger else None,
         is_estimate=bought is None and _is_estimate(sip, item),
     )
 

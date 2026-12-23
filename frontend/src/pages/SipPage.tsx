@@ -1,27 +1,27 @@
 import type { Id } from "../api/client";
 import { Form } from "../components/Form";
 import { useQuery } from "@tanstack/react-query";
-import { CircleX, Pencil, ShoppingCart, SkipForward, Undo2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CalendarClock, CircleX, Pencil, ShoppingCart, SkipForward, Undo2 } from "lucide-react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import type { PageFilter } from "../api/client";
 import {
   type AddedDate,
   type Installment,
   type InstallmentPage,
   type InstallmentChange,
   type InstallmentValues,
+  type SipDetail,
   type SipChange,
   type Sip,
   sipsApi,
 } from "../api/sips";
 import { AddPurchase, InsertButton } from "../components/AddPurchase";
 import { useAccountChoice } from "../components/AccountField";
-import { BulkBar } from "../components/BulkBar";
 import { DueDate } from "../components/DueDate";
 import { DeleteSip, EditSip, PAST_TOO } from "../components/EditSip";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
+import { Facts } from "../components/MarketFigures";
 import { Menu } from "../components/Menu";
 import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
@@ -32,12 +32,11 @@ import { useAccounts } from "../lib/accounts";
 import { lowerFirst, longDate, percent, price, rupees, rupeesExact, signedRupees, today, tone, units } from "../lib/format";
 import { counted } from "../lib/parts";
 import { priceTimeText } from "../lib/priceTime";
-import { roughly, sizeText } from "../lib/sipSize";
+import { ownedText, roughly, sizeText } from "../lib/sipSize";
 import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
-import { useSelection } from "../lib/useSelection";
 import { SIP_CHIP, SIP_STATUS } from "./SipsPage";
-import { accountsOutline, of, purchasesOutline, sipOutline, together } from "../lib/outlines";
+import { accountsOutline, of, purchasesOutline, sipOutline } from "../lib/outlines";
 
 const STATUS: Record<Installment["status"], string> = {
   POSTED: "Bought",
@@ -127,12 +126,6 @@ export function SipPage() {
                     Paid from <Link to={`/accounts/${data.account_id}`}>{data.account_name}</Link>.
                   </>
                 )}
-                {data.next_date && (
-                  <>
-                    {" "}
-                    Next purchase <DueDate date={data.next_date} />
-                  </>
-                )}
               </p>
             </section>
             {data.warning && data.status === "ACTIVE" && <p className="error-note">{data.warning} Until then, purchases are skipped.</p>}
@@ -151,9 +144,25 @@ export function SipPage() {
                 <dd className={tone(gain)}>{signedRupees(gain)}</dd>
                 {Number(data.invested) > 0 && <dd>{percent(gain / Number(data.invested))} of what you put in</dd>}
               </div>
+              <div>
+                <dt>You own in total</dt>
+                <dd>{ownedText(data.kind, data.held_units)}</dd>
+                {data.held_units !== data.units && <dd>{ownedText(data.kind, data.units)} bought by this SIP</dd>}
+              </div>
+              <div>
+                <dt>Current price</dt>
+                <dd>{rupeesExact(data.price)}</dd>
+                {data.price_date && <dd>On {longDate(data.price_date)}</dd>}
+              </div>
+              <div>
+                <dt>Your average price</dt>
+                <dd>{rupeesExact(data.average_price)}</dd>
+                <dd>Paid for each {data.kind === "STOCK" ? "share" : "unit"} you own</dd>
+              </div>
             </dl>
+            <NextPurchase sip={data} />
             {data.posted_count > 0 && <SipPerformance title="Growth of this SIP" valueName="This SIP" sipId={data.id} />}
-            <Installments sip={data} />
+            <Purchases sip={data} />
             {running && (
               <Fold card title="Stop this SIP">
                 <Ending text="No more purchases are made. What you already bought stays in your portfolio.">
@@ -206,36 +215,81 @@ function PayFrom({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   );
 }
 
-const PURCHASES = together({ upcoming: purchasesOutline(true), past: purchasesOutline(false) });
+const useChange = (sip: Sip) =>
+  useSave(
+    ({ id, ...body }: InstallmentValues & { id: Id }) => sipsApi.changeInstallments(sip.id, { ids: [id], ...body }),
+    undefined,
+    ({ skipped, failed }) => `Purchase ${failed ? "marked as not paid" : skipped ? "skipped" : "brought back"}`,
+  );
 
-function Installments({ sip }: { sip: Sip }) {
-  const load = (upcoming: boolean) => (page: PageFilter) => sipsApi.installments(sip.id, { upcoming, ...page });
-  const upcoming = usePages(["installments", sip.id, true], load(true));
-  const past = usePages(["installments", sip.id, false], load(false));
+/** Only the one that comes next. The rest follow from the SIP itself. */
+function NextPurchase({ sip }: { sip: SipDetail }) {
+  const [editing, setEditing] = useState(false);
+  const change = useChange(sip);
+  const { next_purchase: next, skipped_before: skipped } = sip;
+  if (!next && !skipped.length) return null;
+  return (
+    <section className="card">
+      <div className="section-head">
+        <Title icon={CalendarClock}>Next purchase</Title>
+        {next && (
+          <div className="actions">
+            <Button onClick={() => change.mutate({ id: next.id, skipped: true })} disabled={change.isPending}>
+              Skip this one
+            </Button>
+            <Button onClick={() => setEditing(true)} disabled={change.isPending}>
+              Change it
+            </Button>
+          </div>
+        )}
+      </div>
+      <ErrorNote error={change.error} />
+      {next ? (
+        <Facts
+          items={[
+            { name: "Date", value: <DueDate date={next.date} /> },
+            { name: "Amount", value: next.is_estimate ? roughly(next) : rupeesExact(next.amount) },
+            next.units !== null && { name: "Units", value: units(next.units) },
+            next.nav !== null && { name: "Price", value: rupeesExact(next.nav), note: "Your price" },
+          ]}
+        />
+      ) : (
+        <p>Every purchase that was left is skipped.</p>
+      )}
+      {skipped.map((item) => (
+        <p key={item.id} className="hint">
+          {longDate(item.date)} is skipped.{" "}
+          <button
+            type="button"
+            className="text-button"
+            aria-label={`Bring back ${longDate(item.date)}`}
+            disabled={change.isPending}
+            onClick={() => change.mutate({ id: item.id, skipped: false })}
+          >
+            Bring it back
+          </button>
+        </p>
+      ))}
+      {next && editing && <EditInstallment sip={sip} item={next} onClose={() => setEditing(false)} />}
+    </section>
+  );
+}
+
+/** What was bought up to today, the newest first. */
+function Purchases({ sip }: { sip: Sip }) {
+  const past = usePages(["installments", sip.id], (page) => sipsApi.purchases(sip.id, page));
   const [editing, setEditing] = useState<Installment | null>(null);
   const [adding, setAdding] = useState<Gap | null>(null);
   const fixed = sip.status === "STOPPED"; // only purchases that were made can still be corrected
   const canChange = (item: Installment) => !fixed || item.status === "POSTED";
-  const shown = [...(upcoming.data?.items ?? []), ...(past.data?.items ?? [])];
-  const selection = useSelection(shown.filter(canChange).map((item) => item.id));
-  const change = useSave(
-    (body: InstallmentValues & { ids: Id[] }) => sipsApi.changeInstallments(sip.id, body),
-    selection.clear,
-    ({ ids, skipped, failed }) => {
-      const what = failed ? "marked as not paid" : skipped === undefined ? "changed" : skipped ? "skipped" : "included";
-      return `${ids.length} ${ids.length === 1 ? "purchase" : "purchases"} ${what}`;
-    },
-  );
-  const changeSelected = (body: InstallmentValues) => change.mutate({ ids: selection.selected, ...body });
+  const change = useChange(sip);
   const add = useSave(
     ({ purchase }: { purchase: AddedDate; place: "here" | "first" | "last" }) => sipsApi.addInstallment(sip.id, purchase),
     () => setAdding(null),
     ({ place }) => (place === "first" ? "Added as the first purchase" : place === "last" ? "Added at the end" : "Purchase added"),
   );
 
-  /** Upcoming purchases run forwards and past ones backwards, so "above" is not always the earlier one. */
-  const between = (page: InstallmentPage, forwards: boolean) => (above: Installment | undefined, below: Installment | undefined) => {
-    const [earlier, later] = forwards ? [above, below] : [below, above];
+  const between = (page: InstallmentPage) => (later: Installment | undefined, earlier: Installment | undefined) => {
     const gap = {
       after: earlier?.date ?? page.before,
       before: later?.date ?? page.after,
@@ -254,33 +308,22 @@ function Installments({ sip }: { sip: Sip }) {
     );
   };
 
-  const table = (page: InstallmentPage, forwards: boolean) => (
+  const table = (page: InstallmentPage) => (
     <Table
-      size="small"
       rows={page.items}
-      between={between(page, forwards)}
+      between={between(page)}
       rowKey={(item) => item.id}
-      rowClass={(item) => [isOff(item) ? "off" : "", selection.has(item.id) ? "chosen" : ""].join(" ")}
+      rowClass={(item) => (isOff(item) ? "off" : "")}
       columns={[
         {
           label: "Date",
           cell: (item) => (
-            <span className="check">
-              <input
-                type="checkbox"
-                aria-label={`Select ${longDate(item.date)}`}
-                disabled={!canChange(item)}
-                checked={selection.has(item.id)}
-                onClick={(event) => selection.toggle(item.id, event)}
-                readOnly
-              />
-              <span>
-                {item.status === "SCHEDULED" && sip.status === "ACTIVE" ? <DueDate date={item.date} /> : longDate(item.date)}
-                {item.nav_date && item.nav_date !== item.date && !item.nav_is_custom && (
-                  <span className="sub">Price of {longDate(item.nav_date)}</span>
-                )}
-              </span>
-            </span>
+            <>
+              {longDate(item.date)}
+              {item.nav_date && item.nav_date !== item.date && !item.nav_is_custom && (
+                <span className="sub">Price of {longDate(item.nav_date)}</span>
+              )}
+            </>
           ),
           bare: true,
         },
@@ -297,6 +340,7 @@ function Installments({ sip }: { sip: Sip }) {
           kind: "code",
         },
         { label: "Units", cell: (item) => units(item.units), kind: "code" },
+        { label: "Total units", cell: (item) => units(item.held_units), kind: "code" },
         {
           label: "Actions",
           kind: "actions",
@@ -308,14 +352,13 @@ function Installments({ sip }: { sip: Sip }) {
                 items={[
                   { label: "Edit", icon: Pencil, onSelect: () => setEditing(item) },
                   isOff(item)
-                    ? { label: "Bring back", icon: Undo2, onSelect: () => change.mutate({ ids: [item.id], skipped: false }) }
-                    : { label: "Skip", icon: SkipForward, onSelect: () => change.mutate({ ids: [item.id], skipped: true }) },
-                  !isOff(item) &&
-                    item.date <= today() && {
-                      label: "Bank didn't pay it",
-                      icon: CircleX,
-                      onSelect: () => change.mutate({ ids: [item.id], failed: true }),
-                    },
+                    ? { label: "Bring back", icon: Undo2, onSelect: () => change.mutate({ id: item.id, skipped: false }) }
+                    : { label: "Skip", icon: SkipForward, onSelect: () => change.mutate({ id: item.id, skipped: true }) },
+                  !isOff(item) && {
+                    label: "Bank didn't pay it",
+                    icon: CircleX,
+                    onSelect: () => change.mutate({ id: item.id, failed: true }),
+                  },
                 ]}
               />
             ),
@@ -323,57 +366,17 @@ function Installments({ sip }: { sip: Sip }) {
       ]}
     />
   );
-  const both = useMemo(
-    () => (upcoming.data && past.data ? { upcoming: upcoming.data, past: past.data } : undefined),
-    [upcoming.data, past.data],
-  );
-  const failed = upcoming.error ?? past.error;
-  if (failed) return <ErrorNote error={failed} />;
+  if (past.error && !past.data) return <ErrorNote error={past.error} />;
   return (
     <>
-      <Handoff data={both} outline={of(PURCHASES, sip.id)}>
-        {(both) =>
-          (both.upcoming.total > 0 || both.past.total > 0) && (
+      <Handoff data={past.data} outline={of(purchasesOutline, sip.id)}>
+        {(page) =>
+          page.total > 0 && (
             <section className="card">
-              <div className="section-head">
-                <Title icon={ShoppingCart}>Purchases</Title>
-                <label className="check">
-                  <input type="checkbox" checked={selection.all} onChange={selection.toggleAll} />
-                  Select all shown
-                </label>
-              </div>
-              <BulkBar
-                by={sip.quantity ? "quantity" : "amount"}
-                count={selection.selected.length}
-                busy={change.isPending}
-                onSize={(value) => changeSelected(sip.quantity ? { units: value } : { amount: value })}
-                onPrice={(nav) => changeSelected({ nav })}
-                onSkip={() => changeSelected({ skipped: true })}
-                onInclude={() => changeSelected({ skipped: false })}
-              />
-              <ErrorNote error={change.error} />
-              {both.upcoming.total > 0 && (
-                <Handoff data={both.upcoming} outline={purchasesOutline(true)}>
-                  {(page) => (
-                    <>
-                      <h3>Upcoming</h3>
-                      {table(page, true)}
-                      {upcoming.pager}
-                    </>
-                  )}
-                </Handoff>
-              )}
-              {both.past.total > 0 && (
-                <Handoff data={both.past} outline={purchasesOutline(false)}>
-                  {(page) => (
-                    <>
-                      <h3>Past</h3>
-                      {table(page, false)}
-                      {past.pager}
-                    </>
-                  )}
-                </Handoff>
-              )}
+              <Title icon={ShoppingCart}>Purchases so far</Title>
+              <ErrorNote error={past.error ?? change.error} />
+              {table(page)}
+              {past.pager}
             </section>
           )
         }

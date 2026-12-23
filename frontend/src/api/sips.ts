@@ -107,8 +107,22 @@ export type Installment = {
   units_are_custom: boolean;
   nav_date: string | null;
   units: string | null;
+  /** All the user had of it at the end of that day. Only for a purchase that was made. */
+  held_units: string | null;
   /** The amount isn't known until the price is. */
   is_estimate: boolean;
+};
+
+/** With what the user has of the fund, stock or ETF in total, also from outside this SIP. */
+export type SipDetail = Sip & {
+  held_units: string;
+  /** Paid for the units that are held. */
+  average_price: string | null;
+  price: string | null;
+  price_date: string | null;
+  next_purchase: Installment | null;
+  /** Upcoming ones the user left out before that, which can be brought back. */
+  skipped_before: Installment[];
 };
 
 /** `before` and `after` are the dates next to this page, `first` and `last` those of the whole SIP. */
@@ -148,10 +162,10 @@ export const sipsApi = {
   create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[]; account_id: Id | null }) =>
     request<Sip>("/sips", { method: "POST", body: plan }),
   list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
-  get: (id: string) => request<Sip>(`/sips/${id}`),
+  get: (id: string) => request<SipDetail>(`/sips/${id}`),
   change: (id: Id, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),
-  installments: (id: Id, filter: PageFilter & { upcoming: boolean }) =>
-    request<InstallmentPage>(`/sips/${id}/installments${toQuery(filter)}`),
+  /** Those up to today, newest first. */
+  purchases: (id: Id, page: PageFilter) => request<InstallmentPage>(`/sips/${id}/installments${toQuery(page)}`),
   addInstallment: (id: Id, body: AddedDate) => request<Sip>(`/sips/${id}/installments`, { method: "POST", body }),
   changeInstallment: (id: Id, installment: Id, body: InstallmentChange) =>
     request<Sip>(`/sips/${id}/installments/${installment}`, { method: "PATCH", body }),

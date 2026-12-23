@@ -15,9 +15,12 @@ export const isTooMuch = (count: number, price: number, amount: number) => Math.
 
 const unitName = (kind: Sip["kind"], count: number) => `${kind === "STOCK" ? "share" : "unit"}${count === 1 ? "" : "s"}`;
 
+/** "1 share" or "50.5 units". */
+export const ownedText = (kind: Sip["kind"], count: string) => `${units(count)} ${unitName(kind, Number(count))}`;
+
 /** "₹5,000" or "50 units". */
 export const sizeText = ({ kind, amount, quantity }: Pick<Sip, "kind" | "amount" | "quantity">) =>
-  quantity ? `${units(quantity)} ${unitName(kind, Number(quantity))}` : rupees(amount);
+  quantity ? ownedText(kind, quantity) : rupees(amount);
 
 /** What a quantity will cost is only known on the day. */
 export const roughly = (item: { amount: string | null; is_estimate?: boolean }) =>
