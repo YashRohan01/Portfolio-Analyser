@@ -364,6 +364,16 @@ def test_a_note_goes_with_the_transactions(api, add_account, read):
     assert (notes["Rahul Sharma"], notes["Swiggy"]) == ("Dinner in Goa", None)
 
 
+def test_a_note_is_offered_again_while_sorting(api, other_api, add_account, read):
+    statement = read(add_account(balance="50000"), files.hdfc())
+    group = part(api, statement, "ASK")["rahul sharma"]
+    choose(api, statement, group, kind="EXPENSE", category_id=category(api, "EATING_OUT"), note="Dinner in Goa")
+    assert api.get("/entries/notes?q=goa").json() == [{"note": "Dinner in Goa"}]
+    save(api, statement)
+    assert api.get("/entries/notes?q=goa").json() == [{"note": "Dinner in Goa"}]
+    assert other_api.get("/entries/notes?q=goa").json() == []
+
+
 def test_single_lines_can_have_their_own_note_and_lose_it(api, add_account, read):
     statement = read(add_account(balance="50000"), files.hdfc())
     group = part(api, statement, "SORTED")["swiggy"]

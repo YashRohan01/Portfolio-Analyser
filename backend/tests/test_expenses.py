@@ -398,6 +398,21 @@ def test_past_payees_are_offered(api, other_api, add_account, add_entry):
     assert other_api.get("/entries/payees?q=sw").json() == []
 
 
+def offered(client, q: str) -> list[str]:
+    return [item["note"] for item in client.get("/entries/notes", params={"q": q}).json()]
+
+
+def test_past_notes_are_offered_to_the_one_who_wrote_them(api, other_api, add_account, add_entry):
+    hdfc = add_account()
+    for note in ("Flat deposit", "FLAT RENT", "Flat rent", "Paid for the flat", "Dinner", None):
+        add_entry(hdfc, note=note)
+    # Those that start with it, the most used first and as last written, then those with it further on
+    assert offered(api, " flat ") == ["Flat rent", "Flat deposit", "Paid for the flat"]
+    assert offered(api, "rent fl") == ["Flat rent"]
+    assert (offered(api, ""), offered(api, "%")) == ([], [])
+    assert offered(other_api, "flat") == []
+
+
 # ---------- Spending ----------
 
 
