@@ -1,10 +1,27 @@
 /** Every request goes through here: it adds the access token and renews it once when it expires. */
 
+import { isApp, phone } from "../app/phone";
+
 /** The public id of a row: random text. The server never sends the row's number. */
 export type Id = string;
 
-const UNREACHABLE = "Can't reach the server. Check your connection and that the backend is running, then try again.";
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
+/** On your own computer you can start the server yourself. Anywhere else, only waiting helps. */
+const isOwnServer = !isApp && ["localhost", "127.0.0.1"].includes(location.hostname);
+const UNREACHABLE = isOwnServer
+  ? "Can't reach the server. Check your connection and that the backend is running, then try again."
+  : "Can't reach Kosh. Check your internet connection, then try again.";
+const UNFINISHED = "The server could not finish this. Wait a moment and try again.";
+let baseUrl = import.meta.env.VITE_API_BASE_URL ?? (isApp ? "http://localhost:8000" : "/api");
+
+/** The phone knows where the backend is. Called before the first request. */
+export function setServer(address: string) {
+  baseUrl = address;
+}
+
+/** Where people find the website. The app's own address means nothing to anybody. */
+export const siteName = () => (isApp ? new URL(baseUrl, "http://localhost:8000").host : location.host);
+
+const NEEDS_NO_LOGIN = /^\/(auth\/|users\/create-new-user$)/;
 
 let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
@@ -34,25 +51,37 @@ const LONGEST_PAUSE = 20;
 
 const pause = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
+/** A new access token, or null when nobody is logged in. */
+async function swapCookie(): Promise<string | null> {
+  const response = await fetch(`${baseUrl}/auth/refresh`, { method: "POST", credentials: "include" }).catch(() => null);
+  if (response?.ok) return (await response.json()).access_token;
+  if (response?.status === 401 || response?.status === 403) return null;
+  throw response ? await readError(response) : new ApiError(0, UNREACHABLE);
+}
+
+/** In the app, the phone keeps the login and swaps it, because the widgets use the same one. */
+async function swapOnPhone(): Promise<string | null> {
+  const { access_token } = await phone.renew().catch(() => {
+    throw new ApiError(0, UNREACHABLE);
+  });
+  return access_token;
+}
+
 /** Only a clear "no" ends a session. A busy server or a lost connection is tried again, and then said in words. */
 async function renew(): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch(`${BASE_URL}/auth/refresh`, { method: "POST", credentials: "include" }).catch(() => null);
-    if (response?.ok) {
-      accessToken = (await response.json()).access_token;
-      return true;
+    try {
+      accessToken = await (isApp ? swapOnPhone() : swapCookie());
+      return accessToken !== null;
+    } catch (problem) {
+      if (attempt === PAUSES.length) throw problem;
+      const wait = problem instanceof ApiError ? problem.retryAfter : undefined;
+      await pause(Math.min(wait ?? PAUSES[attempt], LONGEST_PAUSE));
     }
-    if (response?.status === 401 || response?.status === 403) {
-      accessToken = null;
-      return false;
-    }
-    const problem = response ? await readError(response) : new ApiError(0, UNREACHABLE);
-    if (attempt === PAUSES.length) throw problem;
-    await pause(Math.min(problem.retryAfter ?? PAUSES[attempt], LONGEST_PAUSE));
   }
 }
 
-/** Swap the refresh cookie for a new access token. Calls made at the same time share one request. */
+/** Get a new access token. Calls made at the same time share one request. */
 export function refreshSession(): Promise<boolean> {
   refreshing ??= renew().finally(() => {
     refreshing = null;
@@ -68,14 +97,15 @@ export type PageFilter = { limit?: number; offset?: number };
 type ValidationIssue = { loc: (string | number)[]; msg: string };
 
 async function readError(response: Response): Promise<ApiError> {
-  let message = "The server could not finish this. Wait a moment and try again. If it happens again, look at the backend log.";
+  let message = isOwnServer ? `${UNFINISHED} If it happens again, look at the backend log.` : UNFINISHED;
   try {
     const { detail } = (await response.json()) as { detail: string | ValidationIssue[] };
     if (typeof detail === "string") message = detail;
     else message = detail.map((issue) => describeIssue(issue)).join(" ");
   } catch {
     if (response.status === 413) message = "This file is too large. Choose one under 15 MB.";
-    else if (response.status === 502 || response.status === 504) message = "The server is not running. Start it with docker compose up.";
+    else if (response.status === 502 || response.status === 504)
+      message = isOwnServer ? "The server is not running. Start it with docker compose up." : UNREACHABLE;
   }
   return new ApiError(response.status, message, Number(response.headers.get("Retry-After")) || undefined);
 }
@@ -101,11 +131,13 @@ async function call(path: string, options: Options): Promise<Response> {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(options.body);
     }
-    return fetch(`${BASE_URL}${path}`, { method: options.method ?? "GET", headers, body, credentials: "include" });
+    return fetch(`${baseUrl}${path}`, { method: options.method ?? "GET", headers, body, credentials: isApp ? "omit" : "include" });
   };
 
   let response: Response;
   try {
+    // A new token is on its way, or in the app the phone has one to give
+    if (!NEEDS_NO_LOGIN.test(path)) await (isApp && !accessToken ? refreshSession() : refreshing);
     const hadToken = accessToken !== null;
     response = await send();
     if (response.status === 401 && hadToken && !path.startsWith("/auth/") && !path.startsWith("/users/me/")) {

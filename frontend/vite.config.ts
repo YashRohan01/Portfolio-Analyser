@@ -12,5 +12,5 @@ export default defineConfig({
   // The browser only ever talks to port 5173. /api is passed on to the backend on port 8000.
   server: { port: 5173, strictPort: true, proxy: { "/api": api } },
   preview: { port: 4173, strictPort: true },
-  test: { include: ["src/**/*.test.{ts,tsx}"], environment: "jsdom", globals: true, setupFiles: "./src/test/setup.ts", css: false },
+  test: { include: ["src/**/*.test.{ts,tsx}"], environment: "jsdom", globals: true, setupFiles: "./src/test/setup.ts", css: false, env: { VITE_API_BASE_URL: "/api" } },
 });

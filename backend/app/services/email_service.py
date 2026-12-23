@@ -21,6 +21,11 @@ def can_send() -> bool:
     return settings.email_enabled or settings.ENVIRONMENT == "dev"
 
 
+def asks_to_confirm() -> bool:
+    """On a developer's computer without email nobody waits for a link that never comes. Everywhere else they do."""
+    return settings.email_enabled or settings.ENVIRONMENT != "dev"
+
+
 def _sender() -> str:
     name, address = parseaddr(settings.email_sender)
     return formataddr((name or "Kosh", address))
@@ -30,7 +35,7 @@ def _send(to: str, subject: str, text: str, html: str) -> None:
     if not settings.email_enabled:
         if settings.ENVIRONMENT != "dev":
             raise SourceUnavailable("Email is not set up on this server, so nothing can be sent.")
-        log.warning("Email is not set up (SMTP_HOST is empty), so this one was not sent:\n%s\n\n%s", subject, text)
+        log.warning("Emails are off (EMAILS_ON), so this one was not sent:\n%s\n\n%s", subject, text)
         return
     message = EmailMessage()
     message["From"] = _sender()

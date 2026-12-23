@@ -9,7 +9,7 @@ from app.clients.google_client import GoogleProfile
 from app.core.errors import NotAllowed, NotAuthenticated
 from app.core.security import verify_password
 from app.models import Users
-from app.services import user_service
+from app.services import email_service, user_service
 from app.services.rate_limiter import account_limiter, address_limiter, login_limiter
 from app.services.user_service import tries_left
 
@@ -42,8 +42,11 @@ def login_with_password(db: Session, email: str, password: str, client_ip: str) 
     email = email.strip().lower()
     user = _check_password(user_service.find_by_email(db, email), password, email, client_ip)
     if user.awaits_confirmation:
-        user_service.send_confirmation(user)
-        raise NotAllowed(f"Confirm your email first. We have just sent a new link to {user.email}.")
+        if email_service.asks_to_confirm():
+            user_service.send_confirmation(user)
+            raise NotAllowed(f"Confirm your email first. We have just sent a new link to {user.email}.")
+        user.awaits_confirmation = False
+        db.commit()
     return user
 
 

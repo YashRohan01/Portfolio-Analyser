@@ -88,7 +88,8 @@ class Settings(BaseSettings):
     GROQ_REQUESTS_PER_MINUTE: int = 18
 
     # --- Email, for family invites and to confirm new accounts. Any SMTP service works: Gmail, Brevo, Amazon SES.
-    # Without it nothing is sent, and while ENVIRONMENT is dev the text of each email is written to the log. ---
+    # While EMAILS_ON is false nothing is sent, whatever else is filled in. In dev the text goes to the log instead. ---
+    EMAILS_ON: bool = False
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587  # 465 starts encrypted, any other port turns encryption on first
     SMTP_USER: str = ""
@@ -99,7 +100,7 @@ class Settings(BaseSettings):
     REQUESTS_PER_MINUTE: int = 300
     GUEST_REQUESTS_PER_MINUTE: int = 60
 
-    # In .env write it as JSON: ["http://localhost:5173"]
+    # In .env write it as JSON: ["http://localhost:5173"]. The Android app is always allowed: it sends no cookies
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
     # "none" is needed only when the frontend and the API are deployed on different sites
@@ -156,7 +157,7 @@ class Settings(BaseSettings):
 
     @property
     def email_enabled(self) -> bool:
-        return bool(self.SMTP_HOST.strip() and self.email_sender)
+        return bool(self.EMAILS_ON and self.SMTP_HOST.strip() and self.email_sender)
 
     @property
     def cookie_secure(self) -> bool:

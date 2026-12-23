@@ -106,6 +106,7 @@ USES_TODAY = [
     "app.services.voice_service",
     "app.services.loan_service",
     "app.services.wealth_service",
+    "app.services.widget_service",
 ]
 
 

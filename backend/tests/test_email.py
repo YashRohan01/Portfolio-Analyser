@@ -62,6 +62,7 @@ def server(monkeypatch):
     monkeypatch.setattr(smtplib, "SMTP", FakeServer)
     monkeypatch.setattr(smtplib, "SMTP_SSL", FakeServer)
     for name, value in {
+        "EMAILS_ON": True,
         "SMTP_HOST": "smtp.gmail.com",
         "SMTP_PORT": 587,
         "SMTP_USER": "kosh@gmail.com",

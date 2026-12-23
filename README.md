@@ -51,8 +51,8 @@ with a link and join only when they accept, logged in with the account that was 
 other's holdings, added up. Accounts, spending, statements and loans are never shared. A person is in one family at a time, a family has
 up to ten people, and an invite ends after 7 days.
 
-**Email:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in `backend/.env`. Gmail with an app password
-is free (about 500 emails a day), and Brevo or Amazon SES need only other values. Until they are set, the link of each invite is written to the backend's log. The link starts with
+**Email:** nothing is sent until `EMAILS_ON=true`. Also set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in `backend/.env`. Gmail with an app password
+is free (about 500 emails a day), and Brevo or Amazon SES need only other values. While emails are off, new accounts need no confirmation on your own computer, and the link of each invite is written to the backend's log. The link starts with
 `FRONTEND_URL`, so with `localhost` it opens only on the computer that runs Kosh.
 
 Every email comes from this one address, never from the user who caused it, so make a mailbox for Kosh. With Gmail, `EMAIL_FROM` has to be
@@ -107,6 +107,31 @@ name ends in `_test`, given as `TEST_DATABASE_URL`. They refuse to run on any ot
 wide monitor, with answers saved in `e2e/replies.json`, so no backend is needed. Run `npx playwright install` once before.
 A page that asks the API for something new needs that answer added to the file.
 
+**The Android app:** the same website, packed with [Capacitor](https://capacitorjs.com), with widgets in Kotlin. You need
+Node 24, Java 21 and the Android SDK (Android Studio brings the last two).
+
+```
+cd frontend
+# export VITE_API_BASE_URL=https://YOUR_KOSH_ADDRESS/api once Kosh is on the internet
+npm run app
+cd android
+./gradlew assembleDebug testDebugUnitTest
+```
+
+The app is then `app/build/outputs/apk/debug/app-debug.apk`, called "Kosh Test" on the phone. Run `npm run app` again
+after each change to the website. `test-on-phone.sh` runs the tests that need a phone or an emulator.
+
+**Try the app with Kosh on your own computer:** the phone and the computer have to be in the same Wi-Fi, at home.
+
+1. Start Kosh so that other devices can open it. In PowerShell, in the project's folder:
+   `$env:KOSH_OPEN_ON="0.0.0.0"; docker compose up --build`
+2. Run `ipconfig` and look for "IPv4 Address" of your Wi-Fi, such as `192.168.1.5`.
+3. Install Kosh Test on the phone, press "Change" on its login page and type that address.
+
+If it doesn't connect, open `http://192.168.1.5:5173` in the phone's browser. If that fails too, Windows is blocking it: allow
+Docker in "Allow an app through Windows Firewall" for private networks. Everything travels without encryption inside your Wi-Fi.
+Without the first line, only your own computer can open Kosh.
+
 **Voice against the real models:** the tests use saved answers and cost nothing. `python -m scripts.try_voice` in `backend`
 sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--company groq` asks Groq instead.
 
@@ -143,7 +168,10 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/core/protection.py` | What every request passes first: the limits and the private headers. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
 | `backend/app/services/analysis_service.py` | Looks through the funds: what the money is really in, and which funds hold a stock. |
+| `backend/app/services/widget_service.py` | The figures for the phone's home screen, in one answer. |
 | `frontend/src` | The React app: `api`, `components`, `pages`. |
+| `frontend/src/app` | What is different in the phone app: `phone.ts` is the only door to Android. |
+| `frontend/android/app/src/main/java/app/kosh/wealth` | The Android side: the login, Google, saving files and the widgets. |
 
 ## Logos
 
@@ -152,6 +180,9 @@ free client ID from https://developers.brandfetch.com and add it to `backend/.en
 the initials are shown.
 
 ## Put it on the internet
+
+This is on hold until the app is finished. It will then probably be Render, or Vercel for the website; the steps below are for
+Google Cloud.
 
 Kosh runs on Google Cloud Run, in Seoul beside the Supabase database. It sleeps when nobody uses it and never runs more
 than one server. You need a Google Cloud account with a bank card.
