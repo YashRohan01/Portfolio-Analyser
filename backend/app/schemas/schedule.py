@@ -13,6 +13,15 @@ RepeatOn = Literal["SAME_DAY", "SAME_WEEKDAY", "LAST_WEEKDAY"]
 EARLIEST, LATEST = date(1990, 1, 1), date(2100, 1, 1)
 
 
+def rule_for(unit: IntervalUnit, repeat_on: RepeatOn, first: date) -> RepeatOn:
+    """Only months can repeat on a weekday of the month."""
+    if unit != "MONTH":
+        return "SAME_DAY"
+    if repeat_on == "LAST_WEEKDAY" and not is_last_of_its_weekday(first):
+        raise ValueError(f"{first:%d %b %Y} is not the last {first:%A} of its month")
+    return repeat_on
+
+
 class Schedule(BaseModel):
     interval_count: int = Field(ge=1, le=365)
     interval_unit: IntervalUnit
@@ -33,8 +42,5 @@ class Schedule(BaseModel):
 
     @model_validator(mode="after")
     def weekday_rule_fits(self):
-        if self.interval_unit != "MONTH":
-            self.repeat_on = "SAME_DAY"
-        elif self.repeat_on == "LAST_WEEKDAY" and not is_last_of_its_weekday(self.start_date):
-            raise ValueError(f"{self.start_date:%d %b %Y} is not the last {self.start_date:%A} of its month")
+        self.repeat_on = rule_for(self.interval_unit, self.repeat_on, self.start_date)
         return self

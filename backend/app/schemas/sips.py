@@ -9,7 +9,7 @@ from app.schemas.ids import AccountId, InstallmentId, Ref, SipId
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.pages import Page
 from app.schemas.price_time import PriceAt, TradingTime
-from app.schemas.schedule import EARLIEST, LATEST, IntervalUnit, RepeatOn, Schedule
+from app.schemas.schedule import EARLIEST, LATEST, IntervalUnit, RepeatOn, Schedule, rule_for
 from app.schemas.stocks import Symbol
 
 # What the user may type instead of the plan's amount, the published NAV and the units worked out from them
@@ -118,10 +118,25 @@ class SipCreate(SipPlan):
         return self
 
 
+class NewSchedule(BaseModel):
+    """How often a SIP buys from its next purchase on."""
+
+    next_date: date = Field(le=LATEST)
+    interval_count: int = Field(ge=1, le=365)
+    interval_unit: IntervalUnit
+    repeat_on: RepeatOn = "SAME_DAY"
+
+    @model_validator(mode="after")
+    def weekday_rule_fits(self):
+        self.repeat_on = rule_for(self.interval_unit, self.repeat_on, self.next_date)
+        return self
+
+
 class SipChange(BaseModel):
     # A new amount or a new quantity. The one that is given is what counts from then on.
     amount: OwnAmount | None = None
     quantity: OwnUnits | None = None
+    schedule: NewSchedule | None = None
     end_date: date | None = Field(default=None, le=LATEST)
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
     account_id: AccountId | None = None  # also for past purchases that have none
@@ -169,7 +184,7 @@ class InstallmentsChange(InstallmentValues):
 
 class InstallmentOut(BaseModel):
     id: InstallmentId
-    sequence: int  # negative for a purchase that was added by hand
+    sequence: int  # negative for a purchase outside the current schedule
     date: Date
     amount: Rupees
     # WAITING means the date has passed but its price isn't published yet

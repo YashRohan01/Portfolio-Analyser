@@ -68,7 +68,8 @@ export function repeatOnFor(value: Recurrence, start: string): RepeatOn {
   return fits ? value.repeatOn : "SAME_DAY";
 }
 
-export function recurrenceText(value: Recurrence, start: string): string {
+/** "Every 2 weeks on Monday" */
+export function rhythmText(value: Recurrence, start: string): string {
   const unit = UNITS[value.unit];
   const every = value.count === 1 ? `Every ${unit.one}` : `Every ${value.count} ${unit.many}`;
   const rule = repeatOnFor(value, start);
@@ -81,6 +82,10 @@ export function recurrenceText(value: Recurrence, start: string): string {
         : ` ${monthlyChoices(start)
             .find((choice) => choice.value === rule)!
             .label.replace("every", "the")}`;
+  return `${every}${day}`;
+}
+
+export function recurrenceText(value: Recurrence, start: string): string {
   const end = { never: "forever", date: `until ${longDate(value.endDate)}`, count: `${value.times} times` }[value.end];
-  return `${every}${day}, ${end}`;
+  return `${rhythmText(value, start)}, ${end}`;
 }

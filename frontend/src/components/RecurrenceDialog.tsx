@@ -12,6 +12,8 @@ type Props = {
   of?: "purchase" | "payment";
   onDone: (value: Recurrence) => void;
   onClose: () => void;
+  /** Where the end is asked for somewhere else. */
+  withoutEnd?: boolean;
 };
 
 const endings = (of: string): { value: Recurrence["end"]; label: string }[] => [
@@ -21,7 +23,7 @@ const endings = (of: string): { value: Recurrence["end"]; label: string }[] => [
 ];
 
 /** How often something repeats and when it ends. Nothing changes until OK. */
-export function RecurrenceDialog({ value, start, of = "purchase", onDone, onClose }: Props) {
+export function RecurrenceDialog({ value, start, of = "purchase", onDone, onClose, withoutEnd }: Props) {
   const [draft, setDraft] = useState({ ...value, repeatOn: repeatOnFor(value, start) });
   const [count, setCount] = useState(String(value.count));
   const [times, setTimes] = useState(String(value.times));
@@ -89,43 +91,45 @@ export function RecurrenceDialog({ value, start, of = "purchase", onDone, onClos
             {!start && <p className="hint">Pick the first {of} date to repeat on a weekday.</p>}
           </fieldset>
         )}
-        <div className="field-row">
-          <Field label="Ends">
-            {(field) => <Choose {...field} value={draft.end} choices={endings(of)} onChange={(end) => change({ end })} />}
-          </Field>
-          {draft.end === "date" && (
-            <Field label="End date">
-              {(field) => (
-                <input
-                  {...field}
-                  type="date"
-                  required
-                  min={start || undefined}
-                  value={draft.endDate}
-                  onChange={(event) => change({ endDate: event.target.value })}
-                />
-              )}
+        {!withoutEnd && (
+          <div className="field-row">
+            <Field label="Ends">
+              {(field) => <Choose {...field} value={draft.end} choices={endings(of)} onChange={(end) => change({ end })} />}
             </Field>
-          )}
-          {draft.end === "count" && (
-            <Field label={`Number of ${of}s`}>
-              {(field) => (
-                <input
-                  {...field}
-                  placeholder="e.g. 12"
-                  type="number"
-                  inputMode="numeric"
-                  required
-                  min="1"
-                  max="3000"
-                  step="1"
-                  value={times}
-                  onChange={(event) => setTimes(event.target.value)}
-                />
-              )}
-            </Field>
-          )}
-        </div>
+            {draft.end === "date" && (
+              <Field label="End date">
+                {(field) => (
+                  <input
+                    {...field}
+                    type="date"
+                    required
+                    min={start || undefined}
+                    value={draft.endDate}
+                    onChange={(event) => change({ endDate: event.target.value })}
+                  />
+                )}
+              </Field>
+            )}
+            {draft.end === "count" && (
+              <Field label={`Number of ${of}s`}>
+                {(field) => (
+                  <input
+                    {...field}
+                    placeholder="e.g. 12"
+                    type="number"
+                    inputMode="numeric"
+                    required
+                    min="1"
+                    max="3000"
+                    step="1"
+                    value={times}
+                    onChange={(event) => setTimes(event.target.value)}
+                  />
+                )}
+              </Field>
+            )}
+          </div>
+        )}
       </Form>
     </Dialog>
   );
