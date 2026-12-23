@@ -59,7 +59,7 @@ def show(api, sip_id):
 def create(api, edit=None, added=(), **changes):
     """Preview, optionally edit the dates, then create: what the screens do."""
     keys = ("sequence", "date", "selected")
-    dates = [{key: item[key] for key in keys} for item in reversed(preview(api, **changes)["items"])]
+    dates = [{key: item[key] for key in keys} for item in preview(api, **changes)["items"]]
     planned = [dict(item) for item in dates]
     if edit:
         edit(dates)
@@ -99,10 +99,11 @@ def bought_on(db):
 # ---------- The list of dates ----------
 
 
-def test_preview_lists_the_past_dates_newest_first_with_their_nav(api):
+def test_preview_lists_the_past_dates_oldest_first_with_their_nav(api):
     result = preview(api)
     assert result["frequency"] == "Every month"
-    assert [item["date"] for item in result["items"]] == ["2024-01-10", "2023-12-10", "2023-11-10"]
+    assert [item["date"] for item in result["items"]] == ["2023-11-10", "2023-12-10", "2024-01-10"]
+    assert result["last_past_date"] == "2024-01-10"
     assert (result["total"], result["selected"], result["selected_past"]) == (3, 6, 3)
     assert (result["first"]["date"], result["next_date"], result["last_date"]) == (
         "2023-11-10",
@@ -130,7 +131,7 @@ def test_preview_saves_nothing(api, db):
 
 def test_preview_by_number_of_purchases(api):
     result = preview(api, end_date=None, installment_count=3, interval_count=2, interval_unit="WEEK")
-    assert [item["date"] for item in result["items"]] == ["2023-12-08", "2023-11-24", "2023-11-10"]
+    assert [item["date"] for item in result["items"]] == ["2023-11-10", "2023-11-24", "2023-12-08"]
 
 
 def test_open_ended_preview_shows_a_year_ahead(api):
@@ -187,9 +188,9 @@ def test_preview_comes_in_pages_with_the_neighbours_of_each(api):
     body = plan(interval_unit="DAY", start_date="2023-11-01", end_date="2024-01-31")
     first = api.post("/sips/preview", json=body).json()
     second = api.post("/sips/preview", json=body, params={"offset": 30}).json()
-    assert (first["total"], len(first["items"]), first["after"]) == (92, 30, None)
-    assert (first["items"][-1]["date"], first["before"]) == ("2024-01-02", "2024-01-01")
-    assert (second["after"], second["items"][0]["sequence"]) == ("2024-01-02", 61)
+    assert (first["total"], len(first["items"]), first["before"]) == (92, 30, None)
+    assert (first["items"][-1]["date"], first["after"]) == ("2023-11-30", "2023-12-01")
+    assert (second["before"], second["items"][0]["sequence"]) == ("2023-11-30", 30)
     assert first["last_date"] == "2024-01-31"
     assert first["selected"] == first["selected_past"] == 66  # working days
     assert api.post("/sips/preview", json=body, params={"limit": 31}).status_code == 422

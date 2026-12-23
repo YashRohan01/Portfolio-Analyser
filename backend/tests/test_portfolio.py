@@ -257,3 +257,20 @@ def test_only_active_equity_funds_are_held_against_an_index():
     assert benchmark_service.index_for("Equity Scheme - Flexi Cap Fund") == "NIFTY500"
     assert benchmark_service.index_for("Other Scheme - Index Funds") is None
     assert benchmark_service.index_for("Debt Scheme - Liquid Fund") is None
+
+
+def test_the_purchases_of_a_holding_are_listed_newest_first(api, make_fund):
+    make_fund(300, latest_nav="20")
+    write_navs(300, {"2023-01-02": "10", "2023-02-01": "10", "2023-03-01": "10", "2024-01-31": "20"})
+    for kind, day, amount in [
+        ("BUY", "2023-01-02", "50"),
+        ("BUY", "2023-02-01", "50"),
+        ("BUY", "2023-03-01", "50"),
+        ("SELL", "2023-03-01", "70"),
+    ]:
+        details = {"scheme_code": 300, "txn_type": kind, "txn_date": day, "amount": amount}
+        assert api.post("/transactions", json=details).status_code == 201
+    lots = rows(api, "/portfolio/mutual-funds/300/lots")
+    assert [lot["bought_on"] for lot in lots] == ["2023-03-01", "2023-02-01"]
+    [sale] = rows(api, "/portfolio/mutual-funds/300/sales")
+    assert [part["bought_on"] for part in sale["parts"]] == ["2023-02-01", "2023-01-02"]

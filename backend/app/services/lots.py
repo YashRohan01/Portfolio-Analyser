@@ -11,9 +11,10 @@ from app.utils.dates import today
 
 
 def open_lots(ledger: Ledger, price: Decimal) -> list[OpenLotOut]:
+    """The purchases that are still held, newest first."""
     total_gain = sum((lot.units_left * (price - lot.price) for lot in ledger.open_lots), Decimal(0))
     result = []
-    for lot in ledger.open_lots:
+    for lot in reversed(ledger.open_lots):
         held_days = (today() - lot.bought_on).days
         gain = lot.units_left * (price - lot.price)
         result.append(
@@ -35,6 +36,7 @@ def open_lots(ledger: Ledger, price: Decimal) -> list[OpenLotOut]:
 
 
 def sales(ledger: Ledger) -> list[SaleOut]:
+    """Newest first, and so are the purchases behind each sale."""
     return [
         SaleOut(
             transaction_id=sale.trade_id,
@@ -53,7 +55,7 @@ def sales(ledger: Ledger) -> list[SaleOut]:
                     gain_per_unit=part.gain_per_unit,
                     yearly_return=returns.yearly_return(float(part.buy_price), float(part.sell_price), part.held_days),
                 )
-                for part in sale.parts
+                for part in reversed(sale.parts)
             ],
         )
         for sale in reversed(ledger.sales)

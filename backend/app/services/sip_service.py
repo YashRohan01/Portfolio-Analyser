@@ -70,11 +70,11 @@ def _is_skipped_by_default(day: date, unit: str) -> bool:
 
 
 def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
-    """The purchases up to today, newest first, for the user to pick from and change."""
+    """The purchases up to today, oldest first, for the user to pick from and change."""
     asset = sip_assets.of_plan(db, plan)
     plan.quantity = asset.closest(plan.quantity)
     dates, prices, warning = _plan_dates(plan, asset)
-    past = [item for item in reversed(dates) if item.is_past]
+    past = [item for item in dates if item.is_past]
     page = cut(past, paging)
     chosen = [item for item in dates if item.selected]
     return SipPreview(
@@ -87,9 +87,10 @@ def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
         past_amount=sum((_past_cost(plan, asset, item) for item in chosen if item.is_past), Decimal(0)),
         first=dates[0],
         next_date=dates[len(past)].date if len(past) < len(dates) else None,
+        last_past_date=past[-1].date if past else None,
         last_date=dates[-1].date,
-        before=past[end].date if (end := paging.offset + paging.limit) < len(past) else None,
-        after=past[paging.offset - 1].date if 0 < paging.offset <= len(past) else None,
+        before=past[paging.offset - 1].date if 0 < paging.offset <= len(past) else None,
+        after=past[end].date if (end := paging.offset + paging.limit) < len(past) else None,
         first_nav_date=prices.first_date,
         warning=warning,
     )

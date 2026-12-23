@@ -99,15 +99,16 @@ class PlannedDate(BaseModel):
 
 
 class SipPreview(Page[PlannedDate]):
-    """One page of the purchases up to today, newest first. Later ones are only counted."""
+    """One page of the purchases up to today, oldest first. Later ones are only counted."""
 
     frequency: str
-    first: PlannedDate  # where the plan starts, which is on the last page or still to come
+    first: PlannedDate  # where the plan starts, which can be still to come
     next_date: date | None  # the first one after today
     quantity: Units | None  # a whole number for a stock or ETF, also when the user typed a fraction
     selected: int  # of the whole plan
     selected_past: int
     past_amount: Rupees  # what the selected past ones cost
+    last_past_date: date | None
     last_date: date
     before: date | None  # the planned dates next to this page
     after: date | None

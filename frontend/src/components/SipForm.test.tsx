@@ -42,7 +42,8 @@ const PREVIEW = {
   after: null,
   first: planned(0, "2021-01-05"),
   next_date: null as string | null,
-  items: [planned(2, "2021-02-02"), planned(1, "2021-01-19"), planned(0, "2021-01-05")],
+  last_past_date: "2021-02-02" as string | null,
+  items: [planned(0, "2021-01-05"), planned(1, "2021-01-19"), planned(2, "2021-02-02")],
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -212,7 +213,7 @@ test("a purchase can be put between two others, which stay as they are", async (
   expect(screen.queryByRole("dialog", { name: "Add a purchase" })).not.toBeInTheDocument();
   expect(screen.getByText("4 of 4 past purchases included.")).toBeInTheDocument();
   const dates = screen.getAllByLabelText(/^Date of purchase/).map((box) => (box as HTMLInputElement).value);
-  expect(dates).toEqual(["2021-02-02", "2021-01-19", "2021-01-12", "2021-01-05"]);
+  expect(dates).toEqual(["2021-01-05", "2021-01-12", "2021-01-19", "2021-02-02"]);
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({ changed: [], added: [{ date: "2021-01-12" }] }),
@@ -229,7 +230,7 @@ test("a date outside the gap is refused, unless it is older or newer than all", 
   fireEvent.change(within(dialog).getByLabelText("Date"), { target: { value: "2020-12-01" } });
   expect(within(dialog).getByText(/older than every other purchase/)).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole("button", { name: "Add as the first purchase" }));
-  expect((screen.getAllByLabelText(/^Date of purchase/).at(-1) as HTMLInputElement).value).toBe("2020-12-01");
+  expect((screen.getAllByLabelText(/^Date of purchase/)[0] as HTMLInputElement).value).toBe("2020-12-01");
 });
 
 test("the newest purchase is only put at the end after a question", async () => {
@@ -239,7 +240,7 @@ test("the newest purchase is only put at the end after a question", async () => 
   expect(screen.getByText("3 of 3 past purchases included.")).toBeInTheDocument();
   await userEvent.click(await screen.findByRole("button", { name: "Add at the end" }));
   expect(await screen.findByText("4 of 4 past purchases included.")).toBeInTheDocument();
-  expect((screen.getAllByLabelText(/^Date of purchase/)[0] as HTMLInputElement).value).toBe("2021-03-01");
+  expect((screen.getAllByLabelText(/^Date of purchase/).at(-1) as HTMLInputElement).value).toBe("2021-03-01");
 });
 
 test("an added purchase can be removed again", async () => {
@@ -374,19 +375,28 @@ test("a SIP that starts later has no dates to check and can be created", async (
   await waitFor(() => expect(closed).toHaveBeenCalled());
 });
 
-test("a long list has its oldest purchase and a new one in their places", async () => {
+test("a long list starts with the oldest purchase, and a new one goes to its page", async () => {
   const day = (sequence: number) => planned(sequence, new Date(Date.UTC(2021, 0, 5 + 7 * sequence)).toISOString().slice(0, 10));
-  const page = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, index) => day(from - index));
-  const whole = { ...PREVIEW, total: 32, selected: 32, selected_past: 32, items: page(31, 2), before: day(1).date };
+  const page = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => day(from + index));
+  const whole = {
+    ...PREVIEW,
+    total: 32,
+    selected: 32,
+    selected_past: 32,
+    items: page(0, 29),
+    last_past_date: day(31).date,
+    after: day(30).date,
+  };
   let calls = 0;
   await reachDates({
     "POST /sips/preview": () =>
-      new Response(JSON.stringify(calls++ ? { ...whole, items: page(1, 0), before: null, after: day(2).date } : whole), { status: 200 }),
+      new Response(JSON.stringify(calls++ ? { ...whole, items: page(30, 31), before: day(29).date, after: null } : whole), { status: 200 }),
   });
-  const dialog = await openGap("Add a purchase after 12 Jan 2021", "2021-01-15"); // under the last row of the first page
+  const newest = day(31).date;
+  await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+  await screen.findByLabelText("Date of purchase 32");
+  const dialog = await openGap("Add a purchase after 10 Aug 2021", "2021-09-01"); // later than all of them
   await userEvent.click(within(dialog).getByRole("button", { name: "Add purchase" }));
-  // It follows 12 January, so the page of that purchase opens
-  expect(await screen.findByLabelText("Date of purchase 2")).toHaveValue("2021-01-12");
   const dates = screen.getAllByLabelText(/^Date of purchase/).map((box) => (box as HTMLInputElement).value);
-  expect(dates).toEqual(["2021-01-15", "2021-01-12", "2021-01-05"]);
+  expect(dates).toEqual([day(30).date, newest, "2021-09-01"]);
 });
