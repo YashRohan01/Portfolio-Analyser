@@ -120,3 +120,15 @@ test("nothing lies under the hinge of a phone with two screens", async ({ page, 
     await expect.poll(hidden, { message: path }).toEqual([]);
   }
 });
+
+test("the bar to undo stays in view on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page, "/activity");
+  await page
+    .getByRole("checkbox", { name: /^Select: / })
+    .last()
+    .click();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(page.getByRole("button", { name: "Undo 1" })).toBeInViewport({ ratio: 1 });
+  expect(await problems(page)).toEqual([]);
+});

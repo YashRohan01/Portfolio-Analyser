@@ -32,7 +32,7 @@ from app.schemas.sips import (
     SipPlan,
     SipPreview,
 )
-from app.services import account_service, sip_assets
+from app.services import account_service, activity_recorder, sip_assets
 from app.services.contracts import DuePayment, Position
 from app.services.sip_assets import Asset, Bought
 from app.services.transaction_service import lock_user
@@ -324,10 +324,11 @@ def run_all(db: Session) -> int:
     for sip_id in db.scalars(select(SIPS.id)).all():
         try:
             sip = db.get(SIPS, sip_id)
-            if sip.status == "ACTIVE":
-                _extend(db, sip)
-            posted += _post_due(db, sip)
-            db.commit()
+            with activity_recorder.by_app(db, sip.user_id, "sips.run_all"):
+                if sip.status == "ACTIVE":
+                    _extend(db, sip)
+                posted += _post_due(db, sip)
+                db.commit()
         except Exception:  # one broken SIP must not stop everybody else's
             db.rollback()
             log.exception("Could not process SIP %s", sip_id)
