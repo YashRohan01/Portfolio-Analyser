@@ -214,6 +214,43 @@ test("answers go from one payee to the next", async () => {
   });
 });
 
+/** Answers the first question with Food, and leaves the request open until `finish` is called. */
+const answerSlowly = async () => {
+  let finish: (answer: unknown) => void = () => {};
+  const sent = page({}, undefined, {
+    "PATCH /statements/5/lines": () => new Promise((resolve) => (finish = resolve)),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Sort one by one" }));
+  await choose(await screen.findByLabelText("Category"), "Food");
+  await userEvent.click(screen.getByRole("button", { name: "Save and next" }));
+  await waitFor(() => expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(true));
+  return { sent, finish: (answer: unknown) => finish(answer) };
+};
+
+test("the next payee doesn't wait until the answer is saved, but adding them all does", async () => {
+  const { sent, finish } = await answerSlowly();
+  const next = screen.getByRole("dialog", { name: "Meera" });
+  await userEvent.click(within(next).getByRole("button", { name: "Close" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add 5 transactions" }));
+  expect(await screen.findByText("Your last answers are still being saved")).toBeInTheDocument();
+  const loads = (call = "GET /statements/5") => sent.filter((item) => item.call === call).length;
+  const [before, accounts] = [loads(), loads("GET /accounts")];
+  finish({ changed: 2 });
+  await waitFor(() => expect(screen.queryByText("Your last answers are still being saved")).not.toBeInTheDocument());
+  await waitFor(() => expect(loads()).toBe(before + 1));
+  expect(loads("GET /accounts")).toBe(accounts); // nothing about them changed
+});
+
+test("an answer that couldn't be saved comes back after the open question, filled in", async () => {
+  const { finish } = await answerSlowly();
+  finish(new Response(JSON.stringify({ detail: "The server is busy" }), { status: 503 }));
+  const next = screen.getByRole("dialog", { name: "Meera" });
+  await userEvent.click(await within(next).findByRole("button", { name: /^Skip/ }));
+  const again = await screen.findByRole("dialog", { name: "Rahul Sharma" });
+  expect(again).toHaveTextContent("The server is busy");
+  expect(await within(again).findByLabelText("Category")).toHaveValue("Food");
+});
+
 test("every line is listed in the order of the statement, and open ones stand out", async () => {
   page();
   const row = async (name: string) => (await screen.findByText(name)).closest("tr")!;

@@ -20,6 +20,7 @@ import { longDate, rupees, rupeesExact } from "../lib/format";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { useSave } from "../lib/useSave";
+import { type Answer, type Asked, type Unsaved, useIsSorting, useSorting } from "../lib/useSorting";
 import { periodOf } from "./StatementsPage";
 import { groupsOutline, importOutline, linesOutline, of } from "../lib/outlines";
 
@@ -162,7 +163,18 @@ function Lines({ statement }: { statement: StatementImport }) {
   const inReview = statement.status === "REVIEW";
   const [part, setPart] = useKept<Part | "ALL">("part", "ALL");
   const [open, setOpen] = useState<Open | null>(null);
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]); // answered ones too, until the list is loaded again
+  const [failed, setFailed] = useState<Open[]>([]);
+  const go = useNavigate();
+  const save = useSorting(
+    statement.id,
+    (asked, unsaved) => {
+      const again = { ...asked, unsaved };
+      setFailed((others) => [...others, again]);
+      setOpen((now) => now ?? again); // otherwise it comes after the question that is open
+    },
+    () => go(`/statements/${statement.id}`),
+  );
   const asks = useQuery({
     queryKey: ["statement-asks", statement.id],
     queryFn: () => statementsApi.groups(statement.id, { part: "ASK", limit: PAGE, offset: 0 }),
@@ -176,11 +188,24 @@ function Lines({ statement }: { statement: StatementImport }) {
   const options = [all, ...parts.map((item) => ({ ...item, count: statement.counts[item.value] }))];
 
   const after = (from: Open) => {
+    const again = failed.find((item) => idOf(item.group) !== idOf(from.group));
+    if (again) return again;
     const done = [...skipped, idOf(from.group)];
-    return from.part === "ASK" ? toAsk.find((item) => !done.includes(idOf(item))) : undefined;
+    const next = from.part === "ASK" ? toAsk.find((item) => !done.includes(idOf(item))) : undefined;
+    return next && { group: next, part: "ASK" as const };
+  };
+  const leave = (from: Open) => {
+    setSkipped([...skipped, idOf(from.group)]);
+    setFailed((others) => others.filter((item) => idOf(item.group) !== idOf(from.group)));
+    setOpen(after(from) ?? null);
+  };
+  const close = () => {
+    setFailed([]);
+    setOpen(null);
   };
   const start = (from: Open) => {
     setSkipped([]);
+    setFailed([]);
     setOpen(from);
   };
 
@@ -189,7 +214,13 @@ function Lines({ statement }: { statement: StatementImport }) {
       <div className="section-head">
         <Title icon={ListChecks}>Transactions</Title>
         {(part === "ALL" || part === "ASK") && canSort && (
-          <Button onClick={() => toAsk[0] && start({ group: toAsk[0], part: "ASK" })}>Sort one by one</Button>
+          <Button
+            disabled={!toAsk.length}
+            title={toAsk.length ? undefined : "The payees are still loading"}
+            onClick={() => start({ group: toAsk[0], part: "ASK" })}
+          >
+            Sort one by one
+          </Button>
         )}
       </div>
       <Segments
@@ -219,12 +250,13 @@ function Lines({ statement }: { statement: StatementImport }) {
           group={open.group}
           part={open.part}
           hasNext={!!after(open)}
-          onClose={() => setOpen(null)}
-          onDone={() => {
-            const next = after(open);
-            setSkipped([...skipped, idOf(open.group)]);
-            setOpen(next ? { group: next, part: "ASK" } : null);
+          unsaved={open.unsaved}
+          onAnswer={(answer: Answer) => {
+            save(open, answer);
+            leave(open);
           }}
+          onDone={() => leave(open)}
+          onClose={close}
         />
       )}
     </section>
@@ -232,7 +264,7 @@ function Lines({ statement }: { statement: StatementImport }) {
 }
 
 /** What a question is about, and where it was found. */
-type Open = { group: StatementGroup; part: Part };
+type Open = Asked & { unsaved?: Unsaved };
 type ListProps = { statement: StatementImport; onOpen: (open: Open) => void };
 
 const amountOf = (value: string, isIn: boolean) => `${isIn ? "+" : "−"}${rupeesExact(Math.abs(Number(value)))}`;
@@ -427,6 +459,7 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
     onClose,
     toAdd ? `Added to ${statement.account_name}` : "Statement finished",
   );
+  const isSorting = useIsSorting(statement.id);
   const { KNOWN: known, ASK: open } = statement.counts;
   const name = statement.account_name;
   return (
@@ -435,6 +468,7 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
         submit={toAdd ? `Add ${counted(toAdd, "transaction")}` : "Finish"}
         onSubmit={() => save.mutate()}
         busy={save.isPending}
+        blocked={isSorting && "Your last answers are still being saved"}
         error={save.error}
       >
         <ul className="plain-list">

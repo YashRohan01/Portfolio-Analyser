@@ -2,7 +2,7 @@
 
 import logging
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -198,6 +198,8 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
     details.quantity = asset.closest(details.quantity)
     items = _installments_of(details, asset)
     _check_dates(asset, items)
+    due = sorted((item for item in items if _is_due(item)), key=lambda item: item.purchase_date)
+    _prices_for(asset, due)  # fetching newer ones can commit, so that comes before anything is added
     open_ended = details.end_date is None and details.installment_count is None
     sip = SIPS(
         user_id=user_id,
@@ -220,11 +222,22 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
     db.flush()
     for item in items:
         item.sip_id = sip.id
-    db.add_all(items)
+    lock_user(db, user_id)
+    _post(db, sip, due, refuses_overspending=True, asset=asset)
+    db.add_all(items)  # only now, so that each is written once, with what it became
+    return _saved(db, sip)
+
+
+def _is_due(item: SipInstallments) -> bool:
+    return item.status == "SCHEDULED" and item.purchase_date <= today()
+
+
+def _saved(db: Session, sip: SIPS) -> SipOut:
+    """Commits, and answers with the SIP as it is now. Reading it first keeps it in the same transaction."""
     db.flush()
-    _post_due(db, sip, is_new=True)
+    result = get(db, sip.user_id, sip.id)
     db.commit()
-    return get(db, user_id, sip.id)
+    return result
 
 
 def _refuse_dates_before_first_price(asset: Asset, days: list[date]) -> None:
@@ -237,7 +250,14 @@ def _refuse_dates_before_first_price(asset: Asset, days: list[date]) -> None:
         raise InvalidRequest(f"{min(days):%d %b %Y} is before {first}")
 
 
-def _post_due(db: Session, sip: SIPS, is_new: bool = False) -> int:
+def _prices_for(asset: Asset, due: Iterable[SipInstallments]) -> PriceSeries:
+    try:
+        return asset.prices(until=max((item.purchase_date for item in due), default=None))
+    except SourceUnavailable:
+        return PriceSeries([])  # the next run tries again
+
+
+def _post_due(db: Session, sip: SIPS) -> int:
     """Post every date that has come up. Safe to repeat. The caller commits.
 
     A paused SIP still posts purchases from before the pause that were waiting for their price.
@@ -254,7 +274,7 @@ def _post_due(db: Session, sip: SIPS, is_new: bool = False) -> int:
         .order_by(SipInstallments.purchase_date)
         .execution_options(populate_existing=True)
     ).all()
-    return _post(db, sip, due, refuses_overspending=is_new)
+    return _post(db, sip, due)
 
 
 def _post(
@@ -264,6 +284,7 @@ def _post(
     paid_from: dict[int, int | None] | None = None,
     is_asked: bool = False,
     refuses_overspending: bool = False,
+    asset: Asset | None = None,
 ) -> int:
     """Turn purchases into transactions. Those without a price yet stay scheduled.
 
@@ -273,13 +294,10 @@ def _post(
     """
     if not due:
         return 0
-    asset = sip_assets.of_sip(db, sip)
-    try:
-        prices = asset.prices(until=max(item.purchase_date for item in due))
-    except SourceUnavailable:
-        prices = PriceSeries([])  # the next run tries again
+    asset = asset or sip_assets.of_sip(db, sip)
+    prices = _prices_for(asset, due)
 
-    posted = 0
+    bought = []
     for item in due:
         found = prices.on_or_after(item.purchase_date) if _has_started(prices, item.purchase_date) else None
         if found is None and item.custom_nav is None:
@@ -288,16 +306,21 @@ def _post(
         price = item.custom_nav or price
         if (is_asked or refuses_overspending) and (problem := asset.overspent(sip, item, price)):
             raise InvalidRequest(problem)
-        if asset.buy(sip, item, price_date, price, (paid_from or {}).get(item.id, sip.account_id)):
-            item.status = "POSTED"
-            posted += 1
+        if txn := asset.buy(sip, item, price_date, price, (paid_from or {}).get(item.id, sip.account_id)):
+            bought.append((item, txn))
         elif is_asked:
             raise InvalidRequest(sip_assets.too_little(asset, item.amount or sip.amount, price))
         else:
             item.status = "SKIPPED"
-    if posted:
+    if bought:
+        # All of them at once, because the database can be far away
+        db.add_all([txn for _, txn in bought])
+        db.flush()
+        for item, txn in bought:
+            item.status = "POSTED"
+            asset.tie(sip, item, txn)
         asset.settle(sip.user_id)
-    return posted
+    return len(bought)
 
 
 def _has_started(prices: PriceSeries, day: date) -> bool:
@@ -351,8 +374,9 @@ def _find(db: Session, user_id: int, sip_id: int) -> SIPS:
 def positions(db: Session, user_id: int, sip_id: int | None = None) -> list[Position]:
     """Each SIP on its own, as if nothing was sold. A sale can't be tied to one SIP."""
     if sip_id is not None:
-        _find(db, user_id, sip_id)
-    public_ids = dict(db.execute(select(SIPS.id, SIPS.public_id).where(SIPS.user_id == user_id)).all())
+        public_ids = {sip_id: _find(db, user_id, sip_id).public_id}
+    else:
+        public_ids = dict(db.execute(select(SIPS.id, SIPS.public_id).where(SIPS.user_id == user_id)).all())
     result = []
     for key, position in sip_assets.positions(db, user_id, sip_id).items():
         position.asset_type, position.ref = "SIP", public_ids[key]
@@ -618,8 +642,7 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
     if is_new_time:
         _price_again(db, sip)
     _post_due(db, sip)
-    db.commit()
-    return get(db, user_id, sip_id)
+    return _saved(db, sip)
 
 
 def _reschedule(db: Session, sip: SIPS, schedule: NewSchedule) -> None:
@@ -715,8 +738,8 @@ def change_installment(
         _refuse_taken(db, sip_id, details.date)
         _refuse_if_stopped(sip, item, details)
         item.purchase_date = details.date
-    _apply(db, sip, [item], details)
-    return get(db, user_id, sip_id)
+    _repost(db, sip, [item], details)
+    return _saved(db, sip)
 
 
 def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) -> SipOut:
@@ -744,8 +767,7 @@ def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) 
     db.flush()
     if details.date <= today():
         _post(db, sip, [item], is_asked=True)
-    db.commit()
-    return get(db, user_id, sip_id)
+    return _saved(db, sip)
 
 
 def _refuse_taken(db: Session, sip_id: int, day: date) -> None:
@@ -758,8 +780,8 @@ def change_installments(db: Session, user_id: int, sip_id: int, details: Install
     """The same new amount, price or status for many purchases. Either all of them change or none."""
     lock_user(db, user_id)
     sip = _find(db, user_id, sip_id)
-    _apply(db, sip, _installments(db, sip, details.ids), details)
-    return get(db, user_id, sip_id)
+    _repost(db, sip, _installments(db, sip, details.ids), details)
+    return _saved(db, sip)
 
 
 def _installments(db: Session, sip: SIPS, ids: list[int]) -> list[SipInstallments]:
@@ -778,11 +800,6 @@ def _refuse_if_stopped(sip: SIPS, item: SipInstallments, details: InstallmentVal
     """A stopped SIP buys nothing more, but what it already bought can still be corrected."""
     if sip.status == "STOPPED" and item.bought_id is None and details.skipped is not True:
         raise Conflict("This SIP was stopped, so its open dates can't be changed")
-
-
-def _apply(db: Session, sip: SIPS, items: list[SipInstallments], details: InstallmentValues) -> None:
-    _repost(db, sip, items, details)
-    db.commit()
 
 
 def _repost(
@@ -820,8 +837,8 @@ def _repost(
     db.flush()
     asset.take_back([item.id for item in bought.values()])
     due = [item for item in items if item.status == "SCHEDULED" and item.purchase_date <= today()]
-    _post(db, sip, due, {key: item.account_id for key, item in bought.items()}, is_asked=is_asked)
-    if bought:
+    posted = _post(db, sip, due, {key: item.account_id for key, item in bought.items()}, is_asked=is_asked)
+    if bought and not posted:  # otherwise that is done
         asset.settle(sip.user_id)
 
 

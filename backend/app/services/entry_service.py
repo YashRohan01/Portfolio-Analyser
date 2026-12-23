@@ -100,8 +100,10 @@ def _save(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) ->
         if entry.payee_key is None:
             raise InvalidRequest("Enter a payee with letters or numbers, so it can be remembered")
         category_service.remember(db, user_id, entry, details.remember)
+    db.flush()
+    result = get_many(db, user_id, [entry.id])[entry.id]
     db.commit()
-    return get_many(db, user_id, [entry.id])[entry.id]
+    return result
 
 
 def add(db: Session, user_id: int, details: EntryIn) -> EntryOut:
