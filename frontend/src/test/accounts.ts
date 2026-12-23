@@ -14,6 +14,7 @@ export const ACCOUNT: Account = {
   credit_limit: null,
   statement_day: null,
   due_day: null,
+  card_shows: "OWED",
   closed_on: null,
   balance: "125000.00",
   available: "125000.00",

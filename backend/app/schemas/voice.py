@@ -33,7 +33,7 @@ class VoiceDraft(BaseModel):
     """The form, filled in from what was said. Nothing is saved yet."""
 
     transcript: str
-    kind: EntryKind  # the button that was pressed
+    kind: EntryKind  # the button that was pressed, or what the words say when one button is for every type
     kind_said: EntryKind | None = None  # only when the words disagree with the button
     amount: Decimal | None = None
     account_id: AccountId | None = None

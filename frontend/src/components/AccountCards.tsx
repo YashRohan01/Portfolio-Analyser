@@ -2,7 +2,7 @@ import type { Id } from "../api/client";
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Account } from "../api/accounts";
-import { balanceText, colorName, colorOf, typeName, useAccounts } from "../lib/accounts";
+import { balanceText, colorName, colorOf, showsLeft, typeName, useAccounts } from "../lib/accounts";
 import { longDate, rupees } from "../lib/format";
 import { DueDate } from "./DueDate";
 import { Logo } from "./Logo";
@@ -29,6 +29,8 @@ type CardData = Pick<Account, "name" | "bank" | "last4" | "type" | "balance"> & 
 /** One account as a card with its own colour. `title` and `foot` differ between the list and the preview. */
 export function AccountCard({ account, color, title, foot }: { account: CardData; color: string; title?: ReactNode; foot?: ReactNode }) {
   const balance = Number(account.balance);
+  const left = Number(account.credit_limit) + balance;
+  const isLeft = showsLeft(account);
   const status = account.closed_on ? (
     <span className="hint">Closed on {longDate(account.closed_on)}</span>
   ) : account.is_low ? (
@@ -51,9 +53,9 @@ export function AccountCard({ account, color, title, foot }: { account: CardData
       </div>
       <div className="account-money">
         <div>
-          <span className="sub">{balance < 0 ? "Amount owed" : "Balance"}</span>
-          <strong>{rupees(Math.abs(balance))}</strong>
-          {account.credit_limit && account.available && <span className="sub">{rupees(account.available)} left to spend</span>}
+          <span className="sub">{isLeft ? "Credit left" : balance < 0 ? "Amount owed" : "Balance"}</span>
+          <strong>{rupees(isLeft ? left : balance)}</strong>
+          {!!account.credit_limit && <span className="sub">{isLeft ? balanceText({ balance: account.balance }) : `${rupees(left)} left to spend`}</span>}
         </div>
         {status}
       </div>

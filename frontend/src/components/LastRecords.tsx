@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { entriesApi } from "../api/entries";
 import { entryLook } from "../lib/categoryIcons";
-import { nearDate } from "../lib/format";
+import { nearDate, timeOfDay } from "../lib/format";
 import { AccountName } from "./AccountCards";
 import { fullName } from "./CategoryChoices";
 import { useCategories } from "./CategoryFields";
@@ -38,7 +38,7 @@ export function LastRecords({ accounts }: { accounts: Id[] }) {
       <Handoff data={page.data} outline={of(entriesOutline, "last")} error={page.error}>
         {({ items, total }) =>
           total === 0 ? (
-            <p className="hint">Nothing here yet. Add what you spend or receive with the buttons at the top, typed or spoken.</p>
+            <p className="hint">Nothing here yet. Add what you spend or receive with the button at the top, typed or spoken.</p>
           ) : (
             <ul className="records">
               {items.map((entry) => {
@@ -67,6 +67,7 @@ export function LastRecords({ accounts }: { accounts: Id[] }) {
                       <span className="record-money">
                         <b className={TONES[entry.kind]}>{amountOf(entry)}</b>
                         <span className="sub">{nearDate(entry.entry_date)}</span>
+                        {entry.entry_time && <span className="sub">{timeOfDay(entry.entry_time)}</span>}
                       </span>
                     </button>
                   </li>

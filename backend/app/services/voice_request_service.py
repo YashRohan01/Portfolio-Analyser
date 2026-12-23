@@ -19,7 +19,7 @@ def refuse_over_daily_limit(db: Session, user_id: int, per_day: int) -> None:
         raise TooManyAttempts(f"You have used voice {per_day} times today. Type it instead, or speak again tomorrow.")
 
 
-def start(db: Session, user_id: int, button: str) -> int:
+def start(db: Session, user_id: int, button: str | None) -> int:
     request = VoiceRequests(user_id=user_id, button=button)
     db.add(request)
     db.commit()

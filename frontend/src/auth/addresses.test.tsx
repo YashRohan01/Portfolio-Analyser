@@ -125,6 +125,23 @@ test("going back to an address from before signing in stays under the username",
   expect(address()).toBe("/asha");
 });
 
+test("going back works from the moment the page is there", async () => {
+  // As soon as React has drawn the page, before anything that it does afterwards
+  const left = new Promise<void>((resolve) => {
+    const watcher = new MutationObserver(() => {
+      if (!document.body.textContent?.includes("All accounts")) return;
+      watcher.disconnect();
+      history.replaceState(null, "", "/login");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      resolve();
+    });
+    watcher.observe(document.body, { childList: true, subtree: true });
+  });
+  open("/asha/accounts");
+  await left;
+  expect(await screen.findByText("Dashboard of today")).toBeInTheDocument();
+});
+
 // ---------- Signing in and out ----------
 
 test("whoever has to log in first returns to the page they wanted", async () => {

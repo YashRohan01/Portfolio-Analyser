@@ -13,7 +13,8 @@ import { firstPurchase, MONTHLY, type Recurrence, recurrenceText, repeatOnFor } 
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 import { accountChoices, usualAccount } from "./AccountField";
-import { CategoryFields, useCategories } from "./CategoryFields";
+import { useCategories } from "./CategoryFields";
+import { CategoryPicker } from "./CategoryPicker";
 import { Choose } from "./Choose";
 import { Form, type Step } from "./Form";
 import { NoteField } from "./NoteField";
@@ -233,12 +234,12 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
               {link?.kind === "INVESTMENT" ? (
                 <p className="hint">Each payment is added to {link.name} as a deposit, so it isn't counted as spending.</p>
               ) : (
-                <CategoryFields
+                <CategoryPicker
                   categories={categories.data ?? []}
                   kind="EXPENSE"
                   value={categoryId}
                   onChange={setOwn}
-                  none="Choose a category"
+                  none="No category"
                   hint={own === undefined ? "Filled in from the name" : undefined}
                 />
               )}

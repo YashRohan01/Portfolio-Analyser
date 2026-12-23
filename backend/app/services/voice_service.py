@@ -18,7 +18,7 @@ def voice_settings() -> VoiceSettings:
     )
 
 
-def _situation(db: Session, user_id: int, kind: str, page_account_id: int | None) -> Situation:
+def _situation(db: Session, user_id: int, kind: str | None, page_account_id: int | None) -> Situation:
     if page_account_id is not None:
         account_service.find_open(db, user_id, page_account_id)
     accounts = [
@@ -28,10 +28,12 @@ def _situation(db: Session, user_id: int, kind: str, page_account_id: int | None
     ]
     if not accounts:
         raise InvalidRequest("Add an account first, then speak what you spend from it")
-    return Situation(kind, accounts, page_account_id, entry_service.last_account(db, user_id), today())
+    last_used = entry_service.last_account(db, user_id)
+    # Most of what is spoken is an expense, so without a button of its own that is where it starts
+    return Situation(kind or "EXPENSE", accounts, page_account_id, last_used, today(), has_button=kind is not None)
 
 
-def draft(db: Session, user_id: int, audio: bytes, kind: str, account_id: int | None) -> VoiceDraftOut:
+def draft(db: Session, user_id: int, audio: bytes, kind: str | None, account_id: int | None) -> VoiceDraftOut:
     """Every limit is checked before anything is sent."""
     if not settings.voice_enabled:
         raise SourceUnavailable("Voice is not set up on this server. Type it instead.")

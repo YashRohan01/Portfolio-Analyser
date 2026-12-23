@@ -20,8 +20,22 @@ export const typeName = (type: AccountType) => ACCOUNT_TYPES.find((item) => item
 export const accountDetails = ({ type, bank, last4 }: Account) =>
   [typeName(type), bank, last4 && `ending ${last4}`].filter(Boolean).join(", ");
 
-export const balanceText = ({ balance }: Pick<Account, "balance">) =>
-  Number(balance) < 0 ? `${rupees(-Number(balance))} owed` : rupees(balance);
+/** The user chose to see what is left of the limit of a card instead of what is owed on it. */
+export const showsLeft = ({ card_shows, credit_limit }: Partial<Account>) => card_shows === "LEFT" && !!credit_limit;
+
+/** What is owed is below zero, such as "−₹8,000 owed". What is left on a card is above it. */
+export const balanceText = (account: Pick<Account, "balance"> & Partial<Account>) => {
+  if (showsLeft(account)) return `${rupees(Number(account.credit_limit) + Number(account.balance))} left`;
+  return Number(account.balance) < 0 ? `${rupees(account.balance)} owed` : rupees(account.balance);
+};
+
+/** Both sides of a card, for a form that spends from it. */
+export function cardText({ type, balance, credit_limit }: Pick<Account, "type" | "balance" | "credit_limit">): string | undefined {
+  if (type !== "CREDIT_CARD") return undefined;
+  const owed = -Number(balance);
+  const first = owed > 0 ? `You owe ${rupees(owed)}` : owed < 0 ? `You paid ${rupees(-owed)} more than you owed` : "You owe nothing";
+  return credit_limit ? `${first} and have ${rupees(Number(credit_limit) - owed)} left` : first;
+}
 
 export const ACCOUNT_COLORS = [
   { name: "Red", value: "#E5484D" },

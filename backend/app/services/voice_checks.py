@@ -48,11 +48,12 @@ class SpokenAccount:
 class Situation:
     """What is known before anyone speaks."""
 
-    kind: str  # the button that was pressed
+    kind: str  # the button that was pressed, or the most likely one
     accounts: Sequence[SpokenAccount]  # the open ones
     page_account_id: int | None  # when the button is on the page of an account
     last_account_id: int | None
     today: date
+    has_button: bool = True  # False when one button is for every type, so there is nothing to disagree with
 
 
 def was_said(word: str, transcript: str) -> bool:
@@ -232,8 +233,8 @@ def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
     }
     return VoiceDraft(
         transcript=transcript,
-        kind=now.kind,
-        kind_said=kind_said,
+        kind=now.kind if now.has_button else kind,
+        kind_said=kind_said if now.has_button else None,
         amount=amount,
         account_id=account_id,
         to_account_id=to_account_id,

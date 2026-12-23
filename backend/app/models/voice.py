@@ -16,7 +16,7 @@ class VoiceRequests(HasPublicId, Base):
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    button = Column(String, nullable=False)
+    button = Column(String)  # empty when one button was for every type
     status = Column(String, nullable=False, server_default="STARTED", default="STARTED")
     transcript = Column(String)
     fields = Column(JSON)  # the form as it was filled in

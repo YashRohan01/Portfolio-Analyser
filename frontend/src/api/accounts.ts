@@ -3,6 +3,9 @@ import type { Entry } from "./entries";
 
 export type AccountType = "SAVINGS" | "SALARY" | "CURRENT" | "CREDIT_CARD" | "WALLET" | "CASH";
 
+/** What is owed on a card, or what is left of its limit. */
+export type CardShows = "OWED" | "LEFT";
+
 export type AccountInput = {
   type: AccountType;
   name: string;
@@ -18,6 +21,7 @@ export type AccountInput = {
   credit_limit: string | null;
   statement_day: number | null;
   due_day: number | null;
+  card_shows: CardShows;
 };
 
 export type Account = AccountInput & {

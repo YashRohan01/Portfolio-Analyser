@@ -34,6 +34,7 @@ export function problemOf(input: Control, name = nameOf(input)): string | null {
   const { validity, value } = input;
   const { type, min, max, step, minLength } = input as HTMLInputElement;
   const isDate = type === "date";
+  if (validity.badInput && type === "time") return "This time is not complete. Fill in the hours and minutes.";
   if (validity.badInput) return isDate ? "This date is not complete. Fill in the day, month and year." : "Invalid number. Use digits only.";
   if (validity.valueMissing) {
     if (isDate) return "Pick a date.";
@@ -48,6 +49,7 @@ export function problemOf(input: Control, name = nameOf(input)): string | null {
     return Number(min) < 1 && Number(min) > 0 ? "Enter more than 0." : `Enter ${min} or more.`;
   }
   if (validity.rangeOverflow) {
+    if (type === "time") return "This time hasn't come yet. Pick an earlier one.";
     if (!isDate) return `Enter ${max} or less.`;
     return max === today() ? "This date is in the future. Pick today or earlier." : `Too late. Pick ${longDate(max)} or earlier.`;
   }

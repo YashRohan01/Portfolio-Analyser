@@ -88,7 +88,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
         </div>
         <div>
           <dt>Owed</dt>
-          <dd>{owed.length ? rupees(-total(owed)) : "Nothing"}</dd>
+          <dd>{owed.length ? rupees(total(owed)) : "Nothing"}</dd>
           {nextBill && (
             <dd className={isSoon(nextBill.next_due) ? "warn" : undefined}>
               {nextBill.name} is {dueText(nextBill.next_due, "due") ?? `due on ${longDate(nextBill.next_due)}`}
@@ -105,7 +105,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
         <section key={title} className="stack">
           <div className="section-head">
             <Title icon={Landmark}>{title}</Title>
-            <span className="hint">{total(items) < 0 ? `Total owed ${rupees(-total(items))}` : `Total ${rupees(total(items))}`}</span>
+            <span className="hint">{total(items) < 0 ? `Total owed ${rupees(total(items))}` : `Total ${rupees(total(items))}`}</span>
           </div>
           <AccountCards accounts={items} />
         </section>

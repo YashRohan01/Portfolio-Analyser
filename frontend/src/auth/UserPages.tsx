@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useReducer } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useReducer } from "react";
 import { BrowserRouter } from "react-router-dom";
 import { Brand } from "../components/Layout";
 import { Button } from "../components/ui";
@@ -26,8 +26,9 @@ export function UserPages({ children }: { children: ReactNode }) {
   const [version, moved] = useReducer((count: number) => count + 1, 0);
   const home = user?.username ? `/${user.username}` : "";
 
-  // Going back can lead to an address from before signing in
-  useEffect(() => {
+  // Going back can lead to an address from before signing in. This listens from the moment a page
+  // is there, because the router shows nothing for an address that is not under the username.
+  useLayoutEffect(() => {
     const check = () => home && under(home, here()) !== here() && moved();
     window.addEventListener("popstate", check);
     return () => window.removeEventListener("popstate", check);

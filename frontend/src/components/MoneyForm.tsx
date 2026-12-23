@@ -5,20 +5,21 @@ import type { Account } from "../api/accounts";
 import { categoriesApi, type Suggestion } from "../api/categories";
 import { type Entry, type EntryInput, type EntryKind, entriesApi, type Remember } from "../api/entries";
 import type { VoiceDraft, VoiceField } from "../api/voice";
-import { useAccounts } from "../lib/accounts";
-import { today } from "../lib/format";
+import { cardText, useAccounts } from "../lib/accounts";
+import { timeNow, today } from "../lib/format";
 import { saveTurn, useWait, waitText } from "../lib/turn";
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 import { accountChoices } from "./AccountField";
 import { CategoryChoices } from "./CategoryChoices";
-import { CategoryFields, useCategories } from "./CategoryFields";
+import { useCategories } from "./CategoryFields";
+import { CategoryPicker } from "./CategoryPicker";
 import { Combobox } from "./Combobox";
 import { Form } from "./Form";
 import { NoteField } from "./NoteField";
 import { Segments } from "./Segments";
 import { Choose } from "./Choose";
-import { Button, Dialog, ErrorNote, Field, Loading } from "./ui";
+import { Dialog, ErrorNote, Field, Loading } from "./ui";
 
 export const ENTRY_KINDS = [
   { value: "EXPENSE", label: "Expense" },
@@ -67,13 +68,15 @@ export function MoneyForm({ existing, ...props }: Props) {
 
 function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { accounts: Account[] }) {
   const lastUsed = accounts.find((item) => item.last_used) ?? accounts[0];
-  const [kind, setKind] = useState<EntryKind>((existing?.kind as EntryKind) ?? start?.kind ?? "EXPENSE");
+  const [kind, setKind] = useState<EntryKind>((existing?.kind as EntryKind) ?? spoken?.kind ?? start?.kind ?? "EXPENSE");
   const [amount, setAmount] = useState(existing?.amount ?? spoken?.amount ?? "");
   const [accountId, setAccountId] = useState<Id | null>(
     spoken ? spoken.account_id : (existing?.account_id ?? start?.account_id ?? lastUsed.id),
   );
   const [toId, setToId] = useState<Id | null>(existing?.to_account_id ?? spoken?.to_account_id ?? null);
   const [date, setDate] = useState(existing?.entry_date ?? spoken?.entry_date ?? today());
+  // One that was saved without a time can stay that way
+  const [time, setTime] = useState(existing ? (existing.entry_time?.slice(0, 5) ?? "") : timeNow());
   const [payee, setPayee] = useState(existing?.payee ?? spoken?.payee ?? "");
   const [note, setNote] = useState(existing?.note ?? spoken?.note ?? "");
   // Until the user picks a category, it follows the payee
@@ -136,11 +139,14 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   const others = accounts.filter((item) => item.id !== accountId);
 
   const pickKind = (next: EntryKind) => {
-    changed("kind");
     setKind(next);
     setOwn(undefined); // expenses and income have their own categories
   };
 
+  const cardHint = (id: Id | null) => {
+    const account = accounts.find((item) => item.id === id);
+    return account && cardText(account);
+  };
   const accountPicker = (
     label: string,
     name: "account_id" | "to_account_id",
@@ -148,7 +154,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
     onChange: (id: Id) => void,
     list: Account[],
   ) => (
-    <Field label={label} check={check(name)}>
+    <Field label={label} check={check(name)} hint={cardHint(value)}>
       {(field) => (
         <Choose
           {...field}
@@ -178,6 +184,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
             account_id: accountId,
             to_account_id: isTransfer ? toId : null,
             entry_date: date,
+            entry_time: time || null,
             amount,
             payee: isTransfer ? null : name || null,
             category_id: isTransfer ? null : categoryId,
@@ -195,42 +202,28 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
           <p>
             <span className="hint">Heard</span> “{spoken.transcript}”
           </p>
-          {spoken.kind_said && !seen.includes("kind") && (
-            <div className="notice heard-question" role="status">
-              <p>
-                You pressed {BUTTON_NAMES[spoken.kind]}, but this sounds like {kindName(spoken.kind_said)}. Which is it?
-              </p>
-              <div className="actions">
-                {[spoken.kind_said, spoken.kind].map((option) => (
-                  <Button key={option} onClick={() => pickKind(option)}>
-                    {ENTRY_KINDS.find((item) => item.value === option)?.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
       <Segments label="Type" options={ENTRY_KINDS} value={kind} onChange={pickKind} />
+      <Field label="Amount (₹)" check={check("amount")}>
+        {(field) => (
+          <input
+            {...field}
+            type="number"
+            placeholder="e.g. 450"
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            required
+            value={amount}
+            onChange={(event) => {
+              changed("amount");
+              setAmount(event.target.value);
+            }}
+          />
+        )}
+      </Field>
       <div className="field-row">
-        <Field label="Amount (₹)" check={check("amount")}>
-          {(field) => (
-            <input
-              {...field}
-              type="number"
-              placeholder="e.g. 450"
-              inputMode="decimal"
-              min="0.01"
-              step="0.01"
-              required
-              value={amount}
-              onChange={(event) => {
-                changed("amount");
-                setAmount(event.target.value);
-              }}
-            />
-          )}
-        </Field>
         <Field label="Date" check={check("entry_date")}>
           {(field) => (
             <input
@@ -243,6 +236,18 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
                 changed("entry_date");
                 setDate(event.target.value);
               }}
+            />
+          )}
+        </Field>
+        <Field label={existing && !existing.entry_time ? "Time, optional" : "Time"}>
+          {(field) => (
+            <input
+              {...field}
+              type="time"
+              required={!existing || !!existing.entry_time}
+              max={date === today() ? timeNow() : undefined}
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
             />
           )}
         </Field>
@@ -288,12 +293,12 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
               setOwn(undefined);
             }}
           />
-          <CategoryFields
+          <CategoryPicker
             categories={categories.data ?? []}
             kind={kind}
             value={categoryId}
             onChange={setOwn}
-            none="Choose a category"
+            none="No category"
             hint={categoryHint(suggestion, name, categoryId)}
           />
           <CategoryChoices options={suggestion?.reason === "ASK" ? suggestion.options : []} value={categoryId} onPick={setOwn} />
@@ -318,10 +323,8 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   );
 }
 
-const BUTTON_NAMES: Record<EntryKind, string> = { EXPENSE: "Add expense", INCOME: "Add income", TRANSFER: "Transfer" };
-const kindName = (kind: EntryKind) => ({ EXPENSE: "an expense", INCOME: "income", TRANSFER: "a transfer" })[kind];
-
 function categoryHint(suggestion: Suggestion | undefined, payee: string, categoryId: Id | null): string {
+  if (!suggestion && categoryId) return "";
   if (!suggestion) return "Filled in from who it was paid to";
   if (suggestion.reason === "UNKNOWN") return categoryId ? "" : `${payee} is new. What was it for?`;
   if (suggestion.reason === "ASK") return `You asked to choose each time for ${payee}`;

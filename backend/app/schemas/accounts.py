@@ -11,6 +11,7 @@ from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
 
 AccountType = Literal["SAVINGS", "SALARY", "CURRENT", "CREDIT_CARD", "WALLET", "CASH"]
+CardShows = Literal["OWED", "LEFT"]  # what is owed on a card, or what is left of its limit
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 UpiId = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[\w.\-]{2,60}@[A-Za-z0-9.]{2,30}$")
@@ -35,6 +36,7 @@ class AccountIn(BaseModel):
     credit_limit: Annotated[Balance, Field(gt=0)] | None = None
     statement_day: DayOfMonth | None = None
     due_day: DayOfMonth | None = None
+    card_shows: CardShows = "OWED"
 
     _date = field_validator("opened_on")(not_in_future)
 
@@ -42,8 +44,11 @@ class AccountIn(BaseModel):
     def fits_the_type(self):
         if self.type == "CREDIT_CARD":
             self.low_balance = None
+            if self.card_shows == "LEFT" and self.credit_limit is None:
+                raise ValueError("Enter the credit limit, so the credit left can be worked out")
         else:
             self.credit_limit = self.statement_day = self.due_day = None
+            self.card_shows = "OWED"
         if self.type == "CASH":
             self.bank = self.last4 = None
             self.upi_ids = []
@@ -65,6 +70,7 @@ class AccountOut(BaseModel):
     credit_limit: Rupees | None
     statement_day: int | None
     due_day: int | None
+    card_shows: CardShows
     closed_on: date | None
     balance: Rupees  # less than zero when it is owed
     available: Rupees  # what can still be spent

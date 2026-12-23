@@ -12,6 +12,8 @@ export type Entry = {
   to_account_id: Id | null;
   to_account_name: string | null;
   entry_date: string;
+  /** Such as 14:05:00. Empty when nobody knows it. */
+  entry_time: string | null;
   amount: string;
   payee: string | null;
   /** The subcategory if it has one, otherwise the main category. */
@@ -30,6 +32,8 @@ export type EntryInput = {
   account_id: Id;
   to_account_id: Id | null;
   entry_date: string;
+  /** Left out, it stays as it was. */
+  entry_time?: string | null;
   amount: string;
   payee: string | null;
   category_id: Id | null;

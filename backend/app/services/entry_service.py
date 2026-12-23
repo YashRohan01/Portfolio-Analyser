@@ -1,7 +1,7 @@
 """Expenses, income, transfers and corrections: adding, changing, finding and deleting them."""
 
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select
@@ -13,6 +13,7 @@ from app.models import AccountEntries, Accounts, Categories
 from app.schemas.entries import EntryIn, EntryOut, EntryPage, PayeeOut
 from app.services import account_service, category_service, voice_request_service
 from app.services.contracts import AccountMovement
+from app.utils.dates import now
 
 SOURCE = "ENTRY"
 RECURRING = "RECURRING"
@@ -40,6 +41,7 @@ def _out(
         to_account_id=entry.to_account_id,
         to_account_name=to_account,
         entry_date=entry.entry_date,
+        entry_time=entry.entry_time,
         amount=entry.amount,
         payee=entry.payee,
         category_id=entry.category_id,
@@ -82,6 +84,8 @@ def _fill(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) ->
         )
     for name in ("kind", "account_id", "to_account_id", "entry_date", "amount"):
         setattr(entry, name, getattr(details, name))
+    if "entry_time" in details.model_fields_set:
+        entry.entry_time = details.entry_time
     entry.payee = details.payee or None
     entry.payee_key = plain(details.payee) or None
     entry.note = details.note or None
@@ -116,7 +120,9 @@ def change(db: Session, user_id: int, entry_id: int, details: EntryIn) -> EntryO
 
 def correct(db: Session, user_id: int, account_id: int, on: date, difference: Decimal) -> None:
     """A visible line that brings the balance in step with the bank."""
-    db.add(AccountEntries(user_id=user_id, account_id=account_id, kind="CORRECTION", entry_date=on, amount=difference))
+    entry = AccountEntries(user_id=user_id, account_id=account_id, kind="CORRECTION", entry_date=on, amount=difference)
+    entry.entry_time = now().time()
+    db.add(entry)
     db.commit()
 
 
@@ -170,7 +176,11 @@ def list_page(
     found = ROWS.where(*conditions)
     total = db.scalar(select(func.count()).select_from(found.with_only_columns(AccountEntries.id).subquery()))
     rows = db.execute(
-        found.order_by(AccountEntries.entry_date.desc(), AccountEntries.id.desc()).limit(limit).offset(offset)
+        found.order_by(
+            AccountEntries.entry_date.desc(), AccountEntries.entry_time.desc().nulls_last(), AccountEntries.id.desc()
+        )
+        .limit(limit)
+        .offset(offset)
     )
     items = [_out(*row) for row in rows]
     _offer_categories(db, user_id, items)
@@ -236,6 +246,7 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
                     entry.public_id,
                     order,
                     entry.id,
+                    entry.entry_time or time.min,
                     is_recurring=entry.source == RECURRING,
                 )
             )

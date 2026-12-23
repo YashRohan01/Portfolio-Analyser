@@ -30,7 +30,7 @@ test("accounts show what is there and what is owed separately", async () => {
   show(<AccountsPage />);
   expect(await screen.findByText("In your accounts")).toBeInTheDocument();
   expect(screen.getAllByText("₹1,25,000")).toHaveLength(2);
-  expect(screen.getAllByText("₹2,500")).toHaveLength(2);
+  expect(screen.getAllByText("−₹2,500")).toHaveLength(2);
   expect(screen.getByText("₹1,22,500")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "View spending from HDFC" })).toHaveAttribute("href", "/spending?account=1");
   expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual(["Bank accounts", "Credit cards"]);
@@ -42,7 +42,7 @@ test("a new user is asked to add an account first", async () => {
   fakeApi({ "GET /accounts": [] });
   show(<AccountsPage />);
   expect(await screen.findByText("Start with the account you use most")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Add expense" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add transaction" })).not.toBeInTheDocument();
 });
 
 test("a credit card is added with what is owed and its own questions", async () => {

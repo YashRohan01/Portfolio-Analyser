@@ -8,7 +8,7 @@ import { Field } from "./ui";
 type Props = {
   color: string;
   onChange: (color: string) => void;
-  preview: Pick<Account, "name" | "bank" | "last4" | "type" | "balance">;
+  preview: Pick<Account, "name" | "bank" | "last4" | "type" | "balance" | "credit_limit" | "card_shows">;
 };
 
 /** The colour of an account, picked from a few or typed, with the card as it will look. */

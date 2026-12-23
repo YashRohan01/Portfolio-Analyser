@@ -6,7 +6,7 @@ Positions, so a new kind of investment needs no change to the others.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 
 from app.calculations.price_series import PriceSeries
@@ -66,6 +66,7 @@ class AccountMovement:
     ref: str  # the public id of the entry or the investment, or the scheme code or symbol of what was bought
     order: int = 0  # keeps movements of one day in the order they were added
     entry_id: int | None = None  # only for an ENTRY
+    at: time = time.min  # those without a time come first on their day
     is_recurring: bool = False  # made by a SIP, a recurring payment or a deposit that repeats
 
 

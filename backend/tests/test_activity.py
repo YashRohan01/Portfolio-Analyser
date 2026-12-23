@@ -152,6 +152,18 @@ def test_an_edit_says_what_changed(api, trade, history, add_account):
     assert (account["title"], account["detail"]) == ("Changed the account HDFC", "Changed: name and low balance")
 
 
+def test_a_new_time_and_showing_the_credit_left_are_named(api, history, add_account, add_entry):
+    card = {"type": "CREDIT_CARD", "opening_balance": "0", "opened_on": "2024-01-01", "credit_limit": "50000"}
+    regalia = add_account("Regalia", "0", type="CREDIT_CARD", credit_limit="50000")
+    api.put(f"/accounts/{regalia['id']}", json={**card, "name": "Regalia", "card_shows": "LEFT"})
+    entry = {"kind": "EXPENSE", "account_id": regalia["id"], "amount": "100", "entry_date": "2024-01-30"}
+    tea = add_entry(regalia, entry_date="2024-01-30", entry_time="08:15")
+    assert api.put(f"/entries/{tea['id']}", json={**entry, "entry_time": "09:30"}).status_code == 200
+    changed, _, shown, _ = history()
+    assert changed["detail"] == "₹100 · 30 January 2024 · Changed: time"
+    assert shown["detail"] == "Changed: owed or credit left"
+
+
 def test_areas_split_the_history(trade, history, add_account):
     trade()
     add_account()
@@ -371,6 +383,13 @@ def everything_a_user_can_do(api, add_account, add_entry):
     category = next(item for item in api.get("/categories").json() if item["kind"] == "EXPENSE")
     yield lambda: add_entry(hdfc, payee="Zzyzx")
     yield lambda: add_entry(hdfc, payee="Zzyzx", category_id=category["id"], remember="ALWAYS")
+    timed = {"kind": "EXPENSE", "account_id": hdfc["id"], "amount": "100", "entry_date": "2024-01-31"}
+    spent = next(item["id"] for item in api.get("/entries").json()["items"] if item["kind"] == "EXPENSE")
+    yield lambda: ok(api.put(f"/entries/{spent}", json={**timed, "payee": "Zzyzx", "entry_time": "08:15"}))
+    card = {**details, "type": "CREDIT_CARD", "name": "Regalia", "opening_balance": "0", "credit_limit": "50000"}
+    yield lambda: ok(api.post("/accounts", json=card))
+    regalia = next(item for item in accounts(api) if item["name"] == "Regalia")["id"]
+    yield lambda: ok(api.put(f"/accounts/{regalia}", json={**card, "card_shows": "LEFT"}))
     yield lambda: add_entry(hdfc, kind="TRANSFER", to_account_id=icici["id"])
     entry = api.get("/entries").json()["items"][0]
     yield lambda: ok(api.delete(f"/entries/{entry['id']}"))

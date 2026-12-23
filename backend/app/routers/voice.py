@@ -24,7 +24,9 @@ def fill_from_speech(
     user: CurrentUser,
     db: DbSession,
     file: Annotated[UploadFile, File(description="16-bit mono WAV at 16 kHz")],
-    kind: Annotated[EntryKind, Form(description="The button that was pressed")],
+    kind: Annotated[
+        EntryKind | None, Form(description="The button that was pressed. Left out, the words decide")
+    ] = None,
     account_id: Annotated[AccountId | None, Form(description="On the page of an account")] = None,
 ):
     """Fills in the form from what was said, once every 5 seconds. Saves no transaction."""

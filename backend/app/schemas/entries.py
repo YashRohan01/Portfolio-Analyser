@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -7,9 +7,11 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 from app.schemas.ids import AccountId, CategoryId, EntryId, Ref, VoiceRequestId
 from app.schemas.numbers import Rupees
 from app.schemas.transactions import not_in_future
+from app.utils.dates import now
 
 EntryKind = Literal["EXPENSE", "INCOME", "TRANSFER"]
 Remember = Literal["ONCE", "ALWAYS", "ASK"]
+CLOCKS_DIFFER = timedelta(minutes=5)  # a phone can be a little ahead of the server
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
@@ -31,6 +33,7 @@ class EntryIn(BaseModel):
     account_id: AccountId
     to_account_id: AccountId | None = None
     entry_date: date
+    entry_time: time | None = None  # in Indian time. Left out when editing, it stays as it was
     amount: Decimal = Field(gt=0, max_digits=15, decimal_places=2)
     payee: Text | None = None
     category_id: CategoryId | None = None
@@ -40,6 +43,16 @@ class EntryIn(BaseModel):
     remember: Remember = "ONCE"
 
     _date = field_validator("entry_date")(not_in_future)
+
+    @field_validator("entry_time")
+    def to_the_minute(cls, value: time | None) -> time | None:
+        return value and value.replace(second=0, microsecond=0, tzinfo=None)
+
+    @model_validator(mode="after")
+    def has_happened(self):
+        if self.entry_time and datetime.combine(self.entry_date, self.entry_time) > now() + CLOCKS_DIFFER:
+            raise ValueError("This time hasn't come yet. Pick an earlier one.")
+        return self
 
     @model_validator(mode="after")
     def fits_the_kind(self):
@@ -67,6 +80,7 @@ class EntryOut(BaseModel):
     to_account_id: AccountId | None
     to_account_name: str | None
     entry_date: date
+    entry_time: time | None
     amount: Rupees
     payee: str | None
     category_id: CategoryId | None  # the subcategory if it has one, otherwise the main category

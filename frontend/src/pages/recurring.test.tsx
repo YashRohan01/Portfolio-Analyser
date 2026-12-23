@@ -114,7 +114,7 @@ test("an expense that goes into nothing", async () => {
   await openForm();
   await userEvent.type(screen.getByLabelText("Name"), "Rent");
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "18000");
-  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveTextContent("Housing"));
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("Housing"));
   await next();
   await choose(screen.getByLabelText("Paid from"), "SBI");
   await userEvent.click(screen.getByRole("button", { name: "Save payment" }));

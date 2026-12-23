@@ -257,7 +257,7 @@ function Transactions({ period, accounts, chosen, onClear }: TransactionsProps) 
                 ? "Nothing here in this period. Choose a longer one above."
                 : q
                   ? `Nothing matches “${q}” in this period. Try fewer letters or a longer period.`
-                  : "Nothing in this period yet. Add what you spend with the buttons at the top, or choose a longer period."}
+                  : "Nothing in this period yet. Add what you spend with the button at the top, or choose a longer period."}
             </p>
           ) : (
             <>

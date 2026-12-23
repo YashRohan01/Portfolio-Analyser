@@ -139,7 +139,7 @@ test("a new user is told where to start", async () => {
   show(<WealthPage />);
   expect(await screen.findByText("Start with what you have")).toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Add account" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Add expense" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add transaction" })).not.toBeInTheDocument();
 });
 
 test("a link to the loans opens them", async () => {
