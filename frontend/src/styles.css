@@ -635,6 +635,19 @@ form {
   flex: 1 1 10rem;
   min-height: 1.2em;
 }
+.form-aside {
+  display: flex;
+  margin-right: auto;
+  gap: 0.25rem;
+}
+/* With other buttons at the left, the reason gets a line of its own above them */
+.form-aside + .hint {
+  order: -1;
+  flex-basis: 100%;
+}
+.form-aside + .hint:empty {
+  display: none;
+}
 .form-foot > .actions {
   margin-left: auto;
   justify-content: flex-end;
@@ -1802,6 +1815,7 @@ tbody tr.between:hover td {
   background: var(--light) 50% -15rem / 44rem 26rem no-repeat var(--card);
   color: var(--ink);
   overflow: hidden auto;
+  scroll-padding-bottom: 5.5rem; /* the buttons that stay at the bottom */
 }
 .dialog[open] {
   display: flex;
@@ -1818,6 +1832,16 @@ tbody tr.between:hover td {
 }
 .dialog-steady {
   height: min(44rem, calc(100svh - 2rem));
+}
+.dialog-question {
+  height: min(41rem, calc(100svh - 2rem));
+  scroll-padding-bottom: 8rem;
+}
+.dialog-question .dialog-head h2 {
+  overflow-wrap: anywhere;
+}
+.dialog-question .category-list {
+  height: min(13.5rem, 45svh); /* ends above the buttons */
 }
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.75);
@@ -3937,6 +3961,16 @@ summary > svg {
     0 8px 24px rgb(0 0 0 / 0.6);
   animation: appear 120ms var(--ease);
 }
+/* As high as what is in it, and above the box instead of below */
+.combobox-above .combobox-list {
+  top: auto;
+  bottom: calc(100% + 0.35rem);
+  height: auto;
+  max-height: min(14rem, 40svh);
+}
+.combobox-above .combobox-box > input {
+  padding-right: 0.75rem;
+}
 .combobox-list > p {
   margin: 0.5rem 0.75rem;
 }
@@ -4189,6 +4223,9 @@ summary > svg {
     margin: auto -1rem -1rem;
     padding-inline: 1rem;
   }
+  .form-aside .button {
+    padding-inline: 0.75rem;
+  }
   .card {
     padding: 1rem;
   }
@@ -4225,6 +4262,13 @@ input[type="file"]::file-selector-button {
   white-space: nowrap;
   cursor: pointer;
 }
+.question-about {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border-radius: 12px;
+  background: var(--raised);
+}
 .question-sum b {
   font-size: 1.25rem;
   font-weight: 700;
@@ -4233,6 +4277,12 @@ input[type="file"]::file-selector-button {
 /* Banks write long texts without spaces */
 .bank-text {
   overflow-wrap: anywhere;
+}
+.bank-text-cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .check-good {
   display: flex;
@@ -4253,6 +4303,7 @@ input[type="file"]::file-selector-button {
 }
 .pick-lines {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   margin: 0 0 0.75rem;
   padding: 0;
@@ -4260,8 +4311,15 @@ input[type="file"]::file-selector-button {
 }
 .pick-lines .choice {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.75rem;
+}
+.pick-lines .choice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pick-lines .choice > input {
+  margin-top: 0.15rem;
 }
 
 /* The time that typed prices match, above the list of purchases */
@@ -4440,7 +4498,8 @@ input[type="file"]::file-selector-button {
     padding-bottom: calc(1rem + env(safe-area-inset-bottom));
     border-radius: 16px 16px 0 0;
   }
-  .dialog-steady {
+  .dialog-steady,
+  .dialog-question {
     height: calc(100svh - 1rem);
   }
   .dialog-side {
@@ -4511,6 +4570,9 @@ input[type="file"]::file-selector-button {
   .see-all {
     display: inline-flex;
     align-items: center;
+  }
+  .check-top {
+    align-items: flex-start;
   }
   input:not([type="checkbox"], [type="radio"]),
   textarea,

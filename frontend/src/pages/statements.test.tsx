@@ -242,9 +242,9 @@ test("a payee can be skipped without an answer", async () => {
   const sent = page();
   await userEvent.click(await screen.findByRole("tab", { name: /To sort/ }));
   await userEvent.click(await screen.findByRole("button", { name: "Sort Rahul Sharma" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
   expect(await screen.findByRole("dialog", { name: "Meera" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Skip for now" })).not.toBeInTheDocument(); // the last one
+  expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument(); // the last one
   expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(false);
 });
 

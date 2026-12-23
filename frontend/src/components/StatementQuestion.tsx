@@ -73,11 +73,23 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
   const others = (accounts.data ?? []).filter((item) => item.id !== statement.account_id && !item.closed_on);
 
   return (
-    <Dialog title={group.payee ?? "No name given"} onClose={onClose} steady>
+    <Dialog title={group.payee ?? "No name given"} onClose={onClose} question>
       <Form
         submit={some ? `Save ${counted(lines.selected.length, "payment")}` : hasNext ? "Save and next" : "Save"}
         busy={choose.isPending}
         error={choose.error ?? categories.error}
+        aside={
+          <>
+            <Button onClick={() => send({ is_left_out: true })} disabled={choose.isPending}>
+              Leave out
+            </Button>
+            {hasNext && (
+              <Button kind="quiet" onClick={onDone}>
+                Skip
+              </Button>
+            )}
+          </>
+        }
         onSubmit={() =>
           send({
             kind,
@@ -88,7 +100,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
           })
         }
       >
-        <div>
+        <div className="question-about">
           <p className="question-sum">
             <b className={group.is_in ? "up" : "down"}>{rupeesExact(group.total)}</b> {group.is_in ? "came in" : "went out"}
             {group.count > 1 && ` over ${group.count} payments`}
@@ -96,17 +108,20 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
               ? ` on ${longDate(group.since)}`
               : `, ${longDate(group.since)} to ${longDate(group.until)}`}
           </p>
-          <p className="hint bank-text">Your bank wrote “{group.sample}”</p>
+          <BankText text={group.sample} />
         </div>
-        <Segments
-          label="Type"
-          options={[
-            { value: out, label: group.is_in ? "Income" : "Expense" },
-            { value: "TRANSFER", label: "Between my accounts" },
-          ]}
-          value={kind}
-          onChange={setKind}
-        />
+        <div className="field">
+          <span className="field-label">Type</span>
+          <Segments
+            label="Type"
+            options={[
+              { value: out, label: group.is_in ? "Income" : "Expense" },
+              { value: "TRANSFER", label: "Between my accounts" },
+            ]}
+            value={kind}
+            onChange={setKind}
+          />
+        </div>
         {isTransfer ? (
           others.length ? (
             <Field
@@ -146,7 +161,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
               onPick={setCategoryId}
             />
             {!!group.key && !some && (
-              <label className="check">
+              <label className="check check-top">
                 <input type="checkbox" checked={always} onChange={(event) => setRemember(event.target.checked)} />
                 <span>
                   Always use this for {name}
@@ -169,18 +184,26 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
             {lines.list}
           </Fold>
         )}
-        <div className="actions">
-          <Button onClick={() => send({ is_left_out: true })} disabled={choose.isPending}>
-            {some ? "Leave these out" : "Leave out"}
-          </Button>
-          {hasNext && (
-            <Button kind="quiet" onClick={onDone}>
-              Skip for now
-            </Button>
-          )}
-        </div>
       </Form>
     </Dialog>
+  );
+}
+
+const LONG_TEXT = 110; // letters, about three lines on a phone
+
+/** What the bank printed. A long one is cut, so that the questions below it stay in view. */
+function BankText({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  const isLong = text.length > LONG_TEXT;
+  return (
+    <div>
+      <p className={isLong && !whole ? "hint bank-text bank-text-cut" : "hint bank-text"}>Your bank wrote “{text}”</p>
+      {isLong && (
+        <button type="button" className="text-button hint" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? "Show less" : "Show all of it"}
+        </button>
+      )}
+    </div>
   );
 }
 

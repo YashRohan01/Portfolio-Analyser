@@ -84,6 +84,11 @@ def planned(api) -> list[tuple]:
 # ---------- Only taken from the account ----------
 
 
+def test_the_note_of_a_recurring_payment_is_offered_again(api, add_account, add):
+    add(add_account(), note="Shared with Meera")
+    assert api.get("/entries/notes?q=meera").json() == [{"note": "Shared with Meera"}]
+
+
 def test_a_payment_is_taken_on_its_day_and_only_once(api, add_account, add, run_on):
     account = add_account()
     item = add(account)

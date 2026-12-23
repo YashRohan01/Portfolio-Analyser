@@ -93,6 +93,8 @@ export const entriesApi = {
   check: (draft: EntryDraft, entry_id?: Id) =>
     request<EntryWarning[]>(`/entries/check${toQuery({ entry_id })}`, { method: "POST", body: draft }),
   payees: (q: string) => request<{ payee: string; count: number }[]>(`/entries/payees${toQuery({ q })}`),
+  /** Notes the user wrote before that fit what is typed. */
+  notes: (q: string) => request<{ note: string }[]>(`/entries/notes${toQuery({ q })}`),
   spending: (filter: { since?: string; until?: string; account_id?: Id[] }) =>
     request<Spending>(`/entries/spending${toQuery(filter)}`),
 };

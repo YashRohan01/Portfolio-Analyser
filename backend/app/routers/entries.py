@@ -5,9 +5,9 @@ from fastapi import APIRouter, Query
 
 from app.dependencies import AccountIds, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
-from app.schemas.entries import EntryDraft, EntryIn, EntryOut, EntryPage, PayeeOut, SpendingOut, Warning
+from app.schemas.entries import EntryDraft, EntryIn, EntryOut, EntryPage, NoteOut, PayeeOut, SpendingOut, Warning
 from app.schemas.ids import CategoryId, EntryId
-from app.services import entry_check_service, entry_service, spending_service
+from app.services import entry_check_service, entry_service, note_service, spending_service
 from app.services.rate_limiter import entry_throttle
 
 router = APIRouter(prefix="/entries", tags=["Expenses, income and transfers"], route_class=PublicIdRoute)
@@ -58,6 +58,12 @@ def check_entry(details: EntryDraft, user: CurrentUser, db: DbSession, entry_id:
 @router.get("/payees", response_model=list[PayeeOut])
 def list_payees(user: CurrentUser, db: DbSession, q: Annotated[str, Query(max_length=100)] = ""):
     return entry_service.payees(db, user.id, q)
+
+
+@router.get("/notes", response_model=list[NoteOut])
+def list_notes(user: CurrentUser, db: DbSession, q: Annotated[str, Query(max_length=200)] = ""):
+    """Notes the user wrote before that fit what is being typed."""
+    return note_service.past(db, user.id, q)
 
 
 @router.get("/spending", response_model=SpendingOut)
