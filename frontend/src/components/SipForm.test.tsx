@@ -120,7 +120,7 @@ test("shows every date, lets each be skipped or moved, and only then creates the
   await userEvent.click(screen.getByRole("button", { name: "Skip 19 Jan 2021" }));
   expect(screen.getByText("2 of 3 past purchases included.")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Date of purchase 3"), { target: { value: "2021-02-06" } });
-  expect(await screen.findByText("Price of 8 Feb 2021")).toBeInTheDocument();
+  expect(await screen.findByText("Price of 8 February 21")).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() => expect(closed).toHaveBeenCalled());
@@ -361,7 +361,7 @@ test("an ETF can be bought at a custom time", async () => {
 
 test("only past purchases are listed, and the next one is named", async () => {
   await reachDates({ "POST /sips/preview": { ...PREVIEW, selected: 29, next_date: "2099-02-16" } });
-  expect(await screen.findByText(/The next purchase is on 16 Feb 2099/)).toBeInTheDocument();
+  expect(await screen.findByText(/The next purchase is on 16 February 99/)).toBeInTheDocument();
   expect(screen.getAllByLabelText(/^Date of purchase/)).toHaveLength(3);
 });
 
@@ -508,4 +508,30 @@ test("typed prices that match no time say which one is impossible", async () => 
   expect(await screen.findByText("No time matches your 3 prices,")).toBeInTheDocument();
   expect(screen.getByText(/was never paid on 2 Feb 2021/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Use \d/ })).not.toBeInTheDocument();
+});
+
+test("dates are written out", async () => {
+  await reachDates();
+  await screen.findByLabelText("Date of purchase 1");
+  expect(screen.getByText("5 January 21")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Date of purchase 1"), { target: { value: "2020-12-28" } });
+  expect(screen.getByText("28 December 20")).toBeInTheDocument();
+  expect(screen.queryByText(/used out of/)).not.toBeInTheDocument(); // a fund uses all of it
+});
+
+test("whole shares show how much of the amount they use", async () => {
+  const etf = { symbol: "NIFTYBEES.NS", name: "Nippon Nifty BeES" };
+  const items = [{ ...planned(0, "2021-01-05"), nav: "14" }, { ...planned(1, "2021-01-19"), nav: "14.25" }];
+  fakeApi({ "POST /sips/preview": { ...PREVIEW, total: 2, items } });
+  show(<SipForm start={{ stock: etf, amount: "150", date: "2021-01-05", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
+  await choose(screen.getByLabelText("Each purchase is for"), "Fixed amount");
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("(₹140 used out of ₹150)")).toBeInTheDocument();
+  expect(screen.getByText("(₹142.50 used out of ₹150)")).toBeInTheDocument();
+  const units = screen.getByLabelText("Units of purchase 1");
+  await userEvent.clear(units);
+  await userEvent.type(units, "9{Enter}");
+  expect(screen.getByText("(₹126 used out of ₹150)")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Skip 5 Jan 2021" }));
+  expect(screen.getAllByText(/used out of/)).toHaveLength(1);
 });
