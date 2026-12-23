@@ -11,7 +11,8 @@ import { Credit } from "./Insights";
 import { Facts } from "./MarketFigures";
 import { FundSharePie } from "./SharePie";
 import { usePages } from "./Pager";
-import { CardSkeleton } from "./Skeleton";
+import { fundHoldingsOutline, fundPortfolioOutline, of } from "../lib/outlines";
+import { Handoff } from "./Skeleton";
 import { Table } from "./Table";
 import { ErrorNote, Title } from "./ui";
 
@@ -53,7 +54,6 @@ export function FundHoldings({ scheme }: { scheme: string }) {
     staleTime: 3_600_000,
     retry: false,
   });
-  if (inside.isPending) return <CardSkeleton rows={8} />;
   if (inside.error instanceof ApiError && inside.error.status === 404)
     return (
       <section className="card">
@@ -61,8 +61,12 @@ export function FundHoldings({ scheme }: { scheme: string }) {
         <p className="hint">No list of holdings is published for this fund.</p>
       </section>
     );
-  if (!inside.data) return <ErrorNote error={inside.error} />;
-  return <Inside scheme={scheme} data={inside.data} />;
+  if (inside.error && !inside.data) return <ErrorNote error={inside.error} />;
+  return (
+    <Handoff data={inside.data} outline={of(fundPortfolioOutline, scheme)} what="its holdings">
+      {(data) => <Inside scheme={scheme} data={data} />}
+    </Handoff>
+  );
 }
 
 function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
@@ -86,26 +90,32 @@ function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
             </span>
           </div>
           <ErrorNote error={rows.error} />
-          <Table
-            size="small"
-            rows={(rows.data?.items ?? []).map((item, index) => ({ ...item, index }))}
-            rowKey={(item) => item.index}
-            columns={[
-              {
-                label: "Name",
-                cell: (item) => (
-                  <WithLogo name={item.name} isin={item.isin}>
-                    {item.name}
-                    <span className="sub">{item.industry ?? item.asset}</span>
-                  </WithLogo>
-                ),
-                bare: true,
-              },
-              { label: "Company size", brief: "under", cell: (item) => (item.cap ? capital(item.cap) : "–") },
-              { label: "Share of the fund", brief: "value", cell: (item) => `${units(item.weight)}%`, kind: "number" },
-            ]}
-          />
-          {rows.pager}
+          <Handoff data={rows.data} outline={of(fundHoldingsOutline, scheme)} error={rows.error}>
+            {({ items }) => (
+              <>
+                <Table
+                  size="small"
+                  rows={items.map((item, index) => ({ ...item, index }))}
+                  rowKey={(item) => item.index}
+                  columns={[
+                    {
+                      label: "Name",
+                      cell: (item) => (
+                        <WithLogo name={item.name} isin={item.isin}>
+                          {item.name}
+                          <span className="sub">{item.industry ?? item.asset}</span>
+                        </WithLogo>
+                      ),
+                      bare: true,
+                    },
+                    { label: "Company size", brief: "under", cell: (item) => (item.cap ? capital(item.cap) : "–") },
+                    { label: "Share of the fund", brief: "value", cell: (item) => `${units(item.weight)}%`, kind: "number" },
+                  ]}
+                />
+                {rows.pager}
+              </>
+            )}
+          </Handoff>
           <p className="hint">
             <Credit name={data.credit.replace(/^Data: /, "")} url={data.credit_url} />
           </p>

@@ -14,6 +14,7 @@ import {
 import { ApiError } from "../api/client";
 import { afterPress, type Control, CONTROLS, isTyped, plainName, problemOf } from "../lib/problems";
 import { hostToasts } from "../lib/toasts";
+import { useGhost } from "./Skeleton";
 
 /** Set once someone tried to send a form too early. From then on every field in it shows what is wrong. */
 export const Tried = createContext(0);
@@ -30,6 +31,7 @@ type FieldProps = {
 /** A question with its label above it. It is checked when it is left, and says how to fix what is wrong. */
 export function Field({ label, hint, check, className = "", children }: FieldProps) {
   const id = useId();
+  const isGhost = useGhost(); // then its label belongs to nothing, so only the real field is found by it
   const root = useRef<HTMLDivElement>(null);
   const tried = useContext(Tried);
   const [left, setLeft] = useState(false);
@@ -62,7 +64,7 @@ export function Field({ label, hint, check, className = "", children }: FieldPro
         }
       }}
     >
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={isGhost ? undefined : id}>{label}</label>
       {children({ id, "aria-describedby": text ? `${id}-hint` : undefined, "aria-invalid": problem ? true : undefined })}
       {text && (
         <p className={problem ? "field-error" : "hint"} id={`${id}-hint`} role={problem ? "alert" : undefined}>

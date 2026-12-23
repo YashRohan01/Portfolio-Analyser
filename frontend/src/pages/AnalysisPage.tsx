@@ -11,11 +11,12 @@ import { Credit } from "../components/Insights";
 import { Page } from "../components/Layout";
 import { Segments } from "../components/Segments";
 import { SharePie } from "../components/SharePie";
-import { Handoff, PageSkeleton } from "../components/Skeleton";
+import { Handoff } from "../components/Skeleton";
 import { Empty, ErrorNote, Title } from "../components/ui";
 import { rupees, share } from "../lib/format";
 import { counted, type Money, toSlices } from "../lib/parts";
 import { useKept } from "../lib/place";
+import { analysisOutline } from "../lib/outlines";
 
 const MONEY = [
   { value: "value", label: "Worth now" },
@@ -30,45 +31,43 @@ export function AnalysisPage() {
   return (
     <Page title="Holdings analysis" lead="Looks through your funds and ETFs to the stocks and bonds inside them.">
       <ErrorNote error={error} />
-      {!error && (
-        <Handoff ready={!!data} what="your holdings" skeleton={<PageSkeleton />}>
-          {() =>
-            !data!.instruments.length ? (
-              <Empty icon={ChartPie} title="See what is inside your investments" action={<AddTransaction />}>
-                <p>A fund can hold hundreds of stocks and bonds. Once you add one, this page adds them all up across your funds.</p>
-              </Empty>
-            ) : (
-              <>
-                <Segments label="Show" options={MONEY} value={money} onChange={setMoney} />
-                <div className="split">
-                  <Chart {...chart} title="Equity, debt and more" parts={data!.kinds} bars>
-                    Deposits, provident funds and bonds count as debt, because they are money lent at interest.
-                  </Chart>
-                  <Sizes money={money} parts={data!.sizes} />
-                </div>
-                <div className="thirds">
-                  <SharePie />
-                  <Chart {...chart} title="What you invested in" parts={data!.instruments} one="investment" />
-                  <Chart {...chart} title="What your debt is in" parts={data!.debt} one="holding" />
-                  <Chart {...chart} title="Indexes you follow" parts={data!.indexes} one="fund">
-                    From your index funds and ETFs.
-                  </Chart>
-                </div>
-                <Inside />
-                <p className="hint">
-                  {data!.funds_known > 0 && data!.month && (
-                    <>
-                      Fund holdings as of {monthName(data!.month)}. <Credit name={data!.credit} url={data!.credit_url} />{" "}
-                    </>
-                  )}
-                  {data!.funds > data!.funds_known &&
-                    `What is inside ${data!.funds - data!.funds_known} of your ${counted(data!.funds, "fund")} is not known yet, so the whole fund is counted by its kind.`}
-                </p>
-              </>
-            )
-          }
-        </Handoff>
-      )}
+      <Handoff data={data} outline={analysisOutline} error={error} what="your holdings">
+        {(data) =>
+          !data.instruments.length ? (
+            <Empty icon={ChartPie} title="See what is inside your investments" action={<AddTransaction />}>
+              <p>A fund can hold hundreds of stocks and bonds. Once you add one, this page adds them all up across your funds.</p>
+            </Empty>
+          ) : (
+            <>
+              <Segments label="Show" options={MONEY} value={money} onChange={setMoney} />
+              <div className="split">
+                <Chart {...chart} title="Equity, debt and more" parts={data.kinds} bars>
+                  Deposits, provident funds and bonds count as debt, because they are money lent at interest.
+                </Chart>
+                <Sizes money={money} parts={data.sizes} />
+              </div>
+              <div className="thirds">
+                <SharePie />
+                <Chart {...chart} title="What you invested in" parts={data.instruments} one="investment" />
+                <Chart {...chart} title="What your debt is in" parts={data.debt} one="holding" />
+                <Chart {...chart} title="Indexes you follow" parts={data.indexes} one="fund">
+                  From your index funds and ETFs.
+                </Chart>
+              </div>
+              <Inside />
+              <p className="hint">
+                {data.funds_known > 0 && data.month && (
+                  <>
+                    Fund holdings as of {monthName(data.month)}. <Credit name={data.credit} url={data.credit_url} />{" "}
+                  </>
+                )}
+                {data.funds > data.funds_known &&
+                  `What is inside ${data.funds - data.funds_known} of your ${counted(data.funds, "fund")} is not known yet, so the whole fund is counted by its kind.`}
+              </p>
+            </>
+          )
+        }
+      </Handoff>
     </Page>
   );
 }

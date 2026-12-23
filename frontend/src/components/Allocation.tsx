@@ -8,7 +8,8 @@ import { rupees, share } from "../lib/format";
 import { barColors } from "../lib/partColors";
 import { Donut } from "./Donut";
 import { Segments } from "./Segments";
-import { Bone } from "./Skeleton";
+import { allocationOutline, of } from "../lib/outlines";
+import { Handoff } from "./Skeleton";
 import { ErrorNote, Title } from "./ui";
 
 const GROUPS = [
@@ -34,7 +35,6 @@ export function Allocation({ title = "How it is spread", start = "asset_type", r
     queryKey: ["allocation", name], // every split comes at once, so switching between them is instant
     queryFn: load,
   });
-  const slices = (allocation.data?.[group] ?? []).map((slice) => ({ ...slice, name: ASSET_NAMES[slice.name] ?? slice.name }));
   return (
     <section className="card">
       <div className="section-head">
@@ -42,9 +42,13 @@ export function Allocation({ title = "How it is spread", start = "asset_type", r
         <Segments label="Split by" options={GROUPS} value={group} onChange={setGroup} />
       </div>
       <ErrorNote error={allocation.error} />
-      {allocation.isPending && <Bone height={12} />}
-      {ring && slices.length > 0 && <Donut slices={slices} label={title} />}
-      {!ring && <ShareBars slices={slices} />}
+      <Handoff data={allocation.data} outline={of(allocationOutline, name)} error={allocation.error}>
+        {(data) => {
+          const slices = data[group].map((slice) => ({ ...slice, name: ASSET_NAMES[slice.name] ?? slice.name }));
+          if (!ring) return <ShareBars slices={slices} />;
+          return slices.length > 0 && <Donut slices={slices} label={title} />;
+        }}
+      </Handoff>
     </section>
   );
 }

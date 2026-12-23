@@ -1,7 +1,7 @@
 import type { Id } from "../api/client";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ClipboardList, List, Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { type Asset, type AssetField, type AssetKind, assetsApi, type Entry, type Payment } from "../api/assets";
 import type { Paged, PageFilter } from "../api/client";
@@ -16,7 +16,7 @@ import { usePages } from "../components/Pager";
 import { Performance } from "../components/Performance";
 import { hasReceipt } from "../components/ReceiptFields";
 import { RowActions } from "../components/RowActions";
-import { PageSkeleton } from "../components/Skeleton";
+import { Handoff, Unknown, useGhost, useKnown } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
 import { Button, Ending, ErrorNote, Fold, Title } from "../components/ui";
@@ -24,6 +24,7 @@ import { useAccounts } from "../lib/accounts";
 import { INVESTMENT } from "../lib/assets";
 import { longDate, price, rupees, rupeesExact, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { assetEntriesOutline, assetOutline, interestOutline, of as outlineOf, paymentsOutline } from "../lib/outlines";
 
 const PARENT = { to: "/assets", label: "Other assets" };
 
@@ -31,29 +32,27 @@ export function AssetPage() {
   const id = useParams().id!;
   const asset = useQuery({ queryKey: ["asset", id], queryFn: () => assetsApi.get(id) });
   const types = useAssetTypes();
-  const kind = types.data?.find((item) => item.key === asset.data?.type);
-  if (!asset.data || !kind) {
-    const error = asset.error ?? types.error;
+  const [open, setOpen] = useState<"edit" | "close" | "entry" | null>(null);
+  const data = useMemo(() => {
+    const kind = types.data?.find((item) => item.key === asset.data?.type);
+    return asset.data && kind && { asset: asset.data, kind };
+  }, [asset.data, types.data]);
+  const outline = assetOutline(id);
+  const known = useKnown(data, outline);
+  const error = asset.error ?? types.error;
+  if (error && !data) {
     return (
       <Page title="Asset" parent={PARENT}>
-        {error ? <ErrorNote error={error} /> : <PageSkeleton />}
+        <ErrorNote error={error} />
       </Page>
     );
   }
-  return <Details asset={asset.data} kind={kind} />;
-}
-
-function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
-  const [open, setOpen] = useState<"edit" | "close" | "entry" | null>(null);
-  const unit = asset.unit ?? "unit";
-  const hasEntries = kind.entry_kinds.length > 0 && !asset.closed_on;
-  const isOver = !asset.closed_on && !!asset.maturity_date && asset.maturity_date < today() && Number(asset.value) > 0;
   const close = () => setOpen(null);
-  const accounts = useAccounts();
-  const account = accounts.data?.find((item) => item.id === asset.account_id);
+  const hasEntries = known.kind.entry_kinds.length > 0 && !known.asset.closed_on;
   return (
     <Page
-      title={asset.name}
+      title={known.asset.name}
+      waiting={!data && "Asset"}
       parent={PARENT}
       actions={
         <>
@@ -67,6 +66,21 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
         </>
       }
     >
+      <Handoff data={data} outline={outline} what="the asset">
+        {({ asset, kind }) => <Details asset={asset} kind={kind} onClose={() => setOpen("close")} />}
+      </Handoff>
+      {data && open === "edit" && <AssetForm existing={data.asset} onClose={close} />}
+      {data && open === "close" && <ClosingForm asset={data.asset} onClose={close} />}
+      {data && open === "entry" && <EntryForm asset={data.asset} kind={data.kind} onClose={close} />}
+    </Page>
+  );
+}
+
+function Details({ asset, kind, onClose }: { asset: Asset; kind: AssetKind; onClose: () => void }) {
+  const unit = asset.unit ?? "unit";
+  const isOver = !asset.closed_on && !!asset.maturity_date && asset.maturity_date < today() && Number(asset.value) > 0;
+  return (
+    <>
       {isOver && (
         <p className="notice">
           This matured on {longDate(asset.maturity_date)}.{" "}
@@ -97,11 +111,7 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
               {price(asset.price)} on {longDate(asset.price_date)}
             </Fact>
           )}
-          {account && (
-            <Fact name="Paid from">
-              <Link to={`/accounts/${account.id}`}>{account.name}</Link>
-            </Fact>
-          )}
+          {asset.account_id !== null && <PaidFrom id={asset.account_id} />}
           {asset.start_date && <Fact name="Started">{longDate(asset.start_date)}</Fact>}
           {asset.maturity_date && (
             <Fact name="Matures">
@@ -117,7 +127,7 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
           {kind.fields
             .filter((field) => !field.opening && !SHOWN.has(field.name) && asset.values[field.name])
             .map((field) => (
-              <Fact key={field.name} name={field.label}>
+              <Fact key={field.name} name={<span className="is-data">{field.label}</span>}>
                 {answerText(field, asset.values[field.name]!)}
               </Fact>
             ))}
@@ -132,11 +142,8 @@ function Details({ asset, kind }: { asset: Asset; kind: AssetKind }) {
       <Money title="Interest and income received" of={["payouts", asset.id]} load={(page) => assetsApi.payouts(asset.id, page)} />
       <Money title="Interest added to the balance" of={["credited", asset.id]} load={(page) => assetsApi.credited(asset.id, page)} />
       <Entries asset={asset} kind={kind} />
-      <Endings asset={asset} onClose={() => setOpen("close")} />
-      {open === "edit" && <AssetForm existing={asset} onClose={close} />}
-      {open === "close" && <ClosingForm asset={asset} onClose={close} />}
-      {open === "entry" && <EntryForm asset={asset} kind={kind} onClose={close} />}
-    </Page>
+      <Endings asset={asset} onClose={onClose} />
+    </>
   );
 }
 
@@ -167,12 +174,24 @@ function answerText(field: AssetField, value: string): string {
   return field.options.find((option) => option.value === value)?.label ?? value;
 }
 
-function Fact({ name, children }: { name: string; children: React.ReactNode }) {
+function Fact({ name, children }: { name: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>
       <dt>{name}</dt>
       <dd>{children}</dd>
     </div>
+  );
+}
+
+function PaidFrom({ id }: { id: Id }) {
+  const accounts = useAccounts();
+  const account = accounts.data?.find((item) => item.id === id);
+  const isGhost = useGhost();
+  if (!account && !accounts.isPending && !isGhost) return null;
+  return (
+    <Fact name="Paid from">
+      <Unknown waiting={!account}>{account ? <Link to={`/accounts/${id}`}>{account.name}</Link> : "Bank account"}</Unknown>
+    </Fact>
   );
 }
 
@@ -216,26 +235,35 @@ function Endings({ asset, onClose }: { asset: Asset; onClose: () => void }) {
 function Interest({ id }: { id: Id }) {
   const steps = usePages(["interest", id], (page) => assetsApi.interest(id, page));
   if (steps.error) return <ErrorNote error={steps.error} />;
-  if (!steps.data?.total) return null;
-  const { items, rules } = steps.data;
   return (
-    <Fold card title="How the interest is worked out" summary="Every quarter with its days, to compare with your bank" remember="interest">
-      <Table
-        size="medium"
-        rows={items}
-        rowKey={(step) => step.begin}
-        columns={[
-          { label: "Period", cell: (step) => `${longDate(step.begin)} to ${longDate(step.end)}`, bare: true },
-          { label: "Days", cell: (step) => step.days, kind: "number" },
-          { label: "Start", cell: (step) => rupeesExact(step.opening), kind: "number" },
-          { label: "Paid in", cell: (step) => rupeesExact(step.added), kind: "number" },
-          { label: "Interest", cell: (step) => rupeesExact(step.interest), kind: "number" },
-          { label: "End", cell: (step) => rupeesExact(step.closing), kind: "number" },
-        ]}
-      />
-      {steps.pager}
-      <p className="hint">{rules}</p>
-    </Fold>
+    <Handoff data={steps.data} outline={outlineOf(interestOutline, id)}>
+      {({ items, total, rules }) =>
+        total > 0 && (
+          <Fold
+            card
+            title="How the interest is worked out"
+            summary="Every quarter with its days, to compare with your bank"
+            remember="interest"
+          >
+            <Table
+              size="medium"
+              rows={items}
+              rowKey={(step) => step.begin}
+              columns={[
+                { label: "Period", cell: (step) => `${longDate(step.begin)} to ${longDate(step.end)}`, bare: true },
+                { label: "Days", cell: (step) => step.days, kind: "number" },
+                { label: "Start", cell: (step) => rupeesExact(step.opening), kind: "number" },
+                { label: "Paid in", cell: (step) => rupeesExact(step.added), kind: "number" },
+                { label: "Interest", cell: (step) => rupeesExact(step.interest), kind: "number" },
+                { label: "End", cell: (step) => rupeesExact(step.closing), kind: "number" },
+              ]}
+            />
+            {steps.pager}
+            <p className="hint">{rules}</p>
+          </Fold>
+        )
+      }
+    </Handoff>
   );
 }
 
@@ -244,21 +272,26 @@ type MoneyProps = { title: string; of: unknown[]; load: (page: PageFilter) => Pr
 function Money({ title, of, load }: MoneyProps) {
   const rows = usePages(of, load);
   if (rows.error) return <ErrorNote error={rows.error} />;
-  if (!rows.data?.total) return null;
   return (
-    <section className="card">
-      <Title icon={CalendarClock}>{title}</Title>
-      <Table
-        size="small"
-        rows={rows.data.items.map((row, index) => ({ ...row, index }))}
-        rowKey={(row) => row.index}
-        columns={[
-          { label: "Date", cell: (row) => longDate(row.on), bare: true },
-          { label: "Amount", cell: (row) => rupeesExact(row.amount), kind: "number" },
-        ]}
-      />
-      {rows.pager}
-    </section>
+    <Handoff data={rows.data} outline={outlineOf(paymentsOutline, ...of)}>
+      {({ items, total }) =>
+        total > 0 && (
+          <section className="card">
+            <Title icon={CalendarClock}>{title}</Title>
+            <Table
+              size="small"
+              rows={items.map((row, index) => ({ ...row, index }))}
+              rowKey={(row) => row.index}
+              columns={[
+                { label: "Date", cell: (row) => longDate(row.on), bare: true },
+                { label: "Amount", cell: (row) => rupeesExact(row.amount), kind: "number" },
+              ]}
+            />
+            {rows.pager}
+          </section>
+        )
+      }
+    </Handoff>
   );
 }
 
@@ -267,71 +300,80 @@ function Entries({ asset, kind }: { asset: Asset; kind: AssetKind }) {
   const remove = useSave((entry: Id) => assetsApi.removeEntry(asset.id, entry), undefined, "Entry deleted");
   const entries = usePages(["entries", asset.id], (page) => assetsApi.entries(asset.id, page));
   if (entries.error) return <ErrorNote error={entries.error} />;
-  if (!entries.data?.total) return null;
   const unit = asset.unit ?? "unit";
   return (
-    <section className="card">
-      <Title icon={List}>Entries</Title>
-      <ErrorNote error={remove.error} />
-      <Table
-        rows={entries.data.items}
-        rowKey={(item) => item.id}
-        columns={[
-          {
-            label: "Date",
-            cell: (item) => (
-              <>
-                {longDate(item.entry_date)}
-                {item.monthly && <span className="sub">every month {item.until ? `until ${longDate(item.until)}` : "from then on"}</span>}
-              </>
-            ),
-            bare: true,
-          },
-          {
-            label: "Entry",
-            brief: "under",
-            cell: (item) => (
-              <>
-                {entryName(item.kind, asset.method)}
-                {item.label && <span className="sub">{item.label}</span>}
-              </>
-            ),
-          },
-          {
-            label: "Amount",
-            brief: "value",
-            kind: "number",
-            cell: (item) => {
-              if (item.kind === "RATE") return `${Number(item.rate)}%`;
-              if (item.kind === "VALUE" && item.price) return `${price(item.price)} per ${unit}`;
-              if (!item.quantity) return rupeesExact(item.amount);
-              const sign = item.kind === "BUY" ? 1 : -1;
-              return (
-                <>
-                  {rupeesExact(Number(item.quantity) * Number(item.price) + sign * Number(item.charges))}
-                  <span className="sub">
-                    {units(item.quantity)} at {price(item.price)}
-                  </span>
-                </>
-              );
-            },
-          },
-          !asset.closed_on && {
-            label: "Actions",
-            kind: "actions",
-            cell: (item) => (
-              <RowActions
-                of={`the entry of ${longDate(item.entry_date)}`}
-                onEdit={() => setEditing(item)}
-                onDelete={() => remove.mutate(item.id)}
-                busy={remove.isPending}
+    <>
+      <Handoff data={entries.data} outline={outlineOf(assetEntriesOutline, asset.id)}>
+        {({ items, total }) =>
+          total > 0 && (
+            <section className="card">
+              <Title icon={List}>Entries</Title>
+              <ErrorNote error={remove.error} />
+              <Table
+                rows={items}
+                rowKey={(item) => item.id}
+                columns={[
+                  {
+                    label: "Date",
+                    cell: (item) => (
+                      <>
+                        {longDate(item.entry_date)}
+                        {item.monthly && (
+                          <span className="sub">every month {item.until ? `until ${longDate(item.until)}` : "from then on"}</span>
+                        )}
+                      </>
+                    ),
+                    bare: true,
+                  },
+                  {
+                    label: "Entry",
+                    brief: "under",
+                    cell: (item) => (
+                      <>
+                        {entryName(item.kind, asset.method)}
+                        {item.label && <span className="sub">{item.label}</span>}
+                      </>
+                    ),
+                  },
+                  {
+                    label: "Amount",
+                    brief: "value",
+                    kind: "number",
+                    cell: (item) => {
+                      if (item.kind === "RATE") return `${Number(item.rate)}%`;
+                      if (item.kind === "VALUE" && item.price) return `${price(item.price)} per ${unit}`;
+                      if (!item.quantity) return rupeesExact(item.amount);
+                      const sign = item.kind === "BUY" ? 1 : -1;
+                      return (
+                        <>
+                          {rupeesExact(Number(item.quantity) * Number(item.price) + sign * Number(item.charges))}
+                          <span className="sub">
+                            {units(item.quantity)} at {price(item.price)}
+                          </span>
+                        </>
+                      );
+                    },
+                  },
+                  !asset.closed_on && {
+                    label: "Actions",
+                    kind: "actions",
+                    cell: (item) => (
+                      <RowActions
+                        of={`the entry of ${longDate(item.entry_date)}`}
+                        onEdit={() => setEditing(item)}
+                        onDelete={() => remove.mutate(item.id)}
+                        busy={remove.isPending}
+                      />
+                    ),
+                  },
+                ]}
               />
-            ),
-          },
-        ]}
-      />
-      {entries.pager}
+              {entries.pager}
+            </section>
+          )
+        }
+      </Handoff>
       {editing && <EntryForm asset={asset} kind={kind} existing={editing} onClose={() => setEditing(null)} />}
-    </section>
+    </>
   );
 }

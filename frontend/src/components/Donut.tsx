@@ -5,6 +5,7 @@ import type { Slice } from "../api/portfolio";
 import { DRAW_TIME, drawingOf, isStill } from "../lib/drawing";
 import { compactRupees, rupees, share } from "../lib/format";
 import { partColors, REST } from "../lib/partColors";
+import { useGhost } from "./Skeleton";
 
 export const SHOWN = 6;
 export const OTHER = "Everything else";
@@ -44,19 +45,8 @@ type Props = {
 };
 
 /** Turns open from the top each time it shows something else. */
-export function Donut({
-  slices,
-  label,
-  middle,
-  amounts = !middle,
-  unit = "worth now",
-  lead,
-  note,
-  colors,
-  picture,
-  onOpen,
-  opens,
-}: Props) {
+export function Donut({ slices, label, middle, amounts = !middle, unit = "worth now", lead, note, colors, picture, onOpen, opens }: Props) {
+  const isGhost = useGhost();
   const shown = foldSlices(slices, colors);
   const canOpen = (name: string) => !!onOpen && !!opens?.(name);
   const whole = slices.reduce((sum, slice) => sum + Number(slice.value), 0);
@@ -65,49 +55,53 @@ export function Donut({
   return (
     <div className="donut-block">
       <div className="donut" aria-hidden>
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart key={drawingOf(slices)}>
-            <Pie
-              data={data}
-              dataKey="amount"
-              nameKey="name"
-              innerRadius="70%"
-              outerRadius="100%"
-              startAngle={90}
-              endAngle={-270}
-              stroke="var(--card)"
-              strokeWidth={data.length > 1 ? 3 : 0}
-              isAnimationActive={!isStill()}
-              animationBegin={0}
-              animationDuration={DRAW_TIME}
-              animationEasing="ease-out"
-            >
-              {data.map((slice) => (
-                <Cell
-                  key={slice.name}
-                  fill={slice.color}
-                  cursor={canOpen(slice.name) ? "pointer" : undefined}
-                  onClick={() => canOpen(slice.name) && onOpen?.(slice.name)}
-                />
-              ))}
-            </Pie>
-            <Tooltip
-              content={({ active, payload }) => {
-                const slice = active ? (payload?.[0]?.payload as (typeof data)[number] | undefined) : undefined;
-                if (!slice) return null;
-                return (
-                  <div className="chart-tip">
-                    <p>{slice.name}</p>
-                    <p>
-                      {amounts && `${rupees(slice.value)}, `}
-                      <b>{share(slice.share)}</b>
-                    </p>
-                  </div>
-                );
-              }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
+        {isGhost ? (
+          <div className="donut-outline" />
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart key={drawingOf(slices)}>
+              <Pie
+                data={data}
+                dataKey="amount"
+                nameKey="name"
+                innerRadius="70%"
+                outerRadius="100%"
+                startAngle={90}
+                endAngle={-270}
+                stroke="var(--card)"
+                strokeWidth={data.length > 1 ? 3 : 0}
+                isAnimationActive={!isStill()}
+                animationBegin={0}
+                animationDuration={DRAW_TIME}
+                animationEasing="ease-out"
+              >
+                {data.map((slice) => (
+                  <Cell
+                    key={slice.name}
+                    fill={slice.color}
+                    cursor={canOpen(slice.name) ? "pointer" : undefined}
+                    onClick={() => canOpen(slice.name) && onOpen?.(slice.name)}
+                  />
+                ))}
+              </Pie>
+              <Tooltip
+                content={({ active, payload }) => {
+                  const slice = active ? (payload?.[0]?.payload as (typeof data)[number] | undefined) : undefined;
+                  if (!slice) return null;
+                  return (
+                    <div className="chart-tip">
+                      <p>{slice.name}</p>
+                      <p>
+                        {amounts && `${rupees(slice.value)}, `}
+                        <b>{share(slice.share)}</b>
+                      </p>
+                    </div>
+                  );
+                }}
+              />
+            </PieChart>
+          </ResponsiveContainer>
+        )}
         <div className="donut-middle">
           {middle ?? (
             <>

@@ -11,7 +11,8 @@ import { Credit } from "./Insights";
 import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
 import { Segments } from "./Segments";
-import { Bone } from "./Skeleton";
+import { insideOutline, of, ownersOutline } from "../lib/outlines";
+import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { Table } from "./Table";
 import { Choose } from "./Choose";
 import { Button, Dialog, ErrorNote, Field, Title } from "./ui";
@@ -41,13 +42,16 @@ export function Inside() {
   const [open, setOpen] = useState<Item | null>(null);
   const filter = { group, q: useDebounced(text.trim()), size: group === "equity" ? size : "" };
   const list = usePages(["inside", filter], (page) => portfolioApi.inside({ ...filter, ...page }));
-  const { total = 0, held = 0, items = [] } = list.data ?? {};
+  const outline = of(insideOutline, group);
+  const { total, held } = useKnown(list.data, outline);
   return (
     <section className="card">
       <div className="section-head">
         <div>
           <Title icon={List}>Everything you own</Title>
-          <span className="hint">{total === held ? held : `${total} of ${held}`}, largest first</span>
+          <span className="hint">
+            <Unknown waiting={!list.data}>{total === held ? held : `${total} of ${held}`}</Unknown>, largest first
+          </span>
         </div>
         <div className="toolbar">
           <Field label="Search by name or industry">
@@ -68,40 +72,46 @@ export function Inside() {
       </div>
       <Segments label="Show" options={GROUPS} value={group} onChange={setGroup} />
       <ErrorNote error={list.error} />
-      {list.isPending && <Bone height={16} />}
-      {total > 0 && (
-        <Table
-          size="medium"
-          rows={items.map((item, index) => ({ ...item, index }))}
-          rowKey={(item) => item.isin ?? `${list.offset + item.index}`}
-          columns={[
-            {
-              label: "Name",
-              bare: true,
-              cell: (item) => (
-                <WithLogo name={item.name} isin={item.isin}>
-                  {item.isin ? (
-                    <button type="button" className="text-button plain" aria-haspopup="dialog" onClick={() => setOpen(item)}>
-                      {item.name}
-                    </button>
-                  ) : (
-                    item.name
-                  )}
-                  <span className="sub">{item.detail}</span>
-                </WithLogo>
-              ),
-            },
-            group === "equity" && {
-              label: "Size",
-              brief: "under",
-              cell: (item) => SIZES.find((size) => size.value === item.size)?.label ?? "–",
-            },
-            { label: "You own it", cell: through },
-            { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.value) },
-            { label: "Share of your money", kind: "number", cell: (item) => share(item.share) },
-          ]}
-        />
-      )}
+      <Handoff data={list.data} outline={outline} error={list.error}>
+        {({ items, total }) =>
+          total > 0 && (
+            <>
+              <Table
+                size="medium"
+                rows={items.map((item, index) => ({ ...item, index }))}
+                rowKey={(item) => item.isin ?? `${list.offset + item.index}`}
+                columns={[
+                  {
+                    label: "Name",
+                    bare: true,
+                    cell: (item) => (
+                      <WithLogo name={item.name} isin={item.isin}>
+                        {item.isin ? (
+                          <button type="button" className="text-button plain" aria-haspopup="dialog" onClick={() => setOpen(item)}>
+                            {item.name}
+                          </button>
+                        ) : (
+                          item.name
+                        )}
+                        <span className="sub">{item.detail}</span>
+                      </WithLogo>
+                    ),
+                  },
+                  group === "equity" && {
+                    label: "Size",
+                    brief: "under",
+                    cell: (item) => SIZES.find((size) => size.value === item.size)?.label ?? "–",
+                  },
+                  { label: "You own it", cell: through },
+                  { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.value) },
+                  { label: "Share of your money", kind: "number", cell: (item) => share(item.share) },
+                ]}
+              />
+              {list.pager}
+            </>
+          )
+        }
+      </Handoff>
       {list.data && !total && (
         <div className="stack">
           <p>
@@ -123,7 +133,6 @@ export function Inside() {
           )}
         </div>
       )}
-      {list.pager}
       {open && <Owners item={open} onClose={() => setOpen(null)} />}
     </section>
   );
@@ -133,7 +142,6 @@ export function Inside() {
 function Owners({ item, onClose }: { item: Item; onClose: () => void }) {
   const isin = item.isin!;
   const owners = usePages(["owners", isin], (page) => portfolioApi.owners(isin, page), { staleTime: 600_000 });
-  const { data } = owners;
   return (
     <Dialog title={item.name} onClose={onClose} steady side>
       <p>
@@ -141,28 +149,29 @@ function Owners({ item, onClose }: { item: Item; onClose: () => void }) {
         {item.symbol && <Link to={`/stocks/${encodeURIComponent(item.symbol)}`}>Open its page</Link>}
       </p>
       <ErrorNote error={owners.error} />
-      {owners.isPending && <Bone height={16} />}
-      {data && (
-        <>
-          {data.mine.length > 0 && (
+      <Handoff data={owners.data} outline={of(ownersOutline, isin)} error={owners.error} what="the funds">
+        {(data) => (
+          <>
+            {data.mine.length > 0 && (
+              <div className="stack">
+                <h3>Your funds that hold it</h3>
+                <FundTable funds={data.mine} mine />
+              </div>
+            )}
             <div className="stack">
-              <h3>Your funds that hold it</h3>
-              <FundTable funds={data.mine} mine />
+              <h3>All funds that hold it, highest share first</h3>
+              <p className="hint">
+                {data.total} of the {data.funds_checked} funds whose holdings are known so far. More are added in each daily update.
+              </p>
+              {data.total > 0 && <FundTable funds={data.items} />}
             </div>
-          )}
-          <div className="stack">
-            <h3>All funds that hold it, highest share first</h3>
+            {owners.pager}
             <p className="hint">
-              {data.total} of the {data.funds_checked} funds whose holdings are known so far. More are added in each daily update.
+              <Credit name={data.credit} url={data.credit_url} />
             </p>
-            {data.total > 0 && <FundTable funds={data.items} />}
-          </div>
-          {owners.pager}
-          <p className="hint">
-            <Credit name={data.credit} url={data.credit_url} />
-          </p>
-        </>
-      )}
+          </>
+        )}
+      </Handoff>
     </Dialog>
   );
 }
