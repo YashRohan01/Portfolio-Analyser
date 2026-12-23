@@ -22,6 +22,8 @@ type Props = {
   /** Another source for the list, with a name that tells its data apart. */
   load?: (filter: HoldingFilter) => Promise<HoldingPage>;
   name?: unknown;
+  /** Without the choice of a category, where the page has one of its own. */
+  chosenAbove?: boolean;
   /** Adds who holds it. */
   holders?: boolean;
 };
@@ -57,7 +59,7 @@ export function HoldingName({ item }: { item: Holding }) {
   );
 }
 
-export function HoldingsTable({ assetType, detailed, load = portfolioApi.holdings, name, holders }: Props) {
+export function HoldingsTable({ assetType, detailed, load = portfolioApi.holdings, name, chosenAbove, holders }: Props) {
   const [text, setText] = useKept("filter", "");
   const [category, setCategory] = useKept("category", "");
   const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>("sort", { key: "value", up: false });
@@ -98,7 +100,7 @@ export function HoldingsTable({ assetType, detailed, load = portfolioApi.holding
               <input {...field} placeholder="e.g. flexi cap" type="search" value={text} onChange={(event) => setText(event.target.value)} />
             )}
           </Field>
-          {categories.length > 1 && (
+          {!chosenAbove && categories.length > 1 && (
             <Field label="Category">
               {(field) => (
                 <Choose

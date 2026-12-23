@@ -5,7 +5,7 @@
  */
 import type { Account, AccountType, Planned, StatementLine, Trend } from "../api/accounts";
 import type { Activity } from "../api/activity";
-import type { Asset, AssetKind, Entry as AssetEntry, InterestStep, Payment } from "../api/assets";
+import type { Asset, AssetKind, AssetOverview, AssetRow, Entry as AssetEntry, InterestStep, OwnedKind, Payment } from "../api/assets";
 import type { Category, Rule } from "../api/categories";
 import type { Paged } from "../api/client";
 import type { Entry, Spending, SpendingPart } from "../api/entries";
@@ -41,7 +41,7 @@ import type { Dividend, HoldingFund, StockDetail, StockFundamentals, StockHoldin
 import type { Transaction } from "../api/transactions";
 import type { Wealth, WealthPart, WealthPoint } from "../api/wealth";
 import { ACCOUNT_TYPES } from "./accounts";
-import { INVESTMENT, MUTUAL_FUND, STOCK } from "./assets";
+import { COUNTED, INVESTMENT, isCounted, MUTUAL_FUND, STOCK } from "./assets";
 import { isSoon } from "./due";
 import { today } from "./format";
 import type { Found } from "./useFound";
@@ -1297,6 +1297,7 @@ export const purchasesOutline: Outline<InstallmentPage> = (() => {
 const kindOfAsset: AssetKind = {
   key: "",
   name: "Fixed deposit",
+  short: "Fixed deposits",
   group: "",
   method: "DEPOSIT",
   about: "",
@@ -1307,6 +1308,103 @@ const kindOfAsset: AssetKind = {
   rates: [],
   retired: false,
 };
+
+/** What the menu lists below Other assets. */
+export const ownedKindsOutline: Outline<OwnedKind[]> = {
+  name: "owned-kinds",
+  first: { count: 0 },
+  measure: (data) => ({ count: data.length, ...looksOf(data, byName) }),
+  make: ({ count, ...shape }) =>
+    many(count, (index) => ({ key: `${index}`, name: named(only(`${index}`, shape), index, "Fixed deposits"), count: 1 })),
+};
+
+const METHODS: AssetKind["method"][] = ["DEPOSIT", "RECURRING", "ACCOUNT", "UNITS", "VALUE"];
+
+/** Several assets together. */
+export const assetOverviewOutline: Outline<AssetOverview> = {
+  name: "asset-overview",
+  first: { kinds: 3, count: 3, maturities: 2, rate: 1, maturity: 1, soon: 1, closed: 0, places: 0 },
+  measure: (data) => ({
+    kinds: data.kinds.length,
+    count: data.count,
+    closed: data.closed,
+    places: data.places.length,
+    sales: flag(Number(data.totals.realised_gain)),
+    income: flag(Number(data.totals.income)),
+    rate: flag(data.average_rate),
+    maturity: flag(data.maturity_value),
+    soon: flag(Number(data.maturing_soon)),
+    maturities: data.maturities.length,
+    instalments: flag(Number(data.instalments)),
+    payout: flag(data.next_payout),
+    units: flag(data.units),
+    limit: flag(data.yearly_limit),
+    contributions: data.contributions.length,
+    ...looksOf(data.kinds, byName, "kind"),
+    ...looksOf(data.maturities, (row) => ({ ...byName(row), soon: flag(isSoon(row.on)) }), "due"),
+  }),
+  make: (shape) => ({
+    totals: { ...totals, realised_gain: shape.sales ? SOME : "0", income: shape.income ? SOME : "0" },
+    count: shape.count,
+    closed: shape.closed,
+    places: many(shape.places, (index) => `Bank ${index}`),
+    kinds: many(shape.kinds, (index) => ({
+      ...totals,
+      key: `${index}`,
+      name: named(only(`kind${index}`, shape), index, word(index)),
+      count: 1,
+      share: RATIO,
+    })),
+    year_start: today(),
+    paid_this_year: SOME,
+    earned_this_year: SOME,
+    yearly_limit: shape.limit ? "150000" : null,
+    average_rate: shape.rate ? "7.1" : null,
+    maturity_value: shape.maturity ? SOME : null,
+    maturing_soon: shape.soon ? SOME : "0",
+    maturities: many(shape.maturities, (index) => {
+      const look = only(`due${index}`, shape);
+      return {
+        what: "MATURITY",
+        ref: `${index}`,
+        name: named(look, index, "Fixed deposit"),
+        detail: "Fixed deposit",
+        on: soonOr(look.soon),
+        amount: SOME,
+        is_estimate: false,
+      };
+    }),
+    instalments: shape.instalments ? "5000" : "0",
+    next_instalment: shape.instalments ? FAR : null,
+    next_payout: shape.payout ? { on: FAR, amount: "5000" } : null,
+    units: shape.units ? "100" : null,
+    contributions: many(shape.contributions, (index) => ({ name: word(index), amount: SOME })),
+  }),
+};
+
+/** What a type is, for its own page. */
+export const assetKindOutline = (key: string): Outline<AssetKind> => ({
+  name: `asset-kind ${key}`,
+  first: { method: 0, short: 14, about: 55, rates: 0, metal: 0 },
+  measure: (data) => ({
+    method: METHODS.indexOf(data.method),
+    short: long(data.short),
+    about: long(data.about),
+    rates: data.rates.length,
+    unit: long(data.unit),
+    counted: flag(isCounted(data)),
+  }),
+  make: ({ method, short, about, rates, unit, counted }) => ({
+    ...kindOfAsset,
+    key,
+    method: METHODS[method],
+    short: words(short),
+    about: words(about),
+    unit: unit ? words(unit) : null,
+    group: counted ? COUNTED[0] : "",
+    rates: many(rates, () => ({ since: today(), rate: "7.1" }), MOST),
+  }),
+});
 
 /** One asset, and what its kind asks for. */
 export const assetOutline = (id: string): Outline<{ asset: Asset; kind: AssetKind }> => ({
@@ -1373,6 +1471,47 @@ export const assetOutline = (id: string): Outline<{ asset: Asset; kind: AssetKin
     },
   }),
 });
+
+/** The assets of one type. */
+export const assetRowsOutline = listOf<AssetRow>(
+  "asset-rows",
+  2,
+  (index, look) => ({
+    ...assetOutline("").make({
+      facts: 0,
+      units: look.units,
+      price: look.price,
+      rate: look.rate ?? 1,
+      start: look.start ?? 1,
+      maturity: look.maturity ?? 1,
+      outcome: look.outcome ?? 1,
+      income: look.income,
+      value: 1,
+    }).asset,
+    id: `${index}`,
+    name: named(look, index, "Fixed deposit"),
+    institution: look.where ? words(look.where) : null,
+    paid_this_year: SOME,
+    earned_this_year: SOME,
+    instalment: look.instalment ? "5000" : null,
+    next_instalment: look.instalment ? FAR : null,
+    next_payout: null,
+    valued_on: look.valued ? today() : null,
+  }),
+  (row) => ({
+    ...byName(row),
+    where: long(row.institution),
+    units: flag(row.units),
+    price: flag(row.price),
+    rate: flag(row.rate),
+    start: flag(row.start_date),
+    maturity: flag(row.maturity_date),
+    outcome: flag(row.maturity_value),
+    income: flag(Number(row.income)),
+    instalment: flag(row.instalment),
+    valued: flag(row.valued_on),
+  }),
+);
 
 export const assetEntriesOutline = listOf<AssetEntry>("asset-entries", 0, (index) => ({
   id: `${index}`,

@@ -1,8 +1,8 @@
-import { ArrowLeft, Check, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ArrowLeft, Check, ChevronDown, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Backdrop } from "./Backdrop";
-import { Ghost } from "./Skeleton";
+import { Ghost, Unknown } from "./Skeleton";
 import { useCameFrom, useScrollMemory } from "../lib/place";
 import { PhoneBar } from "./PhoneBar";
 import { Search } from "./Search";
@@ -15,6 +15,8 @@ export type NavItem = {
   /** The heading it is listed under. Without one it sits at the bottom. */ group?: string;
   /** Its place in the bar at the bottom of a phone, which has room for three pages. */ bar?: number;
   /** A shorter name for that bar. */ short?: string;
+  /** Pages below this one, which open from it. Those that are `waiting` are on their way. */
+  inside?: { to: string; label: string; waiting?: boolean }[];
 };
 
 export function Brand() {
@@ -59,6 +61,80 @@ function useFolded() {
   };
 }
 
+type NestProps = { item: NavItem; folded: boolean; leave: () => void };
+
+/** A page of the menu with others below it, behind an arrow. They open by themselves when the page is opened. */
+function Nest({ item: { to, label, icon: Icon, inside = [] }, folded, leave }: NestProps) {
+  const { pathname } = useLocation();
+  const id = useId();
+  const key = `menu-open ${to}`;
+  const [own, setOwn] = useState(() => localStorage.getItem(key));
+  const isHere = pathname === to || pathname.startsWith(`${to}/`);
+  const open = own ? own === "yes" : isHere;
+  const change = (next: boolean) => {
+    setOwn(next ? "yes" : "no");
+    localStorage.setItem(key, next ? "yes" : "no");
+  };
+  const link = (
+    <NavLink
+      to={to}
+      end={inside.some((page) => page.to === pathname)} // then that one is marked, not both
+      className="side-link"
+      title={folded ? label : undefined}
+      onClick={() => {
+        change(true);
+        leave();
+      }}
+    >
+      <Icon size={18} aria-hidden />
+      <span className="side-text">{label}</span>
+      <Check size={16} className="side-check" aria-hidden />
+    </NavLink>
+  );
+  const root = useRef<HTMLDivElement>(null);
+  // In a long menu the open page may be further down
+  const waiting = inside[0]?.waiting;
+  useEffect(() => {
+    root.current?.querySelector(".nest-list .active")?.scrollIntoView?.({ block: "nearest" });
+  }, [pathname, waiting]);
+  if (!inside.length) return link;
+  return (
+    <div ref={root}>
+      <div className="nest-head">
+        {link}
+        <button
+          type="button"
+          className="icon-button nest-toggle"
+          aria-label={`${open ? "Hide" : "Show"} what is in ${label}`}
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => change(!open)}
+        >
+          <ChevronDown size={16} aria-hidden />
+        </button>
+      </div>
+      {open && (
+        <ul id={id} className="nest-list">
+          {inside.map((page) => (
+            <li key={page.to}>
+              {page.waiting ? (
+                <span className="side-link">
+                  <Unknown waiting>{page.label}</Unknown>
+                </span>
+              ) : (
+                <NavLink to={page.to} className="side-link" onClick={leave}>
+                  <span className="side-text">{page.label}</span>
+                  <Check size={16} className="side-check" aria-hidden />
+                </NavLink>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Layout({ items }: { items: NavItem[] }) {
   const { folded, toggle, leave } = useFolded();
   const { user, logout } = useAuth();
@@ -68,13 +144,17 @@ export function Layout({ items }: { items: NavItem[] }) {
   const links = (group?: string) =>
     items
       .filter((item) => item.group === group)
-      .map(({ to, label, icon: Icon }) => (
-        <NavLink key={to} to={to} end={to === "/"} className="side-link" title={folded ? label : undefined} onClick={leave}>
-          <Icon size={18} aria-hidden />
-          <span className="side-text">{label}</span>
-          <Check size={16} className="side-check" aria-hidden />
-        </NavLink>
-      ));
+      .map((item) => {
+        const { to, label, icon: Icon, inside } = item;
+        if (inside) return <Nest key={to} item={item} folded={folded} leave={leave} />;
+        return (
+          <NavLink key={to} to={to} end={to === "/"} className="side-link" title={folded ? label : undefined} onClick={leave}>
+            <Icon size={18} aria-hidden />
+            <span className="side-text">{label}</span>
+            <Check size={16} className="side-check" aria-hidden />
+          </NavLink>
+        );
+      });
   const quick = items.filter((item) => item.bar).sort((a, b) => a.bar! - b.bar!);
   const pages = groups.map((group) => (
     <div key={group} className="side-group" role="group" aria-label={group}>

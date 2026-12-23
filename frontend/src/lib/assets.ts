@@ -17,3 +17,13 @@ export function holdingLink(assetType: string | null, ref: string | null): strin
   if (assetType === INVESTMENT) return `/assets/${ref}`;
   return null;
 }
+
+const KINDS = "/assets/kinds/";
+
+/** The page of one type of other asset: BANK_FD is at /assets/kinds/bank-fd. */
+export const kindLink = (key: string) => KINDS + key.toLowerCase().replaceAll("_", "-");
+export const kindOf = (address: string) => address.toUpperCase().replaceAll("-", "_");
+
+/** Groups in which one gram or coin is like another, so that it makes sense to add them up. */
+export const COUNTED = ["Gold, silver and metals", "Crypto"];
+export const isCounted = (kind: { group: string }) => COUNTED.includes(kind.group);

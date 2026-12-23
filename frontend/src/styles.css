@@ -15,7 +15,14 @@
   --side: #0d0d0d;
   --card: #0d0d0d;
   /* A card on the page, with its top lit softly */
-  --lit-card: linear-gradient(to bottom, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.02) 2.5rem, rgb(255 255 255 / 0.007) 5.5rem, transparent 9rem) var(--card);
+  --lit-card: linear-gradient(
+      to bottom,
+      rgb(255 255 255 / 0.035),
+      rgb(255 255 255 / 0.02) 2.5rem,
+      rgb(255 255 255 / 0.007) 5.5rem,
+      transparent 9rem
+    )
+    var(--card);
   --raised: #1a1a1a;
   --raised-2: #262626;
   --line: #333;
@@ -469,6 +476,55 @@ button.record,
 .side-link:not(.active) .side-check,
 .folded .side-check {
   display: none;
+}
+/* A page of the menu with others below it */
+.nest-head {
+  position: relative;
+}
+.nest-head .side-link {
+  padding-right: 2.75rem;
+}
+.nest-head .side-check {
+  display: none !important; /* the arrow is in its place */
+}
+.nest-toggle {
+  position: absolute;
+  inset: 0 0.15rem 0 auto;
+  margin: auto;
+}
+.nest-toggle svg {
+  transition: rotate 200ms var(--ease);
+}
+.nest-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.nest-list {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  list-style: none;
+  animation: nest-open 200ms var(--ease);
+}
+.nest-list .side-link {
+  padding-left: calc(1.5rem + 18px); /* below the name, not the icon */
+}
+.nest-list .side-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes nest-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35rem);
+  }
+}
+.folded .nest-toggle,
+.folded .nest-list {
+  display: none;
+}
+.folded .nest-head .side-link {
+  padding-right: 0;
 }
 .side :focus-visible {
   outline-offset: -2px;
@@ -1966,7 +2022,9 @@ tbody tr.between:hover td {
 .ghost :is(dt, th, td, input, .field > label, .fold-title, .stat-icon, .chart-outline),
 .ghost :is(.card > h3, .stack > h3, .insight h3, label.check),
 .ghost :is(.title, .segments, .button, .icon-button, .choose-button),
-.ghost :is(.title, .segments, .button, .icon-button, .choose-button, .stat-icon, th, summary > svg, .insight h3, label.check, .chart-outline) *,
+.ghost
+  :is(.title, .segments, .button, .icon-button, .choose-button, .stat-icon, th, summary > svg, .insight h3, label.check, .chart-outline)
+  *,
 .ghost summary > svg,
 .donut-outline {
   visibility: visible;
@@ -3013,6 +3071,10 @@ td.down > div::before {
 .stats:has(> :nth-child(5)) > div {
   flex-basis: max(33.3% - 1rem, 12.5rem);
 }
+/* Seven or eight go on two rows of four */
+.stats:has(> :nth-child(7)):not(:has(> :nth-child(9))) > div {
+  flex-basis: max(25% - 1rem, 12.5rem);
+}
 .stats dt {
   color: var(--ink-soft);
 }
@@ -3053,7 +3115,8 @@ td.down > div::before {
     gap: 0.75rem;
   }
   .stats > div,
-  .stats:has(> :nth-child(5)) > div {
+  .stats:has(> :nth-child(5)) > div,
+  .stats:has(> :nth-child(7)):not(:has(> :nth-child(9))) > div {
     flex-basis: 9rem;
     padding: 1rem;
   }
@@ -4360,6 +4423,16 @@ input[type="file"]::file-selector-button {
 .phone-menu .side-link {
   justify-content: flex-start;
   padding-inline: 0.75rem;
+}
+.phone-menu .nest-toggle,
+.phone-menu .nest-list {
+  display: grid;
+}
+.phone-menu .nest-head .side-link {
+  padding-right: 3.25rem;
+}
+.phone-menu .nest-list .side-link {
+  padding-left: calc(1.5rem + 18px);
 }
 .phone-menu .side-link.active .side-check {
   display: block;

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.dependencies import CurrentUser, DbSession
+from app.dependencies import Choice, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.holdings import OpenLotOut, SaleOut
 from app.schemas.ids import InvestmentEntryId, InvestmentId
@@ -14,12 +14,15 @@ from app.schemas.investments import (
     InvestmentChange,
     InvestmentCreated,
     InvestmentIn,
+    InvestmentRow,
     InvestmentTotals,
+    KindOut,
+    OverviewOut,
     PayoutOut,
     TypeOut,
 )
 from app.schemas.pages import Page, Paging, cut
-from app.services import investment_service
+from app.services import investment_overview_service, investment_service
 from app.services.lots import sales_page
 
 router = APIRouter(prefix="/investments", tags=["Deposits, bonds, metals and accounts"], route_class=PublicIdRoute)
@@ -29,6 +32,24 @@ router = APIRouter(prefix="/investments", tags=["Deposits, bonds, metals and acc
 def list_types(user: CurrentUser):
     """Every type with the questions its form asks and the official rates it follows."""
     return investment_service.types()
+
+
+@router.get("/kinds", response_model=list[KindOut])
+def list_kinds(user: CurrentUser, db: DbSession):
+    """The types the user has something of, for the menu."""
+    return investment_service.kinds(db, user.id)
+
+
+@router.get("/overview", response_model=OverviewOut)
+def get_overview(user: CurrentUser, db: DbSession, chosen: Choice):
+    """All of them together, or only the chosen types, places and state."""
+    return investment_overview_service.overview(db, user.id, chosen)
+
+
+@router.get("", response_model=Page[InvestmentRow])
+def list_investments(user: CurrentUser, db: DbSession, paging: Paging, chosen: Choice):
+    """One by one, with whatever matures next first."""
+    return investment_overview_service.rows(db, user.id, chosen, paging)
 
 
 @router.post("", response_model=InvestmentCreated, status_code=201)

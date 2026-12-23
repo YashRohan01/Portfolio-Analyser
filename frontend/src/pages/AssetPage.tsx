@@ -21,7 +21,7 @@ import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
 import { Button, Ending, ErrorNote, Fold, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
-import { INVESTMENT } from "../lib/assets";
+import { INVESTMENT, kindLink } from "../lib/assets";
 import { longDate, price, rupees, rupeesExact, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { assetEntriesOutline, assetOutline, interestOutline, of as outlineOf, paymentsOutline } from "../lib/outlines";
@@ -53,7 +53,7 @@ export function AssetPage() {
     <Page
       title={known.asset.name}
       waiting={!data && "Asset"}
-      parent={PARENT}
+      parent={data ? { to: kindLink(data.kind.key), label: data.kind.short } : PARENT}
       actions={
         <>
           <Button onClick={() => setOpen("edit")}>Edit details</Button>
