@@ -297,6 +297,11 @@ def _check(db: Session, investment: Investments) -> None:
         raise Conflict(f"On {exc.on:%d %b %Y} this takes out {wanted}, but only {held} is there by then.") from exc
 
 
+def check(db: Session, user_id: int, investment_id: int) -> None:
+    """The same for an investment that was changed from outside, such as by undoing something."""
+    _check(db, _get(db, user_id, investment_id))
+
+
 def add(db: Session, user_id: int, key: str, values: dict[str, str | None], account_id: int | None = None) -> int:
     kind = TYPES.get(key)
     if kind is None:
@@ -481,6 +486,11 @@ def check_takes_recurring(db: Session, user_id: int, investment_id: int) -> None
         raise InvalidRequest(f"{investment.name} doesn't take regular deposits")
     if investment.closed_on:
         raise Conflict(f"{investment.name} is closed")
+    check_not_paid_twice(db, user_id, investment_id)
+
+
+def check_not_paid_twice(db: Session, user_id: int, investment_id: int) -> None:
+    investment = _get(db, user_id, investment_id)
     if any(_pays_itself(entry, investment) for entry in _entries(db, investment_id)):
         raise Conflict(f"{investment.name} already has a deposit that repeats every month. End that one first.")
 

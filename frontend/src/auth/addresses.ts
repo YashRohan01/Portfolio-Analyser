@@ -14,6 +14,7 @@ export const PAGES = [
   "investments",
   "analysis",
   "transactions",
+  "activity",
   "sips",
   "stocks",
   "assets",

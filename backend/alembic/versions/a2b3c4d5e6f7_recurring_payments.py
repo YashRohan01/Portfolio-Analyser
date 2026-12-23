@@ -3,7 +3,7 @@
 A new table, and a link from what it paid back to it. No row that is already there changes.
 
 Revision ID: a2b3c4d5e6f7
-Revises: a1c2e3f4b5d6
+Revises: a9c8b7d6e5f4
 Create Date: 2026-12-23 20:30:00
 
 """
@@ -13,7 +13,7 @@ from typing import Sequence, Union
 from alembic import op
 
 revision: str = "a2b3c4d5e6f7"
-down_revision: Union[str, Sequence[str], None] = "a1c2e3f4b5d6"
+down_revision: Union[str, Sequence[str], None] = "a9c8b7d6e5f4"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -51,6 +51,7 @@ def upgrade() -> None:
     """)
     op.execute("CREATE INDEX ix_recurring_payments_user_id ON recurring_payments (user_id)")
     op.execute("ALTER TABLE recurring_payments ENABLE ROW LEVEL SECURITY")
+    op.execute("SELECT track_activity('recurring_payments')")
     for table in ("account_entries", "investment_entries"):
         op.execute(
             f"ALTER TABLE {table} ADD COLUMN recurring_id INTEGER REFERENCES recurring_payments(id) ON DELETE SET NULL"

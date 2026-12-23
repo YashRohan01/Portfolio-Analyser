@@ -382,3 +382,48 @@ def test_a_statement_knows_a_recurring_payment_by_amount_and_date(api, add_accou
         "Rent, which is added by itself, 07 Feb 2024",
         None,
     ]
+
+
+# ---------- In the history of activity ----------
+
+
+def undo(api, *titles) -> dict:
+    ids = [item["id"] for item in api.get("/activity").json()["items"] if item["title"] in titles]
+    check = api.post("/activity/undo/check", json={"ids": ids}).json()
+    response = api.post("/activity/undo", json={"ids": ids, "later_count": check["later_count"]})
+    return {**response.json(), "status": response.status_code}
+
+
+def test_the_history_says_what_happened(api, add_account, add, run_on):
+    item = add(add_account(), start_date="2024-01-05", add_past=True)
+    assert api.post(f"/recurring/{item['ref']}/skip").status_code == 204
+    edit(api, found(api)[0], amount="600")
+    run_on("2024-03-05")
+    assert [(item["title"], item["detail"], item["by_app"]) for item in api.get("/activity").json()["items"][:4]] == [
+        ("Paid Netflix", "₹600 · 5 March 2024", True),
+        ("Changed the recurring payment Netflix", "Changed: amount", False),
+        ("Skipped a payment of Netflix", "₹500 · 5 February 2024", False),
+        ("Set up the recurring payment Netflix", "₹500, every month · 1 payment recorded", False),
+    ]
+
+
+def test_undoing_a_plan_takes_back_what_the_daily_job_paid(api, add_account, add, run_on):
+    account = add_account()
+    before = balance(api, account)
+    add(account)
+    assert run_on("2024-03-05") == 2
+    assert undo(api, "Set up the recurring payment Netflix")["status"] == 200
+    assert (balance(api, account), found(api)) == (before, [])
+    assert run_on("2024-04-05") == 0
+
+
+def test_an_undo_never_makes_two_plans_pay_one_loan(api, add_account, add):
+    account = add_account()
+    add_loan(api, emi="8000", emi_day=3, account_id=account["id"])
+    [loan] = api.get("/loans").json()
+    first = add(account, loan_id=loan["id"])
+    api.delete(f"/recurring/{first['ref']}")
+    add(account, name="Car EMI", loan_id=loan["id"])
+    done = undo(api, "Deleted the recurring payment Netflix")
+    assert done["status"] == 409 and "same loan" in done["detail"]
+    assert [item["name"] for item in found(api)] == ["Car EMI"]

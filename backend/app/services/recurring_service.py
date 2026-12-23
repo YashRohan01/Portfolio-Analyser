@@ -30,6 +30,7 @@ from app.schemas.recurring import (
 from app.schemas.schedule import LATEST, Schedule
 from app.services import (
     account_service,
+    activity_recorder,
     category_service,
     entry_service,
     investment_service,
@@ -129,6 +130,20 @@ def _check_links(db: Session, user_id: int, plan: RecurringPayments, details: Re
         others = select(RecurringPayments).where(RecurringPayments.loan_id == loan.id)
         if any(item.id != plan.id and next_date(item) for item in db.scalars(others)):
             raise Conflict(f"The EMI of {loan.name} is already paid by another recurring payment")
+
+
+def check(db: Session, user_id: int) -> None:
+    """After an undo: what came back may pay for the same thing as what was added since."""
+    seen = set()
+    for plan in _all(db, user_id):
+        if next_date(plan) is None:
+            continue
+        if plan.investment_id is not None:
+            investment_service.check_not_paid_twice(db, user_id, plan.investment_id)
+        if plan.loan_id in seen:
+            raise Conflict("Two recurring payments would pay the EMI of the same loan. Delete one of them first.")
+        if plan.loan_id is not None:
+            seen.add(plan.loan_id)
 
 
 def _fill(db: Session, user_id: int, plan: RecurringPayments, details: RecurringIn) -> None:
@@ -290,10 +305,11 @@ def run_all(db: Session) -> int:
     ).all():
         try:
             lock_user(db, user_id)  # a second run waits here, and then finds nothing left to pay
-            plan = db.get(RecurringPayments, plan_id, populate_existing=True)
-            if plan is not None:
-                paid += _pay_due(db, plan)
-            db.commit()
+            with activity_recorder.by_app(db, user_id, "recurring.run_all"):
+                plan = db.get(RecurringPayments, plan_id, populate_existing=True)
+                if plan is not None:
+                    paid += _pay_due(db, plan)
+                db.commit()
         except Exception:  # one broken plan must not stop everybody else's
             db.rollback()
             log.exception("Could not pay recurring payment %s", plan_id)

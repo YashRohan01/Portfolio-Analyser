@@ -1,6 +1,7 @@
 """Importing this package registers every table with Base.metadata (Alembic needs that)."""
 
 from app.models.accounts import AccountEntries, Accounts, Categories, PayeeRules
+from app.models.activities import Activities, ActivityChanges
 from app.models.families import Families, FamilyInvites, FamilyMembers
 from app.models.fund_portfolios import FundHoldings, FundPortfolioLinks, FundPortfolios
 from app.models.holdings import Holdings
@@ -20,6 +21,8 @@ __all__ = [
     "SIPS",
     "AccountEntries",
     "Accounts",
+    "Activities",
+    "ActivityChanges",
     "Categories",
     "Families",
     "FamilyInvites",
