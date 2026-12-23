@@ -1,0 +1,125 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import type { Sip } from "../api/sips";
+import { choose } from "../test/choose";
+import { fakeApi, show } from "../test/render";
+import { EditSip } from "./EditSip";
+import { HOLD_TIME } from "./HoldButton";
+
+const SIP: Sip = {
+  id: "9",
+  kind: "FUND",
+  name: "Alpha Fund",
+  scheme_code: 100,
+  symbol: null,
+  quantity: null,
+  amount: "5000.00",
+  warning: null,
+  price_at: "CLOSE",
+  price_time: null,
+  frequency: "Every month",
+  interval_count: 1,
+  interval_unit: "MONTH",
+  repeat_on: "SAME_DAY",
+  start_date: "2024-01-05",
+  end_date: null,
+  status: "ACTIVE",
+  next_date: "2099-01-05", // a Monday
+  posted_count: 2,
+  scheduled_count: 12,
+  skipped_count: 0,
+  invested: "10000",
+  units: "1000",
+  value: "11000",
+  account_id: null,
+  account_name: null,
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+function edit(sip: Partial<Sip> = {}) {
+  const sent = fakeApi({ "GET /accounts": [], "PATCH /sips/9": SIP, "DELETE /sips/9": null });
+  const [closed, deleted] = [vi.fn(), vi.fn()];
+  show(<EditSip sip={{ ...SIP, ...sip }} onClose={closed} onDeleted={deleted} />);
+  const patched = () => sent.find((item) => item.call === "PATCH /sips/9")?.body;
+  return { sent, closed, deleted, patched };
+}
+
+const saveChanges = () => userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+test("a new amount leaves the schedule alone", async () => {
+  const { patched, closed } = edit();
+  const amount = screen.getByLabelText("Amount each time (₹)");
+  await userEvent.clear(amount);
+  await userEvent.type(amount, "6000");
+  await saveChanges();
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(patched()).toEqual({ amount: "6000" });
+});
+
+test("a monthly SIP can become one on every second Wednesday", async () => {
+  const { patched } = edit();
+  await userEvent.click(screen.getByLabelText("Recurrence"));
+  expect(screen.queryByLabelText("Ends")).not.toBeInTheDocument(); // the end has its own field
+  await choose(screen.getByLabelText("Repeat"), "Repeat weekly");
+  fireEvent.change(screen.getByLabelText("Every how many weeks"), { target: { value: "2" } });
+  await choose(screen.getByLabelText("Day of the week"), "Wednesday");
+  await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
+  expect(screen.getByLabelText("Recurrence")).toHaveTextContent("Every 2 weeks on Wednesday");
+  expect(screen.getByText("The next purchase is then on Wed, 7 Jan 2099")).toBeInTheDocument();
+  expect(screen.getByText(/Upcoming purchases are planned again/)).toBeInTheDocument();
+  await saveChanges();
+  await waitFor(() =>
+    expect(patched()).toEqual({
+      amount: "5000",
+      schedule: { next_date: "2099-01-07", interval_count: 2, interval_unit: "WEEK", repeat_on: "SAME_DAY" },
+    }),
+  );
+});
+
+test("the next purchase can be moved", async () => {
+  const { patched } = edit();
+  fireEvent.change(screen.getByLabelText("Next purchase"), { target: { value: "2099-01-20" } });
+  await saveChanges();
+  await waitFor(() =>
+    expect(patched()?.schedule).toEqual({ next_date: "2099-01-20", interval_count: 1, interval_unit: "MONTH", repeat_on: "SAME_DAY" }),
+  );
+});
+
+test("looking at the recurrence without changing it changes nothing", async () => {
+  const { patched } = edit({ interval_unit: "WEEK", frequency: "Every week on Monday" });
+  await userEvent.click(screen.getByLabelText("Recurrence"));
+  await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
+  await saveChanges();
+  await waitFor(() => expect(patched()).toEqual({ amount: "5000" }));
+});
+
+async function hold() {
+  const button = screen.getByRole("button", { name: /Hold to delete SIP|Keep holding/, hidden: true });
+  fireEvent.pointerDown(button, { button: 0 });
+  await new Promise((done) => setTimeout(done, HOLD_TIME + 100));
+  fireEvent.pointerUp(button);
+}
+
+const deletion = (sent: ReturnType<typeof edit>["sent"]) => sent.find((item) => item.call === "DELETE /sips/9");
+
+test("holding deletes the SIP with its purchases", async () => {
+  const { sent, deleted } = edit();
+  const button = screen.getByRole("button", { name: "Hold to delete SIP", hidden: true });
+  fireEvent.pointerDown(button, { button: 0 });
+  fireEvent.pointerUp(button);
+  expect(screen.getByRole("radio", { name: /Delete them too/, hidden: true })).toBeChecked();
+  expect(deletion(sent)).toBeUndefined(); // a tap is not enough
+  await hold();
+  await waitFor(() => expect(deleted).toHaveBeenCalled());
+  expect(deletion(sent)?.url).toContain("with_transactions=true");
+});
+
+test("the purchases can be kept", async () => {
+  const { sent, deleted } = edit();
+  fireEvent.click(screen.getByRole("radio", { name: "Keep them in my portfolio", hidden: true }));
+  await hold();
+  await waitFor(() => expect(deleted).toHaveBeenCalled());
+  expect(deletion(sent)?.url).toContain("with_transactions=false");
+});
