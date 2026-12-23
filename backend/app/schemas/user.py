@@ -47,3 +47,4 @@ class UserOut(BaseModel):
     last_name: str | None
     has_password: bool
     google_linked: bool
+    awaits_confirmation: bool  # an email with a link is on its way

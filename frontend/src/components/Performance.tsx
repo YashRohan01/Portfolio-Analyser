@@ -151,6 +151,8 @@ type Props = {
   who?: ViewProps["who"];
   /** Sits beside the title, to choose what the graph shows. */
   picker?: ReactNode;
+  /** Something else to draw for the chosen period, in place of the one line against what was invested. */
+  instead?: (period: { since?: string; until?: string }) => ReactNode;
   children?: ReactNode;
 };
 
@@ -164,6 +166,7 @@ export function Performance({
   name = "",
   who = "You",
   picker,
+  instead,
   children,
 }: Props) {
   const range = useRange();
@@ -173,6 +176,7 @@ export function Performance({
     queryKey: ["timeline", name, filter],
     queryFn: () => load(filter),
     placeholderData: keepPreviousData,
+    enabled: !instead,
   });
   return (
     <section className="card">
@@ -184,24 +188,30 @@ export function Performance({
         {range.picker}
       </div>
       {children}
-      <ErrorNote error={timeline.error} />
-      <Handoff data={timeline.data} outline={of(timelineOutline, name, assetType, refId)} error={timeline.error}>
-        {(data) => (
-          <>
-            {/* For the whole time, the totals already say this */}
-            {(range.since || range.until) && <PeriodFacts period={data.period} who={who} />}
-            <TimelineView
-              waiting={timeline.isPlaceholderData}
-              timeline={data}
-              valueName={valueName}
-              label={title}
-              indexes={indexes}
-              onIndexes={setIndexes}
-              who={who}
-            />
-          </>
-        )}
-      </Handoff>
+      {instead ? (
+        instead(range)
+      ) : (
+        <>
+          <ErrorNote error={timeline.error} />
+          <Handoff data={timeline.data} outline={of(timelineOutline, name, assetType, refId)} error={timeline.error}>
+            {(data) => (
+              <>
+                {/* For the whole time, the totals already say this */}
+                {(range.since || range.until) && <PeriodFacts period={data.period} who={who} />}
+                <TimelineView
+                  waiting={timeline.isPlaceholderData}
+                  timeline={data}
+                  valueName={valueName}
+                  label={title}
+                  indexes={indexes}
+                  onIndexes={setIndexes}
+                  who={who}
+                />
+              </>
+            )}
+          </Handoff>
+        </>
+      )}
     </section>
   );
 }

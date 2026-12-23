@@ -1,0 +1,8 @@
+# What never leaves this computer when Google builds the image
+.env
+.env.*
+credentials/
+data/
+tests/
+.venv/
+__pycache__/

@@ -22,7 +22,7 @@ import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
-import { ChooseUsernamePage, LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { ChooseUsernamePage, ConfirmEmailPage, LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
@@ -80,6 +80,7 @@ export function App() {
       <Routes>
         <Route path="/link-google" element={<LinkGooglePage />} />
         <Route path="/invites" element={<InvitePage />} />
+        <Route path="/confirm-email" element={<ConfirmEmailPage />} />
         <Route path="*" element={<GoHome />} />
       </Routes>
     );
@@ -89,6 +90,7 @@ export function App() {
       {!user && <Route path="/register" element={<RegisterPage />} />}
       {!user && <Route path="/link-google" element={<LinkGooglePage />} />}
       {!user && <Route path="/invites" element={<InvitePage />} />}
+      {!user && <Route path="/confirm-email" element={<ConfirmEmailPage />} />}
       <Route element={<LoggedIn />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/wealth" element={<WealthPage />} />

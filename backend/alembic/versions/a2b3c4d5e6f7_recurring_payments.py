@@ -3,7 +3,7 @@
 A new table, and a link from what it paid back to it. No row that is already there changes.
 
 Revision ID: a2b3c4d5e6f7
-Revises: e8b7a6f5d4c2
+Revises: a1c2e3f4b5d6
 Create Date: 2026-12-23 20:30:00
 
 """
@@ -13,7 +13,7 @@ from typing import Sequence, Union
 from alembic import op
 
 revision: str = "a2b3c4d5e6f7"
-down_revision: Union[str, Sequence[str], None] = "e8b7a6f5d4c2"
+down_revision: Union[str, Sequence[str], None] = "a1c2e3f4b5d6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

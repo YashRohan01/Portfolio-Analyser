@@ -17,6 +17,8 @@ class Users(HasPublicId, Base):
     last_name = Column(String)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     modified_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    # Made with a password, but nobody has shown yet that the email address is theirs. Until then it can't be used.
+    awaits_confirmation = Column(Boolean, default=False, server_default="false", nullable=False)
     is_active = Column(Boolean, default=True, server_default="true")
 
     @property

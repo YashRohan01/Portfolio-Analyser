@@ -30,6 +30,7 @@ PROVIDERS: list[Callable[[Session, int], list[AccountMovement]]] = [
 ]
 
 ZERO = Decimal(0)
+DAILY_FOR = 366  # a graph of up to a year has a point for the end of every day
 
 
 @dataclass
@@ -46,6 +47,17 @@ class Book:
             return ZERO
         moved = (item.amount for item in self.movements[account_id] if item.on <= day)
         return account.opening_balance + sum(moved, ZERO)
+
+    def balances(self, account_id: int, days: list[date]) -> list[Decimal]:
+        """At the end of each of these days, oldest first. What comes in and goes out on one day cancels out."""
+        account, items = self.accounts[account_id], self.movements[account_id]
+        found, balance, at = [], account.opening_balance, 0
+        for day in days:
+            while at < len(items) and items[at].on <= day:
+                balance += items[at].amount
+                at += 1
+            found.append(ZERO if day < account.opened_on else balance)
+        return found
 
     def available(self, account_id: int) -> Decimal:
         """What can still be spent: a credit card adds its limit."""
@@ -145,8 +157,9 @@ def history(db: Session, user_id: int, account_id: int, since: date | None, unti
     end = min(until or today(), today())
     if start > end:
         return []
-    found = book(db, user_id)
-    return [BalancePoint(date=day, balance=float(found.balance(account_id, day))) for day in sample_dates(start, end)]
+    days = sample_dates(start, end, DAILY_FOR)
+    balances = book(db, user_id).balances(account_id, days)
+    return [BalancePoint(date=day, balance=float(balance)) for day, balance in zip(days, balances, strict=True)]
 
 
 def trend(
@@ -162,11 +175,10 @@ def trend(
     first = min((account.opened_on for account in chosen), default=end)
     start = max(first, since or first)
 
-    def together(day: date) -> Decimal:
-        return sum((found.balance(account.id, day) for account in chosen), ZERO)
-
-    points = [BalancePoint(date=day, balance=float(together(day))) for day in sample_dates(start, end) if chosen]
-    before, now = (together(start), together(end)) if points else (ZERO, ZERO)
+    days = sample_dates(start, end, DAILY_FOR) if chosen else []
+    together = [sum(day, ZERO) for day in zip(*(found.balances(account.id, days) for account in chosen), strict=True)]
+    points = [BalancePoint(date=day, balance=float(balance)) for day, balance in zip(days, together, strict=True)]
+    before, now = (together[0], together[-1]) if points else (ZERO, ZERO)
     added = sum((account.opening_balance for account in chosen if start < account.opened_on <= end), ZERO)
     return BalanceTrend(points=points, now=now, before=before, added=added, change=now - before - added)
 
