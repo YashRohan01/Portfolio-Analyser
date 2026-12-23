@@ -138,6 +138,31 @@ test("planned payments start short and say what the next 30 days take", async ()
   expect(within(card).getByRole("link", { name: "Plan 6" })).toHaveAttribute("href", "/sips/6");
 });
 
+test("a planned payment has the logo of its company, or a picture of what it is for", async () => {
+  const plan = (kind: string, name: string, more = {}) => ({ ...PLANS[0], kind, name, ref: name, ...more });
+  const items = [
+    plan("SIP", "Tata Silver ETF", { issuer: "Tata Silver ETF" }),
+    plan("SIP", "Motilal Oswal BSE Enhanced Value Index Fund", { issuer: "Motilal Oswal Mutual Fund" }),
+    plan("EMI", "Home loan", { issuer: "State Bank of India" }),
+    plan("PAYMENT", "Netflix"),
+    plan("PAYMENT", "Flat", { category_id: "9" }),
+  ];
+  fakeApi({
+    ...API,
+    "GET /accounts/planned": { total: 5, items, month: "0" },
+    "GET /categories": [{ id: "9", parent_id: null, key: "RENT", kind: "EXPENSE", name: "Rent", is_hidden: false }],
+    "GET /logos/source": { client_id: "id" },
+  });
+  show(<DashboardPage />);
+  const logo = async (name: string) => (await screen.findByRole("link", { name })).closest("li")!.querySelector(".logo")!;
+  const picture = async (name: string) => (await logo(name)).querySelector("img")?.getAttribute("src");
+  expect(await picture("Tata Silver ETF")).toContain("/tata/default.svg");
+  await waitFor(async () => expect(await picture("Motilal Oswal BSE Enhanced Value Index Fund")).toContain("/domain/motilaloswalmf.com/"));
+  expect(await picture("Home loan")).toContain("/sbin/symbol.svg");
+  expect(await picture("Netflix")).toContain("/netflix/default.svg");
+  await waitFor(async () => expect((await logo("Flat")).querySelector(".lucide-key-round")).toBeInTheDocument());
+});
+
 test("without an account it says how to start", async () => {
   fakeApi({ ...API, "GET /accounts": [OLD] });
   show(<DashboardPage />);

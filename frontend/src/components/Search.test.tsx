@@ -36,6 +36,25 @@ test("finds holdings, funds, stocks and ETFs at once, and nothing twice", async 
   expect(screen.getByRole("link", { name: "See all results" })).toHaveAttribute("href", "/search?q=tata");
 });
 
+test("every result has a logo, also a company that only its ISIN leads to", async () => {
+  open({
+    "GET /portfolio/holdings": { total: 1, items: [{ ...HELD, ref: "ITC.NS", name: "ITC Limited", issuer: "ITC Limited" }], held: 1, categories: [] },
+    "GET /mf/houses": [{ name: "Tata Mutual Fund", count: 120 }],
+    "GET /stocks/search": [
+      { ...stock("ITC.NS", "ITC Limited"), isin: "INE154A01025" },
+      { ...stock("HUL.NS", "Hindustan Unilever Limited"), isin: "INE030A01027" },
+    ],
+    "GET /logos/source": { client_id: "id" },
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Search" }));
+  await userEvent.type(screen.getByLabelText("Search funds, stocks and ETFs"), "tata");
+  const picture = async (name: RegExp) => (await screen.findByRole("link", { name })).querySelector(".logo img")?.getAttribute("src");
+  expect(await picture(/Tata AMC/)).toContain("/tata/default.svg");
+  expect(await picture(/Tata Small Cap/)).toContain("/tata/default.svg");
+  await waitFor(async () => expect(await picture(/Hindustan Unilever/)).toContain("/isin/INE030A01027/"));
+  expect(await picture(/ITC Limited/)).toContain("/isin/INE154A01025/");
+});
+
 test("one source that fails does not hide the others", async () => {
   open({ "GET /stocks/search": () => new Response(JSON.stringify({ detail: "Yahoo is not answering" }), { status: 503 }) });
   await userEvent.click(screen.getByRole("button", { name: "Search" }));
