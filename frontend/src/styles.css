@@ -3954,6 +3954,7 @@ input[type="file"]::file-selector-button {
 }
 .time-match .actions {
   justify-content: start;
+}
 
 /* ---------- Phones: the menu is a bar at the bottom, and dialogs come up from there ---------- */
 
