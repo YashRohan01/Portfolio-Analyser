@@ -44,6 +44,7 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
       test(`${path || "the dashboard"} looks like what comes`, async ({ page }) => {
         await useRecording(page);
         await open(page, path); // how much there is on it is remembered from here on
+        await expect(page.locator(".ghost")).toHaveCount(0); // a card is remembered once it is drawn, after its data came
         const letGo = await hold(page);
         await page.reload();
         await expect(page.locator(".ghost").first()).toBeAttached();
