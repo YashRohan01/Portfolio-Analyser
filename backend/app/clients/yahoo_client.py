@@ -7,7 +7,9 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock
 from decimal import Decimal
+from functools import lru_cache
 from urllib.parse import quote
 
 import requests
@@ -22,6 +24,9 @@ ETF_NAME = re.compile(r"\b(?:ETF|BeES)$|\bETF\b", re.IGNORECASE)
 MARKET_CLOSED_HOUR = 16  # trading ends at 15:30, leave time for the closing price to settle
 EARLIEST = date(1995, 1, 1)
 GAPS_WITHIN = timedelta(days=60)  # older gaps in the daily closes are left alone
+# How far back Yahoo has prices during the day (60 and 730 days, less a little for time zones)
+QUARTER_HOURS_FOR, HOURS_FOR = timedelta(days=58), timedelta(days=727)
+KEEP_SECONDS = 300
 
 
 @dataclass(frozen=True)
@@ -37,6 +42,7 @@ class Listing:
 class History:
     listing: Listing
     closes: dict[date, Decimal]  # already divided by later splits
+    opens: dict[date, Decimal]  # the same. A few days have none.
     splits: dict[date, Decimal]  # new shares per old share
     dividends: dict[date, Decimal]  # rupees per share, already divided by later splits
 
@@ -96,9 +102,11 @@ def history(symbol: str, since: date | None = None) -> History | None:
     if exchange is None or kind is None or meta.get("currency") != "INR":
         return None
     events = result.get("events") or {}
+    late_closes, late_opens = _missing_prices(symbol, result)
     return History(
         listing=Listing(symbol, name, exchange, kind),
-        closes=_closes(result) | _missing_closes(symbol, result),
+        closes=_closes(result) | late_closes,
+        opens=late_opens | _opens(result),
         splits={
             _day_of(item["date"]): Decimal(str(item["numerator"])) / Decimal(str(item["denominator"]))
             for item in (events.get("splits") or {}).values()
@@ -129,10 +137,10 @@ def _day_of(timestamp: int) -> date:
     return datetime.fromtimestamp(timestamp, INDIA).date()
 
 
-def _quotes(result: dict) -> list[tuple[date, float | None]]:
-    """Each finished day with its close, which can be empty. Hourly charts have several per day, oldest first."""
+def _quotes(result: dict, field: str = "close") -> list[tuple[date, float | None]]:
+    """Each finished day with its price, which can be empty. Hourly charts have several per day, oldest first."""
     last_day = _last_finished_day()
-    quotes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    quotes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get(field) or []
     days = [(_day_of(at), close) for at, close in zip(result.get("timestamp") or [], quotes, strict=False)]
     return [(day, close) for day, close in days if day <= last_day]
 
@@ -141,8 +149,13 @@ def _closes(result: dict) -> dict[date, Decimal]:
     return {day: _decimal(close) for day, close in _quotes(result) if close and close > 0}
 
 
-def _missing_closes(symbol: str, result: dict) -> dict[date, Decimal]:
-    """The last traded price of recent days whose close Yahoo left empty.
+def _opens(result: dict) -> dict[date, Decimal]:
+    """The first price of each day, also when there are several."""
+    return {day: _decimal(price) for day, price in reversed(_quotes(result, "open")) if price and price > 0}
+
+
+def _missing_prices(symbol: str, result: dict) -> tuple[dict[date, Decimal], dict[date, Decimal]]:
+    """The last and first traded prices of recent days whose close Yahoo left empty.
 
     The daily chart can stay empty for days while the hourly one already has the prices. The last trade can differ
     a little from the official close, which replaces it once Yahoo has it.
@@ -151,12 +164,38 @@ def _missing_closes(symbol: str, result: dict) -> dict[date, Decimal]:
     since = _last_finished_day() - GAPS_WITHIN
     missing = {day for day, _ in _quotes(result) if day >= since and day not in known}
     if not missing:
-        return {}
+        return {}, {}
     try:
         hourly = _chart(symbol, min(missing), interval="1h")
     except SourceUnavailable:
-        return {}
-    return {day: close for day, close in _closes(hourly or {}).items() if day in missing}
+        return {}, {}
+    closes, opens = _closes(hourly or {}), _opens(hourly or {})
+    return {day: closes[day] for day in missing & closes.keys()}, {day: opens[day] for day in missing & opens.keys()}
+
+
+def during_the_day(symbol: str) -> dict[date, list[tuple[clock, Decimal]]]:
+    """What a share cost at each quarter hour or hour, for about two years, also today while the market is open.
+
+    Yahoo keeps no older ones. They are already divided by later splits.
+    """
+    return _during_the_day(symbol, int(time.time() / KEEP_SECONDS))
+
+
+@lru_cache(maxsize=32)
+def _during_the_day(symbol: str, _moment: int) -> dict[date, list[tuple[clock, Decimal]]]:
+    """The pages of one list of purchases ask for the same prices again and again."""
+    now = datetime.now(INDIA).date()
+    days: dict[date, list[tuple[clock, Decimal]]] = {}
+    for interval, back in (("1h", HOURS_FOR), ("15m", QUARTER_HOURS_FOR)):
+        result = _chart(symbol, now - back, interval) or {}
+        prices = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("open") or []
+        found: dict[date, list[tuple[clock, Decimal]]] = {}
+        for at, price in zip(result.get("timestamp") or [], prices, strict=False):
+            if price and price > 0:
+                moment = datetime.fromtimestamp(at, INDIA)
+                found.setdefault(moment.date(), []).append((moment.time(), _decimal(price)))
+        days |= found  # the finer ones win
+    return days
 
 
 def _last_finished_day() -> date:

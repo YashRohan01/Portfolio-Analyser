@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, time
 from datetime import date as Date
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.calculations.schedule import is_last_of_its_weekday
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.pages import Page
+from app.schemas.price_time import PriceAt, TradingTime
 from app.schemas.stocks import Symbol
 
 IntervalUnit = Literal["DAY", "WEEK", "MONTH", "YEAR"]
@@ -21,6 +22,14 @@ OwnUnits = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=6)]
 EARLIEST, LATEST = date(1990, 1, 1), date(2100, 1, 1)
 
 
+def _time_for(price_at: PriceAt | None, price_time: time | None) -> time | None:
+    if price_at != "CUSTOM":
+        return None
+    if price_time is None:
+        raise ValueError("Enter the time of the purchase")
+    return price_time
+
+
 class SipPlan(BaseModel):
     """What the user fills in before seeing the list of purchase dates."""
 
@@ -30,6 +39,9 @@ class SipPlan(BaseModel):
     # One of these: the same money each time, or the same number of units
     amount: OwnAmount | None = None
     quantity: OwnUnits | None = None
+    # The price of the day a stock or ETF is bought at. A fund has only its NAV.
+    price_at: PriceAt = "CLOSE"
+    price_time: TradingTime | None = None  # for CUSTOM
     interval_count: int = Field(ge=1, le=365)
     interval_unit: IntervalUnit
     # Only for months: the same date, the same weekday (fourth Friday) or the last such weekday
@@ -49,6 +61,13 @@ class SipPlan(BaseModel):
     def one_size(self):
         if (self.amount is None) == (self.quantity is None):
             raise ValueError("Enter an amount or a quantity")
+        return self
+
+    @model_validator(mode="after")
+    def time_fits(self):
+        if self.symbol is None:
+            self.price_at = "CLOSE"
+        self.price_time = _time_for(self.price_at, self.price_time)
         return self
 
     @model_validator(mode="after")
@@ -80,11 +99,13 @@ class PlannedDate(BaseModel):
 
 
 class SipPreview(Page[PlannedDate]):
-    """One page of the planned purchases, and counts of all of them."""
+    """One page of the purchases up to today, newest first. Later ones are only counted."""
 
     frequency: str
+    first: PlannedDate  # where the plan starts, which is on the last page or still to come
+    next_date: date | None  # the first one after today
     quantity: Units | None  # a whole number for a stock or ETF, also when the user typed a fraction
-    selected: int
+    selected: int  # of the whole plan
     selected_past: int
     past_amount: Rupees  # what the selected past ones cost
     last_date: date
@@ -131,6 +152,14 @@ class SipChange(BaseModel):
     end_date: date | None = Field(default=None, le=LATEST)
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
     account_id: int | None = None  # also for past purchases that have none
+    # Past purchases get the price of that time too, except where the user typed one
+    price_at: PriceAt | None = None
+    price_time: TradingTime | None = None
+
+    @model_validator(mode="after")
+    def time_fits(self):
+        self.price_time = _time_for(self.price_at, self.price_time)
+        return self
 
     @model_validator(mode="after")
     def one_size(self):
@@ -189,6 +218,8 @@ class SipOut(BaseModel):
     symbol: str | None  # of a stock or ETF
     quantity: Units | None  # bought each time. Then the amount is an estimate at the latest price.
     amount: Rupees
+    price_at: PriceAt
+    price_time: time | None
     frequency: str
     interval_count: int
     interval_unit: IntervalUnit

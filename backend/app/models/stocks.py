@@ -1,4 +1,16 @@
-from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    func,
+)
 
 from app.db.base import Base
 from app.models.types import MONEY, PRICE
@@ -20,17 +32,22 @@ class Stocks(Base):
     kind = Column(String, nullable=False)
     sector = Column(String)
     checked_at = Column(DateTime(timezone=True))  # when prices were last fetched
+    has_opens = Column(Boolean, nullable=False, server_default="false", default=False)  # for its whole history
 
 
 class StockPrices(Base):
     """End of day prices, written in today's shares: older ones are already divided by later splits."""
 
     __tablename__ = "stock_prices"
-    __table_args__ = (CheckConstraint("close > 0", name="ck_stock_prices_positive"),)
+    __table_args__ = (
+        CheckConstraint("close > 0", name="ck_stock_prices_positive"),
+        CheckConstraint("open > 0", name="ck_stock_prices_open"),
+    )
 
     stock_id = Column(Integer, ForeignKey("stocks.id", ondelete="CASCADE"), primary_key=True)
     price_date = Column(Date, primary_key=True)
     close = Column(PRICE, nullable=False)
+    open = Column(PRICE)  # empty on the few days Yahoo doesn't have it
 
 
 class StockEvents(Base):

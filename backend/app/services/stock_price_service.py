@@ -29,6 +29,7 @@ class MarketData:
     prices: PriceSeries
     splits: dict[date, Decimal] = field(default_factory=dict)
     dividends: dict[date, Decimal] = field(default_factory=dict)
+    opens: dict[date, Decimal] = field(default_factory=dict)  # a few days have none
 
 
 def find(db: Session, symbol: str) -> Stocks | None:
@@ -56,6 +57,7 @@ def get_or_add(db: Session, symbol: str) -> Stocks:
     )
     stock = find(db, symbol)
     _save(db, stock, history)
+    stock.has_opens = True
     db.commit()
     return stock
 
@@ -69,12 +71,19 @@ def _sector(symbol: str) -> str | None:
 
 
 def _save(db: Session, stock: Stocks, history: yahoo_client.History) -> None:
-    rows = [{"stock_id": stock.id, "price_date": day, "close": close} for day, close in history.closes.items()]
+    rows = [
+        {"stock_id": stock.id, "price_date": day, "close": close, "open": history.opens.get(day)}
+        for day, close in history.closes.items()
+    ]
     for start in range(0, len(rows), BATCH):
         statement = insert(StockPrices).values(rows[start : start + BATCH])
         db.execute(
             statement.on_conflict_do_update(
-                index_elements=["stock_id", "price_date"], set_={"close": statement.excluded.close}
+                index_elements=["stock_id", "price_date"],
+                set_={
+                    "close": statement.excluded.close,
+                    "open": func.coalesce(statement.excluded.open, StockPrices.open),
+                },
             )
         )
     events = [
@@ -95,10 +104,12 @@ def _save(db: Session, stock: Stocks, history: yahoo_client.History) -> None:
 def refresh(db: Session, stock: Stocks) -> bool:
     """Add the newest prices. The caller commits. Returns whether there was anything newer.
 
-    A new split changes every older price, so then the whole history is fetched again.
+    A new split changes every older price, so then the whole history is fetched again. So it is for a
+    stock from before opening prices were kept.
     """
     last = db.scalar(select(func.max(StockPrices.price_date)).where(StockPrices.stock_id == stock.id))
-    history = yahoo_client.history(stock.symbol, since=last - OVERLAP if last else None)
+    is_whole = last is None or not stock.has_opens
+    history = yahoo_client.history(stock.symbol, since=None if is_whole else last - OVERLAP)
     if history is None or not history.closes:
         return False
     if last and _older_prices_changed(db, stock, history):
@@ -108,6 +119,7 @@ def refresh(db: Session, stock: Stocks) -> bool:
         db.execute(delete(StockPrices).where(StockPrices.stock_id == stock.id))
         db.execute(delete(StockEvents).where(StockEvents.stock_id == stock.id))
     _save(db, stock, history)
+    stock.has_opens = True
     return last is None or max(history.closes) > last
 
 
@@ -156,13 +168,16 @@ def refresh_traded(db: Session) -> int:
 def load(db: Session, stock_ids: Iterable[int]) -> dict[int, MarketData]:
     """Prices and events of several stocks in two queries."""
     ids = list(stock_ids)
-    points, splits, dividends = defaultdict(list), defaultdict(dict), defaultdict(dict)
+    points, opens, splits, dividends = defaultdict(list), defaultdict(dict), defaultdict(dict), defaultdict(dict)
     if ids:
-        prices = select(StockPrices.stock_id, StockPrices.price_date, StockPrices.close)
-        for stock_id, day, close in db.execute(prices.where(StockPrices.stock_id.in_(ids))):
+        prices = select(StockPrices.stock_id, StockPrices.price_date, StockPrices.close, StockPrices.open)
+        for stock_id, day, close, opening in db.execute(prices.where(StockPrices.stock_id.in_(ids))):
             points[stock_id].append((day, close))
+            if opening is not None:
+                opens[stock_id][day] = opening
         for event in db.scalars(select(StockEvents).where(StockEvents.stock_id.in_(ids))):
             (splits if event.kind == "SPLIT" else dividends)[event.stock_id][event.ex_date] = event.value
     return {
-        stock_id: MarketData(PriceSeries(points[stock_id]), splits[stock_id], dividends[stock_id]) for stock_id in ids
+        stock_id: MarketData(PriceSeries(points[stock_id]), splits[stock_id], dividends[stock_id], opens[stock_id])
+        for stock_id in ids
     }

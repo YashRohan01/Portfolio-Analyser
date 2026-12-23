@@ -70,11 +70,12 @@ def _is_skipped_by_default(day: date, unit: str) -> bool:
 
 
 def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
-    """The purchase dates, for the user to pick from and change."""
+    """The purchases up to today, newest first, for the user to pick from and change."""
     asset = sip_assets.of_plan(db, plan)
     plan.quantity = asset.closest(plan.quantity)
     dates, prices, warning = _plan_dates(plan, asset)
-    page = cut(dates, paging)
+    past = [item for item in reversed(dates) if item.is_past]
+    page = cut(past, paging)
     chosen = [item for item in dates if item.selected]
     return SipPreview(
         total=page.total,
@@ -84,9 +85,11 @@ def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
         selected=len(chosen),
         selected_past=sum(item.is_past for item in chosen),
         past_amount=sum((_past_cost(plan, asset, item) for item in chosen if item.is_past), Decimal(0)),
+        first=dates[0],
+        next_date=dates[len(past)].date if len(past) < len(dates) else None,
         last_date=dates[-1].date,
-        before=dates[paging.offset - 1].date if 0 < paging.offset <= len(dates) else None,
-        after=dates[end].date if (end := paging.offset + paging.limit) < len(dates) else None,
+        before=past[end].date if (end := paging.offset + paging.limit) < len(past) else None,
+        after=past[paging.offset - 1].date if 0 < paging.offset <= len(past) else None,
         first_nav_date=prices.first_date,
         warning=warning,
     )
@@ -135,6 +138,7 @@ def _planned_date(plan: SipPlan, asset: Asset, prices: PriceSeries, index: int, 
             result.note = f"{asset.price_title} not published yet"
         else:
             result.nav_date, result.nav = found
+            result.note = result.note or asset.note(result.nav_date)
             result.units = plan.quantity or asset.units(plan.amount, result.nav)
             if not result.units:
                 result.selected, result.note = False, f"Not enough for {asset.one}"
@@ -194,6 +198,8 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
         **asset.link,
         amount=details.amount,
         quantity=details.quantity,
+        price_at=details.price_at,
+        price_time=details.price_time,
         frequency=describe(details.interval_count, details.interval_unit, details.start_date, details.repeat_on),
         interval_count=details.interval_count,
         interval_unit=details.interval_unit,
@@ -391,6 +397,8 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
         "symbol": asset.symbol,
         "quantity": sip.quantity,
         "amount": sip.amount if sip.quantity is None else sip_assets.cost(sip.quantity, asset.latest_price),
+        "price_at": sip.price_at,
+        "price_time": sip.price_time,
         "frequency": sip.frequency or describe(sip.interval_count, sip.interval_unit, sip.start_date, sip.repeat_on),
         "interval_count": sip.interval_count,
         "interval_unit": sip.interval_unit,
@@ -517,12 +525,16 @@ def without_account(db: Session, user_id: int) -> list[SipOut]:
 
 
 def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut:
-    """A new amount or quantity applies from the next purchase on. Past purchases keep theirs."""
+    """A new amount or quantity applies from the next purchase on. Past purchases keep theirs.
+
+    A new time of day also counts for the past ones, so that all purchases of a SIP follow the same rule.
+    """
     lock_user(db, user_id)
     sip = _find(db, user_id, sip_id)
     if sip.status == "STOPPED":
         raise Conflict("This SIP was stopped. Create a new one instead.")
     _resize(db, sip, details)
+    is_new_time = _change_time(db, sip, details)
     if "account_id" in details.model_fields_set:
         _pay_from(db, sip, details.account_id)
     if "end_date" in details.model_fields_set:
@@ -541,9 +553,31 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
         _change_status(db, sip, details.status)
     if sip.status == "ACTIVE":
         _extend(db, sip)
+    if is_new_time:
+        _price_again(db, sip)
     _post_due(db, sip)
     db.commit()
     return get(db, user_id, sip_id)
+
+
+def _change_time(db: Session, sip: SIPS, details: SipChange) -> bool:
+    if details.price_at is None or (details.price_at, details.price_time) == (sip.price_at, sip.price_time):
+        return False
+    if sip.stock_id is None:
+        raise InvalidRequest("A fund has one NAV a day, so there is no time to pick")
+    sip.price_at, sip.price_time = details.price_at, details.price_time
+    sip_assets.of_sip(db, sip).prices(until=today())  # refuses here if the prices can't be reached
+    return True
+
+
+def _price_again(db: Session, sip: SIPS) -> None:
+    """Past purchases follow the new time. Prices that the user typed stay."""
+    posted = db.scalars(
+        select(SipInstallments).where(
+            SipInstallments.sip_id == sip.id, SipInstallments.status == "POSTED", SipInstallments.custom_nav.is_(None)
+        )
+    ).all()
+    _repost(db, sip, posted, InstallmentValues())
 
 
 def _resize(db: Session, sip: SIPS, details: SipChange) -> None:
@@ -665,7 +699,12 @@ def _refuse_if_stopped(sip: SIPS, item: SipInstallments, details: InstallmentVal
 
 
 def _apply(db: Session, sip: SIPS, items: list[SipInstallments], details: InstallmentValues) -> None:
-    """Change the purchases and commit. Posted ones are taken back and posted again."""
+    _repost(db, sip, items, details)
+    db.commit()
+
+
+def _repost(db: Session, sip: SIPS, items: Sequence[SipInstallments], details: InstallmentValues) -> None:
+    """Change the purchases. Posted ones are taken back and posted again. The caller commits."""
     given = details.model_fields_set
     asset = sip_assets.of_sip(db, sip)
     units = asset.closest(details.units)
@@ -696,7 +735,6 @@ def _apply(db: Session, sip: SIPS, items: list[SipInstallments], details: Instal
     _post(db, sip, due, {key: item.account_id for key, item in bought.items()}, is_asked=True)
     if bought:
         asset.settle(sip.user_id)
-    db.commit()
 
 
 def remove(db: Session, user_id: int, sip_id: int, with_transactions: bool) -> None:

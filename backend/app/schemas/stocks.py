@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from app.schemas.holdings import OpenLotOut, SaleOut
 from app.schemas.numbers import Price, Rupees, Units
+from app.schemas.price_time import PriceAt
 from app.schemas.transactions import not_in_future
 
 # As Yahoo writes them: RELIANCE.NS, M&M.NS, BAJAJ-AUTO.NS, RELIANCE.BO
@@ -26,10 +27,11 @@ class StockOut(BaseModel):
 
 
 class StockQuote(BaseModel):
-    """The closing price on a day, in the shares of that day, so it matches a contract note."""
+    """The price on a day, in the shares of that day, so it matches a contract note."""
 
     price: Price
     price_date: date
+    price_at: PriceAt  # differs from what was asked if Yahoo has no price for that time
 
 
 class StockTransactionIn(BaseModel):
