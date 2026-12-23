@@ -25,6 +25,7 @@ class StockOut(BaseModel):
     exchange: str
     kind: str
     sector: str | None
+    isin: str | None = None  # only known for companies that a stored fund holds
 
 
 class StockQuote(BaseModel):

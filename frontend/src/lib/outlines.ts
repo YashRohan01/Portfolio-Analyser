@@ -331,6 +331,9 @@ const planned = listOf<Planned>(
     ref: `${index}`,
     account_id: "",
     account_name: "Bank account",
+    issuer: null,
+    isin: null,
+    category_id: null,
   }),
   (row) => ({ ...byName(row), soon: flag(isSoon(row.on)) }),
 );
@@ -1484,6 +1487,7 @@ export const foundOutline = (title: string, query: string, first: number, hasNav
       to: `${index}`,
       title: fund(index),
       sub: "Flexi Cap Fund",
+      logo: { name: "Fund" },
       nav: hasNav ? "123.4567 on 1 Jan 2026" : undefined,
     })),
     title,

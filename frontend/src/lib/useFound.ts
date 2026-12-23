@@ -4,7 +4,7 @@ import { type Holding, portfolioApi } from "../api/portfolio";
 import { type Stock, stocksApi } from "../api/stocks";
 import { ASSET_NAMES, holdingLink } from "./assets";
 
-export type Found = { to: string; title: string; sub: string };
+export type Found = { to: string; title: string; sub: string; /** Whose logo it gets. */ logo: { name: string; isin?: string | null } };
 
 export const resultsLink = (query: string) => `/search?q=${encodeURIComponent(query)}`;
 
@@ -17,22 +17,27 @@ export const foundHouse = ({ name, count }: FundHouse): Found => ({
   to: houseLink(name),
   title: houseName(name),
   sub: count === 1 ? "Its only fund" : `All ${count} funds`,
+  logo: { name },
 });
 
-export const foundHolding = (item: Holding): Found => ({
+/** `stocks` are the matches from the exchange, which know more about a company than the holding does. */
+export const foundHolding = (item: Holding, stocks: Stock[] = []): Found => ({
   to: holdingLink(item.asset_type, item.ref) ?? "/portfolio",
   title: item.name,
   sub: item.category ?? ASSET_NAMES[item.asset_type] ?? item.asset_type,
+  logo: { name: item.issuer ?? item.name, isin: stocks.find((stock) => stock.symbol === item.ref)?.isin },
 });
 export const foundFund = (fund: Fund): Found => ({
   to: `/funds/${fund.scheme_code}`,
   title: fund.scheme_name ?? `Scheme ${fund.scheme_code}`,
   sub: fund.fund_house ?? "Mutual fund",
+  logo: { name: fund.fund_house ?? fund.scheme_name ?? "Fund" },
 });
 export const foundStock = (stock: Stock): Found => ({
   to: `/stocks/${encodeURIComponent(stock.symbol)}`,
   title: stock.name,
   sub: [stock.kind === "ETF" ? "ETF" : "Stock", stock.symbol, stock.sector].filter(Boolean).join(", "),
+  logo: { name: stock.name, isin: stock.isin },
 });
 
 const KEEP = { staleTime: 600_000, retry: false };
@@ -44,7 +49,7 @@ export function useFound(query: string, limit: number, enabled: boolean) {
   const funds = useQuery({ queryKey: ["find", "funds", page], queryFn: () => fundsApi.search(query, { limit }), enabled, ...KEEP });
   const stocks = useQuery({ queryKey: ["stock-search", query], queryFn: () => stocksApi.search(query), enabled, ...KEEP });
   const houses = useQuery({ queryKey: ["find", "houses", query], queryFn: () => fundsApi.houses(query), enabled, ...KEEP });
-  const held = (mine.data?.items ?? []).map(foundHolding);
+  const held = (mine.data?.items ?? []).map((item) => foundHolding(item, stocks.data));
   const links = new Set(held.map((item) => item.to));
   const isNew = (item: Found) => !links.has(item.to);
   const groups = [

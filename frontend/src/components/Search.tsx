@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDebounced } from "../lib/useDebounced";
 import { resultsLink, useFound } from "../lib/useFound";
+import { WithLogo } from "./Logo";
 import { ErrorNote } from "./ui";
 
 const FEW = 5;
@@ -95,8 +96,10 @@ export function Search() {
               <h3>{group.name}</h3>
               {group.items.map((item) => (
                 <Link key={item.to} to={item.to} onClick={() => close()}>
-                  <span className="option-title">{item.title}</span>
-                  <span className="sub">{item.sub}</span>
+                  <WithLogo {...item.logo}>
+                    <span className="option-title">{item.title}</span>
+                    <span className="sub">{item.sub}</span>
+                  </WithLogo>
                 </Link>
               ))}
             </section>

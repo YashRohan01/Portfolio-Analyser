@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import date
 from typing import Annotated
 
@@ -29,15 +30,17 @@ from app.schemas.stocks import (
     StockTransactionPage,
     Symbol,
 )
-from app.services import order_time_service, stock_detail_service, stock_service
+from app.services import fund_portfolio_service, order_time_service, stock_detail_service, stock_service
 
 router = APIRouter(prefix="/stocks", tags=["Stocks and ETFs"], route_class=PublicIdRoute)
 
 
 @router.get("/search", response_model=list[StockOut])
-def search_stocks(user: CurrentUser, q: Annotated[str, Query(min_length=2, max_length=60)]):
+def search_stocks(user: CurrentUser, db: DbSession, q: Annotated[str, Query(min_length=2, max_length=60)]):
     """Shares and ETFs on NSE and BSE."""
-    return yahoo_client.search(q)
+    found = yahoo_client.search(q)
+    isins = fund_portfolio_service.isins_of(db, [item.name for item in found if item.kind == "STOCK"])
+    return [StockOut(**asdict(item), isin=isins.get(item.name)) for item in found]
 
 
 @router.get("/quote", response_model=StockQuote)

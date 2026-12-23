@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.schemas.entries import EntryOut
-from app.schemas.ids import AccountId, Ref
+from app.schemas.ids import AccountId, CategoryId, Ref
 from app.schemas.numbers import Rupees
 from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
@@ -127,6 +127,9 @@ class PlannedOut(BaseModel):
     ref: Ref
     account_id: AccountId | None
     account_name: str | None
+    issuer: str | None  # the fund house, company or bank, for its logo
+    isin: str | None
+    category_id: CategoryId | None
 
 
 class PlannedPage(Page[PlannedOut]):

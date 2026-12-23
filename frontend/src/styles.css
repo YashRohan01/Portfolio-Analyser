@@ -2214,6 +2214,21 @@ tbody tr.between:hover td {
   line-height: 1.4;
   border-radius: 8px;
 }
+/* Small, so that a long list stays calm */
+.search-results .with-logo {
+  display: flex;
+  gap: 0.625rem;
+  font-size: var(--small);
+}
+.search-results .logo {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 7px;
+}
+.search-results .logo img {
+  width: 1.125rem;
+  height: 1.125rem;
+}
 .search-results a:hover,
 .search-results a:focus-visible {
   background: var(--raised);
@@ -2398,6 +2413,14 @@ tbody tr.between:hover td {
   color: var(--ink);
   font-size: var(--small);
   font-weight: 600;
+}
+.logo-icon {
+  background: color-mix(in oklab, var(--color) 22%, var(--card));
+  color: color-mix(in oklab, var(--color) 70%, white);
+}
+.record .logo {
+  width: 2.5rem;
+  height: 2.5rem;
 }
 
 .insights {
