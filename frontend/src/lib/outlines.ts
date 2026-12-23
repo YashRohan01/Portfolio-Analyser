@@ -34,6 +34,7 @@ import type {
   Totals,
   UpcomingEvent,
 } from "../api/portfolio";
+import type { Recurring } from "../api/recurring";
 import type { Installment, InstallmentPage, Sip } from "../api/sips";
 import type { PrintedLine, StatementGroup, StatementImport } from "../api/statements";
 import type { Dividend, HoldingFund, StockDetail, StockFundamentals, StockHolding, StockTransaction } from "../api/stocks";
@@ -296,6 +297,7 @@ const lookOfEntry = (data: Entry): Shape => ({
   sub: long(data.subcategory_name),
   note: data.payee ? long(data.note) : 0,
   asks: flag(!data.category_id && (data.kind === "EXPENSE" || data.kind === "INCOME")),
+  recurring: flag(data.source === "RECURRING"),
 });
 const entry = (index: number, look: Shape = {}): Entry => ({
   id: `${index}`,
@@ -313,7 +315,7 @@ const entry = (index: number, look: Shape = {}): Entry => ({
   subcategory_name: look.sub ? words(look.sub) : null,
   category_options: [],
   note: look.note ? words(look.note) : null,
-  source: "TYPED",
+  source: look.recurring ? "RECURRING" : "TYPED",
 });
 export const entriesOutline = listOf("entries", 8, entry, lookOfEntry);
 
@@ -337,6 +339,54 @@ export const plannedOutline: Outline<Paged<Planned> & { month: string }> = {
   make: (shape) => ({ ...planned.make(shape), month: SOME }),
 };
 
+const recurring = listOf<Recurring>(
+  "recurring",
+  4,
+  (index, look) => ({
+    kind: look.other ? "SIP" : "PAYMENT",
+    ref: `${index}`,
+    name: named(look, index, word(index)),
+    into: look.into ? words(look.into) : null,
+    amount: "5000",
+    is_estimate: false,
+    is_deducted: !look.by_hand,
+    frequency: look.often ? words(look.often) : "Every month",
+    next_date: soonOr(look.soon),
+    status: look.resting ? "PAUSED" : "ACTIVE",
+    account_id: "",
+    account_name: look.account ? words(look.account) : "Bank account",
+    plan: look.other
+      ? null
+      : {
+          id: `${index}`,
+          category_id: null,
+          note: null,
+          investment_id: null,
+          loan_id: null,
+          interval_count: 1,
+          interval_unit: "MONTH",
+          repeat_on: "SAME_DAY",
+          end_date: look.ends ? FAR : null,
+          paid_count: 2,
+        },
+  }),
+  (row) => ({
+    ...byName(row),
+    other: flag(row.kind !== "PAYMENT"),
+    into: long(row.into),
+    by_hand: flag(!row.is_deducted),
+    often: long(row.frequency),
+    soon: flag(isSoon(row.next_date)),
+    resting: flag(row.status !== "ACTIVE"),
+    account: long(row.account_name),
+    ends: flag(row.plan?.end_date),
+  }),
+);
+export const recurringOutline: Outline<Paged<Recurring> & { month: string }> = {
+  ...recurring,
+  make: (shape) => ({ ...recurring.make(shape), month: SOME }),
+};
+
 export const statementOutline = listOf<StatementLine>(
   "statement",
   8,
@@ -347,9 +397,14 @@ export const statementOutline = listOf<StatementLine>(
     label: look.name ? words(look.name) : "Name of the shop",
     source: "ENTRY",
     ref: `${index}`,
+    is_recurring: !!look.recurring,
     entry: look.name && !look.entry ? null : entry(index, look),
   }),
-  (row) => ({ ...(row.entry && { ...lookOfEntry(row.entry), asks: 0, entry: 1 }), name: long(row.label) }),
+  (row) => ({
+    ...(row.entry && { ...lookOfEntry(row.entry), asks: 0, entry: 1 }),
+    name: long(row.label),
+    recurring: flag(row.is_recurring),
+  }),
 );
 
 /* ---------- Categories, rules and statements ---------- */

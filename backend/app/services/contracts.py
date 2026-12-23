@@ -67,6 +67,7 @@ class AccountMovement:
     order: int = 0  # keeps movements of one day in the order they were added
     entry_id: int | None = None  # only for an ENTRY
     at: time = time.min  # those without a time come first on their day
+    is_recurring: bool = False  # made by a SIP, a recurring payment or a deposit that repeats
 
 
 @dataclass(frozen=True)

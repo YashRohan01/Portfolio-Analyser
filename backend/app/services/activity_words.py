@@ -13,6 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from app.calculations.schedule import describe as describe_schedule
+from app.calculations.schedule import occurrence
 from app.models import Activities, ActivityChanges, Mutual_Funds, Stocks
 from app.services.activity_recorder import APP, PUT_BACK, UNDO
 from app.services.investment_types import TYPES
@@ -30,6 +32,7 @@ INVESTMENTS = (
 )
 MONEY = (
     "account_entries",
+    "recurring_payments",
     "accounts",
     "statement_imports",
     "loans",
@@ -46,6 +49,7 @@ MOST_TELLING = (
     "investments",
     "loans",
     "accounts",
+    "recurring_payments",
     "sip_installments",
     "investment_entries",
     "transactions",
@@ -60,6 +64,7 @@ OWN_TABLE = {
     "transactions": "transactions",
     "stocks": "stock_transactions",
     "entries": "account_entries",
+    "recurring": "recurring_payments",
     "categories": "payee_rules",
 }
 
@@ -366,6 +371,50 @@ def _account(_: _Names, change: _Change, __: Changes) -> Words:
     return Words("ACCOUNT", f"{change.verb} the account {name}", detail)
 
 
+RECURRING_COLUMNS = {
+    **COLUMNS,
+    "start_date": "schedule",
+    "next_index": "schedule",
+    "investment_id": "what it goes into",
+    "loan_id": "what it goes into",
+}
+
+
+def _payments(changes: Changes) -> list[_Change]:
+    """What a recurring payment recorded: expenses, or deposits into an investment."""
+    found = (changes.get((table, INSERT)) for table in ("account_entries", "investment_entries"))
+    return [change for change in found if change]
+
+
+def _paid(changes: Changes) -> str | None:
+    count = sum(change.count for change in _payments(changes))
+    return f"{_counted(count, 'payment')} recorded" if count else None
+
+
+def _recurring(_: _Names, change: _Change, changes: Changes) -> Words:
+    row, new = change.row, change.new
+    name, amount = row["name"], _money(row["amount"])
+    start = date.fromisoformat(row["start_date"])
+    if change.op == INSERT:
+        often = describe_schedule(row["interval_count"], row["interval_unit"], start, row["repeat_on"]).lower()
+        return Words("RECURRING", f"Set up the recurring payment {name}", _join(f"{amount}, {often}", _paid(changes)))
+    if change.op == DELETE:
+        return Words("RECURRING", f"Deleted the recurring payment {name}", _join(amount, "what it paid stayed"))
+    if "is_paused" in new:
+        return Words("RECURRING", f"{'Paused' if new['is_paused'] else 'Resumed'} the recurring payment {name}", amount)
+    if new.keys() == {"next_index"} and not _payments(changes):
+        day = occurrence(start, row["interval_count"], row["interval_unit"], row["next_index"], row["repeat_on"])
+        return Words("RECURRING", f"Skipped a payment of {name}", _join(amount, _day(day.isoformat())))
+    return Words("RECURRING", f"Changed the recurring payment {name}", _what_changed(change, RECURRING_COLUMNS))
+
+
+def _recurring_paid(change: _Change, changes: Changes) -> Words:
+    """By the daily job."""
+    first, amount = _payments(changes)[0], _money(change.row["amount"])
+    detail = _day(first.row["entry_date"]) if first.count == 1 else _counted(first.count, "payment")
+    return Words("RECURRING", f"Paid {change.row['name']}", _join(amount, detail))
+
+
 PAYMENT = {"EXPENSE": "expense", "INCOME": "income", "TRANSFER": "transfer", "CORRECTION": "balance correction"}
 
 
@@ -422,6 +471,7 @@ WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
     "loan_balances": _loan_balance,
     "accounts": _account,
     "account_entries": _payment,
+    "recurring_payments": _recurring,
     "payee_rules": _rule,
     "categories": _category,
     "statement_imports": _statement,
@@ -461,6 +511,8 @@ def _one(names: _Names, activity: Activities, changes: Changes) -> Words:
     table, change = main
     if activity.kind == APP and table == "sip_installments" and (bought := _purchases(changes, INSERT)):
         return Words("SIP", f"Your SIP bought {names.sip(change.row)}", _recorded(bought))
+    if activity.kind == APP and table == "recurring_payments" and _payments(changes):
+        return _recurring_paid(change, changes)
     return WORDS[table](names, change, changes)
 
 

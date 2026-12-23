@@ -30,7 +30,7 @@ from app.utils.money import rupees
 
 ZERO = Decimal(0)
 SOON = timedelta(days=5)
-WORDS = {"SIP": "SIP in", "INSTALMENT": "for", "EMI": "EMI for"}
+WORDS = {"PAYMENT": "payment for", "SIP": "SIP in", "INSTALMENT": "for", "EMI": "EMI for"}
 
 
 @dataclass

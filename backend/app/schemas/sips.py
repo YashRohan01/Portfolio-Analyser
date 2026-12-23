@@ -5,22 +5,17 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.calculations.schedule import is_last_of_its_weekday
 from app.schemas.ids import AccountId, InstallmentId, Ref, SipId
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.pages import Page
 from app.schemas.price_time import PriceAt, TradingTime
+from app.schemas.schedule import EARLIEST, LATEST, IntervalUnit, RepeatOn, Schedule, rule_for
 from app.schemas.stocks import Symbol
-
-IntervalUnit = Literal["DAY", "WEEK", "MONTH", "YEAR"]
-RepeatOn = Literal["SAME_DAY", "SAME_WEEKDAY", "LAST_WEEKDAY"]
 
 # What the user may type instead of the plan's amount, the published NAV and the units worked out from them
 OwnAmount = Annotated[Decimal, Field(ge=1, max_digits=15, decimal_places=2)]
 OwnNav = Annotated[Decimal, Field(gt=0, max_digits=16, decimal_places=6)]
 OwnUnits = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=6)]
-
-EARLIEST, LATEST = date(1990, 1, 1), date(2100, 1, 1)
 
 
 def _time_for(price_at: PriceAt | None, price_time: time | None) -> time | None:
@@ -31,16 +26,7 @@ def _time_for(price_at: PriceAt | None, price_time: time | None) -> time | None:
     return price_time
 
 
-def _rule_for(unit: IntervalUnit, repeat_on: RepeatOn, first: date) -> RepeatOn:
-    """Only months can repeat on a weekday of the month."""
-    if unit != "MONTH":
-        return "SAME_DAY"
-    if repeat_on == "LAST_WEEKDAY" and not is_last_of_its_weekday(first):
-        raise ValueError(f"{first:%d %b %Y} is not the last {first:%A} of its month")
-    return repeat_on
-
-
-class SipPlan(BaseModel):
+class SipPlan(Schedule):
     """What the user fills in before seeing the list of purchase dates."""
 
     # One of these: a fund, or a stock or ETF
@@ -52,14 +38,6 @@ class SipPlan(BaseModel):
     # The price of the day a stock or ETF is bought at. A fund has only its NAV.
     price_at: PriceAt = "CLOSE"
     price_time: TradingTime | None = None  # for CUSTOM
-    interval_count: int = Field(ge=1, le=365)
-    interval_unit: IntervalUnit
-    # Only for months: the same date, the same weekday (fourth Friday) or the last such weekday
-    repeat_on: RepeatOn = "SAME_DAY"
-    start_date: date = Field(ge=EARLIEST, le=LATEST)
-    # At most one of these. With neither, the SIP runs until it is stopped.
-    end_date: date | None = Field(default=None, le=LATEST)
-    installment_count: int | None = Field(default=None, ge=1, le=3000)
 
     @model_validator(mode="after")
     def buys_one_thing(self):
@@ -78,19 +56,6 @@ class SipPlan(BaseModel):
         if self.symbol is None:
             self.price_at = "CLOSE"
         self.price_time = _time_for(self.price_at, self.price_time)
-        return self
-
-    @model_validator(mode="after")
-    def one_way_to_end(self):
-        if self.end_date and self.installment_count:
-            raise ValueError("Pick an end date or a number of instalments, not both")
-        if self.end_date and self.end_date < self.start_date:
-            raise ValueError("The end date is before the start date")
-        return self
-
-    @model_validator(mode="after")
-    def weekday_rule_fits(self):
-        self.repeat_on = _rule_for(self.interval_unit, self.repeat_on, self.start_date)
         return self
 
 
@@ -163,7 +128,7 @@ class NewSchedule(BaseModel):
 
     @model_validator(mode="after")
     def weekday_rule_fits(self):
-        self.repeat_on = _rule_for(self.interval_unit, self.repeat_on, self.next_date)
+        self.repeat_on = rule_for(self.interval_unit, self.repeat_on, self.next_date)
         return self
 
 

@@ -1,0 +1,218 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Recurring, RecurringLink } from "../api/recurring";
+import { today } from "../lib/format";
+import { ACCOUNT } from "../test/accounts";
+import { choose, offered } from "../test/choose";
+import { fakeApi, show } from "../test/render";
+import { RecurringPage } from "./RecurringPage";
+
+beforeEach(() => sessionStorage.clear());
+afterEach(() => vi.unstubAllGlobals());
+
+const RENT: Recurring = {
+  kind: "PAYMENT",
+  ref: "rent",
+  name: "Rent",
+  into: null,
+  amount: "18000.00",
+  is_estimate: false,
+  is_deducted: true,
+  frequency: "Every month",
+  next_date: "2099-01-31",
+  status: "ACTIVE",
+  account_id: "1",
+  account_name: "HDFC",
+  plan: {
+    id: "rent",
+    category_id: null,
+    note: null,
+    investment_id: null,
+    loan_id: null,
+    interval_count: 1,
+    interval_unit: "MONTH",
+    repeat_on: "SAME_DAY",
+    end_date: null,
+    paid_count: 3,
+  },
+};
+const SIP: Recurring = {
+  ...RENT,
+  kind: "SIP",
+  ref: "sip",
+  name: "Alpha Fund",
+  plan: null,
+  account_id: null,
+  account_name: null,
+  is_deducted: false,
+};
+const LINK: RecurringLink = {
+  kind: "SIP",
+  ref: "sip",
+  name: "Alpha Fund",
+  detail: "SIP",
+  amount: "5000.00",
+  frequency: "Every month",
+  next_date: "2099-01-05",
+  account_id: null,
+};
+const PPF: RecurringLink = {
+  ...LINK,
+  kind: "INVESTMENT",
+  ref: "ppf",
+  name: "My PPF",
+  detail: "PPF",
+  amount: null,
+  frequency: null,
+  next_date: null,
+};
+const LOAN: RecurringLink = {
+  ...LINK,
+  kind: "LOAN",
+  ref: "loan",
+  name: "Home loan",
+  detail: "Loan EMI",
+  amount: "21000.00",
+  frequency: null,
+};
+
+const answers = (more = {}) => ({
+  "GET /recurring": { total: 2, month: "23000.00", items: [RENT, SIP] },
+  "GET /recurring/links": [LINK, PPF, LOAN],
+  "GET /accounts": [ACCOUNT, { ...ACCOUNT, id: "2", name: "SBI", last_used: false }],
+  "GET /categories": [{ id: "9", key: "HOME", parent_id: null, kind: "EXPENSE", name: "Housing", is_hidden: false }],
+  "GET /categories/suggestion": { category_id: "9", reason: "WORDS", options: [] },
+  "POST /recurring": null,
+  "POST /recurring/preview": { frequency: "Every month", past_count: 4, past_amount: "2000.00", next_date: "2099-01-01" },
+  ...more,
+});
+
+const openForm = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Add recurring payment" }));
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByLabelText("Goes into");
+  return dialog;
+};
+const next = () => userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+test("everything that repeats is listed with what it takes and from where", async () => {
+  fakeApi(answers());
+  show(<RecurringPage />);
+  const rows = (await screen.findAllByRole("row")).slice(1);
+  expect(screen.getByText("₹23,000 in the next 30 days")).toBeInTheDocument();
+  expect(within(rows[0]).getByText("Paid 3 times")).toBeInTheDocument();
+  expect(within(rows[0]).getByText("HDFC")).toBeInTheDocument();
+  expect(within(rows[1]).getByRole("link", { name: "Alpha Fund" })).toHaveAttribute("href", "/sips/sip");
+  expect(within(rows[1]).getByText("No account chosen")).toBeInTheDocument();
+  expect(within(rows[1]).getByText("Not taken out by itself")).toBeInTheDocument();
+});
+
+test("an expense that goes into nothing", async () => {
+  const sent = fakeApi(answers());
+  show(<RecurringPage />);
+  await openForm();
+  await userEvent.type(screen.getByLabelText("Name"), "Rent");
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "18000");
+  await waitFor(() => expect(screen.getByLabelText("Category")).toHaveValue("Housing"));
+  await next();
+  await choose(screen.getByLabelText("Paid from"), "SBI");
+  await userEvent.click(screen.getByRole("button", { name: "Save payment" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "POST /recurring")).toBeDefined());
+  expect(sent.find((item) => item.call === "POST /recurring")!.body).toEqual({
+    name: "Rent",
+    amount: "18000",
+    account_id: "2",
+    note: null,
+    investment_id: null,
+    loan_id: null,
+    interval_count: 1,
+    interval_unit: "MONTH",
+    repeat_on: "SAME_DAY",
+    start_date: today(),
+    end_date: null,
+    installment_count: null,
+    add_past: true,
+  });
+});
+
+test("choosing a SIP only sets its account, so nothing is taken twice", async () => {
+  const sent = fakeApi(answers({ "PATCH /sips/sip": {} }));
+  show(<RecurringPage />);
+  await openForm();
+  await choose(screen.getByLabelText("Goes into"), "Alpha Fund");
+  expect(screen.queryByLabelText("Amount (₹)")).not.toBeInTheDocument();
+  expect(screen.getByText(/already has its own amount and dates, next on 5 Jan 2099/)).toBeInTheDocument();
+  await next();
+  await userEvent.click(screen.getByRole("button", { name: "Save account" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/sip")?.body).toEqual({ account_id: "1" }));
+  expect(sent.some((item) => item.call === "POST /recurring")).toBe(false);
+});
+
+test("a loan fills in its EMI, and an investment is no spending", async () => {
+  const sent = fakeApi(answers());
+  show(<RecurringPage />);
+  await openForm();
+  expect((await offered(screen.getByLabelText("Goes into")))[0]).toMatch(/^Nothing/);
+  await choose(screen.getByLabelText("Goes into"), "Home loan");
+  expect(screen.getByLabelText("Amount (₹)")).toHaveValue(21000);
+  await choose(screen.getByLabelText("Goes into"), "My PPF");
+  expect(screen.getByLabelText("Name")).toHaveValue("My PPF");
+  expect(screen.queryByLabelText("Category")).not.toBeInTheDocument();
+  await next();
+  await userEvent.click(screen.getByRole("button", { name: "Save payment" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /recurring")?.body).toMatchObject({ investment_id: "ppf", loan_id: null }),
+  );
+});
+
+test("past payments are only added when they are wanted", async () => {
+  const sent = fakeApi(answers());
+  show(<RecurringPage />);
+  await openForm();
+  await userEvent.type(screen.getByLabelText("Name"), "Gym");
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "500");
+  await next();
+  const first = screen.getByLabelText("First payment");
+  await userEvent.clear(first);
+  await userEvent.type(first, "2024-01-05");
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Also add the 4 past payments, ₹2,000 in all" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save payment" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /recurring")?.body).toMatchObject({ start_date: "2024-01-05", add_past: false }),
+  );
+});
+
+test("a payment can be paused, skipped and changed", async () => {
+  const sent = fakeApi(answers({ "PUT /recurring/rent": null, "PUT /recurring/rent/paused": null, "POST /recurring/rent/skip": null }));
+  show(<RecurringPage />);
+  const pick = async (item: string) => {
+    const button = await screen.findByRole("button", { name: "Actions for Rent" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("menuitem", { name: item }));
+  };
+  await pick("Pause");
+  await waitFor(() => expect(sent.find((item) => item.call === "PUT /recurring/rent/paused")?.body).toEqual({ paused: true }));
+  await pick("Skip the next one");
+  await waitFor(() => expect(sent.some((item) => item.call === "POST /recurring/rent/skip")).toBe(true));
+  await pick("Edit");
+  const amount = await screen.findByLabelText("Amount (₹)");
+  await userEvent.clear(amount);
+  await userEvent.type(amount, "19000");
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PUT /recurring/rent")?.body).toMatchObject({
+      amount: "19000",
+      start_date: "2099-01-31",
+      interval_unit: "MONTH",
+      end_date: null,
+    }),
+  );
+});
+
+test("an empty page says how to begin", async () => {
+  fakeApi(answers({ "GET /recurring": { total: 0, month: "0", items: [] } }));
+  show(<RecurringPage />);
+  expect(await screen.findByText(/taken from your account on its day/)).toBeInTheDocument();
+});

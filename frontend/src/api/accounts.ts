@@ -45,6 +45,8 @@ export type StatementLine = {
   source: string;
   ref: string;
   entry: Entry | null;
+  /** Made by a SIP, a recurring payment or a deposit that repeats. */
+  is_recurring?: boolean;
 };
 
 /** Several accounts added up. */
@@ -59,7 +61,7 @@ export type Trend = {
 
 /** The next payment of one plan. */
 export type Planned = {
-  kind: "SIP" | "INSTALMENT" | "EMI" | "CARD_BILL";
+  kind: "PAYMENT" | "SIP" | "INSTALMENT" | "EMI" | "CARD_BILL";
   name: string;
   on: string;
   amount: string;

@@ -62,6 +62,7 @@ class InvestmentEntries(HasPublicId, Base):
         ),
         CheckConstraint("amount >= 0 AND charges >= 0", name="ck_investment_entries_positive"),
         Index("ix_investment_entries_investment", "investment_id", "entry_date"),
+        Index("ix_investment_entries_recurring_id", "recurring_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -77,6 +78,7 @@ class InvestmentEntries(HasPublicId, Base):
     monthly = Column(Boolean, nullable=False, server_default="false")  # repeats on the same day every month
     until = Column(Date)  # last day of a monthly entry, empty while it goes on
     account_id = Column(Integer, ForeignKey("accounts.id"))  # when it differs from the investment's
+    recurring_id = Column(Integer, ForeignKey("recurring_payments.id", ondelete="SET NULL"))  # what made it
 
 
 class WorldPrices(Base):

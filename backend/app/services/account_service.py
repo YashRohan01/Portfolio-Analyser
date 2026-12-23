@@ -14,6 +14,7 @@ from app.models import (
     InvestmentEntries,
     Investments,
     Loans,
+    RecurringPayments,
     StatementImports,
     StatementLines,
     StockTransactions,
@@ -36,6 +37,7 @@ LINKS = (
     Investments.moved_to_id,
     InvestmentEntries.account_id,
     Loans.account_id,
+    RecurringPayments.account_id,
     StatementImports.account_id,
     StatementLines.other_account_id,
 )

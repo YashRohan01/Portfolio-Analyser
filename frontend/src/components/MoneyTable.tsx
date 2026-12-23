@@ -7,6 +7,7 @@ import { AccountName } from "./AccountCards";
 import { CategoryMark, CategoryPicks, nameWithMain } from "./CategoryChoices";
 import { categoriesIn, useCategories } from "./CategoryFields";
 import { MoneyForm } from "./MoneyForm";
+import { RecurringMark } from "./RecurringMark";
 import { RowActions } from "./RowActions";
 import { Table } from "./Table";
 import { useGhost } from "./Skeleton";
@@ -115,6 +116,7 @@ export function MoneyTable({ items }: { items: Entry[] }) {
             cell: (item) => (
               <>
                 {entryTitle(item)}
+                {item.source === "RECURRING" && <RecurringMark />}
                 {item.note && item.payee && <span className="sub">{item.note}</span>}
                 {(item.kind === "EXPENSE" || item.kind === "INCOME") && !item.category_id && <AskCategory entry={item} />}
               </>

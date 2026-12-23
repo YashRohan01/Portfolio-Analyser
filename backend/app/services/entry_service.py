@@ -16,6 +16,7 @@ from app.services.contracts import AccountMovement
 from app.utils.dates import now
 
 SOURCE = "ENTRY"
+RECURRING = "RECURRING"
 CORRECTED = "Balance correction"
 
 ToAccounts = aliased(Accounts)
@@ -246,6 +247,7 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
                     order,
                     entry.id,
                     entry.entry_time or time.min,
+                    is_recurring=entry.source == RECURRING,
                 )
             )
 

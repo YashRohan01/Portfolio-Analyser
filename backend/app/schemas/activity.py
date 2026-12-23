@@ -6,7 +6,20 @@ from pydantic import BaseModel, Field
 from app.schemas.ids import ActivityId
 from app.schemas.pages import Page
 
-About = Literal["FUND", "STOCK", "SIP", "ASSET", "LOAN", "ACCOUNT", "PAYMENT", "CATEGORY", "STATEMENT", "UNDO", "OTHER"]
+About = Literal[
+    "FUND",
+    "STOCK",
+    "SIP",
+    "ASSET",
+    "LOAN",
+    "ACCOUNT",
+    "PAYMENT",
+    "RECURRING",
+    "CATEGORY",
+    "STATEMENT",
+    "UNDO",
+    "OTHER",
+]
 Area = Literal["INVESTMENTS", "MONEY"]
 
 

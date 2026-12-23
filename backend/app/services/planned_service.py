@@ -1,4 +1,6 @@
-"""Payments that are already decided: SIPs, instalments, loan EMIs and card bills. Nothing here is saved."""
+"""Payments that are already decided: SIPs, recurring payments, instalments, loan EMIs and card bills.
+
+Nothing here is saved."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -8,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.schemas.accounts import PlannedOut, PlannedPage
 from app.schemas.pages import PageRequest, cut
-from app.services import balance_service, investment_service, loan_service, sip_service
+from app.services import balance_service, investment_service, loan_service, recurring_service, sip_service
 from app.services.balance_service import Book
 from app.services.loan_service import Loan
 from app.utils.dates import today
@@ -29,21 +31,23 @@ class Payment:
 
 
 def payments(db: Session, user_id: int, loans: list[Loan], until: date) -> list[Payment]:
-    """Every SIP purchase, instalment and EMI from today on, the soonest first."""
+    """Every recurring payment, SIP purchase, instalment and EMI from today on, the soonest first."""
     found = [
         Payment(kind, item.name, item.on, item.amount, item.account_id, item.ref, item.is_estimate)
         for kind, items in (
+            ("PAYMENT", recurring_service.due_until(db, user_id, until)),
             ("SIP", sip_service.due_until(db, user_id, until)),
             ("INSTALMENT", investment_service.instalments_until(db, user_id, until)),
         )
         for item in items
     ]
+    paid = recurring_service.paid_loans(db, user_id)
     found += [
         Payment(
             "EMI", loan.details.name, loan.next_due, loan.details.emi, loan.details.account_id, loan.details.public_id
         )
         for loan in loans
-        if loan.next_due and loan.next_due <= until
+        if loan.next_due and loan.next_due <= until and loan.details.id not in paid
     ]
     return sorted(found, key=lambda item: item.on)
 

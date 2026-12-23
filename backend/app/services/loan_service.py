@@ -68,7 +68,7 @@ def list_all(db: Session, user_id: int) -> list[LoanOut]:
     ]
 
 
-def _find(db: Session, user_id: int, loan_id: int) -> Loans:
+def find(db: Session, user_id: int, loan_id: int) -> Loans:
     loan = db.get(Loans, loan_id)
     if loan is None or loan.user_id != user_id:
         raise NotFound("Loan not found")
@@ -99,15 +99,15 @@ def add(db: Session, user_id: int, details: LoanIn) -> None:
 
 
 def change(db: Session, user_id: int, loan_id: int, details: LoanChange) -> None:
-    _fill(db, user_id, _find(db, user_id, loan_id), details)
+    _fill(db, user_id, find(db, user_id, loan_id), details)
     db.commit()
 
 
 def set_owed(db: Session, user_id: int, loan_id: int, details: OwedIn) -> None:
-    _set_owed(db, _find(db, user_id, loan_id).id, details)
+    _set_owed(db, find(db, user_id, loan_id).id, details)
     db.commit()
 
 
 def delete(db: Session, user_id: int, loan_id: int) -> None:
-    db.delete(_find(db, user_id, loan_id))
+    db.delete(find(db, user_id, loan_id))
     db.commit()
