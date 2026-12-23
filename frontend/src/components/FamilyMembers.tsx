@@ -195,7 +195,7 @@ export function InviteDialog({ emailReady, onClose }: { emailReady: boolean; onC
     <Dialog title="Invite somebody" onClose={onClose} narrow>
       {!person ? (
         <Form submit="Find" onSubmit={() => find.mutate(who.trim())} busy={find.isPending} busyText="Looking…" error={find.error}>
-          <Field label="Username or email" hint="Write it in full. They need a Kosha account first.">
+          <Field label="Username or email" hint="Write it in full. They need a Kosh account first.">
             {(field) => (
               <input
                 {...field}

@@ -23,7 +23,7 @@ export function Brand() {
           <rect x="324" y="112" width="56" height="288" rx="28" />
         </g>
       </svg>
-      <span className="brand-name">Kosha</span>
+      <span className="brand-name">Kosh</span>
     </p>
   );
 }

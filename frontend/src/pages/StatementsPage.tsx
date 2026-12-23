@@ -31,7 +31,7 @@ export function StatementsPage() {
           steps={[
             "Download a statement from your bank or card as PDF, Excel or CSV. Any period works.",
             "Press “Import statement” and enter its password if it has one.",
-            "Say what the payees were for that Kosha doesn't know. You can leave any of them open.",
+            "Say what the payees were for that Kosh doesn't know. You can leave any of them open.",
           ]}
         >
           <p>What you typed or spoke before is recognised, so nothing is counted twice.</p>

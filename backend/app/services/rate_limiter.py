@@ -178,7 +178,7 @@ address_limiter = RateLimiter(20, QUARTER_HOUR, "wrong passwords")
 account_limiter = RateLimiter(50, QUARTER_HOUR, "wrong passwords")
 sign_up_limiter = RateLimiter(10, 60 * 60, "new accounts")
 username_limiter = RateLimiter(30, 60, "checks")
-# Each try to find somebody by username or email says whether they use Kosha
+# Each try to find somebody by username or email says whether they use Kosh
 member_search_limiter = RateLimiter(20, 60 * 60, "searches for people")
 # Emails that one user causes, and that one person receives, whoever sends them
 invite_limiter = RateLimiter(10, 24 * 60 * 60, "invites today")

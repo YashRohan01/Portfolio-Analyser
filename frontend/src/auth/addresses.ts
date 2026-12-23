@@ -33,7 +33,7 @@ export function under(home: string, path: string): string {
   return PAGES.includes(firstWord(path)) ? home + path : home;
 }
 
-const KEY = "kosha.return";
+const KEY = "kosh.return";
 
 /** Remembered while someone signs in, also through Google, which leaves the app for a moment. */
 export const rememberPlace = (path: string) => sessionStorage.setItem(KEY, path);

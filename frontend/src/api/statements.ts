@@ -1,7 +1,7 @@
 import type { EntryKind } from "./entries";
 import { type Id, type Paged, type PageFilter, request, requestFile, toQuery } from "./client";
 
-/** What still needs an answer, what is sorted, what Kosha has already, and what the user leaves out. */
+/** What still needs an answer, what is sorted, what Kosh has already, and what the user leaves out. */
 export type Part = "ASK" | "SORTED" | "KNOWN" | "LEFT_OUT";
 
 export type StatementImport = {
@@ -30,8 +30,8 @@ export type StatementImport = {
   can_start_here: boolean;
   starts_here: boolean;
   account_starts: string;
-  /** What Kosha has on the last day, once it is saved. */
-  kosha_balance: string | null;
+  /** What Kosh has on the last day, once it is saved. */
+  kosh_balance: string | null;
 };
 
 type Answer = {

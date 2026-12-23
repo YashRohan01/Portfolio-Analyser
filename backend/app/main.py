@@ -50,7 +50,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 # The description of the API is for developers, so it isn't there once deployed
 IS_DEV = settings.ENVIRONMENT == "dev"
 app = FastAPI(
-    title="Kosha",
+    title="Kosh",
     lifespan=lifespan,
     docs_url="/docs" if IS_DEV else None,
     redoc_url=None,

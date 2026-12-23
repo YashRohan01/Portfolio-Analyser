@@ -15,7 +15,7 @@ function keepFile(content: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
-/** Everything Kosha has for an account, as a file for a spreadsheet. */
+/** Everything Kosh has for an account, as a file for a spreadsheet. */
 export function DownloadStatement({ account }: { account: Account }) {
   const [open, setOpen] = useState(false);
   const [since, setSince] = useState("");

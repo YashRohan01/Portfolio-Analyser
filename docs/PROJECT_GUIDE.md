@@ -1,4 +1,4 @@
-# Kosha: project guide
+# Kosh: project guide
 
 > Written 10 Dec 2026. This guide covers the plan only. It contains no application code.
 

@@ -82,7 +82,7 @@ export function StatementPage() {
 /** Whether the file was read completely, and whether it is the right one. */
 function Checks({ statement }: { statement: StatementImport }) {
   const { account_name: name, breaks, unread, status } = statement;
-  const differs = statement.kosha_balance !== null && Number(statement.kosha_balance) !== Number(statement.closing_balance);
+  const differs = statement.kosh_balance !== null && Number(statement.kosh_balance) !== Number(statement.closing_balance);
   const problems = [
     status === "REVIEW" &&
       statement.names_account === false &&
@@ -91,7 +91,7 @@ function Checks({ statement }: { statement: StatementImport }) {
       `The balance your bank prints doesn't follow in ${counted(breaks, "place")}, so a line may be missing. Compare the totals below with the statement.`,
     unread > 0 && `${counted(unread, "line")} couldn't be read. Add ${unread === 1 ? "it" : "them"} by hand.`,
     differs &&
-      `On ${longDate(statement.until)} your bank shows ${rupeesExact(statement.closing_balance)} and Kosha ${rupeesExact(statement.kosha_balance)}. ` +
+      `On ${longDate(statement.until)} your bank shows ${rupeesExact(statement.closing_balance)} and Kosh ${rupeesExact(statement.kosh_balance)}. ` +
         "Look for something that is missing or was added twice, or correct the balance on the page of the account.",
   ].filter((text): text is string => !!text);
   if (problems.length) {
@@ -116,7 +116,7 @@ const PARTS: { value: Part; label: string; about: string; empty: string }[] = [
   {
     value: "ASK",
     label: "To sort",
-    about: "Kosha doesn't know what these were for. Answer the ones you want, and leave the rest open.",
+    about: "Kosh doesn't know what these were for. Answer the ones you want, and leave the rest open.",
     empty: "Nothing left to sort. Look through the others, then add them all with the button at the top.",
   },
   {
@@ -127,11 +127,11 @@ const PARTS: { value: Part; label: string; about: string; empty: string }[] = [
   },
   {
     value: "KNOWN",
-    label: "In Kosha already",
+    label: "In Kosh already",
     about: "You added these before, or an investment did. They aren't added a second time.",
-    empty: "Nothing in this statement was in Kosha before.",
+    empty: "Nothing in this statement was in Kosh before.",
   },
-  { value: "LEFT_OUT", label: "Left out", about: "These don't come into Kosha.", empty: "Nothing is left out." },
+  { value: "LEFT_OUT", label: "Left out", about: "These don't come into Kosh.", empty: "Nothing is left out." },
 ];
 
 const OPEN: (typeof PARTS)[number] = {
@@ -296,7 +296,7 @@ function LineState({ line, isOpen }: { line: PrintedLine; isOpen: boolean }) {
   if (line.part === "KNOWN")
     return (
       <>
-        In Kosha already
+        In Kosh already
         <span className="sub">Same as {line.same_as}</span>
       </>
     );
@@ -427,7 +427,7 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
           )}
           {known > 0 && (
             <li>
-              {counted(known, "line")} {known === 1 ? "is" : "are"} in Kosha already, so{" "}
+              {counted(known, "line")} {known === 1 ? "is" : "are"} in Kosh already, so{" "}
               {known === 1 ? "it isn't" : "they aren't"} added again.
             </li>
           )}

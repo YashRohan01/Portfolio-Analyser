@@ -32,7 +32,7 @@ export function AuthShell({ title, lead, children }: { title: string; lead?: str
               </span>
             ))}
           </p>
-          <p className="auth-lead">Kosha is Hindi for treasury. See your full wealth without opening five apps.</p>
+          <p className="auth-lead">Kosh is Hindi for treasury. See your full wealth without opening five apps.</p>
         </section>
         <section
           className="auth-panel"
@@ -50,7 +50,7 @@ export function AuthShell({ title, lead, children }: { title: string; lead?: str
         </section>
         <Tour paused={paused} onPause={setPaused} />
       </main>
-      <footer className="hint">Kosha tracks your wealth and never places trades.</footer>
+      <footer className="hint">Kosh tracks your wealth and never places trades.</footer>
     </div>
   );
 }

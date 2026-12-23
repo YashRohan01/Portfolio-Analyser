@@ -66,7 +66,7 @@ function Start() {
       title="See what your family owns together"
       steps={[
         "Give your family a name.",
-        "Invite people by their Kosha username or email. They get an email with a link.",
+        "Invite people by their Kosh username or email. They get an email with a link.",
         "Once they accept, everybody sees each other's investments here, added up. Bank accounts, spending and loans stay private.",
       ]}
       action={

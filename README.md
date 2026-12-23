@@ -1,6 +1,6 @@
-# Kosha
+# Kosh
 
-Kosha is Hindi for treasury. It keeps all of a person's money in one place: bank accounts, cards, cash and spending, and mutual funds, NSE and BSE
+Kosh is Hindi for treasury. It keeps all of a person's money in one place: bank accounts, cards, cash and spending, and mutual funds, NSE and BSE
 stocks, SIPs in any of them, deposits, provident funds, bonds, gold and other assets, compared with the same money in an index. Expenses can be
 typed, spoken or read from a bank statement. All figures come from fixed calculations. AI only turns a spoken sentence into a filled-in form.
 
@@ -49,7 +49,7 @@ up to ten people, and an invite ends after 7 days.
 
 **Email:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in `backend/.env`. Gmail with an app password
 is free, and Brevo or Amazon SES need only other values. Until they are set, the link of each invite is written to the backend's log. The link starts with
-`FRONTEND_URL`, so with `localhost` it opens only on the computer that runs Kosha.
+`FRONTEND_URL`, so with `localhost` it opens only on the computer that runs Kosh.
 
 **Bank and card statements:** press "Import statement" and give a PDF, Excel or CSV file, with its password if it has one. The
 file is read on the server by fixed rules, and nothing in it goes to an AI model or anywhere else. Neither the file nor its password is
