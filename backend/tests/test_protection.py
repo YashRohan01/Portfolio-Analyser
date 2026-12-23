@@ -3,6 +3,8 @@
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import TooManyAttempts
@@ -188,3 +190,26 @@ def test_answers_are_private(api, path):
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["x-frame-options"] == "DENY"
     assert headers["referrer-policy"] == "no-referrer"
+
+
+# ---------- Losing the database ----------
+
+
+class _Refused(Exception):
+    def __init__(self, message, pgcode=None):
+        super().__init__(message)
+        self.pgcode = pgcode
+
+
+@pytest.mark.parametrize(("pgcode", "status"), [(None, 503), ("57014", 500)])
+def test_a_lost_database_is_said_in_words(api, monkeypatch, pgcode, status):
+    def fail(*_, **__):
+        raise OperationalError("SELECT 1", {}, _Refused("could not translate host name", pgcode))
+
+    monkeypatch.setattr(Session, "scalar", fail)
+    response = TestClient(app, headers=api.headers, raise_server_exceptions=False).get("/sips")
+    assert response.status_code == status
+    if status == 503:
+        assert "can't reach its database" in response.json()["detail"]
+        assert response.headers["Retry-After"] == "5"
+        assert "host name" not in response.text

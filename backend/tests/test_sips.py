@@ -1,6 +1,7 @@
 """SIPs, on Wednesday 31 January 2024. The fund has a NAV of 10 on every working day."""
 
 from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select, update
@@ -228,8 +229,12 @@ def test_adding_a_purchase_to_a_running_sip(api, db):
     assert api.post(url, json={"date": "2023-12-20", "amount": "250", "nav": "5"}).status_code in (200, 201)
     changed = show(api, sip["id"])
     assert (row(changed, "2023-12-20")["units"], units_held(db)) == ("50.000000", 350)
+    later = row(changed, "2024-01-10")
+    assert later["held_units"] == "350.000000"  # the total after it counts the added one too
     before = {item["date"]: item for item in sip["installments"]}
-    assert all(row(changed, day) == item for day, item in before.items())
+    assert all(
+        {**row(changed, day), "held_units": None} == {**item, "held_units": None} for day, item in before.items()
+    )
     assert api.post(url, json={"date": "2023-12-20"}).status_code == 409
 
 
@@ -844,3 +849,41 @@ def test_a_purchase_by_quantity_keeps_it_after_the_quantity_changes(api):
     api.patch(f"/sips/{sip['id']}", json={"quantity": "30"})
     first = edit_first(api, sip, nav="8")
     assert (first["units"], first["amount"]) == ("20.000000", "160.00")
+
+
+# ---------- The page of one SIP ----------
+
+
+def test_the_page_of_a_sip_shows_all_that_is_held_and_its_prices(api):
+    sip = create(api)
+    bought = {"scheme_code": 100, "txn_type": "BUY", "txn_date": "2023-12-20", "amount": "250", "nav": "5"}
+    assert api.post("/transactions", json=bought).status_code == 201
+    shown = show(api, sip["id"])
+    in_sip = Decimal(shown["units"])
+    assert Decimal(shown["held_units"]) == in_sip + 50
+    paid = Decimal(shown["invested"]) + 250
+    assert Decimal(shown["average_price"]) == pytest.approx(paid / (in_sip + 50), abs=Decimal("0.000001"))
+    assert Decimal(shown["value"]) == pytest.approx(in_sip * Decimal(shown["price"]), abs=Decimal("0.01"))
+    held = [Decimal(item["held_units"]) for item in shown["installments"] if item["status"] == "POSTED"]
+    units = [Decimal(item["units"]) for item in shown["installments"] if item["status"] == "POSTED"]
+    assert held == [units[0], units[0] + units[1], in_sip + 50]
+    assert {item["held_units"] for item in shown["installments"] if item["status"] != "POSTED"} == {None}
+
+
+def test_the_next_purchase_moves_on_when_it_is_skipped(api):
+    sip = show(api, create(api)["id"])
+    first = sip["next_purchase"]
+    assert (first["date"], sip["skipped_before"]) == (sip["next_date"], [])
+    skipped = patch_item(api, sip, first["date"], skipped=True)
+    assert skipped["next_purchase"]["date"] > first["date"]
+    assert [item["id"] for item in skipped["skipped_before"]] == [first["id"]]
+    back = patch_item(api, skipped, first["date"], skipped=False)
+    assert (back["next_purchase"], back["skipped_before"]) == (first, [])
+    assert patch(api, back, status="PAUSED")["next_purchase"] is None
+
+
+def test_weekends_of_a_daily_sip_are_not_shown_as_skipped(api, set_today):
+    set_today(date(2024, 1, 12))  # a Friday
+    sip = create(api, start_date="2024-01-12", interval_unit="DAY", end_date=None)
+    shown = show(api, sip["id"])
+    assert (shown["next_purchase"]["date"], shown["skipped_before"]) == ("2024-01-15", [])
