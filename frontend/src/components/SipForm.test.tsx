@@ -400,3 +400,52 @@ test("a long list starts with the oldest purchase, and a new one goes to its pag
   const dates = screen.getAllByLabelText(/^Date of purchase/).map((box) => (box as HTMLInputElement).value);
   expect(dates).toEqual([day(30).date, newest, "2021-09-01"]);
 });
+
+test("an amount is never overspent, and typed units that would are refused", async () => {
+  const etf = { symbol: "NIFTYBEES.NS", name: "Nippon Nifty BeES" };
+  fakeApi({ "POST /sips/preview": { ...PREVIEW, items: [{ ...planned(0, "2021-01-05"), nav: "83.3667" }] } });
+  show(<SipForm start={{ stock: etf, amount: "250.1", date: "2021-01-05", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
+  await choose(screen.getByLabelText("Each purchase is for"), "Fixed amount");
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  const units = await screen.findByLabelText("Units of purchase 1");
+  expect(units).toHaveValue(2); // three would cost 250.1001
+  await userEvent.clear(units);
+  await userEvent.type(units, "4{Enter}");
+  expect(screen.getByText(/^Costs more than/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create SIP" })).toHaveAccessibleDescription(/The units on 5 Jan 2021 cost more than/);
+});
+
+async function askForTime(answer: unknown) {
+  const etf = { symbol: "NIFTYBEES.NS", name: "Nippon Nifty BeES" };
+  const sent = fakeApi({ "POST /stocks/order-time": answer });
+  show(<SipForm start={{ stock: etf, amount: "", date: "2021-01-05", nav: null, units: "2", account_id: null }} onClose={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Find the time from past orders" }));
+  for (const day of [1, 2, 3]) {
+    fireEvent.change(screen.getByLabelText(`Day ${day}`), { target: { value: `2021-01-0${day + 3}` } });
+    await userEvent.type(screen.getByLabelText(`Price paid on day ${day} (₹)`), `10${day}`);
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Find the time" }));
+  return sent;
+}
+
+test("the time of past orders is found and used", async () => {
+  const sent = await askForTime({ times: [{ time: "10:20:00", since: "10:15:00", until: "10:25:00" }], orders: [] });
+  expect(await screen.findByText("Your orders run at about 10:20 am.")).toBeInTheDocument();
+  expect(sent.find((item) => item.call === "POST /stocks/order-time")?.body).toMatchObject({
+    symbol: "NIFTYBEES.NS",
+    orders: [{ on: "2021-01-04", price: "101" }, { on: "2021-01-05" }, { on: "2021-01-06" }],
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Use 10:20 am" }));
+  expect(screen.queryByRole("dialog", { name: "Find your order time" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Price at")).toHaveTextContent("Custom time");
+  expect(screen.getByLabelText("Time")).toHaveValue("10:20");
+});
+
+test("when no time matches, it says so and leaves it to the user", async () => {
+  const orders = [{ on: "2021-01-04", price: "101", low: "102", high: "103", was_reached: false }];
+  await askForTime({ times: [], orders });
+  expect(await screen.findByText("No time matches.")).toBeInTheDocument();
+  expect(screen.getByText(/4 Jan 2021: .*101.* is outside that day's prices/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Set it up manually" }));
+  expect(screen.getByLabelText("Price at")).toHaveTextContent("Opening price");
+});

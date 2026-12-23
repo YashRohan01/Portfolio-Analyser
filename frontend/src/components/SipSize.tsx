@@ -27,7 +27,7 @@ export function useSipSize(start: Start, by: SizeBy) {
       <div className="field-row">
         <Field label="Each purchase is for">{(field) => <Choose {...field} value={chosen} choices={WAYS} onChange={setChosen} />}</Field>
         {chosen === "amount" ? (
-          <Field label="Amount each time (₹)" hint={hint ?? (whole && "Buys the nearest whole number of units")}>
+          <Field label="Amount each time (₹)" hint={hint ?? (whole && "Buys as many whole units as it covers, never more")}>
             {(field) => (
               <input
                 {...field}

@@ -4,8 +4,14 @@ import { rupees, units } from "./format";
 /** How large each purchase of a SIP is: the same money, or the same number of units. */
 export type SizeBy = "amount" | "quantity";
 
-/** Stocks and ETFs can't be bought in parts. The server rounds the same way. */
+/** A quantity of stocks and ETFs, which can't be bought in parts. The server rounds the same way. */
 export const wholeOf = (count: number) => Math.floor(count + 0.5);
+
+/** How many whole ones an amount covers. It never rounds up, except for the noise in a division. */
+export const coveredBy = (amount: number, price: number) => Math.floor(amount / price + 1e-9);
+
+/** Whether this many cost more than the amount, in whole paise. */
+export const isTooMuch = (count: number, price: number, amount: number) => Math.round(count * price * 100) > Math.round(amount * 100);
 
 const unitName = (kind: Sip["kind"], count: number) => `${kind === "STOCK" ? "share" : "unit"}${count === 1 ? "" : "s"}`;
 

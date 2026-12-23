@@ -219,6 +219,7 @@ class SipOut(BaseModel):
     symbol: str | None  # of a stock or ETF
     quantity: Units | None  # bought each time. Then the amount is an estimate at the latest price.
     amount: Rupees
+    warning: str | None  # the amount no longer buys a whole share
     price_at: PriceAt
     price_time: time | None
     frequency: str
