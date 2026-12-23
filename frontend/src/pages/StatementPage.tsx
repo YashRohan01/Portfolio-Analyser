@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { type Part, type StatementGroup, type StatementImport, statementsApi } from "../api/statements";
+import { PAGE } from "../api/client";
+import { type Part, type PrintedLine, type StatementGroup, type StatementImport, statementsApi } from "../api/statements";
 import { AccountName } from "../components/AccountCards";
 import { Form } from "../components/Form";
 import { HoldButton } from "../components/HoldButton";
@@ -58,11 +59,11 @@ export function StatementPage() {
       <dl className="stats">
         <div>
           <dt>Money out</dt>
-          <dd>{rupees(statement.money_out)}</dd>
+          <dd className="down">{rupees(statement.money_out)}</dd>
         </div>
         <div>
           <dt>Money in</dt>
-          <dd>{rupees(statement.money_in)}</dd>
+          <dd className="up">{rupees(statement.money_in)}</dd>
         </div>
         <div>
           <dt>{inReview ? "Still to sort" : "Added"}</dt>
@@ -70,7 +71,7 @@ export function StatementPage() {
           <dd>Out of {counted(statement.lines, "line")} in the statement</dd>
         </div>
       </dl>
-      <Groups statement={statement} />
+      <Lines statement={statement} />
       <Throwing statement={statement} />
       {saving && <SaveForm statement={statement} toAdd={toAdd} onClose={() => setSaving(false)} />}
     </Page>
@@ -141,11 +142,167 @@ const OPEN: (typeof PARTS)[number] = {
 
 const idOf = (group: StatementGroup) => `${group.key} ${group.is_in}`;
 
-function Groups({ statement }: { statement: StatementImport }) {
+function Lines({ statement }: { statement: StatementImport }) {
   const inReview = statement.status === "REVIEW";
-  const [part, setPart] = useKept<Part>("part", inReview && statement.counts.ASK ? "ASK" : "SORTED");
-  const [open, setOpen] = useState<StatementGroup | null>(null);
+  const [part, setPart] = useKept<Part | "ALL">("part", "ALL");
+  const [open, setOpen] = useState<Open | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
+  const asks = useQuery({
+    queryKey: ["statement-asks", statement.id],
+    queryFn: () => statementsApi.groups(statement.id, { part: "ASK", limit: PAGE, offset: 0 }),
+    enabled: inReview,
+  });
+  const toAsk = asks.data?.items ?? [];
+  // Once it is saved there is nothing to do here any more
+  const parts = inReview ? PARTS : PARTS.map((item) => (item.value === "ASK" ? OPEN : item));
+  const all = { value: "ALL" as const, label: "All", count: statement.lines };
+  const options = [all, ...parts.map((item) => ({ ...item, count: statement.counts[item.value] }))];
+
+  const after = (from: Open) => {
+    const done = [...skipped, idOf(from.group)];
+    return from.part === "ASK" ? toAsk.find((item) => !done.includes(idOf(item))) : undefined;
+  };
+  const start = (from: Open) => {
+    setSkipped([]);
+    setOpen(from);
+  };
+
+  return (
+    <section className="card">
+      <div className="section-head">
+        <Title icon={ListChecks}>Transactions</Title>
+        {(part === "ALL" || part === "ASK") && toAsk.length > 1 && (
+          <Button onClick={() => start({ group: toAsk[0], part: "ASK" })}>Sort one by one</Button>
+        )}
+      </div>
+      <Segments
+        tabs
+        label="Part of the statement"
+        value={part}
+        onChange={setPart}
+        options={options.map((item) => ({
+          value: item.value,
+          label: (
+            <>
+              {item.label} <span className="count">{item.count}</span>
+            </>
+          ),
+        }))}
+      />
+      <ErrorNote error={asks.error} />
+      {part === "ALL" ? (
+        <Everything statement={statement} onOpen={start} />
+      ) : (
+        <Groups statement={statement} about={parts.find((item) => item.value === part)!} onOpen={start} />
+      )}
+      {open && (
+        <StatementQuestion
+          key={idOf(open.group)}
+          statement={statement}
+          group={open.group}
+          part={open.part}
+          hasNext={!!after(open)}
+          onClose={() => setOpen(null)}
+          onDone={() => {
+            const next = after(open);
+            setSkipped([...skipped, idOf(open.group)]);
+            setOpen(next ? { group: next, part: "ASK" } : null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** What a question is about, and where it was found. */
+type Open = { group: StatementGroup; part: Part };
+type ListProps = { statement: StatementImport; onOpen: (open: Open) => void };
+
+const amountOf = (value: string, isIn: boolean) => `${isIn ? "+" : "−"}${rupeesExact(Math.abs(Number(value)))}`;
+const toneOf = (isIn: boolean) => (isIn ? "up" : "down");
+
+/** Every line in the order of the statement, so that the two can be compared. */
+function Everything({ statement, onOpen }: ListProps) {
+  const inReview = statement.status === "REVIEW";
+  const page = usePages(["statement-all", statement.id], (filter) => statementsApi.all(statement.id, filter));
+  const rows = page.data?.items ?? [];
+  const isOpen = (line: PrintedLine) => inReview && line.part === "ASK";
+  return (
+    <>
+      <ErrorNote error={page.error} />
+      {page.isPending && <CardSkeleton rows={8} />}
+      {page.data && (
+        <p className="hint">
+          In the order of your statement, the earliest first.{inReview && statement.counts.ASK > 0 && " The highlighted ones still need sorting."}
+        </p>
+      )}
+      {!!rows.length && (
+        <Table
+          size="large"
+          rows={rows}
+          rowKey={(line) => line.id}
+          rowClass={(line) => (isOpen(line) ? "wants" : "")}
+          columns={[
+            { label: "Date", cell: (line) => longDate(line.line_date).replaceAll(" ", "\u00a0") },
+            {
+              label: "Payee",
+              bare: true,
+              cell: (line) => (
+                <>
+                  {line.payee ?? "No name given"}
+                  <span className="sub bank-text">{line.description}</span>
+                </>
+              ),
+            },
+            {
+              label: "Amount",
+              kind: "number",
+              tone: (line) => toneOf(line.group.is_in),
+              cell: (line) => amountOf(line.amount, line.group.is_in),
+            },
+            rows.some((line) => line.balance !== null) && {
+              label: "Balance",
+              kind: "number",
+              cell: (line) => (line.balance === null ? "" : rupeesExact(line.balance)),
+            },
+            { label: "Counts as", cell: (line) => <LineState line={line} isOpen={isOpen(line)} /> },
+            inReview && {
+              label: "Actions",
+              kind: "actions",
+              cell: (line) =>
+                (line.part === "ASK" || line.part === "SORTED") && (
+                  <Button
+                    aria-label={`${line.part === "ASK" ? "Sort" : "Change"} ${line.payee ?? "no name given"} on ${longDate(line.line_date)}`}
+                    onClick={() => onOpen({ group: line.group, part: line.part })}
+                  >
+                    {line.part === "ASK" ? "Sort" : "Change"}
+                  </Button>
+                ),
+            },
+          ]}
+        />
+      )}
+      {page.pager}
+    </>
+  );
+}
+
+function LineState({ line, isOpen }: { line: PrintedLine; isOpen: boolean }) {
+  if (isOpen) return <span className="chip chip-wait">Needs sorting</span>;
+  if (line.part === "LEFT_OUT") return "Left out";
+  if (line.part === "KNOWN")
+    return (
+      <>
+        In Kosha already
+        <span className="sub">Same as {line.same_as}</span>
+      </>
+    );
+  return <CountsAs group={{ ...line, is_mixed: false }} />;
+}
+
+/** One part of the statement by payee. */
+function Groups({ statement, about: { value: part, about, empty }, onOpen }: ListProps & { about: (typeof PARTS)[number] }) {
+  const inReview = statement.status === "REVIEW";
   const page = usePages(["statement-groups", statement.id, part], (filter) => statementsApi.groups(statement.id, { part, ...filter }));
   const add = useSave(
     (group: StatementGroup) =>
@@ -153,40 +310,8 @@ function Groups({ statement }: { statement: StatementImport }) {
     undefined,
     "It will be added",
   );
-  // Once it is saved there is nothing to do here any more
-  const parts = inReview ? PARTS : PARTS.map((item) => (item.value === "ASK" ? OPEN : item));
-  const { about, empty } = parts.find((item) => item.value === part)!;
-  const items = page.data?.items ?? [];
-
-  const after = (group: StatementGroup) => {
-    const done = [...skipped, idOf(group)];
-    return part === "ASK" ? items.find((item) => !done.includes(idOf(item))) : undefined;
-  };
-  const start = (group: StatementGroup) => {
-    setSkipped([]);
-    setOpen(group);
-  };
-
   return (
-    <section className="card">
-      <div className="section-head">
-        <Title icon={ListChecks}>By payee</Title>
-        {inReview && part === "ASK" && items.length > 1 && <Button onClick={() => start(items[0])}>Sort one by one</Button>}
-      </div>
-      <Segments
-        tabs
-        label="Part of the statement"
-        value={part}
-        onChange={setPart}
-        options={parts.map((item) => ({
-          value: item.value,
-          label: (
-            <>
-              {item.label} <span className="count">{statement.counts[item.value]}</span>
-            </>
-          ),
-        }))}
-      />
+    <>
       <ErrorNote error={page.error ?? add.error} />
       {page.isPending && <CardSkeleton rows={5} />}
       {page.data && <p className="hint">{page.data.total ? about : empty}</p>}
@@ -194,7 +319,7 @@ function Groups({ statement }: { statement: StatementImport }) {
         <>
           <Table
             size="medium"
-            rows={items}
+            rows={page.data.items}
             rowKey={idOf}
             columns={[
               {
@@ -214,8 +339,8 @@ function Groups({ statement }: { statement: StatementImport }) {
               {
                 label: "Amount",
                 kind: "number",
-                tone: (group) => (group.is_in ? "up" : ""),
-                cell: (group) => `${group.is_in ? "+" : "−"}${rupeesExact(group.total)}`,
+                tone: (group) => toneOf(group.is_in),
+                cell: (group) => amountOf(group.total, group.is_in),
               },
               (part === "SORTED" || part === "LEFT_OUT") && { label: "Counts as", cell: (group) => <CountsAs group={group} /> },
               inReview && {
@@ -228,7 +353,7 @@ function Groups({ statement }: { statement: StatementImport }) {
                       Add anyway
                     </Button>
                   ) : (
-                    <Button aria-label={`${part === "ASK" ? "Sort" : "Change"} ${name}`} onClick={() => start(group)}>
+                    <Button aria-label={`${part === "ASK" ? "Sort" : "Change"} ${name}`} onClick={() => onOpen({ group, part })}>
                       {part === "ASK" ? "Sort" : "Change"}
                     </Button>
                   );
@@ -239,25 +364,13 @@ function Groups({ statement }: { statement: StatementImport }) {
           {page.pager}
         </>
       )}
-      {open && (
-        <StatementQuestion
-          key={idOf(open)}
-          statement={statement}
-          group={open}
-          part={part}
-          hasNext={!!after(open)}
-          onClose={() => setOpen(null)}
-          onDone={() => {
-            setSkipped([...skipped, idOf(open)]);
-            setOpen(after(open) ?? null);
-          }}
-        />
-      )}
-    </section>
+    </>
   );
 }
 
-function CountsAs({ group }: { group: StatementGroup }) {
+type Counted = Pick<StatementGroup, "is_mixed" | "kind" | "other_account_id" | "category_name" | "subcategory_name">;
+
+function CountsAs({ group }: { group: Counted }) {
   const accounts = useAccounts();
   if (group.is_mixed) return <span className="chip">Several</span>;
   if (group.kind === "TRANSFER") {

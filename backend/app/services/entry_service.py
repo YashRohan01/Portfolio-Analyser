@@ -205,9 +205,13 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """Every entry as money into or out of an account. A transfer is one of each."""
     result = []
     for entry, account, to_account, category, _ in db.execute(ROWS.where(AccountEntries.user_id == user_id)):
+        # What fills a gap between statements comes before the first transaction after it
+        order = 0 if entry.kind == "CORRECTION" and entry.source == "STATEMENT" else entry.id
 
-        def move(account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry) -> None:
-            result.append(AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, str(entry.id), entry.id))
+        def move(
+            account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry, order: int = order
+        ) -> None:
+            result.append(AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, str(entry.id), order))
 
         if entry.kind == "TRANSFER":
             move(entry.account_id, -entry.amount, f"Transfer to {to_account}")

@@ -60,6 +60,15 @@ export type StatementGroup = Answer & {
 
 export type BankLine = Answer & { id: number; line_date: string; description: string; amount: string; is_left_out: boolean };
 
+/** A line in its place in the statement. */
+export type PrintedLine = BankLine & {
+  part: Part;
+  /** After this line, as the bank has it. Empty when the file has none, or when lines are missing. */
+  balance: string | null;
+  /** Everything that is sorted together with it. */
+  group: StatementGroup;
+};
+
 export type LineChoice = {
   part: Part;
   key: string;
@@ -90,6 +99,7 @@ export const statementsApi = {
   get: (id: number) => request<StatementImport>(at(id)),
   groups: (id: number, filter: PageFilter & { part: Part }) =>
     request<Paged<StatementGroup>>(`${at(id)}/groups${toQuery(filter)}`),
+  all: (id: number, filter: PageFilter) => request<Paged<PrintedLine>>(`${at(id)}/all${toQuery(filter)}`),
   lines: (id: number, filter: PageFilter & { part: Part; key: string; is_in: boolean }) =>
     request<Paged<BankLine>>(`${at(id)}/lines${toQuery(filter)}`),
   choose: (id: number, choice: LineChoice) =>

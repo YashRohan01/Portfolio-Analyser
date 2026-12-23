@@ -5,7 +5,7 @@ A statement waits in review until it is saved. Saving can be undone, which takes
 
 import csv
 import io
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -17,7 +17,7 @@ from app.calculations.narrations import mentions
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import AccountEntries, Accounts, StatementImports, StatementLines
 from app.schemas.pages import Page, PageRequest, cut
-from app.schemas.statements import LineChoice, StatementGroup, StatementLineOut, StatementOut
+from app.schemas.statements import LineChoice, PrintedLineOut, StatementGroup, StatementLineOut, StatementOut
 from app.services import (
     account_service,
     balance_service,
@@ -27,6 +27,7 @@ from app.services import (
     statement_sorter,
 )
 from app.services.account_service import CARD
+from app.services.contracts import AccountMovement
 from app.services.statement_sorter import EXPENSE, INCOME, TRANSFER
 from app.services.transaction_service import lock_user
 from app.utils.dates import today
@@ -191,37 +192,57 @@ def list_page(db: Session, user_id: int, account_id: int | None, paging: PageReq
     return Page(total=total, items=items)
 
 
+Names = Mapping[int | None, tuple[str | None, str | None]]
+
+
+def _group(key: str, is_in: bool, lines: Sequence[StatementLines], names: Names) -> StatementGroup:
+    first = lines[0]
+    is_mixed = len({(line.kind, line.category_id, line.other_account_id) for line in lines}) > 1
+    main, part_name = (None, None) if is_mixed else names[first.category_id]
+    return StatementGroup(
+        key=key,
+        payee=first.payee,
+        is_in=is_in,
+        count=len(lines),
+        total=abs(sum((line.amount for line in lines), ZERO)),
+        since=min(line.line_date for line in lines),
+        until=max(line.line_date for line in lines),
+        kind=first.kind,
+        category_id=None if is_mixed else first.category_id,
+        category_name=main,
+        subcategory_name=part_name,
+        is_mixed=is_mixed,
+        other_account_id=None if is_mixed else first.other_account_id,
+        reason=first.reason,
+        same_as=first.same_as,
+        sample=first.description,
+    )
+
+
+def _line(line: StatementLines, names: Names) -> dict[str, object]:
+    main, part_name = names[line.category_id]
+    return {
+        "id": line.id,
+        "line_date": line.line_date,
+        "description": line.description,
+        "amount": line.amount,
+        "kind": line.kind,
+        "payee": line.payee,
+        "category_id": line.category_id,
+        "category_name": main,
+        "subcategory_name": part_name,
+        "other_account_id": line.other_account_id,
+        "same_as": line.same_as,
+        "is_left_out": line.is_left_out,
+    }
+
+
 def groups(db: Session, user_id: int, statement_id: int, part: str, paging: PageRequest) -> Page[StatementGroup]:
     """One part of a statement by payee, the largest amounts first."""
     statement = _find(db, user_id, statement_id)
     names = category_service.names(db, user_id)
-    result = []
-    for (own, key, is_in), lines in _groups(_lines(db, [statement.id])).items():
-        if own != part:
-            continue
-        first = lines[0]
-        answers = {(line.kind, line.category_id, line.other_account_id) for line in lines}
-        main, part_name = names[first.category_id] if len(answers) == 1 else (None, None)
-        result.append(
-            StatementGroup(
-                key=key,
-                payee=first.payee,
-                is_in=is_in,
-                count=len(lines),
-                total=abs(sum((line.amount for line in lines), ZERO)),
-                since=min(line.line_date for line in lines),
-                until=max(line.line_date for line in lines),
-                kind=first.kind,
-                category_id=first.category_id if len(answers) == 1 else None,
-                category_name=main,
-                subcategory_name=part_name,
-                is_mixed=len(answers) > 1,
-                other_account_id=first.other_account_id if len(answers) == 1 else None,
-                reason=first.reason,
-                same_as=first.same_as,
-                sample=first.description,
-            )
-        )
+    found = _groups(_lines(db, [statement.id])).items()
+    result = [_group(key, is_in, lines, names) for (own, key, is_in), lines in found if own == part]
     result.sort(key=lambda group: (-group.total, group.key))
     return cut(result, paging)
 
@@ -232,27 +253,27 @@ def lines_of(
     """The single lines of one group."""
     statement = _find(db, user_id, statement_id)
     names = category_service.names(db, user_id)
-    lines = _groups(_lines(db, [statement.id])).get((part, key, is_in), [])
+    page = cut(_groups(_lines(db, [statement.id])).get((part, key, is_in), []), paging)
+    return Page(total=page.total, items=[StatementLineOut(**_line(line, names)) for line in page.items])
+
+
+def as_printed(db: Session, user_id: int, statement_id: int, paging: PageRequest) -> Page[PrintedLineOut]:
+    """Every line, the earliest first, with the balance after it where the bank prints one."""
+    statement = _find(db, user_id, statement_id)
+    names = category_service.names(db, user_id)
+    lines = sorted(_lines(db, [statement.id]), key=lambda line: (line.line_date, line.position))
+    by_payee = _groups(lines)
+    balance = None if statement.breaks else statement.opening_balance
+    after: dict[int, Decimal | None] = {}
+    for line in lines:
+        balance = None if balance is None else balance + line.amount
+        after[line.id] = balance
     page = cut(lines, paging)
     items = []
     for line in page.items:
-        main, part_name = names[line.category_id]
-        items.append(
-            StatementLineOut(
-                id=line.id,
-                line_date=line.line_date,
-                description=line.description,
-                amount=line.amount,
-                kind=line.kind,
-                payee=line.payee,
-                category_id=line.category_id,
-                category_name=main,
-                subcategory_name=part_name,
-                other_account_id=line.other_account_id,
-                same_as=line.same_as,
-                is_left_out=line.is_left_out,
-            )
-        )
+        part, is_in = _part(line), line.amount > 0
+        group = _group(line.payee_key, is_in, by_payee[part, line.payee_key, is_in], names)
+        items.append(PrintedLineOut(**_line(line, names), part=part, balance=after[line.id], group=group))
     return Page(total=page.total, items=items)
 
 
@@ -311,6 +332,19 @@ class _Anchor:
     balance: Decimal
 
 
+def _balance(book: balance_service.Book, account_id: int, on: date, gaps: dict[int | None, date]) -> Decimal:
+    """The balance of a day. A correction counts from the day it is for, wherever it is shown."""
+    account = book.accounts[account_id]
+    if on < account.opened_on:
+        return ZERO
+    moved = (item.amount for item in book.movements[account_id] if (_gap_day(item, gaps) or item.on) <= on)
+    return account.opening_balance + sum(moved, ZERO)
+
+
+def _gap_day(item: AccountMovement, gaps: dict[int | None, date]) -> date | None:
+    return gaps.get(int(item.ref)) if item.source == entry_service.SOURCE else None
+
+
 def _anchors(db: Session, user_id: int, account_id: int) -> list[_Anchor]:
     rows = db.scalars(
         select(StatementImports)
@@ -318,37 +352,58 @@ def _anchors(db: Session, user_id: int, account_id: int) -> list[_Anchor]:
         .order_by(StatementImports.old_opened_on)
     ).all()
     book = balance_service.book(db, user_id) if rows else None
-    return [_Anchor(row, row.old_opened_on - DAY, book.balance(account_id, row.old_opened_on - DAY)) for row in rows]
+    days = [(row, row.old_opened_on - DAY) for row in rows]
+    gaps = {row.correction_id: on for row, on in days}
+    return [_Anchor(row, on, _balance(book, account_id, on, gaps)) for row, on in days]
 
 
-def _hold(db: Session, user_id: int, account_id: int, anchors: Iterable[_Anchor]) -> None:
+def _gap_end(db: Session, book: balance_service.Book, anchor: _Anchor, gaps: dict[int | None, date]) -> date:
+    """The first transaction after the statement and those that follow it. Until then the balance stays."""
+    statement = anchor.statement
+    end, closing = statement.until, statement.closing_balance
+    saved = db.scalars(
+        select(StatementImports)
+        .where(
+            StatementImports.account_id == statement.account_id,
+            StatementImports.status == SAVED,
+            StatementImports.since <= anchor.on,
+        )
+        .order_by(StatementImports.since, StatementImports.until)
+    )
+    for other in saved:
+        follows = other.since <= end + DAY or (closing is not None and other.opening_balance == closing)
+        if follows and other.until > end:
+            end, closing = other.until, other.closing_balance
+    later = (item.on for item in book.movements[statement.account_id] if item.on > end and _gap_day(item, gaps) is None)
+    return min(min(later, default=max(end, anchor.on) + DAY), today())
+
+
+def _hold(db: Session, user_id: int, account_id: int, anchors: Sequence[_Anchor]) -> None:
     """Months without a statement leave a gap. One visible correction fills it, and shrinks as they are imported."""
     for anchor in anchors:
         db.flush()
-        difference = anchor.balance - balance_service.book(db, user_id).balance(account_id, anchor.on)
-        if not difference:
-            continue
+        book = balance_service.book(db, user_id)
+        gaps = {item.statement.correction_id: item.on for item in anchors if item.statement.correction_id}
+        difference = anchor.balance - _balance(book, account_id, anchor.on, gaps)
         found = anchor.statement.correction_id and db.get(AccountEntries, anchor.statement.correction_id)
-        if not found:
-            found = AccountEntries(
+        amount = (found.amount if found else ZERO) + difference
+        if amount:
+            found = found or AccountEntries(
                 user_id=user_id,
                 account_id=account_id,
                 kind="CORRECTION",
-                entry_date=anchor.on,
-                amount=ZERO,
                 note="Months without a statement",
                 source="STATEMENT",
             )
-        amount = found.amount + difference
-        if amount:
-            found.amount = amount
+            found.amount, found.entry_date = amount, _gap_end(db, book, anchor, gaps)
             db.add(found)
             db.flush()
             anchor.statement.correction_id = found.id
-        else:
+        elif found:
             anchor.statement.correction_id = None
             db.flush()
             db.delete(found)
+    db.flush()
 
 
 # ---------- Saving and undoing ----------
@@ -409,8 +464,8 @@ def save(db: Session, user_id: int, statement_id: int, start_here: bool) -> Stat
             .values(entry_id=case(entry_ids, value=StatementLines.id))
             .execution_options(synchronize_session=False)
         )
-    _hold(db, user_id, account.id, sorted(anchors, key=lambda item: item.on))
     statement.status, statement.saved_at = SAVED, datetime.now(timezone.utc)
+    _hold(db, user_id, account.id, sorted(anchors, key=lambda item: item.on))
     db.commit()
     return get(db, user_id, statement.id)
 

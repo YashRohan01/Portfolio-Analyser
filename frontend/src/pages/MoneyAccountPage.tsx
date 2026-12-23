@@ -290,7 +290,7 @@ function Statement({ account }: { account: Account }) {
           {
             label: "Amount",
             kind: "number",
-            tone: (line) => (Number(line.amount) > 0 ? tone(line.amount) : ""),
+            tone: (line) => tone(line.amount),
             cell: (line) => `${Number(line.amount) > 0 ? "+" : ""}${rupeesExact(line.amount)}`,
           },
           { label: "Balance", kind: "number", cell: (line) => balanceText(line) },

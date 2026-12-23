@@ -2,23 +2,16 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { type Entry, entriesApi } from "../api/entries";
+import { entriesApi } from "../api/entries";
 import { entryLook } from "../lib/categoryIcons";
-import { nearDate, rupeesExact } from "../lib/format";
+import { nearDate } from "../lib/format";
 import { AccountName } from "./AccountCards";
 import { useCategories } from "./CategoryFields";
-import { entryTitle, useEntryActions } from "./MoneyTable";
+import { amountOf, entryTitle, TONES, useEntryActions } from "./MoneyTable";
 import { Bone } from "./Skeleton";
 import { ErrorNote, Title } from "./ui";
 
 const FEW = 8;
-
-const amountOf = (entry: Entry) => {
-  if (entry.kind === "INCOME") return `+${rupeesExact(entry.amount)}`;
-  if (entry.kind === "EXPENSE") return `−${rupeesExact(entry.amount)}`;
-  return rupeesExact(entry.amount);
-};
-const TONES: Partial<Record<Entry["kind"], string>> = { INCOME: "up", EXPENSE: "down" };
 
 type Props = { accounts: number[]; since: string; until: string; period: string };
 

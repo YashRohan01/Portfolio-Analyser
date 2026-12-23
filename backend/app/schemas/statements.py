@@ -72,6 +72,14 @@ class StatementLineOut(BaseModel):
     is_left_out: bool
 
 
+class PrintedLineOut(StatementLineOut):
+    """A line in its place in the statement."""
+
+    part: Part
+    balance: Rupees | None  # after this line; empty when the file has none, or when lines are missing
+    group: StatementGroup  # everything that is sorted together with it
+
+
 class LineChoice(BaseModel):
     """What some lines are. Name one group, or single lines of it."""
 

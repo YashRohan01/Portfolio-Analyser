@@ -75,7 +75,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
       >
         <div>
           <p className="question-sum">
-            <b>{rupeesExact(group.total)}</b> {group.is_in ? "came in" : "went out"}
+            <b className={group.is_in ? "up" : "down"}>{rupeesExact(group.total)}</b> {group.is_in ? "came in" : "went out"}
             {group.count > 1 && ` over ${group.count} payments`}
             {group.since === group.until ? ` on ${longDate(group.since)}` : `, ${longDate(group.since)} to ${longDate(group.until)}`}
           </p>
@@ -179,7 +179,7 @@ function useLines(statement: StatementImport, group: StatementGroup, part: Part)
             <label className="choice">
               <input type="checkbox" checked={has(line.id)} onClick={(event) => toggle(line.id, event)} readOnly />
               <span>
-                <b>{rupeesExact(Math.abs(Number(line.amount)))}</b> on {longDate(line.line_date)}
+                <b className={group.is_in ? "up" : "down"}>{rupeesExact(Math.abs(Number(line.amount)))}</b> on {longDate(line.line_date)}
                 <span className="sub">{line.subcategory_name ?? line.category_name ?? line.description}</span>
               </span>
             </label>

@@ -3,7 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, InvalidRequest, NotFound
@@ -116,7 +116,22 @@ def change(db: Session, user_id: int, account_id: int, details: AccountIn) -> No
         raise InvalidRequest("A credit card can't become another kind of account. Add a new account instead.")
     _refuse_same_name(db, user_id, details.name, account_id)
     _fill(account, details)
+    _forget_gaps(db, account)
     db.commit()
+
+
+def _forget_gaps(db: Session, account: Accounts) -> None:
+    """A later start already includes the months before it, so their correction goes back there and no longer counts."""
+    db.execute(
+        update(AccountEntries)
+        .where(
+            AccountEntries.id == StatementImports.correction_id,
+            StatementImports.account_id == account.id,
+            StatementImports.old_opened_on <= account.opened_on,
+        )
+        .values(entry_date=StatementImports.old_opened_on - 1)
+        .execution_options(synchronize_session=False)
+    )
 
 
 def close(db: Session, user_id: int, account_id: int, on: date) -> None:

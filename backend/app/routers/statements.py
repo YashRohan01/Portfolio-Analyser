@@ -7,6 +7,7 @@ from app.schemas.pages import Page, Paging
 from app.schemas.statements import (
     LineChoice,
     Part,
+    PrintedLineOut,
     StatementGroup,
     StatementLineOut,
     StatementOut,
@@ -46,6 +47,12 @@ def get_statement(statement_id: int, user: CurrentUser, db: DbSession):
 def list_groups(statement_id: int, part: Part, user: CurrentUser, db: DbSession, paging: Paging):
     """The lines by payee: those to ask about, those sorted, and those the app has already."""
     return statement_service.groups(db, user.id, statement_id, part, paging)
+
+
+@router.get("/{statement_id}/all", response_model=Page[PrintedLineOut])
+def list_everything(statement_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    """Every line, the earliest first, to compare with the statement itself."""
+    return statement_service.as_printed(db, user.id, statement_id, paging)
 
 
 @router.get("/{statement_id}/lines", response_model=Page[StatementLineOut])
