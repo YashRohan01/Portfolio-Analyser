@@ -22,7 +22,7 @@ test("a light follows the mouse over the empty page, and is out over a card", as
   const title = (await page.locator(".topbar h1").boundingBox())!;
   const spot = [Math.round(title.x + 20), Math.round(title.y + 10)] as const;
   await page.mouse.move(...spot);
-  await expect(light).toHaveCSS("opacity", "1");
+  await expect(light).toHaveCSS("opacity", "0.8");
   await page.mouse.move(spot[0] + 200, spot[1]);
   await expect.poll(middle).toEqual([spot[0] + 200, spot[1]]);
 
