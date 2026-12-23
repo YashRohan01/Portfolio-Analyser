@@ -67,9 +67,10 @@ export function Loans() {
                       </>
                     ),
                 },
-                { label: "Next EMI", cell: (item) => item.next_due && <DueDate date={item.next_due} /> },
+                { label: "Next EMI", brief: "under", cell: (item) => item.next_due && <DueDate date={item.next_due} /> },
                 {
                   label: "Owed",
+                  brief: "value",
                   kind: "number",
                   cell: (item) => (
                     <>

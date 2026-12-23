@@ -219,9 +219,7 @@ function Spent({ account }: { account: Account }) {
         </p>
       )}
       {spending.data && total > 0 && <SpendingRing spending={spending.data} single />}
-      {spending.data && !total && (
-        <p className="hint">Nothing was spent from {account.name} in this period. Choose a longer one above.</p>
-      )}
+      {spending.data && !total && <p className="hint">Nothing was spent from {account.name} in this period. Choose a longer one above.</p>}
     </section>
   );
 }
@@ -272,17 +270,10 @@ function Statement({ account }: { account: Account }) {
             bare: true,
             cell: (line) => (
               <>
-                {holdingLink(line.source, line.ref) ? (
-                  <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link>
-                ) : (
-                  line.label
-                )}
+                {holdingLink(line.source, line.ref) ? <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link> : line.label}
                 {(line.entry?.category_name || line.entry?.note) && (
                   <span className="sub">
-                    {[
-                      fullName(line.entry.category_name, line.entry.subcategory_name),
-                      line.entry.note !== line.label && line.entry.note,
-                    ]
+                    {[fullName(line.entry.category_name, line.entry.subcategory_name), line.entry.note !== line.label && line.entry.note]
                       .filter(Boolean)
                       .join(", ")}
                   </span>
@@ -290,9 +281,10 @@ function Statement({ account }: { account: Account }) {
               </>
             ),
           },
-          { label: "Date", cell: (line) => longDate(line.on) },
+          { label: "Date", brief: "under", cell: (line) => longDate(line.on) },
           {
             label: "Amount",
+            brief: "value",
             kind: "number",
             tone: (line) => tone(line.amount),
             cell: (line) => `${Number(line.amount) > 0 ? "+" : ""}${rupeesExact(line.amount)}`,

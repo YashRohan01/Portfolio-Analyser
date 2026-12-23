@@ -17,6 +17,10 @@ type Props = {
   /** On the page of one holding, the form is only about that holding. */
   fund?: PickedFund;
   stock?: PickedStock;
+  look?: "primary" | "plain";
+  label?: string;
+  /** Called when the form is closed. */
+  onDone?: () => void;
 };
 
 const KINDS = [
@@ -26,7 +30,7 @@ const KINDS = [
 ] as const;
 
 /** Keeps "is the form open" to itself, so opening it does not redraw the graphs on the page. */
-export function AddTransaction({ start = "fund", fund, stock }: Props) {
+export function AddTransaction({ start = "fund", fund, stock, look = "primary", label, onDone }: Props) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>(stock ? "stock" : start);
   const [draft, setDraft] = useState<SipStart | null>(null);
@@ -36,6 +40,7 @@ export function AddTransaction({ start = "fund", fund, stock }: Props) {
     setOpen(false);
     setDraft(null);
     setRecurring(false);
+    onDone?.();
   };
   const toSip = (filled: SipStart) => {
     setDraft(filled);
@@ -48,9 +53,9 @@ export function AddTransaction({ start = "fund", fund, stock }: Props) {
   const choice = !fund && !stock && <Segments label="Investment" options={KINDS} value={kind} onChange={pick} />;
   return (
     <>
-      <Button kind="primary" onClick={() => setOpen(true)}>
+      <Button kind={look} onClick={() => setOpen(true)}>
         <Plus size={16} aria-hidden />
-        {start === "asset" ? "Add asset" : "Add transaction"}
+        {label ?? (start === "asset" ? "Add asset" : "Add transaction")}
       </Button>
       {open && kind === "fund" && !recurring && (
         <TransactionForm fund={fund} onClose={close} top={choice} draft={draft} onRecurring={toSip} />

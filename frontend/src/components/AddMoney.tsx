@@ -18,17 +18,20 @@ const BUTTONS = [
 type Open = { how: "TYPE" | "SPEAK"; kind: EntryKind; spoken?: VoiceDraft };
 
 /** The three ways to add a transaction, typed or spoken. On the page of one account it starts on that account. */
-export function AddMoney({ accountId }: { accountId?: Id }) {
+export function AddMoney({ accountId, onDone }: { accountId?: Id; /** Called when the form is closed. */ onDone?: () => void }) {
   const [open, setOpen] = useState<Open | null>(null);
   const voice = useQuery({ queryKey: ["voice"], queryFn: voiceApi.settings, staleTime: Number.POSITIVE_INFINITY });
   const canSpeak = !!voice.data?.enabled && canRecord();
-  const close = () => setOpen(null);
+  const close = () => {
+    setOpen(null);
+    onDone?.();
+  };
   return (
     <>
       {BUTTONS.map(({ kind, label, speak, icon: Icon }) => {
         const look = kind === "EXPENSE" ? "primary" : "plain";
         return (
-          <span key={kind} className="button-pair">
+          <span key={kind} className={accountId ? "button-pair of-account" : "button-pair"}>
             <Button kind={look} onClick={() => setOpen({ how: "TYPE", kind })}>
               <Icon size={16} aria-hidden />
               {label}

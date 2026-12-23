@@ -63,9 +63,10 @@ export function Upcoming({ events, pager }: { events: UpcomingEvent[]; pager?: R
           },
           {
             label: "Date",
+            brief: "under",
             cell: (item) => <EventDate item={item} />,
           },
-          { label: "Amount", cell: (item) => roughly(item), kind: "number" },
+          { label: "Amount", brief: "value", cell: (item) => roughly(item), kind: "number" },
         ]}
       />
       {pager}

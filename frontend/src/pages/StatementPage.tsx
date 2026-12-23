@@ -245,7 +245,7 @@ function Everything({ statement, onOpen }: ListProps) {
           rowKey={(line) => line.id}
           rowClass={(line) => (isOpen(line) ? "wants" : "")}
           columns={[
-            { label: "Date", cell: (line) => <span className="one-line">{longDate(line.line_date)}</span> },
+            { label: "Date", brief: "under", cell: (line) => <span className="one-line">{longDate(line.line_date)}</span> },
             {
               label: "Payee",
               bare: true,
@@ -259,6 +259,7 @@ function Everything({ statement, onOpen }: ListProps) {
             },
             {
               label: "Amount",
+              brief: "value",
               kind: "number",
               tone: (line) => toneOf(line.group.is_in),
               cell: (line) => amountOf(line.amount, line.group.is_in),
@@ -271,6 +272,7 @@ function Everything({ statement, onOpen }: ListProps) {
             { label: "Counts as", cell: (line) => <LineState line={line} isOpen={isOpen(line)} /> },
             inReview && {
               label: "Actions",
+              brief: "under",
               kind: "actions",
               cell: (line) =>
                 (line.part === "ASK" || line.part === "SORTED") && (
@@ -306,12 +308,9 @@ function LineState({ line, isOpen }: { line: PrintedLine; isOpen: boolean }) {
 /** One part of the statement by payee. */
 function Groups({ statement, about: { value: part, about, empty }, onOpen }: ListProps & { about: (typeof PARTS)[number] }) {
   const inReview = statement.status === "REVIEW";
-  const page = usePages(["statement-groups", statement.id, part], (filter) =>
-    statementsApi.groups(statement.id, { part, ...filter }),
-  );
+  const page = usePages(["statement-groups", statement.id, part], (filter) => statementsApi.groups(statement.id, { part, ...filter }));
   const add = useSave(
-    (group: StatementGroup) =>
-      statementsApi.choose(statement.id, { part, key: group.key, is_in: group.is_in, is_left_out: false }),
+    (group: StatementGroup) => statementsApi.choose(statement.id, { part, key: group.key, is_in: group.is_in, is_left_out: false }),
     undefined,
     "It will be added",
   );
@@ -340,11 +339,12 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
               },
               {
                 label: "When",
-                cell: (group) =>
-                  group.count > 1 ? `${group.count} times since ${longDate(group.since)}` : longDate(group.since),
+                brief: "under",
+                cell: (group) => (group.count > 1 ? `${group.count} times since ${longDate(group.since)}` : longDate(group.since)),
               },
               {
                 label: "Amount",
+                brief: "value",
                 kind: "number",
                 tone: (group) => toneOf(group.is_in),
                 cell: (group) => amountOf(group.total, group.is_in),
@@ -352,6 +352,7 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
               (part === "SORTED" || part === "LEFT_OUT") && { label: "Counts as", cell: (group) => <CountsAs group={group} /> },
               inReview && {
                 label: "Actions",
+                brief: "under",
                 kind: "actions",
                 cell: (group) => {
                   const name = group.payee ?? "no name given";
@@ -375,10 +376,7 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
   );
 }
 
-type Counted = Pick<
-  StatementGroup,
-  "category_id" | "is_mixed" | "kind" | "other_account_id" | "category_name" | "subcategory_name"
->;
+type Counted = Pick<StatementGroup, "category_id" | "is_mixed" | "kind" | "other_account_id" | "category_name" | "subcategory_name">;
 
 function CountsAs({ group }: { group: Counted }) {
   const accounts = useAccounts();
@@ -421,14 +419,14 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
         <ul className="plain-list">
           {open > 0 && (
             <li>
-              {counted(open, "line")} {open === 1 ? "is" : "are"} still open. {open === 1 ? "It is" : "They are"} added without a
-              category, and you can choose one later. A transfer without its other account is left out.
+              {counted(open, "line")} {open === 1 ? "is" : "are"} still open. {open === 1 ? "It is" : "They are"} added without a category,
+              and you can choose one later. A transfer without its other account is left out.
             </li>
           )}
           {known > 0 && (
             <li>
-              {counted(known, "line")} {known === 1 ? "is" : "are"} in Kosh already, so{" "}
-              {known === 1 ? "it isn't" : "they aren't"} added again.
+              {counted(known, "line")} {known === 1 ? "is" : "are"} in Kosh already, so {known === 1 ? "it isn't" : "they aren't"} added
+              again.
             </li>
           )}
           <li>You can undo all of this later from this page.</li>
@@ -439,8 +437,8 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
             <span>
               Let {name} start on {longDate(statement.since)}
               <span className="sub">
-                It starts on {longDate(statement.account_starts)} now, so its graph has no earlier days. Today's balance stays the
-                same. Months that are still missing show up as one correction.
+                It starts on {longDate(statement.account_starts)} now, so its graph has no earlier days. Today's balance stays the same.
+                Months that are still missing show up as one correction.
               </span>
             </span>
           </label>

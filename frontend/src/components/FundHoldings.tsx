@@ -101,8 +101,8 @@ function Inside({ scheme, data }: { scheme: string; data: FundPortfolio }) {
                 ),
                 bare: true,
               },
-              { label: "Company size", cell: (item) => (item.cap ? capital(item.cap) : "–") },
-              { label: "Share of the fund", cell: (item) => `${units(item.weight)}%`, kind: "number" },
+              { label: "Company size", brief: "under", cell: (item) => (item.cap ? capital(item.cap) : "–") },
+              { label: "Share of the fund", brief: "value", cell: (item) => `${units(item.weight)}%`, kind: "number" },
             ]}
           />
           {rows.pager}

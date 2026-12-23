@@ -135,8 +135,7 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
         <div>
           <Title icon={TrendingUp}>{isOwed ? "Owed on cards" : "Balance"}</Title>
           <span className="hint">
-            Today, in{" "}
-            {accounts.length === 1 ? accounts[0].name : counted((isOwed ? cards : own).length, isOwed ? "card" : "account")}
+            Today, in {accounts.length === 1 ? accounts[0].name : counted((isOwed ? cards : own).length, isOwed ? "card" : "account")}
           </span>
         </div>
         {!isOwed && owed > 0 && <span className="hint">You owe {rupees(owed)} on cards</span>}
@@ -158,14 +157,12 @@ function Balance({ accounts, since, until }: PartProps & { accounts: Account[] }
             label="Balance over time"
             rows={data.points.map((point) => ({ date: point.date, balance: sign * point.balance }))}
             series={[{ key: "balance", name: isOwed ? "Owed" : "Balance", color: "var(--series-1)" }]}
-            height={window.innerWidth < 900 ? 260 : 430}
+            height={Math.min(window.innerWidth < 900 ? 260 : 430, Math.max(200, window.innerHeight * 0.6))}
             area
             waiting={trend.isPlaceholderData}
           />
           {Number(data.added) !== 0 && (
-            <p className="hint">
-              {rupees(data.added)} came with accounts that start within this period. It isn't counted as a change.
-            </p>
+            <p className="hint">{rupees(data.added)} came with accounts that start within this period. It isn't counted as a change.</p>
           )}
         </>
       )}

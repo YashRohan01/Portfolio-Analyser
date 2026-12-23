@@ -87,6 +87,10 @@ npm run dev
 **Tests:** `pytest` in `backend` and `npm test` in `frontend`. The backend tests need an empty Postgres database whose
 name ends in `_test`, given as `TEST_DATABASE_URL`. They refuse to run on any other, because they clear every table.
 
+**Screen sizes:** `npm run test:sizes` in `frontend` opens every page in a real browser at 17 sizes, from a small phone to a
+wide monitor, with answers saved in `e2e/replies.json`, so no backend is needed. Run `npx playwright install` once before.
+A page that asks the API for something new needs that answer added to the file.
+
 **Voice against the real models:** the tests use saved answers and cost nothing. `python -m scripts.try_voice` in `backend`
 sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--company groq` asks Groq instead.
 

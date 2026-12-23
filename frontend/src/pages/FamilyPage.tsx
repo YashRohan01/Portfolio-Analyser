@@ -43,13 +43,21 @@ export function FamilyPage() {
       <ErrorNote error={state.error} />
       {!!state.data?.invites_waiting && (
         <p className="notice">
-          {state.data.invites_waiting === 1 ? "You have an invite to a family." : `You have ${state.data.invites_waiting} invites to families.`}{" "}
+          {state.data.invites_waiting === 1
+            ? "You have an invite to a family."
+            : `You have ${state.data.invites_waiting} invites to families.`}{" "}
           Open the link in the email we sent you to read it and answer.
         </p>
       )}
       {!state.error && (
         <Handoff ready={!!state.data} what="your family" skeleton={<DashboardSkeleton />}>
-          {() => (family ? <Together key={family.id} family={family} onInvite={() => setInviting(true)} emailReady={state.data!.email_ready} /> : <Start />)}
+          {() =>
+            family ? (
+              <Together key={family.id} family={family} onInvite={() => setInviting(true)} emailReady={state.data!.email_ready} />
+            ) : (
+              <Start />
+            )
+          }
         </Handoff>
       )}
       {inviting && <InviteDialog emailReady={!!state.data?.email_ready} onClose={() => setInviting(false)} />}
@@ -70,7 +78,13 @@ function Start() {
         "Once they accept, everybody sees each other's investments here, added up. Bank accounts, spending and loans stay private.",
       ]}
       action={
-        <Form className="narrow" submit="Start family" onSubmit={() => start.mutate(name.trim())} busy={start.isPending} error={start.error}>
+        <Form
+          className="narrow"
+          submit="Start family"
+          onSubmit={() => start.mutate(name.trim())}
+          busy={start.isPending}
+          error={start.error}
+        >
           <FamilyName value={name} onChange={setName} />
         </Form>
       }
@@ -250,9 +264,10 @@ function Overview({ summary, member, onHoldings }: { summary: FamilySummary; mem
               ),
             },
             { label: "Invested", kind: "number", cell: (item) => rupees(item.totals.invested) },
-            { label: "Worth", kind: "number", cell: (item) => rupees(item.totals.value) },
+            { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.totals.value) },
             {
               label: "Gain",
+              brief: "under",
               kind: "number",
               tone: (item) => tone(item.totals.total_gain),
               cell: (item) => (
@@ -284,7 +299,7 @@ function Overview({ summary, member, onHoldings }: { summary: FamilySummary; mem
             columns={[
               { label: "Name", bare: true, cell: (item) => <HoldingName item={item} /> },
               { label: "Held by", cell: (item) => <Holders item={item} /> },
-              { label: "Worth", kind: "number", cell: (item) => rupees(item.value) },
+              { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.value) },
             ]}
           />
         </section>

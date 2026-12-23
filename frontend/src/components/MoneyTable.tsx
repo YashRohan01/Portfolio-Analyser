@@ -116,7 +116,7 @@ export function MoneyTable({ items }: { items: Entry[] }) {
               </>
             ),
           },
-          { label: "Date", cell: (item) => <span className="date-cell">{longDate(item.entry_date)}</span> },
+          { label: "Date", brief: "under", cell: (item) => <span className="date-cell">{longDate(item.entry_date)}</span> },
           {
             label: "Category",
             cell: (item) => {
@@ -140,6 +140,7 @@ export function MoneyTable({ items }: { items: Entry[] }) {
           { label: "Account", cell: (item) => <AccountName id={item.account_id} name={item.account_name} /> },
           {
             label: "Amount",
+            brief: "value",
             kind: "number",
             tone: (item) => TONES[item.kind] ?? "",
             cell: amountOf,

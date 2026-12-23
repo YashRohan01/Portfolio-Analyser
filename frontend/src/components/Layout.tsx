@@ -1,7 +1,8 @@
 import { ArrowLeft, Check, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useCameFrom, useScrollMemory } from "../lib/place";
+import { PhoneBar } from "./PhoneBar";
 import { Search } from "./Search";
 import { useAuth } from "../auth/AuthContext";
 
@@ -10,6 +11,8 @@ export type NavItem = {
   label: string;
   icon: LucideIcon;
   /** The heading it is listed under. Without one it sits at the bottom. */ group?: string;
+  /** Its place in the bar at the bottom of a phone, which has room for three pages. */ bar?: number;
+  /** A shorter name for that bar. */ short?: string;
 };
 
 export function Brand() {
@@ -29,18 +32,28 @@ export function Brand() {
 }
 
 const KEY = "menu-folded";
-const onPhone = () => matchMedia("(max-width: 56rem)").matches;
+/** A tablet or a small window: the menu starts folded and opens over the page. */
+const NARROW = "(max-width: 64rem), (horizontal-viewport-segments: 2)";
+const isNarrow = () => matchMedia(NARROW).matches;
+const wasFolded = () => isNarrow() || localStorage.getItem(KEY) === "yes";
 
-/** Folded to icons on a wide screen, and put away completely on a phone. The choice is remembered on a wide screen. */
+/** Folded to icons or open. The choice is remembered on a wide screen. */
 function useFolded() {
-  const [folded, setFolded] = useState(() => onPhone() || localStorage.getItem(KEY) === "yes");
+  const [folded, setFolded] = useState(wasFolded);
+  useEffect(() => {
+    // Turned round, unfolded or made wider
+    const screen = matchMedia(NARROW);
+    const change = () => setFolded(wasFolded());
+    screen.addEventListener?.("change", change);
+    return () => screen.removeEventListener?.("change", change);
+  }, []);
   return {
     folded,
     toggle: () => {
-      if (!onPhone()) localStorage.setItem(KEY, folded ? "no" : "yes");
+      if (!isNarrow()) localStorage.setItem(KEY, folded ? "no" : "yes");
       setFolded(!folded);
     },
-    leave: () => onPhone() && setFolded(true),
+    leave: () => isNarrow() && setFolded(true),
   };
 }
 
@@ -60,6 +73,21 @@ export function Layout({ items }: { items: NavItem[] }) {
           <Check size={16} className="side-check" aria-hidden />
         </NavLink>
       ));
+  const quick = items.filter((item) => item.bar).sort((a, b) => a.bar! - b.bar!);
+  const pages = groups.map((group) => (
+    <div key={group} className="side-group" role="group" aria-label={group}>
+      <p className="side-group-name" aria-hidden>
+        {group}
+      </p>
+      {links(group)}
+    </div>
+  ));
+  const logOut = (
+    <button type="button" className="side-link" title={folded ? "Log out" : undefined} onClick={logout}>
+      <LogOut size={18} aria-hidden />
+      <span className="side-text">Log out</span>
+    </button>
+  );
   useScrollMemory();
   return (
     <div className={folded ? "shell folded" : "shell"}>
@@ -80,16 +108,7 @@ export function Layout({ items }: { items: NavItem[] }) {
             <PanelLeft size={18} aria-hidden />
           </button>
         </div>
-        <nav aria-label="Main">
-          {groups.map((group) => (
-            <div key={group} className="side-group" role="group" aria-label={group}>
-              <p className="side-group-name" aria-hidden>
-                {group}
-              </p>
-              {links(group)}
-            </div>
-          ))}
-        </nav>
+        <nav aria-label="Main">{pages}</nav>
         <div className="holder">
           {links()}
           <div className="person">
@@ -101,15 +120,24 @@ export function Layout({ items }: { items: NavItem[] }) {
               <p>{user?.email}</p>
             </div>
           </div>
-          <button type="button" className="side-link" title={folded ? "Log out" : undefined} onClick={logout}>
-            <LogOut size={18} aria-hidden />
-            <span className="side-text">Log out</span>
-          </button>
+          {logOut}
         </div>
       </aside>
-      <main id="main" className="page">
+      <main id="main" className="page" onPointerDown={leave}>
         <Outlet />
       </main>
+      <PhoneBar
+        items={quick}
+        menu={
+          <>
+            {pages}
+            <div className="side-group">
+              {links()}
+              {logOut}
+            </div>
+          </>
+        }
+      />
     </div>
   );
 }

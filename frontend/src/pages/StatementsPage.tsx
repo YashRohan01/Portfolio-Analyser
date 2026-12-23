@@ -60,6 +60,7 @@ export function StatementsPage() {
               { label: "Money in", kind: "number", cell: (item) => rupees(item.money_in) },
               {
                 label: "Status",
+                brief: "under",
                 cell: (item) =>
                   item.status === "SAVED" ? (
                     <span className="chip chip-good">Added</span>

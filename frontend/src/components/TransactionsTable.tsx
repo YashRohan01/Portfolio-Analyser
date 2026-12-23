@@ -33,6 +33,7 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
           },
           {
             label: "Date",
+            brief: "under",
             cell: (item) => (
               <>
                 {longDate(item.txn_date)}
@@ -48,7 +49,7 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
               </span>
             ),
           },
-          { label: "Amount", cell: (item) => rupeesExact(item.amount), kind: "number" },
+          { label: "Amount", brief: "value", cell: (item) => rupeesExact(item.amount), kind: "number" },
           {
             label: "NAV",
             cell: (item) => (

@@ -93,10 +93,11 @@ export function Inside() {
             },
             group === "equity" && {
               label: "Size",
+              brief: "under",
               cell: (item) => SIZES.find((size) => size.value === item.size)?.label ?? "–",
             },
             { label: "You own it", cell: through },
-            { label: "Worth", kind: "number", cell: (item) => rupees(item.value) },
+            { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.value) },
             { label: "Share of your money", kind: "number", cell: (item) => share(item.share) },
           ]}
         />
