@@ -114,23 +114,24 @@ test("a category offers its subcategories, and a payee can fill in both", async 
 const CABS = [
   { id: 5, key: "PARTY", parent_id: null, kind: "EXPENSE", name: "Party", is_hidden: false },
   { id: 6, key: "TRANSPORT", parent_id: null, kind: "EXPENSE", name: "Transport", is_hidden: false },
-  { id: 7, key: "PARTY_CABS", parent_id: 5, kind: "EXPENSE", name: "Cabs", is_hidden: false },
-  { id: 8, key: "CABS", parent_id: 6, kind: "EXPENSE", name: "Cabs", is_hidden: false },
+  { id: 7, key: "PARTY_CABS", parent_id: 5, kind: "EXPENSE", name: "Cab", is_hidden: false },
+  { id: 8, key: "CABS", parent_id: 6, kind: "EXPENSE", name: "Cab", is_hidden: false },
 ];
 
-test("a payee that fits several categories shows them, and the answer is for once", async () => {
+test("a cab says which one it is, and can be switched to the other", async () => {
   const sent = fakeApi(
     answers({
       "GET /categories": [...CATEGORIES, ...CABS],
-      "GET /categories/suggestion": { category_id: null, reason: "CLASH", options: [8, 7] },
+      "GET /categories/suggestion": { category_id: 8, reason: "MERCHANT", options: [8, 7] },
     }),
   );
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Uber");
-  const choices = within(await screen.findByRole("group", { name: "Which category is Uber in?" }));
-  expect(choices.getAllByRole("button").map((item) => item.textContent)).toEqual(["Transport: Cabs", "Party: Cabs"]);
-  await userEvent.click(choices.getByRole("button", { name: "Party: Cabs" }));
-  expect(choices.getByRole("button", { name: "Party: Cabs" })).toHaveAttribute("aria-pressed", "true");
+  const choices = within(await screen.findByRole("group", { name: "Which Cab is it?" }));
+  expect(choices.getAllByRole("button").map((item) => item.textContent)).toEqual(["Party: Cab", "Transport: Cab"]);
+  expect(choices.getByRole("button", { name: "Transport: Cab" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(choices.getByRole("button", { name: "Party: Cab" }));
+  expect(choices.getByRole("button", { name: "Party: Cab" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByLabelText("Category")).toHaveValue("5");
   expect(screen.getByLabelText("Subcategory")).toHaveValue("7");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));

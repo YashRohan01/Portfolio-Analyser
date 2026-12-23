@@ -202,7 +202,7 @@ def test_payments_and_rules_follow_a_changed_list(api, old_list):
     api.get("/categories")
     expected = {
         "FOOD": ("Restaurants and food delivery", None),
-        "BARS": ("Bar and cafe", "Bars and pubs"),
+        "BARS": ("Bar and cafe", "Bar"),
         "GROCERIES": ("Home", "Groceries"),
         "DAIRY": ("Home", "Groceries"),
         "TRANSPORT": ("Transport", None),
@@ -269,20 +269,34 @@ def suggest(api):
     ("payee", "keys"),
     [
         ("Uber", ["CABS", "PARTY_CABS"]),
+        ("cigarettes", ["TOBACCO", "PARTY_CIGARETTES"]),
+        ("beer", ["ALCOHOL", "PARTY_ALCOHOL"]),
         ("Apollo Pharmacy", ["DRUGSTORE", "MEDICINES"]),
         ("gifts", ["SHOPPING_GIFTS", "GIFT"]),
         ("Nykaa", ["HEALTH_BEAUTY", "COSMETICS"]),
     ],
 )
-def test_a_payee_that_fits_several_categories_is_asked_about(categories, suggest, payee, keys):
+def test_a_payee_that_fits_several_categories_gets_the_first_and_shows_all(categories, suggest, payee, keys):
     ids = [categories[key]["id"] for key in keys]
-    assert suggest(payee) == {"category_id": None, "reason": "CLASH", "options": ids}
+    found = suggest(payee)
+    assert (found["category_id"], found["options"]) == (ids[0], ids)
 
 
 def test_the_payment_can_say_which_one_it_is(categories, suggest):
     assert suggest("Uber", note="to the party")["category_id"] == categories["PARTY_CABS"]["id"]
     assert suggest("birthday cab")["category_id"] == categories["PARTY"]["id"]
-    assert suggest("Uber", note="to the office")["reason"] == "CLASH"
+    assert suggest("cigarettes", note="for the party")["category_id"] == categories["PARTY_CIGARETTES"]["id"]
+    assert suggest("Uber", note="to the office")["category_id"] == categories["CABS"]["id"]
+
+
+def test_party_and_transport_both_have_a_cab(categories):
+    """Asked for by the user: the same subcategory in two categories."""
+    inside = {
+        main: {item["name"] for item in categories.values() if item["parent_id"] == categories[main]["id"]}
+        for main in ("PARTY", "TRANSPORT")
+    }
+    assert {"Alcohol", "Cigarettes", "Cab", "Bar"} <= inside["PARTY"]
+    assert "Cab" in inside["TRANSPORT"]
 
 
 def test_an_answer_ends_the_question_and_ask_each_time_keeps_the_choices(categories, suggest, add_account, add_entry):
@@ -308,9 +322,10 @@ def test_the_users_own_subcategory_with_the_same_name_is_a_choice_too(api, categ
 
 def test_a_list_offers_what_fits_a_payment_without_a_category(api, categories, add_account, add_entry):
     hdfc = add_account()
-    for payee in ("Uber", "Ramesh", "Swiggy"):
+    for payee in ("Ramesh", "Swiggy"):
         add_entry(hdfc, payee=payee)
-    add_entry(hdfc, payee="Zomato", category_id=None)
+    for payee in ("Uber", "Zomato"):
+        add_entry(hdfc, payee=payee, category_id=None)
     options = {item["payee"]: item["category_options"] for item in api.get("/entries").json()["items"]}
     assert options == {
         "Uber": [categories["CABS"]["id"], categories["PARTY_CABS"]["id"]],

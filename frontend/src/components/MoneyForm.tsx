@@ -286,9 +286,6 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
               setOwn(undefined);
             }}
           />
-          {!!suggestion && !existing?.category_id && (
-            <CategoryChoices payee={name} options={suggestion.options} value={categoryId} onPick={setOwn} />
-          )}
           <CategoryFields
             categories={categories.data ?? []}
             kind={kind}
@@ -297,6 +294,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
             none="Choose a category"
             hint={categoryHint(suggestion, name, categoryId)}
           />
+          <CategoryChoices options={suggestion?.reason === "ASK" ? suggestion.options : []} value={categoryId} onPick={setOwn} />
           {asks && (
             <div className="field">
               <span className="field-label">For {name}, next time</span>
@@ -336,7 +334,6 @@ const kindName = (kind: EntryKind) => ({ EXPENSE: "an expense", INCOME: "income"
 
 function categoryHint(suggestion: Suggestion | undefined, payee: string, categoryId: number | null): string {
   if (!suggestion) return "Filled in from who it was paid to";
-  if (suggestion.reason === "CLASH") return "";
   if (suggestion.reason === "UNKNOWN") return categoryId ? "" : `${payee} is new. What was it for?`;
   if (suggestion.reason === "ASK") return `You asked to choose each time for ${payee}`;
   if (suggestion.category_id !== categoryId) return "Your own choice";

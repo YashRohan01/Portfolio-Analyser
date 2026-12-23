@@ -9,7 +9,7 @@ import { counted } from "../lib/parts";
 import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
 import { accountChoices } from "./AccountField";
-import { CategoryChoices } from "./CategoryChoices";
+import { CategoryChoices, fullName } from "./CategoryChoices";
 import { CategoryFields, useCategories } from "./CategoryFields";
 import { Choose } from "./Choose";
 import { Form } from "./Form";
@@ -33,14 +33,16 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
   const [kind, setKind] = useState<EntryKind>(group.kind);
   const [categoryId, setCategoryId] = useState(group.category_id);
   const [otherId, setOtherId] = useState(group.other_account_id);
-  const [remember, setRemember] = useState(group.reason !== "CLASH");
+  const [remember, setRemember] = useState<boolean | null>(null);
   const categories = useCategories();
   const accounts = useAccounts();
   const fitting = useQuery({
     queryKey: ["suggestion", out, group.payee],
     queryFn: () => categoriesApi.suggest(group.payee ?? "", out),
-    enabled: !!group.payee && group.category_id === null,
+    enabled: !!group.payee,
   });
+  // Another cab may well be for something else, so that answer is for this statement unless the user says more
+  const always = remember ?? (fitting.data?.options ?? []).length < 2;
   const lines = useLines(statement, group, part);
   const isTransfer = kind === "TRANSFER";
   const name = group.payee ?? "this payee";
@@ -76,7 +78,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
             kind,
             category_id: isTransfer ? null : categoryId,
             other_account_id: isTransfer ? otherId : null,
-            remember: !isTransfer && !some && remember && !!group.key,
+            remember: !isTransfer && !some && always && !!group.key,
           })
         }
       >
@@ -120,7 +122,6 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
           )
         ) : (
           <>
-            <CategoryChoices payee={name} options={fitting.data?.options ?? []} value={categoryId} onPick={setCategoryId} />
             {categories.isPending ? (
               <Loading what="your categories" />
             ) : (
@@ -134,9 +135,14 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
                 required
               />
             )}
+            <CategoryChoices
+              options={fitting.data?.reason === "ASK" ? fitting.data.options : []}
+              value={categoryId}
+              onPick={setCategoryId}
+            />
             {!!group.key && !some && (
               <label className="check">
-                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                <input type="checkbox" checked={always} onChange={(event) => setRemember(event.target.checked)} />
                 <span>
                   Always use this for {name}
                   <span className="sub">In later statements, and for earlier payments without a category</span>
@@ -192,7 +198,7 @@ function useLines(statement: StatementImport, group: StatementGroup, part: Part)
               <span>
                 <b className={group.is_in ? "up" : "down"}>{rupeesExact(Math.abs(Number(line.amount)))}</b> on{" "}
                 {longDate(line.line_date)}
-                <span className="sub">{line.subcategory_name ?? line.category_name ?? line.description}</span>
+                <span className="sub">{fullName(line.category_name, line.subcategory_name) ?? line.description}</span>
               </span>
             </label>
           </li>

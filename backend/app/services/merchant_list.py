@@ -7,7 +7,8 @@ here to the category every user already has:
 - To put a line under another category, move it here. Its payments go with it.
 - To take a line away, say in REPLACED which one gets its payments. Its row stays in the database, but nobody sees it.
 
-A merchant or word can stand in several categories, such as a cab in Transport and in Party. Then the user is asked.
+A merchant or word can stand in several categories, such as a cab in Transport and in Party. The first one here counts,
+unless the payment names another ("to the party"), and the user can switch with one tap.
 
 Names are matched as whole words. A name of one or two letters, such as "Vi", has to be the whole payee.
 """
@@ -35,6 +36,10 @@ class BuiltIn:
 # What fits more than one category
 CAB_APPS = ("Uber", "Ola", "Rapido", "Namma Yatri", "BluSmart")
 CAB_WORDS = ("auto", "autorickshaw", "rickshaw", "taxi", "cab")
+ALCOHOL_SHOPS = ("Living Liquidz",)
+ALCOHOL_WORDS = ("alcohol", "beer", "wine", "wines", "liquor", "whisky")
+BAR_WORDS = ("bar", "pub", "brewery")
+TOBACCO_WORDS = ("tobacco", "cigarette", "cigarettes", "cigar", "hookah", "paan", "vape")
 PHARMACIES = ("PharmEasy", "Tata 1mg", "1mg", "Netmeds", "MedPlus", "Apollo Pharmacy")
 PHARMACY_WORDS = ("medicine", "medicines", "pharmacy", "chemist")
 BEAUTY_SHOPS = ("Nykaa", "Purplle")
@@ -55,9 +60,9 @@ BUILT_IN = (
         BuiltIn("CAFES", "Cafes, tea and snacks", (
             "Starbucks", "Third Wave", "Blue Tokai", "Cafe Coffee Day", "Chaayos", "Chai Point",
         ), ("cafe", "snacks", "tea", "chai", "coffee", "juice", "samosa")),
-        BuiltIn("BARS", "Bars and pubs", (), ("bar", "pub", "brewery"), was=("Bars and alcohol",)),
-        BuiltIn("ALCOHOL", "Alcohol", ("Living Liquidz",), ("alcohol", "beer", "wine", "wines", "liquor", "whisky")),
-        BuiltIn("TOBACCO", "Tobacco", (), ("tobacco", "cigarette", "cigarettes", "cigar", "hookah", "paan", "vape")),
+        BuiltIn("BARS", "Bar", (), BAR_WORDS, was=("Bars and alcohol", "Bars and pubs")),
+        BuiltIn("ALCOHOL", "Alcohol", ALCOHOL_SHOPS, ALCOHOL_WORDS),
+        BuiltIn("TOBACCO", "Tobacco", (), TOBACCO_WORDS),
     )),
     BuiltIn("HOME", "Home", parts=(
         BuiltIn("GROCERIES", "Groceries", (
@@ -109,7 +114,7 @@ BUILT_IN = (
         BuiltIn("STATIONERY", "Stationery and tools", (), ("stationery", "tools", "hardware store")),
     )),
     BuiltIn("TRANSPORT", "Transport", was=("Transport and fuel",), parts=(
-        BuiltIn("CABS", "Cabs, autos and bike taxis", CAB_APPS, CAB_WORDS),
+        BuiltIn("CABS", "Cab", CAB_APPS, CAB_WORDS, was=("Cabs, autos and bike taxis",)),
         BuiltIn("PUBLIC_TRANSPORT", "Metro, bus and local train", ("DMRC", "BMRCL", "BMTC"), (
             "metro", "bus", "local train",
         )),
@@ -130,7 +135,10 @@ BUILT_IN = (
         ), was=("Vehicle service and repairs",)),
     )),
     BuiltIn("PARTY", "Party", words=("party", "birthday"), parts=(
-        BuiltIn("PARTY_CABS", "Cabs, autos and bike taxis", CAB_APPS, CAB_WORDS),
+        BuiltIn("PARTY_ALCOHOL", "Alcohol", ALCOHOL_SHOPS, ALCOHOL_WORDS),
+        BuiltIn("PARTY_CIGARETTES", "Cigarettes", (), TOBACCO_WORDS),
+        BuiltIn("PARTY_CABS", "Cab", CAB_APPS, CAB_WORDS, was=("Cabs, autos and bike taxis",)),
+        BuiltIn("PARTY_BAR", "Bar", (), BAR_WORDS),
         BuiltIn("PARTY_FOOD", "Food and drinks", (), ("party food", "party snacks", "party drinks", "caterer")),
         BuiltIn("PARTY_ENTRY", "Venue and entry", (), ("party hall", "banquet", "nightclub")),
         BuiltIn("PARTY_SUPPLIES", "Decorations", (), ("balloons", "decorations", "party supplies")),
