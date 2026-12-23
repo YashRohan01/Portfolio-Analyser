@@ -47,10 +47,19 @@ export function compactRupees(value: number): string {
   return short(1, "");
 }
 
+/** Paise only where there are any: ₹140, but ₹140.50. */
+export const rupeesShort = (value: Num) => (Number(Number(value).toFixed(2)) % 1 ? rupeesExact(value) : rupees(value));
+
 const parse = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`);
 
 export const longDate = (iso: string | null | undefined) =>
   iso ? parse(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "–";
+
+/** "28 December 26" */
+export const writtenDate = (iso: string) => {
+  const day = parse(iso);
+  return `${day.getDate()} ${day.toLocaleDateString("en-IN", { month: "long" })} ${iso.slice(2, 4)}`;
+};
 
 /** "Today" and "Yesterday", then the date. This year's dates don't need the year. */
 export function nearDate(iso: string): string {

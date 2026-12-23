@@ -1,10 +1,13 @@
 import { WithLogo } from "../components/Logo";
-import { CalendarSync } from "lucide-react";
+import { CalendarSync, Pencil } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { type Sip, sipsApi } from "../api/sips";
 import { DueDate } from "../components/DueDate";
+import { EditSip } from "../components/EditSip";
 import { HoldingLines } from "../components/HoldingLines";
 import { Page } from "../components/Layout";
+import { Menu } from "../components/Menu";
 import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
 import { AddSip } from "../components/AddSip";
@@ -33,6 +36,7 @@ const gainOf = (sip: Sip) => Number(sip.value) - Number(sip.invested);
 
 export function SipsPage() {
   const sips = usePages(["sips"], sipsApi.list);
+  const [editing, setEditing] = useState<Sip | null>(null);
   return (
     <Page title="SIPs" lead="What you invest regularly, with past and upcoming purchases." actions={<AddSip />}>
       <ErrorNote error={sips.error} />
@@ -85,6 +89,17 @@ export function SipsPage() {
                     },
                     { label: "Worth", brief: "value", cell: (sip) => rupees(sip.value), kind: "number" },
                     { label: "Gain", cell: (sip) => signedRupees(gainOf(sip)), kind: "number", tone: (sip) => tone(gainOf(sip)) },
+                    {
+                      label: "Actions",
+                      kind: "actions",
+                      cell: (sip) =>
+                        sip.status !== "STOPPED" && (
+                          <Menu
+                            label={`Actions for ${sip.name}`}
+                            items={[{ label: "Edit or delete", icon: Pencil, onSelect: () => setEditing(sip) }]}
+                          />
+                        ),
+                    },
                   ]}
                 />
                 {sips.pager}
@@ -95,6 +110,7 @@ export function SipsPage() {
           </>
         )}
       </Handoff>
+      {editing && <EditSip sip={editing} onClose={() => setEditing(null)} onDeleted={() => setEditing(null)} />}
     </Page>
   );
 }
