@@ -325,6 +325,16 @@ def test_what_the_daily_job_bought_goes_with_its_sip(api, db, fund, history, und
     assert snapshot() == before
 
 
+def test_a_new_schedule_is_undone_with_its_planned_purchases(api, fund, history, undo, snapshot):
+    sip = plan_sip(api)
+    before = snapshot()
+    weekly = {"next_date": "2027-01-04", "interval_count": 1, "interval_unit": "WEEK"}
+    assert api.patch(f"/sips/{sip['id']}", json={"schedule": weekly}).status_code == 200
+    assert history()[0]["detail"] == "Changed: schedule"
+    undo(history()[0])
+    assert snapshot() == before
+
+
 def test_planning_the_next_purchases_is_not_news(api, db, fund, history, set_today):
     plan_sip(api, start_date="2024-02-05")
     set_today(date(2024, 2, 2))
@@ -395,6 +405,8 @@ def everything_a_user_can_do(api, add_account, add_entry):
     yield lambda: plan_sip(api, account_id=hdfc["id"])
     sip = f"/sips/{api.get('/sips').json()['items'][0]['id']}"
     yield lambda: ok(api.patch(sip, json={"amount": "700"}))
+    weekly = {"next_date": "2027-01-04", "interval_count": 1, "interval_unit": "WEEK"}
+    yield lambda: ok(api.patch(sip, json={"schedule": weekly}))
     yield lambda: ok(api.patch(sip, json={"status": "PAUSED"}))
     yield lambda: ok(api.patch(sip, json={"status": "ACTIVE"}))
     past = [item for item in api.get(f"{sip}/installments").json()["items"] if item["status"] == "POSTED"]
