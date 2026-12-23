@@ -79,8 +79,79 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:sizes -- --project=${{ matrix.browser }}
 
+  # The Android app: its tests, and a new person using it on an emulated phone, with a real backend
+  android:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: kosh
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kosh
+      JWT_SECRET: only-for-this-test-run-and-nowhere-else-0123456789
+      ADMIN_TOKEN: only-for-this-test-run-and-nowhere-else-9876543210
+      ENABLE_SCHEDULER: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run app
+        working-directory: frontend
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+        working-directory: frontend/android
+      - run: |
+          pip install -r requirements.txt
+          alembic upgrade head
+          nohup uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/backend.log" 2>&1 &
+          curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://localhost:8000/health
+        working-directory: backend
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: # with swiftshader_indirect the emulator closes itself when a web page opens
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swangle -timezone Asia/Kolkata
+          working-directory: frontend/android
+          script: bash test-on-phone.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android
+          path: |
+            frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend/android/pictures
+            frontend/android/phone.log
+            ${{ runner.temp }}/backend.log
+          retention-days: 7
+
   images:
-    needs: [backend, frontend, sizes]
+    needs: [backend, frontend, sizes, android]
     runs-on: ubuntu-latest
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

@@ -36,9 +36,10 @@ def start(client):
     return {key: values[0] for key, values in parse_qs(urlparse(response.headers["location"]).query).items()}
 
 
-def answer(network, sent, key=KEY, **changes):
-    """Make Google answer the code swap with an ID token."""
+def id_token(claims):
+    """What Google signs for this person. `key` signs it with another key."""
     now = datetime.now(timezone.utc)
+    key = claims.pop("key", KEY)
     claims = {
         "iss": "https://accounts.google.com",
         "aud": "test-client-id",
@@ -47,12 +48,16 @@ def answer(network, sent, key=KEY, **changes):
         "email_verified": True,
         "given_name": "Asha",
         "family_name": "Rao",
-        "nonce": sent["nonce"],
         "iat": now,
         "exp": now + timedelta(minutes=5),
-        **changes,
+        **claims,
     }
-    network.post(google_client.TOKEN_URL, json={"id_token": jwt.encode(claims, key, algorithm="RS256")})
+    return jwt.encode(claims, key, algorithm="RS256")
+
+
+def answer(network, sent, **changes):
+    """Make Google answer the code swap with an ID token."""
+    network.post(google_client.TOKEN_URL, json={"id_token": id_token({"nonce": sent["nonce"], **changes})})
 
 
 def finish(client, sent, **params):
@@ -183,3 +188,60 @@ def test_google_takes_over_an_address_nobody_confirmed(client, network, make_use
     assert finish(client, sent).headers["location"] == "http://frontend.test"
     user = db.scalar(select(Users))
     assert (user.google_sub, user.has_password, user.awaits_confirmation) == ("google-123", False, False)
+
+
+# ---------- In the Android app ----------
+
+
+def ask_phone(client, **changes):
+    """Start in the app and send back what Android's list of accounts gives for it."""
+    begun = client.get("/auth/app/google").json()
+    assert begun["client_id"] == "test-client-id"
+    token = id_token({"nonce": begun["nonce"], **changes})
+    return client.post("/auth/app/google", json={"attempt": begun["attempt"], "id_token": token})
+
+
+def test_the_app_logs_in_with_google_without_a_cookie(client, db):
+    response = ask_phone(client)
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    session = response.json()["session"]
+    headers = {"Authorization": f"Bearer {session['access_token']}"}
+    assert client.get("/users/me", headers=headers).json()["email"] == "asha@example.com"
+    assert client.post("/auth/app/refresh", json={"refresh_token": session["refresh_token"]}).status_code == 200
+
+
+@pytest.mark.parametrize("changes", [{"nonce": "another"}, {"aud": "someone-else"}, {"key": OTHER_KEY}])
+def test_the_app_can_not_pass_on_a_borrowed_answer(client, db, changes):
+    assert ask_phone(client, **changes).status_code == 401
+    assert db.scalar(select(func.count(Users.id))) == 0
+
+
+def test_an_answer_needs_the_attempt_it_belongs_to(client):
+    first, second = (client.get("/auth/app/google").json() for _ in range(2))
+    token = id_token({"nonce": first["nonce"]})
+    for attempt in (second["attempt"], "made-up"):
+        assert client.post("/auth/app/google", json={"attempt": attempt, "id_token": token}).status_code == 401
+
+
+def test_the_app_connects_google_after_the_password(client, user, db):
+    waiting = ask_phone(client, email=user.email).json()
+    assert waiting["session"] is None
+    link = {"link_token": waiting["link_token"]}
+    assert client.post("/auth/app/google/link", json={**link, "password": "wrong"}).status_code == 401
+    assert client.post("/auth/app/google/link", json={**link, "password": PASSWORD}).status_code == 200
+    db.refresh(user)
+    assert user.google_sub == "google-123"
+    assert ask_phone(client, email=user.email).json()["session"]
+
+
+def test_the_app_can_not_get_around_the_list(client, monkeypatch):
+    monkeypatch.setattr("app.core.config.settings.SIGN_UP_EMAILS", "someone@example.com")
+    response = ask_phone(client)
+    assert response.status_code == 403
+    assert response.json()["detail"]
+
+
+def test_the_app_hears_when_google_is_not_set_up(client, monkeypatch):
+    monkeypatch.setattr("app.core.config.settings.GOOGLE_CLIENT_ID", "")
+    assert client.get("/auth/app/google").status_code == 404
