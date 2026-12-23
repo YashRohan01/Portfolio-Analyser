@@ -11,6 +11,7 @@ from app.schemas.sips import (
     InstallmentsChange,
     SipChange,
     SipCreate,
+    SipDetail,
     SipOut,
     SipPage,
     SipPlan,
@@ -39,9 +40,9 @@ def list_sips(user: CurrentUser, db: DbSession, paging: Paging):
     return sip_service.list_page(db, user.id, paging)
 
 
-@router.get("/{sip_id}", response_model=SipOut)
+@router.get("/{sip_id}", response_model=SipDetail)
 def get_sip(sip_id: SipId, user: CurrentUser, db: DbSession):
-    return sip_service.get(db, user.id, sip_id)
+    return sip_service.detail(db, user.id, sip_id)
 
 
 @router.patch("/{sip_id}", response_model=SipOut)

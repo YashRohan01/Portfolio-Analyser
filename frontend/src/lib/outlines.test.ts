@@ -11,7 +11,6 @@ const all: [string, Outline<any>][] = [
   ["one fund", outlines.fundOutline("1")],
   ["one stock", outlines.stockOutline("TCS.NS")],
   ["one SIP", outlines.sipOutline("a")],
-  ["upcoming purchases", outlines.purchasesOutline(true)],
   ["one asset", outlines.assetOutline("a")],
   ["a search", outlines.foundOutline("funds", "flexi", 5, true)],
   ["two at once", outlines.together({ sips: outlines.sipsOutline, loans: outlines.loansOutline })],

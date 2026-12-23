@@ -125,6 +125,11 @@ def _of_stock(db: Session, user_id: int, stock_id: int) -> list[StockTransaction
     )
 
 
+def of_stock(db: Session, user_id: int, stock_id: int) -> Holding:
+    """Everything the user has in one stock or ETF, whichever way it was bought. Empty if they have nothing."""
+    return _holding(_of_stock(db, user_id, stock_id), stock_price_service.load(db, [stock_id])[stock_id])
+
+
 def detail(db: Session, user_id: int, symbol: str) -> StockHoldingOut:
     stock = stock_price_service.find(db, symbol)
     transactions = _of_stock(db, user_id, stock.id) if stock else []

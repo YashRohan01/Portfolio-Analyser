@@ -35,7 +35,7 @@ import type {
   UpcomingEvent,
 } from "../api/portfolio";
 import type { Recurring } from "../api/recurring";
-import type { Installment, InstallmentPage, Sip } from "../api/sips";
+import type { Installment, InstallmentPage, Sip, SipDetail } from "../api/sips";
 import type { PrintedLine, StatementGroup, StatementImport } from "../api/statements";
 import type { Dividend, HoldingFund, StockDetail, StockFundamentals, StockHolding, StockTransaction } from "../api/stocks";
 import type { Transaction } from "../api/transactions";
@@ -1241,31 +1241,10 @@ export const sipsOutline: Outline<Paged<Sip> & { any_bought: boolean }> = {
   }),
 };
 
-export const sipOutline = (id: string): Outline<Sip> => ({
-  name: `sip ${id}`,
-  first: { bought: 5, stopped: 0, account: 1, next: 1 },
-  measure: (data) => ({
-    ...lookOfSip(data),
-    bought: data.posted_count,
-    stopped: flag(data.status === "STOPPED"),
-    account: flag(data.account_id !== null),
-    next: flag(data.next_date),
-  }),
-  make: ({ bought, stopped, account: paid, next, ...look }) => ({
-    ...sip(0, look),
-    id,
-    posted_count: bought,
-    invested: bought ? SOME : "0",
-    status: stopped ? "STOPPED" : "ACTIVE",
-    account_id: paid ? "0" : null,
-    next_date: next ? soonOr(look.soon) : null,
-  }),
-});
-
 const purchase = (index: number): Installment => ({
   id: `${index}`,
   sequence: index,
-  date: today(),
+  date: `${2025 - index}-01-01`, // apart, so that another one fits between two of them
   amount: "5000",
   status: "POSTED",
   transaction_id: null,
@@ -1274,18 +1253,44 @@ const purchase = (index: number): Installment => ({
   units_are_custom: false,
   nav_date: null,
   units: "123.456",
+  held_units: "123.456",
   is_estimate: false,
 });
-/** The upcoming ones, or the past ones. */
-export const purchasesOutline = (upcoming: boolean): Outline<InstallmentPage> => {
-  const list = listOf(`purchases ${upcoming ? "upcoming" : "past"}`, upcoming ? 12 : 5, (index) => ({
-    ...purchase(index),
-    date: `${2025 - index}-01-01`, // apart, so that another one fits between two of them
-    id: `${upcoming} ${index}`,
-    ...(upcoming && { status: "SCHEDULED" as const, date: `${2090 + index}-01-01`, nav: null, units: null }),
-  }));
+
+export const sipOutline = (id: string): Outline<SipDetail> => ({
+  name: `sip ${id}`,
+  first: { bought: 5, stopped: 0, account: 1, next: 1, skipped: 0, elsewhere: 0 },
+  measure: (data) => ({
+    ...lookOfSip(data),
+    bought: data.posted_count,
+    stopped: flag(data.status === "STOPPED"),
+    account: flag(data.account_id !== null),
+    next: flag(data.next_purchase),
+    skipped: data.skipped_before.length,
+    elsewhere: flag(data.held_units !== data.units),
+  }),
+  make: ({ bought, stopped, account: paid, next, skipped, elsewhere, ...look }) => ({
+    ...sip(0, look),
+    id,
+    posted_count: bought,
+    invested: bought ? SOME : "0",
+    status: stopped ? "STOPPED" : "ACTIVE",
+    account_id: paid ? "0" : null,
+    next_date: next ? soonOr(look.soon) : null,
+    held_units: elsewhere ? "234.567" : "123.456",
+    average_price: "123.4567",
+    price: "123.4567",
+    price_date: today(),
+    next_purchase: next ? { ...purchase(0), status: "SCHEDULED", date: soonOr(look.soon), nav: null, units: null } : null,
+    skipped_before: many(skipped, (index) => ({ ...purchase(index), status: "SKIPPED" })),
+  }),
+});
+
+/** Those up to today. */
+export const purchasesOutline: Outline<InstallmentPage> = (() => {
+  const list = listOf("purchases", 5, purchase);
   return { ...list, make: (shape) => ({ ...list.make(shape), before: null, after: null, first: null, last: null }) };
-};
+})();
 
 /* ---------- Other assets ---------- */
 

@@ -208,9 +208,16 @@ const SIP = {
   value: "0",
   account_id: null,
   account_name: null,
+  kind: "FUND",
+  held_units: "0",
+  average_price: null,
+  price: "12.5",
+  price_date: "2024-03-01",
+  next_purchase: null,
+  skipped_before: [],
 };
 
-const NOTHING = { total: 0, items: [], before: null, after: null, first: null, last: null };
+const NEXT = { id: "23", sequence: 2, date: "2090-03-05", amount: "5000.00", status: "SCHEDULED", nav: null, units: null, nav_date: null };
 const INSTALLMENTS = {
   total: 2,
   before: null,
@@ -218,7 +225,7 @@ const INSTALLMENTS = {
   first: "2024-01-05",
   last: "2024-02-05",
   items: [
-    { id: "21", sequence: 0, date: "2024-01-05", amount: "5000.00", status: "POSTED", nav: "10", units: "500", nav_date: "2024-01-05" },
+    { id: "21", sequence: 0, date: "2024-01-05", amount: "5000.00", status: "POSTED", nav: "10", units: "500", held_units: "750", nav_date: "2024-01-05" },
     { id: "22", sequence: 1, date: "2024-02-05", amount: "5000.00", status: "FAILED", nav: null, units: null, nav_date: null },
   ],
 };
@@ -253,7 +260,7 @@ test("a SIP with an account names it and doesn't ask", async () => {
 test("a purchase the bank didn't pay is marked, and can come back", async () => {
   const sent = showSip({
     "GET /sips/9": SIP,
-    "GET /sips/9/installments": (_: unknown, url: URL) => (url.searchParams.get("upcoming") === "true" ? NOTHING : INSTALLMENTS),
+    "GET /sips/9/installments": INSTALLMENTS,
     "PATCH /sips/9/installments": SIP,
   });
   expect(await screen.findByText("Bank didn't pay")).toBeInTheDocument();
@@ -263,4 +270,39 @@ test("a purchase the bank didn't pay is marked, and can come back", async () => 
   await userEvent.click(screen.getByRole("button", { name: "Actions for 5 Feb 2024" }));
   expect(screen.queryByRole("menuitem", { name: "Bank didn't pay it" })).not.toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: "Bring back" })).toBeInTheDocument();
+});
+
+test("a SIP shows only the next purchase, which can be skipped", async () => {
+  const sent = showSip({
+    "GET /sips/9": { ...SIP, next_purchase: NEXT },
+    "GET /sips/9/installments": INSTALLMENTS,
+    "PATCH /sips/9/installments": SIP,
+  });
+  const card = (await screen.findByRole("heading", { name: "Next purchase" })).closest("section")!;
+  expect(within(card).getByText("5 Mar 2090")).toBeInTheDocument();
+  await waitFor(() => expect(document.querySelector(".ghost")).toBeNull());
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  await userEvent.click(within(card).getByRole("button", { name: "Skip this one" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9/installments")?.body).toEqual({ ids: ["23"], skipped: true }));
+});
+
+test("a skipped purchase can be brought back", async () => {
+  const sent = showSip({
+    "GET /sips/9": { ...SIP, next_purchase: NEXT, skipped_before: [{ ...NEXT, id: "24", date: "2090-02-05", status: "SKIPPED" }] },
+    "PATCH /sips/9/installments": SIP,
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Bring back 5 Feb 2090" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9/installments")?.body).toEqual({ ids: ["24"], skipped: false }));
+});
+
+test("a SIP shows all that is owned, the current price and the average paid", async () => {
+  showSip({
+    "GET /sips/9": { ...SIP, units: "500", held_units: "750", average_price: "9.8" },
+    "GET /sips/9/installments": INSTALLMENTS,
+  });
+  const figure = async (name: string) => (await screen.findByText(name, { selector: "dt" })).parentElement;
+  expect(await figure("You own in total")).toHaveTextContent("750 units500 units bought by this SIP");
+  expect(await figure("Current price")).toHaveTextContent("₹12.50");
+  expect(await figure("Your average price")).toHaveTextContent("₹9.80");
+  expect(await screen.findByRole("cell", { name: "750" })).toHaveAttribute("data-label", "Total units");
 });

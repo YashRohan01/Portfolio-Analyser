@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import DataError
+from sqlalchemy.exc import DataError, OperationalError
 
 from app.core.config import settings
 from app.core.errors import AppError
@@ -91,6 +91,16 @@ def handle_impossible_value(_: Request, error: DataError) -> JSONResponse:
     """Such as a number that is too large for its column."""
     log.info("The database refused a value: %s", type(error.orig).__name__)
     return JSONResponse({"detail": "One of these values can't be right. Check them and try again."}, status_code=422)
+
+
+@app.exception_handler(OperationalError)
+def handle_lost_database(_: Request, error: OperationalError) -> JSONResponse:
+    """The database can't be reached, for example while the internet connection is down. It often passes quickly."""
+    if getattr(error.orig, "pgcode", None) and not error.connection_invalidated:
+        raise error  # the database answered, so this is something else
+    log.error("The database can't be reached: %s", str(error.orig).strip())
+    message = "Kosh can't reach its database right now. This often passes within a minute. Try again in a moment."
+    return JSONResponse({"detail": message}, status_code=503, headers={"Retry-After": "5"})
 
 
 @app.get("/health", tags=["Health"])

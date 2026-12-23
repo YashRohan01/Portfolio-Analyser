@@ -195,6 +195,7 @@ class InstallmentOut(BaseModel):
     units_are_custom: bool
     nav_date: Date | None
     units: Units | None
+    held_units: Units | None  # all the user had of it at the end of that day. Only for a purchase that was made.
     is_estimate: bool  # the amount isn't known until the price is
 
 
@@ -225,6 +226,17 @@ class SipOut(BaseModel):
     value: Rupees
     account_id: AccountId | None
     account_name: str | None
+
+
+class SipDetail(SipOut):
+    """With what the user has of the fund, stock or ETF in total, also from outside this SIP."""
+
+    held_units: Units
+    average_price: Price | None  # paid for the units that are held. None if there are none.
+    price: Price | None
+    price_date: date | None
+    next_purchase: InstallmentOut | None
+    skipped_before: list[InstallmentOut]  # upcoming ones the user left out before that, which can be brought back
 
 
 class SipPage(Page[SipOut]):

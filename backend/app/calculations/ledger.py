@@ -5,6 +5,7 @@ Two views of the same trades:
 - Lots show which purchase each sold unit came from, oldest first, and how long it was held.
 """
 
+from bisect import bisect_right
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
@@ -85,6 +86,11 @@ class Ledger:
     @property
     def average_cost(self) -> Decimal:
         return self.cost / self.units if self.units else ZERO
+
+    def units_on(self, day: date) -> Decimal:
+        """What was held at the end of a day."""
+        index = bisect_right(self.steps, day, key=lambda step: step.on) - 1
+        return self.steps[index].units if index >= 0 else ZERO
 
     @property
     def open_lots(self) -> list[Lot]:

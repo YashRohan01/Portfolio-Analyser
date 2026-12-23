@@ -87,6 +87,10 @@ class Asset(ABC):
     def settle(self, user_id: int) -> None:
         """Bring the holding in line after a change. Refuses a change that leaves a sale short."""
 
+    @abstractmethod
+    def holding(self, user_id: int) -> holding_service.Holding | stock_service.Holding:
+        """All the user has of it, also what no SIP bought and less what was sold."""
+
     @property
     @abstractmethod
     def latest_price(self) -> Decimal | None: ...
@@ -188,6 +192,9 @@ class Fund(Asset):
 
     def settle(self, user_id: int) -> None:
         holding_service.rebuild(self.db, user_id, self.scheme_code)
+
+    def holding(self, user_id: int) -> holding_service.Holding:
+        return holding_service.of_fund(self.db, user_id, self.fund)
 
 
 class Share(Asset):
@@ -294,6 +301,9 @@ class Share(Asset):
 
     def settle(self, user_id: int) -> None:
         stock_service.check_sales(self.db, user_id, self.stock.id)
+
+    def holding(self, user_id: int) -> stock_service.Holding:
+        return stock_service.of_stock(self.db, user_id, self.stock.id)
 
 
 def of_plan(db: Session, plan: SipPlan) -> Asset:
