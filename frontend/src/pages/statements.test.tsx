@@ -41,7 +41,7 @@ const STATEMENT: StatementImport = {
   can_start_here: false,
   starts_here: false,
   account_starts: "2024-01-01",
-  kosha_balance: null,
+  kosh_balance: null,
 };
 const GROUP: StatementGroup = {
   key: "rahul sharma",
@@ -161,7 +161,7 @@ test("a locked file asks for its password, and a wrong one can be corrected", as
   expect(sent.filter((item) => item.call === "POST /statements")).toHaveLength(3); // one for each press, never more
 });
 
-test("without the password the statement stays closed, and Kosha says so", async () => {
+test("without the password the statement stays closed, and Kosh says so", async () => {
   const sent = fakeApi({ ...BASE, "POST /statements": () => locked("It is protected.") });
   show(<ImportStatement accountId="1" />);
   await giveFile();
@@ -334,7 +334,7 @@ test("adding says what happens to open lines, and lets the account start earlier
   await userEvent.click(await screen.findByRole("button", { name: "Add 5 transactions" }));
   const dialog = screen.getByRole("dialog");
   expect(dialog).toHaveTextContent("3 lines are still open. They are added without a category");
-  expect(dialog).toHaveTextContent("1 line is in Kosha already");
+  expect(dialog).toHaveTextContent("1 line is in Kosh already");
   expect(within(dialog).getByRole("checkbox")).toBeChecked();
   await userEvent.click(within(dialog).getByRole("button", { name: "Add 5 transactions" }));
   await waitFor(() => expect(sent.find((item) => item.call === "POST /statements/5/save")?.body).toEqual({ start_here: true }));
@@ -349,8 +349,8 @@ test("problems with the file are named", async () => {
 });
 
 test("a saved statement compares the balance and can be undone, not sorted", async () => {
-  page({ status: "SAVED", kosha_balance: "8500.00" });
-  expect(await screen.findByText(/your bank shows ₹9,000.00 and Kosha ₹8,500.00/)).toBeInTheDocument();
+  page({ status: "SAVED", kosh_balance: "8500.00" });
+  expect(await screen.findByText(/your bank shows ₹9,000.00 and Kosh ₹8,500.00/)).toBeInTheDocument();
   expect(screen.getByText("Undo this import")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^(Sort|Change|Add)/ })).not.toBeInTheDocument();
 });
