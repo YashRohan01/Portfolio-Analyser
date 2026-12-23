@@ -41,7 +41,7 @@ export type PlannedDate = {
 export type AddedDate = { date: string; amount?: string; nav?: string; units?: string };
 export type ChangedDate = AddedDate & { sequence: number; selected: boolean };
 
-/** One page of the purchases up to today, newest first. `selected` also counts the later ones. */
+/** One page of the purchases up to today, oldest first. `selected` also counts the later ones. */
 export type SipPreview = Paged<PlannedDate> & {
   frequency: string;
   /** Where the plan starts. */
@@ -54,6 +54,7 @@ export type SipPreview = Paged<PlannedDate> & {
   selected_past: number;
   /** What the selected past ones cost. */
   past_amount: string;
+  last_past_date: string | null;
   last_date: string;
   /** The past dates next to this page: `before` is older, `after` is newer. */
   before: string | null;

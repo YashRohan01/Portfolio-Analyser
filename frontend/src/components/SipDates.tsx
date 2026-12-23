@@ -108,21 +108,18 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
   });
   const preview = page.data;
   const follow = (place: number) => edits.added.filter((item) => item.after === place).sort((a, b) => a.date.localeCompare(b.date));
-  const isLastPage = offset + PAGE >= firstPage.total;
-  // Newest first, so what follows a purchase stands above it
   const rows: PlannedDate[] = [
-    ...(preview?.items ?? []).flatMap((item) => [...follow(item.sequence).reverse(), edits.changed[item.sequence]?.row ?? item]),
-    ...(isLastPage ? follow(-1).reverse() : []),
+    ...(offset === 0 ? follow(-1) : []),
+    ...(preview?.items ?? []).flatMap((item) => [edits.changed[item.sequence]?.row ?? item, ...follow(item.sequence)]),
   ];
   const selection = useSelection(rows.map((item) => item.sequence));
   const count = countSelected(edits, firstPage, plan);
   const all = firstPage.total + edits.added.length;
 
   const known = [...Object.values(edits.changed).map(({ row }) => row.date), ...edits.added.map((item) => item.date)];
-  const newest = firstPage.items[0];
-  const lastPlace = newest?.sequence ?? -1;
+  const lastPlace = firstPage.total - 1;
   const first = firstOf(edits.changed[0]?.row.date ?? plan.start_date, ...known);
-  const last = lastOf(edits.changed[lastPlace]?.row.date ?? newest?.date, ...known);
+  const last = lastOf(edits.changed[lastPlace]?.row.date ?? firstPage.last_past_date, ...known);
   const shown = new Set(rows.map((item) => item.sequence));
   const elsewhere = [...Object.values(edits.changed).map(({ row }) => row), ...edits.added].filter((item) => !shown.has(item.sequence));
   const dates = [...rows, ...elsewhere].map((item) => item.date);
@@ -202,21 +199,19 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange }: Pr
     onChange((current) => ({ ...current, added: [...current.added, row] }));
     if (row.is_past && !row.own_nav) lookUp(sequence, row.date);
     setAdding(null);
-    setOffset(Math.floor((lastPlace - Math.max(after, 0)) / PAGE) * PAGE);
+    setOffset(Math.floor(Math.max(after, 0) / PAGE) * PAGE);
     toast(place === "first" ? "Added as the first purchase" : place === "last" ? "Added at the end" : "Purchase added");
   };
 
   const between = (above: PlannedDate | undefined, below: PlannedDate | undefined): ReactNode => {
-    // The place in the plan of the row above this page, and of the one below it
-    const newer = lastPlace - offset + 1;
-    const older = lastPlace - offset - PAGE;
+    const previous = offset ? (follow(offset - 1).at(-1) ?? edits.changed[offset - 1]?.row) : undefined;
     const gap = {
-      after: below?.date ?? follow(older).at(-1)?.date ?? edits.changed[older]?.row.date ?? preview?.before ?? null,
-      before: above?.date ?? (offset ? (edits.changed[newer]?.row.date ?? preview?.after ?? null) : null),
+      after: above?.date ?? previous?.date ?? preview?.before ?? null,
+      before: below?.date ?? edits.changed[offset + PAGE]?.row.date ?? preview?.after ?? null,
       first,
       last,
     };
-    const after = !below ? Math.max(older, -1) : below.sequence >= 0 ? below.sequence : (below as SipEdits["added"][number]).after;
+    const after = !above ? offset - 1 : above.sequence >= 0 ? above.sequence : (above as SipEdits["added"][number]).after;
     return <InsertButton gap={gap} onClick={() => setAdding({ gap, after })} />;
   };
 
