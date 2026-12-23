@@ -23,10 +23,15 @@ type Props = {
   chosen?: Option["key"];
   /** What to do while nothing is picked yet. */
   missing?: string;
+  /**
+   * A sentence with this many letters at most, not a name. The box then looks like any other, what is in it isn't
+   * selected at once, and the list opens above it, because such a box comes last and a keyboard may be below it.
+   */
+  sentence?: number;
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing, chosen }: Props) {
+export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing, chosen, sentence }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -39,6 +44,12 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
+
+  useEffect(() => {
+    if (!sentence || !isShown) return;
+    list.current?.parentElement?.scrollIntoView?.({ block: "nearest" });
+    input.current?.scrollIntoView?.({ block: "nearest" }); // last, because it matters more where there is little room
+  }, [sentence, isShown]);
 
   const pick = (key: Option["key"]) => {
     onPick(key);
@@ -63,7 +74,7 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
   };
 
   return (
-    <Field label={label} hint={hint} check={check} className="combobox">
+    <Field label={label} hint={hint} check={check} className={sentence ? "combobox combobox-above" : "combobox"}>
       {(field) => (
         <div
           className="combobox-box"
@@ -83,27 +94,30 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
             aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
             data-problem={missing}
             autoComplete="off"
-            spellCheck={false}
+            spellCheck={!!sentence}
+            maxLength={sentence}
             value={text}
-            onFocus={(event) => event.target.select()}
+            onFocus={(event) => !sentence && event.target.select()}
             onChange={(event) => {
               onText(event.target.value);
               setOpen(true);
             }}
             onKeyDown={onKeyDown}
           />
-          <button
-            type="button"
-            className="icon-button combobox-toggle"
-            aria-label={open ? "Close the list" : "Open the list"}
-            aria-expanded={open}
-            onClick={() => {
-              setOpen(!open);
-              input.current?.focus();
-            }}
-          >
-            <ChevronDown size={18} aria-hidden />
-          </button>
+          {!sentence && (
+            <button
+              type="button"
+              className="icon-button combobox-toggle"
+              aria-label={open ? "Close the list" : "Open the list"}
+              aria-expanded={open}
+              onClick={() => {
+                setOpen(!open);
+                input.current?.focus();
+              }}
+            >
+              <ChevronDown size={18} aria-hidden />
+            </button>
+          )}
           {isShown && (
             <div className="combobox-list">
               {!!error && <ErrorNote error={error} />}

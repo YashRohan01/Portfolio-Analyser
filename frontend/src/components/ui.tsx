@@ -200,13 +200,15 @@ type DialogProps = {
   narrow?: boolean;
   /** Keeps one height whatever is inside, for forms with a list that opens. */
   steady?: boolean;
+  /** One height for one question after the other, so the buttons stay where they are. */
+  question?: boolean;
   /** A little wider, for a form in steps. */
   form?: boolean;
   /** At the right side of the page, for a closer look at one thing in a list. */
   side?: boolean;
 };
 
-export function Dialog({ title, onClose, children, wide, narrow, steady, form, side }: DialogProps) {
+export function Dialog({ title, onClose, children, wide, narrow, steady, question, form, side }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {
@@ -225,6 +227,7 @@ export function Dialog({ title, onClose, children, wide, narrow, steady, form, s
     wide && "dialog-wide",
     narrow && "dialog-narrow",
     steady && "dialog-steady",
+    question && "dialog-question",
     form && "dialog-form",
     side && "dialog-side",
   ]

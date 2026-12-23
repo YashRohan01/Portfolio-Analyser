@@ -53,13 +53,15 @@ type Props = {
   /** Everything was filled in before, so any step can be opened and saved from. */
   saved?: boolean;
   className?: string;
+  /** Other ways to answer, at the left of the main button and away from it. */
+  aside?: ReactNode;
 };
 
 /**
  * Every form in the app. Fields are checked when they are left. The main button says what is missing,
  * and pressing it too early marks those fields and goes to the first one.
  */
-export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack, children, steps, saved, className = "" }: Props) {
+export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack, children, steps, saved, className = "", aside }: Props) {
   const form = useRef<HTMLFormElement>(null);
   const [tried, setTried] = useState(0); // how often the main button was pressed too early
   const [reason, setReason] = useState<string | null>(null);
@@ -116,6 +118,7 @@ export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack,
         </div>
         <ErrorNote error={error} />
         <footer className="form-foot">
+          {aside && <div className="form-aside">{aside}</div>}
           <p className="hint" id="why-not" role="status">
             {!busy && reason}
           </p>

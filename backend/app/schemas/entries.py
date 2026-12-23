@@ -106,6 +106,10 @@ class PayeeOut(BaseModel):
     count: int
 
 
+class NoteOut(BaseModel):
+    note: str
+
+
 class SpendingPart(BaseModel):
     ref: Ref | None
     name: str
