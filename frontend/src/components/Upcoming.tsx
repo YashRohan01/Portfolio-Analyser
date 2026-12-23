@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { UpcomingEvent } from "../api/portfolio";
 import { daysUntil } from "../lib/due";
-import { lowerFirst, rupees } from "../lib/format";
+import { roughly } from "../lib/sipSize";
+import { lowerFirst } from "../lib/format";
 import { DueDate } from "./DueDate";
 import { Table } from "./Table";
 import { Empty, Title } from "./ui";
@@ -64,7 +65,7 @@ export function Upcoming({ events, pager }: { events: UpcomingEvent[]; pager?: R
             label: "Date",
             cell: (item) => <EventDate item={item} />,
           },
-          { label: "Amount", cell: (item) => rupees(item.amount), kind: "number" },
+          { label: "Amount", cell: (item) => roughly(item), kind: "number" },
         ]}
       />
       {pager}

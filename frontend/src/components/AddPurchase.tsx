@@ -21,7 +21,9 @@ export function InsertButton({ gap, onClick }: { gap: Gap; onClick: () => void }
 
 type Props = {
   gap: Gap;
+  /** Empty when the SIP buys a quantity. */
   amount: string;
+  quantity?: string | null;
   /** Shown once it is refused, for example because the date is taken. */
   error?: unknown;
   busy?: boolean;
@@ -30,8 +32,8 @@ type Props = {
 };
 
 /** One more purchase. Its date has to fit between its neighbours, or be older or newer than all of them. */
-export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props) {
-  const [values, setValues] = useState({ date: "", amount, nav: "", units: "" });
+export function AddPurchase({ gap, amount, quantity, error, busy, onAdd, onClose }: Props) {
+  const [values, setValues] = useState({ date: "", amount, nav: "", units: quantity ? String(Number(quantity)) : "" });
   // The question is about the date in the box, so it goes away with it
   const question = useRef(0);
   const unask = () => dismiss(question.current);
@@ -51,7 +53,7 @@ export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props)
     onAdd(
       {
         date: values.date,
-        amount: values.amount,
+        ...(values.amount ? { amount: values.amount } : {}),
         ...(values.nav ? { nav: values.nav } : {}),
         ...(values.units ? { units: values.units } : {}),
       },
@@ -84,24 +86,37 @@ export function AddPurchase({ gap, amount, error, busy, onAdd, onClose }: Props)
             This is older than every other purchase, so it will be added as the first one.
           </p>
         )}
-        <Field label="Amount (₹)">
+        <Field label={quantity ? "Amount (₹), optional" : "Amount (₹)"} hint={quantity && "Leave it empty to pay what the units cost"}>
           {(field) => (
             <input
               {...field}
-              placeholder="e.g. 5000"
+              placeholder={quantity ? "Worked out" : "e.g. 5000"}
               {...number}
               min="1"
               step="0.01"
-              required
+              required={!quantity}
               value={values.amount}
-              onChange={set("amount")}
+              onChange={(event) => {
+                unask();
+                // An amount decides the units, unless they were typed
+                const own = quantity && values.units === String(Number(quantity)) ? "" : values.units;
+                setValues({ ...values, amount: event.target.value, units: own });
+              }}
             />
           )}
         </Field>
         <div className="field-row">
           <Field label="Price per unit (₹)">
             {(field) => (
-              <input {...field} {...number} min="0.000001" step="0.000001" placeholder="Price that day" value={values.nav} onChange={set("nav")} />
+              <input
+                {...field}
+                {...number}
+                min="0.000001"
+                step="0.000001"
+                placeholder="Price that day"
+                value={values.nav}
+                onChange={set("nav")}
+              />
             )}
           </Field>
           <Field label="Units">

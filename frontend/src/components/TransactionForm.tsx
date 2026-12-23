@@ -6,6 +6,7 @@ import { longDate, price, today, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
+import { MakeSip } from "./MakeSip";
 import { Segments } from "./Segments";
 import type { SipStart } from "./SipForm";
 import { Dialog, ErrorNote, Field, Fold } from "./ui";
@@ -20,19 +21,20 @@ type Props = {
   fund?: PickedFund;
   onClose: () => void;
   top?: ReactNode;
-  /** Offers to turn the purchase into a SIP, which is then set up from what was filled in here. */
+  /** What was filled in before the user went to the SIP form and came back. */
+  draft?: SipStart | null;
+  /** Offers to make it a SIP. The SIP form then goes on from what is filled in here, however little that is. */
   onRecurring?: (start: SipStart) => void;
 };
 
-export function TransactionForm({ existing, fund: startFund, onClose, top, onRecurring }: Props) {
-  const [fund, setFund] = useState<PickedFund | null>(existing ?? startFund ?? null);
+export function TransactionForm({ existing, fund: startFund, onClose, top, draft, onRecurring }: Props) {
+  const [fund, setFund] = useState<PickedFund | null>(existing ?? draft?.fund ?? startFund ?? null);
   const [type, setType] = useState<"BUY" | "SELL">(existing?.txn_type ?? "BUY");
-  const [date, setDate] = useState(existing?.txn_date ?? "");
-  const [amount, setAmount] = useState(existing?.amount ?? "");
-  const [unitCount, setUnitCount] = useState(existing ? String(Number(existing.units)) : "");
-  const [ownNav, setOwnNav] = useState(existing?.nav_is_custom ? String(Number(existing.nav)) : "");
-  const [recurring, setRecurring] = useState(false);
-  const account = useAccountChoice({ saved: existing?.account_id });
+  const [date, setDate] = useState(existing?.txn_date ?? draft?.date ?? "");
+  const [amount, setAmount] = useState(existing?.amount ?? draft?.amount ?? "");
+  const [unitCount, setUnitCount] = useState(existing ? String(Number(existing.units)) : (draft?.units ?? ""));
+  const [ownNav, setOwnNav] = useState(existing?.nav_is_custom ? String(Number(existing.nav)) : (draft?.nav ?? ""));
+  const account = useAccountChoice({ saved: existing?.account_id, start: draft?.account_id ?? undefined });
   // Figures that came with the entry are dropped when what they were worked out from changes.
   const [typed, setTyped] = useState({ amount: !existing, units: !existing });
 
@@ -64,8 +66,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
   };
   const nav = Number(ownNav) || Number(quote.data?.nav) || 0;
   const estimate = nav && amount && !unitCount ? Number(amount) / nav : null;
-  const canRecur = !!onRecurring && !existing && type === "BUY";
-  const toSip = canRecur && recurring;
+  const toSip = () => onRecurring!({ fund, amount, date, nav: ownNav || null, units: unitCount || null, account_id: account.id });
 
   const unitsField = (
     <Field
@@ -94,17 +95,15 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
   return (
     <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={onClose} steady>
       <Form
-        submit={toSip ? "Continue to SIP" : existing ? "Save changes" : "Save transaction"}
-        onSubmit={() => {
-          if (toSip) onRecurring({ fund: fund!, amount, date, nav: ownNav || null, units: unitCount || null, account_id: account.id });
-          else save.mutate(undefined);
-        }}
+        submit={existing ? "Save changes" : "Save transaction"}
+        onSubmit={() => save.mutate(undefined)}
         busy={save.isPending}
         blocked={!amount && !unitCount && "Still needed: the amount or the units"}
         error={save.error}
       >
         {top}
         <Segments label="Type" options={TRADES} value={type} onChange={setType} />
+        {onRecurring && !existing && type === "BUY" && <MakeSip checked={false} onChange={toSip} />}
         <FundPicker
           value={fund}
           onChange={(next) => {
@@ -183,20 +182,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, onRec
             {type === "BUY" && unitsField}
           </div>
         </Fold>
-        {canRecur && <MakeSip checked={recurring} onChange={setRecurring} />}
       </Form>
     </Dialog>
-  );
-}
-
-export function MakeSip({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <label className="check">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-      <span>
-        Make this a recurring SIP
-        <span className="sub">This becomes its first purchase. You choose how often on the next screen</span>
-      </span>
-    </label>
   );
 }

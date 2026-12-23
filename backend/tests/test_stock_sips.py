@@ -1,6 +1,7 @@
 """SIPs in stocks and ETFs, on Wednesday 31 January 2024.
 
-ACME costs 100 until its 1:5 split on 15 January 2024, and 24 after it. Only whole shares are bought.
+ACME costs 100 until its 1:5 split on 15 January 2024, and 24 after it. Only whole shares are
+bought, as many as come closest to the amount.
 """
 
 from datetime import date, timedelta
@@ -19,7 +20,7 @@ DAYS = ("2023-11-10", "2023-12-10", "2024-01-10", "2024-02-10")
 def plan(**changes):
     return {
         "symbol": ACME,
-        "amount": "1050",
+        "amount": "1040",
         "interval_count": 1,
         "interval_unit": "MONTH",
         "start_date": DAYS[0],
@@ -85,25 +86,25 @@ def test_a_sip_buys_one_thing(api, make_fund):
 
 
 def test_an_amount_below_one_share_is_said_and_skipped(api):
-    found = api.post("/sips/preview", json=plan(amount="20")).json()
-    assert found["warning"] == "₹20 doesn't buy one share at ₹24. Enter a larger amount."
+    found = api.post("/sips/preview", json=plan(amount="10")).json()
+    assert found["warning"] == "₹10 doesn't buy one share at ₹24. Enter a larger amount."
     assert found["items"][0]["note"] == "Not enough for one share"
     assert (found["selected"], found["selected_past"]) == (1, 0)
-    sip = create(api, amount="50")
+    sip = create(api, amount="40")
     assert {item["status"] for item in past(api, sip).values()} == {"SKIPPED"}
     asked = {"date": "2024-01-05"}
     response = api.post(f"/sips/{sip['id']}/installments", json=asked)
     assert (response.status_code, response.json()["detail"]) == (
         422,
-        "₹50 doesn't buy one share at ₹100. Enter a larger amount.",
+        "₹40 doesn't buy one share at ₹100. Enter a larger amount.",
     )
 
 
-def test_only_whole_shares_can_be_typed(api):
+def test_typed_shares_are_rounded_to_whole_ones(api):
     sip = create(api)
     item = past(api, sip)["2023-11-10"]
-    assert "Only whole shares" in change(api, sip, item, 422, units="2.5")["detail"]
-    change(api, sip, item, units="7", nav="98")
+    assert "at least one share" in change(api, sip, item, 422, units="0.4")["detail"]
+    change(api, sip, item, units="6.6", nav="98")
     after = past(api, sip)["2023-11-10"]
     assert (after["units"], after["nav"], after["amount"], after["nav_is_custom"]) == (
         "7.000000",
@@ -119,7 +120,7 @@ def test_skipping_and_bringing_back(api, db):
     change(api, sip, item, skipped=True)
     assert db.scalar(select(func.count(StockTransactions.id))) == 2
     change(api, sip, past(api, sip)["2023-11-10"], skipped=False)
-    # The amount is still the 1,050 of the plan, not the 1,000 that ten shares cost
+    # The amount is still the 1,040 of the plan, not the 1,000 that ten shares cost
     change(api, sip, past(api, sip)["2023-11-10"], nav="105")
     assert past(api, sip)["2023-11-10"]["units"] == "10.000000"
 
@@ -205,4 +206,49 @@ def test_graphs_and_upcoming_payments_include_it(api, make_fund):
 def test_an_etf_says_so(api, network):
     network.get(chart_url("ACMEETF.NS"), json=chart({date(2023, 1, 2): 10.0, TODAY: 10.0}, instrumentType="ETF"))
     sip = create(api, symbol="ACMEETF.NS", start_date="2024-01-31", installment_count=1)
-    assert (sip["kind"], sip["posted_count"], sip["units"]) == ("ETF", 1, "105.000000")
+    assert (sip["kind"], sip["posted_count"], sip["units"]) == ("ETF", 1, "104.000000")
+
+
+def test_an_amount_buys_the_nearest_whole_number_of_shares(api):
+    found = api.post("/sips/preview", json=plan(amount="1060")).json()
+    assert found["items"][0]["units"] == "11.000000"  # 1,100 is closer than 1,000
+    assert past(api, create(api, amount="1060"))["2023-11-10"]["amount"] == "1100.00"
+
+
+# ---------- The same quantity each time ----------
+
+
+def by_quantity(**changes):
+    return {"amount": None, "quantity": "2.5", **changes}
+
+
+def test_a_quantity_of_shares_is_rounded_and_bought_at_any_price(api):
+    found = api.post("/sips/preview", json=plan(**by_quantity())).json()
+    assert (found["quantity"], found["items"][0]["units"], found["warning"]) == ("3.000000", "3.000000", None)
+    assert found["past_amount"] == "900.00"
+    sip = create(api, **by_quantity())
+    # Three shares a month at 100. The next three are estimated at the latest price, 24.
+    assert (sip["quantity"], sip["amount"], sip["invested"]) == ("3.000000", "72.00", "900.00")
+    coming = rows(api, f"/sips/{sip['id']}/installments", upcoming=True)[0]
+    assert (coming["amount"], coming["units"], coming["is_estimate"]) == ("72.00", "3.000000", True)
+    assert past(api, sip)["2023-11-10"]["is_estimate"] is False
+    assert "at least one share" in create(api, 422, **by_quantity(quantity="0.2"))["detail"]
+
+
+def test_a_quantity_is_said_to_be_an_estimate_everywhere(api, add_account):
+    account = add_account()
+    create(api, account_id=account["id"], **by_quantity(start_date="2024-02-02"))
+    planned = api.get("/accounts/planned").json()["items"][0]
+    assert (planned["amount"], planned["is_estimate"]) == ("72.00", True)
+    assert api.get("/portfolio/upcoming").json()["items"][0]["is_estimate"] is True
+    assert "Your SIP in Acme Limited for about ₹72 is due in 2 days." in str(api.get("/wealth").json()["attention"])
+
+
+def test_a_new_price_keeps_the_quantity_and_a_typed_amount_replaces_it(api):
+    sip = create(api, **by_quantity())
+    change(api, sip, past(api, sip)["2023-11-10"], nav="50")
+    item = past(api, sip)["2023-11-10"]
+    assert (item["units"], item["amount"]) == ("3.000000", "150.00")
+    change(api, sip, item, amount="400")
+    item = past(api, sip)["2023-11-10"]
+    assert (item["units"], item["amount"]) == ("8.000000", "400.00")

@@ -25,12 +25,13 @@ class Payment:
     amount: Decimal
     account_id: int | None
     ref: str
+    is_estimate: bool = False
 
 
 def payments(db: Session, user_id: int, loans: list[Loan], until: date) -> list[Payment]:
     """Every SIP purchase, instalment and EMI from today on, the soonest first."""
     found = [
-        Payment(kind, item.name, item.on, item.amount, item.account_id, item.ref)
+        Payment(kind, item.name, item.on, item.amount, item.account_id, item.ref, item.is_estimate)
         for kind, items in (
             ("SIP", sip_service.due_until(db, user_id, until)),
             ("INSTALMENT", investment_service.instalments_until(db, user_id, until)),
@@ -76,6 +77,7 @@ def list_page(db: Session, user_id: int, account_ids: list[int] | None, paging: 
                 name=item.name,
                 on=item.on,
                 amount=item.amount,
+                is_estimate=item.is_estimate,
                 ref=item.ref,
                 account_id=item.account_id,
                 account_name=book.accounts[item.account_id].name if item.account_id else None,

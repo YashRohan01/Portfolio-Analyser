@@ -115,6 +115,7 @@ class PlannedOut(BaseModel):
     name: str
     on: date
     amount: Rupees
+    is_estimate: bool  # a SIP that buys a fixed quantity, at the latest price
     ref: str
     account_id: int | None
     account_name: str | None

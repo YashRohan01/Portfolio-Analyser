@@ -71,21 +71,32 @@ def _is_skipped_by_default(day: date, unit: str) -> bool:
 
 def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
     """The purchase dates, for the user to pick from and change."""
-    dates, prices, warning = _plan_dates(plan, sip_assets.of_plan(db, plan))
+    asset = sip_assets.of_plan(db, plan)
+    plan.quantity = asset.closest(plan.quantity)
+    dates, prices, warning = _plan_dates(plan, asset)
     page = cut(dates, paging)
     chosen = [item for item in dates if item.selected]
     return SipPreview(
         total=page.total,
         items=page.items,
         frequency=describe(plan.interval_count, plan.interval_unit, plan.start_date, plan.repeat_on),
+        quantity=plan.quantity,
         selected=len(chosen),
         selected_past=sum(item.is_past for item in chosen),
+        past_amount=sum((_past_cost(plan, asset, item) for item in chosen if item.is_past), Decimal(0)),
         last_date=dates[-1].date,
         before=dates[paging.offset - 1].date if 0 < paging.offset <= len(dates) else None,
         after=dates[end].date if (end := paging.offset + paging.limit) < len(dates) else None,
         first_nav_date=prices.first_date,
         warning=warning,
     )
+
+
+def _past_cost(plan: SipPlan, asset: Asset, item: PlannedDate) -> Decimal:
+    """The price decides what a quantity costs, and what whole shares do."""
+    if item.nav is not None and (plan.quantity is not None or asset.symbol is not None):
+        return sip_assets.cost(item.units, item.nav)
+    return plan.amount or Decimal(0)
 
 
 def _plan_dates(plan: SipPlan, asset: Asset) -> tuple[list[PlannedDate], PriceSeries, str | None]:
@@ -104,7 +115,7 @@ def _plan_dates(plan: SipPlan, asset: Asset) -> tuple[list[PlannedDate], PriceSe
         prices = asset.prices(until=latest_past)
     except SourceUnavailable as exc:
         prices, warning = PriceSeries([]), f"{exc.message} Past purchases will be added once it is back."
-    if prices and not asset.units(plan.amount, prices.prices[-1]):
+    if prices and plan.amount and not asset.units(plan.amount, prices.prices[-1]):
         warning = sip_assets.too_little(asset, plan.amount, prices.prices[-1])
     return [_planned_date(plan, asset, prices, index, day) for index, day in planned], prices, warning
 
@@ -124,7 +135,7 @@ def _planned_date(plan: SipPlan, asset: Asset, prices: PriceSeries, index: int, 
             result.note = f"{asset.price_title} not published yet"
         else:
             result.nav_date, result.nav = found
-            result.units = asset.units(plan.amount, result.nav)
+            result.units = plan.quantity or asset.units(plan.amount, result.nav)
             if not result.units:
                 result.selected, result.note = False, f"Not enough for {asset.one}"
     return result
@@ -153,7 +164,8 @@ def _installment_from(details: SipCreate, sequence: int, item: PlannedDate | Add
     )
     if isinstance(item, AddedDate):
         row.amount = item.amount if item.amount != details.amount else None
-        row.custom_nav, row.custom_units = item.nav, item.units
+        row.custom_nav = item.nav
+        row.custom_units = item.units if item.units != details.quantity or item.amount else None
     return row
 
 
@@ -163,7 +175,7 @@ def _check_dates(asset: Asset, items: list[SipInstallments]) -> None:
         if item.purchase_date in seen:
             raise InvalidRequest(f"{item.purchase_date:%d %b %Y} is in the list twice")
         seen.add(item.purchase_date)
-        asset.check_units(item.custom_units)
+        item.custom_units = asset.closest(item.custom_units)
     chosen = [item for item in items if item.status == "SCHEDULED"]
     if not chosen:
         raise InvalidRequest("Select at least one date")
@@ -173,6 +185,7 @@ def _check_dates(asset: Asset, items: list[SipInstallments]) -> None:
 def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
     account_service.check_link(db, user_id, details.account_id)
     asset = sip_assets.of_plan(db, details)
+    details.quantity = asset.closest(details.quantity)
     items = _installments_of(details, asset)
     _check_dates(asset, items)
     open_ended = details.end_date is None and details.installment_count is None
@@ -180,6 +193,7 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
         user_id=user_id,
         **asset.link,
         amount=details.amount,
+        quantity=details.quantity,
         frequency=describe(details.interval_count, details.interval_unit, details.start_date, details.repeat_on),
         interval_count=details.interval_count,
         interval_unit=details.interval_unit,
@@ -375,7 +389,8 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
         "name": asset.name,
         "scheme_code": asset.scheme_code,
         "symbol": asset.symbol,
-        "amount": sip.amount,
+        "quantity": sip.quantity,
+        "amount": sip.amount if sip.quantity is None else sip_assets.cost(sip.quantity, asset.latest_price),
         "frequency": sip.frequency or describe(sip.interval_count, sip.interval_unit, sip.start_date, sip.repeat_on),
         "interval_count": sip.interval_count,
         "interval_unit": sip.interval_unit,
@@ -415,10 +430,12 @@ def installments(db: Session, user_id: int, sip_id: int, upcoming: bool, paging:
     ).all()
     first, last = db.execute(select(func.min(day), func.max(day)).where(mine)).one()
     shown = [item.purchase_date for item in rows]
-    bought = sip_assets.of_sip(db, sip).bought(rows)
+    asset = sip_assets.of_sip(db, sip)
+    bought = asset.bought(rows)
+    latest_price = asset.latest_price if sip.quantity else None
     return InstallmentPage(
         total=db.scalar(select(func.count(SipInstallments.id)).where(*wanted)),
-        items=[_installment(sip, item, bought.get(item.id)) for item in rows],
+        items=[_installment(sip, item, bought.get(item.id), latest_price) for item in rows],
         before=db.scalar(select(func.max(day)).where(mine, day < min(shown))) if shown else None,
         after=db.scalar(select(func.min(day)).where(mine, day > max(shown))) if shown else None,
         first=first,
@@ -426,20 +443,35 @@ def installments(db: Session, user_id: int, sip_id: int, upcoming: bool, paging:
     )
 
 
-def _installment(sip: SIPS, item: SipInstallments, bought: Bought | None) -> InstallmentOut:
+def _is_estimate(sip: SIPS, item: SipInstallments) -> bool:
+    """A quantity has no amount until its price is known."""
+    return sip.quantity is not None and item.amount is None
+
+
+def _expected(sip: SIPS, item: SipInstallments, latest_price: Decimal | None) -> Decimal:
+    """What a purchase that wasn't made yet will cost."""
+    if not _is_estimate(sip, item):
+        return item.amount or sip.amount
+    return sip_assets.cost(item.custom_units or sip.quantity, item.custom_nav or latest_price)
+
+
+def _installment(
+    sip: SIPS, item: SipInstallments, bought: Bought | None, latest_price: Decimal | None
+) -> InstallmentOut:
     waiting = item.status == "SCHEDULED" and item.purchase_date <= today()
     return InstallmentOut(
         id=item.id,
         sequence=item.sequence,
         date=bought.on if bought else item.purchase_date,
-        amount=bought.amount if bought else item.amount or sip.amount,
+        amount=bought.amount if bought else _expected(sip, item, latest_price),
         status="WAITING" if waiting else "FAILED" if item.is_failed else item.status,
         transaction_id=bought and bought.id,
         nav=bought.price if bought else item.custom_nav,
         nav_is_custom=bought.is_own_price if bought else item.custom_nav is not None,
         units_are_custom=item.custom_units is not None,
         nav_date=bought and bought.price_date,
-        units=bought.units if bought else item.custom_units,
+        units=bought.units if bought else item.custom_units or (sip.quantity if item.amount is None else None),
+        is_estimate=bought is None and _is_estimate(sip, item),
     )
 
 
@@ -458,16 +490,22 @@ def due_until(db: Session, user_id: int, until: date, since: date | None = None)
         )
         .order_by(SipInstallments.purchase_date, SIPS.id)
     )
-    return [
-        DuePayment(
-            str(sip.id),
-            fund.full_name if fund else stock.name,
-            item.purchase_date,
-            item.amount or sip.amount,
-            sip.account_id,
+    latest: dict[int, Decimal | None] = {}  # by SIP, so its price is looked up once
+    result = []
+    for sip, item, fund, stock in rows:
+        if sip.quantity is not None and sip.id not in latest:
+            latest[sip.id] = sip_assets.of_sip(db, sip).latest_price
+        result.append(
+            DuePayment(
+                str(sip.id),
+                fund.full_name if fund else stock.name,
+                item.purchase_date,
+                _expected(sip, item, latest.get(sip.id)),
+                sip.account_id,
+                _is_estimate(sip, item),
+            )
         )
-        for sip, item, fund, stock in rows
-    ]
+    return result
 
 
 def without_account(db: Session, user_id: int) -> list[SipOut]:
@@ -479,13 +517,12 @@ def without_account(db: Session, user_id: int) -> list[SipOut]:
 
 
 def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut:
-    """A new amount applies from the next purchase on. Past purchases keep theirs."""
+    """A new amount or quantity applies from the next purchase on. Past purchases keep theirs."""
     lock_user(db, user_id)
     sip = _find(db, user_id, sip_id)
     if sip.status == "STOPPED":
         raise Conflict("This SIP was stopped. Create a new one instead.")
-    if details.amount is not None:
-        sip.amount = details.amount
+    _resize(db, sip, details)
     if "account_id" in details.model_fields_set:
         _pay_from(db, sip, details.account_id)
     if "end_date" in details.model_fields_set:
@@ -507,6 +544,23 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
     _post_due(db, sip)
     db.commit()
     return get(db, user_id, sip_id)
+
+
+def _resize(db: Session, sip: SIPS, details: SipChange) -> None:
+    """What was already bought remembers its size, in case it is corrected later."""
+    if details.amount is None and details.quantity is None:
+        return
+    quantity = sip_assets.of_sip(db, sip).closest(details.quantity)
+    if (details.amount, quantity) == (sip.amount, sip.quantity):
+        return
+    posted = update(SipInstallments).where(
+        SipInstallments.sip_id == sip.id, SipInstallments.status == "POSTED", SipInstallments.amount.is_(None)
+    )
+    if sip.quantity is None:
+        db.execute(posted.values(amount=sip.amount))
+    else:
+        db.execute(posted.where(SipInstallments.custom_units.is_(None)).values(custom_units=sip.quantity))
+    sip.amount, sip.quantity = details.amount, quantity
 
 
 def _pay_from(db: Session, sip: SIPS, account_id: int | None) -> None:
@@ -556,7 +610,7 @@ def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) 
     if sip.status == "STOPPED" and details.date > today():
         raise Conflict("This SIP was stopped, so it can't buy anything later")
     asset = sip_assets.of_sip(db, sip)
-    asset.check_units(details.units)
+    units = asset.closest(details.units)
     if details.nav is None:
         _refuse_dates_before_first_price(asset, [details.date])
     _refuse_taken(db, sip_id, details.date)
@@ -567,7 +621,7 @@ def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) 
         purchase_date=details.date,
         amount=details.amount if details.amount != sip.amount else None,
         custom_nav=details.nav,
-        custom_units=details.units,
+        custom_units=units if units != sip.quantity or details.amount else None,
         status="SCHEDULED",
     )
     db.add(item)
@@ -614,19 +668,21 @@ def _apply(db: Session, sip: SIPS, items: list[SipInstallments], details: Instal
     """Change the purchases and commit. Posted ones are taken back and posted again."""
     given = details.model_fields_set
     asset = sip_assets.of_sip(db, sip)
-    asset.check_units(details.units)
+    units = asset.closest(details.units)
     bought = asset.bought(items)
     for item in items:
         _refuse_if_stopped(sip, item, details)
         if details.amount is not None:
             item.amount = details.amount
-        elif item.amount is None and item.id in bought:
-            item.amount = bought[item.id].amount  # the SIP's own amount may have changed since
+        elif item.amount is None and sip.quantity is None and item.id in bought:
+            item.amount = bought[item.id].amount
         if "nav" in given:
             item.custom_nav = details.nav
         if "units" in given:
-            item.custom_units = details.units
-        elif details.amount is not None or "nav" in given:
+            item.custom_units = units
+            if sip.quantity is not None and details.amount is None:
+                item.amount = None  # the units decide what it costs
+        elif details.amount is not None or ("nav" in given and not _is_estimate(sip, item)):
             item.custom_units = None  # they no longer fit
         if item.bought_id is not None:
             item.transaction_id = item.stock_transaction_id = None

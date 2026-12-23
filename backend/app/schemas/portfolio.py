@@ -59,6 +59,7 @@ class UpcomingOut(BaseModel):
     detail: str  # how often, or the type of investment
     on: date
     amount: Rupees | None
+    is_estimate: bool = False  # a SIP that buys a fixed quantity, at the latest price
 
 
 class UpcomingPage(Page[UpcomingOut]):

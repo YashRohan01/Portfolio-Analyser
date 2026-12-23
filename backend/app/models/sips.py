@@ -17,12 +17,13 @@ from app.models.types import MONEY, PRICE, UNITS
 
 
 class SIPS(Base):
-    """A plan to invest the same amount again and again."""
+    """A plan to invest the same amount, or buy the same quantity, again and again."""
 
     __tablename__ = "sips"
     __table_args__ = (
         CheckConstraint("repeat_on IN ('SAME_DAY', 'SAME_WEEKDAY', 'LAST_WEEKDAY')", name="ck_sips_repeat_on"),
         CheckConstraint("num_nonnulls(scheme_code, stock_id) = 1", name="ck_sips_one_asset"),
+        CheckConstraint("quantity > 0", name="ck_sips_quantity"),
         Index("ix_sips_user_id", "user_id"),
     )
 
@@ -31,7 +32,9 @@ class SIPS(Base):
     # What it buys: a fund, or a stock or ETF
     scheme_code = Column(Integer, ForeignKey("mutual_funds.scheme_code"))
     stock_id = Column(Integer, ForeignKey("stocks.id"))
+    # What it buys each time: one of these
     amount = Column(MONEY)
+    quantity = Column(UNITS)
     frequency = Column(String)  # in words, such as "Every 2 weeks"
     interval_count = Column(Integer, nullable=False, server_default="1")
     interval_unit = Column(String, nullable=False, server_default="MONTH")  # DAY, WEEK, MONTH or YEAR

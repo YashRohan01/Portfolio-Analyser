@@ -12,6 +12,7 @@ import { Handoff, PageSkeleton } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Empty, ErrorNote, Title } from "../components/ui";
 import { lowerFirst, rupees, signedRupees, tone } from "../lib/format";
+import { sizeText } from "../lib/sipSize";
 
 export const SIP_STATUS: Record<Sip["status"], string> = {
   ACTIVE: "Running",
@@ -63,7 +64,7 @@ export function SipsPage() {
                           <WithLogo name={sip.name ?? "SIP"}>
                             <Link to={`/sips/${sip.id}`}>{sip.name}</Link>
                             <span className="sub">
-                              {rupees(sip.amount)} {lowerFirst(sip.frequency)}
+                              {sizeText(sip)} {lowerFirst(sip.frequency)}
                             </span>
                           </WithLogo>
                         ),
