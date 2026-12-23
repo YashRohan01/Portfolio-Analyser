@@ -3992,8 +3992,35 @@ summary > svg {
   white-space: nowrap;
 }
 .date-cell input[type="date"] {
-  width: 9.5rem;
+  width: 11rem;
   min-height: 2.1rem;
+}
+/* The date in words lies over the field, which shows its own figures only while it is changed */
+.written-date {
+  display: inline-grid;
+  align-items: center;
+}
+.written-date > * {
+  grid-area: 1 / 1;
+}
+.written-date > span {
+  padding-left: 0.75rem;
+  pointer-events: none;
+}
+.written-date input:not(:focus)::-webkit-datetime-edit {
+  opacity: 0;
+}
+/* iPhones and iPads */
+.written-date input:not(:focus)::-webkit-date-and-time-value {
+  opacity: 0;
+}
+@supports not selector(::-webkit-datetime-edit) {
+  .written-date input:not(:focus) {
+    color: transparent;
+  }
+}
+.written-date input:focus + span {
+  visibility: hidden;
 }
 .pager {
   align-items: center;

@@ -47,7 +47,7 @@ class SIPS(HasPublicId, Base):
     interval_unit = Column(String, nullable=False, server_default="MONTH")  # DAY, WEEK, MONTH or YEAR
     repeat_on = Column(String, nullable=False, server_default="SAME_DAY")  # for months: a date or a weekday
     sip_day = Column(Integer)
-    start_date = Column(Date)
+    start_date = Column(Date)  # the schedule counts from here, which moves when the schedule is changed
     end_date = Column(Date)  # empty = runs until stopped
     status = Column(String)  # ACTIVE, PAUSED or STOPPED
     paused_on = Column(Date)  # purchases up to this day still count
@@ -69,7 +69,7 @@ class SipInstallments(HasPublicId, Base):
 
     id = Column(Integer, primary_key=True)
     sip_id = Column(Integer, ForeignKey("sips.id", ondelete="CASCADE"), nullable=False)
-    sequence = Column(Integer, nullable=False)  # its place in the plan, below zero if added by hand
+    sequence = Column(Integer, nullable=False)  # its place in the schedule, below zero if it isn't part of it
     purchase_date = Column(Date, nullable=False)
     amount = Column(MONEY)  # only when it differs from the SIP's amount
     custom_nav = Column(PRICE)  # a price typed by the user, used instead of the published NAV

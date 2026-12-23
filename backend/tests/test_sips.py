@@ -493,6 +493,119 @@ def test_delete_with_purchases(api, db):
     assert db.scalar(select(func.count(SipInstallments.id))) == 0
 
 
+def test_deleting_a_sip_leaves_other_purchases_of_the_fund(api, db):
+    own = {"scheme_code": 100, "txn_type": "BUY", "txn_date": "2023-11-13", "amount": "500"}
+    assert api.post("/transactions", json=own).status_code == 201
+    sip, other = create(api), create(api, amount="200")
+    assert units_held(db) == 410
+    assert api.delete(f"/sips/{sip['id']}", params={"with_transactions": True}).status_code == 204
+    assert units_held(db) == 110
+    assert show(api, other["id"])["posted_count"] == 3
+
+
+def test_a_deleted_sip_takes_its_holding_along_and_gives_the_money_back(api):
+    account = {"name": "HDFC", "type": "SAVINGS", "opening_balance": "10000", "opened_on": "2023-01-01"}
+    response = api.post("/accounts", json=account)
+    assert response.status_code == 201, response.text
+    account_id = response.json()["id"]
+    sip = create(api, account_id=account_id)
+    assert api.get(f"/accounts/{account_id}").json()["balance"] == "7000.00"
+    assert api.get("/portfolio/holdings").json()["total"] == 1
+    api.delete(f"/sips/{sip['id']}", params={"with_transactions": True})
+    assert api.get(f"/accounts/{account_id}").json()["balance"] == "10000.00"
+    assert api.get("/portfolio/holdings").json()["total"] == 0
+
+
+def test_purchases_that_were_sold_since_cannot_be_deleted(api, db):
+    sip = create(api)
+    sale = {"scheme_code": 100, "txn_type": "SELL", "txn_date": "2024-01-15", "units": "300"}
+    assert api.post("/transactions", json=sale).status_code == 201
+    response = api.delete(f"/sips/{sip['id']}", params={"with_transactions": True})
+    assert response.status_code == 409
+    assert "Delete that sale first, or keep the purchases" in response.json()["detail"]
+    assert show(api, sip["id"])["posted_count"] == 3  # nothing was deleted
+    assert api.delete(f"/sips/{sip['id']}").status_code == 204
+
+
+# ---------- A new schedule ----------
+
+
+def schedule(next_date, unit="MONTH", count=1, **more):
+    return {"next_date": next_date, "interval_count": count, "interval_unit": unit, **more}
+
+
+def test_a_new_schedule_replaces_only_what_is_still_to_come(api, db, set_today):
+    sip = create(api)
+    changed = patch(api, sip, schedule=schedule("2024-02-05", "WEEK", 2), end_date="2024-03-10")
+    assert (changed["frequency"], changed["next_date"]) == ("Every 2 weeks on Monday", "2024-02-05")
+    assert changed["start_date"] == "2023-11-10"  # still where it began
+    assert statuses(changed) == {
+        "2023-11-10": "POSTED",
+        "2023-12-10": "POSTED",
+        "2024-01-10": "POSTED",
+        "2024-02-05": "SCHEDULED",
+        "2024-02-19": "SCHEDULED",
+        "2024-03-04": "SCHEDULED",
+    }
+    assert units_held(db) == 300
+    sip_service.run_all(db)
+    assert statuses(show(api, sip["id"])) == statuses(changed)  # the daily run agrees
+
+    again = patch(api, sip, schedule=schedule("2024-02-20"))
+    assert list(statuses(again))[3:] == ["2024-02-20"]
+    assert len({item["sequence"] for item in again["installments"]}) == 4
+
+
+def test_a_new_schedule_goes_on_by_its_own_rule(api, db, set_today):
+    sip = create(api, end_date=None)
+    patch(api, sip, schedule=schedule("2024-02-23", repeat_on="LAST_WEEKDAY"))
+    set_today(date(2024, 6, 30))
+    sip_service.run_all(db)
+    dates = list(statuses(show(api, sip["id"])))
+    assert dates[3:6] == ["2024-02-23", "2024-03-29", "2024-04-26"]
+    assert dates[-1] == "2025-06-27"
+
+
+def test_a_purchase_added_by_hand_survives_a_new_schedule(api):
+    sip = create(api)
+    assert api.post(f"/sips/{sip['id']}/installments", json={"date": "2024-02-15"}).status_code == 201
+    changed = patch(api, sip, schedule=schedule("2024-02-20"))
+    assert list(statuses(changed))[3:] == ["2024-02-15", "2024-02-20", "2024-03-20", "2024-04-20"]
+
+
+def test_a_paused_sip_with_a_new_schedule_buys_nothing_it_missed(api, db, set_today):
+    sip = create(api)
+    patch(api, sip, status="PAUSED")
+    patch(api, sip, schedule=schedule("2024-02-05", "WEEK"))
+    set_today(date(2024, 2, 20))
+    patch(api, sip, status="ACTIVE")
+    days = statuses(show(api, sip["id"]))
+    assert [days[day] for day in ("2024-02-05", "2024-02-12", "2024-02-19")] == ["SKIPPED"] * 3
+    assert days["2024-02-26"] == "SCHEDULED"
+    assert units_held(db) == 300
+
+
+def test_a_schedule_far_ahead_does_not_look_finished(api):
+    sip = create(api, end_date=None)
+    changed = patch(api, sip, schedule=schedule("2025-09-01"), end_date="2025-12-31")
+    assert (changed["status"], changed["next_date"]) == ("ACTIVE", "2025-09-01")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"schedule": schedule("2024-01-31")},  # today
+        {"schedule": schedule("2024-05-10")},  # after the end
+        {"schedule": schedule("2024-02-05", repeat_on="LAST_WEEKDAY")},
+        {"schedule": schedule("2024-02-05", count=0)},
+    ],
+)
+def test_a_schedule_that_does_not_fit_is_refused(api, body):
+    sip = create(api)
+    patch(api, sip, expected=422, **body)
+    assert statuses(show(api, sip["id"])) == statuses(sip)
+
+
 # ---------- Graphs and access ----------
 
 

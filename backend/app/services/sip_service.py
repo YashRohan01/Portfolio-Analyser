@@ -23,6 +23,7 @@ from app.schemas.sips import (
     InstallmentPage,
     InstallmentsChange,
     InstallmentValues,
+    NewSchedule,
     PlannedDate,
     SipChange,
     SipCreate,
@@ -302,7 +303,7 @@ def _has_started(prices: PriceSeries, day: date) -> bool:
 
 def _extend(db: Session, sip: SIPS) -> None:
     """Fill in the schedule of a running SIP up to its end, or a year ahead if it has none."""
-    until = min(sip.end_date or date.max, today() + HORIZON)
+    until = min(sip.end_date or date.max, max(today(), sip.start_date) + HORIZON)
     rows = db.execute(
         select(SipInstallments.sequence, SipInstallments.purchase_date).where(SipInstallments.sip_id == sip.id)
     ).all()
@@ -375,23 +376,30 @@ def _summaries(db: Session, sips: Sequence[SIPS], held: list[Position]) -> list[
     by_ref = {position.ref: position for position in held}
     counts: dict[int, dict[str, int]] = defaultdict(dict)
     next_dates: dict[int, date] = {}
+    first_dates: dict[int, date] = {}
     rows = db.execute(
         select(
             SipInstallments.sip_id,
             SipInstallments.status,
             func.count(SipInstallments.id),
             func.min(SipInstallments.purchase_date).filter(SipInstallments.purchase_date > today()),
+            func.min(SipInstallments.purchase_date),
         )
         .where(SipInstallments.sip_id.in_([sip.id for sip in sips]))
         .group_by(SipInstallments.sip_id, SipInstallments.status)
     )
-    for key, status, count, first in rows:
+    for key, status, count, upcoming, first in rows:
         counts[key][status] = count
-        if status == "SCHEDULED" and first is not None:
-            next_dates[key] = first
-    return [
-        SipOut(**_summary(db, sip, counts[sip.id], next_dates.get(sip.id), by_ref.get(sip.public_id))) for sip in sips
-    ]
+        first_dates[key] = min(first, first_dates.get(key, first))
+        if status == "SCHEDULED" and upcoming is not None:
+            next_dates[key] = upcoming
+    result = []
+    for sip in sips:
+        shown = _summary(db, sip, counts[sip.id], next_dates.get(sip.id), by_ref.get(sip.public_id))
+        # After a new schedule, the SIP still began with its first purchase
+        shown["start_date"] = min(sip.start_date, first_dates.get(sip.id, sip.start_date))
+        result.append(SipOut(**shown))
+    return result
 
 
 def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | None, held: Position | None) -> dict:
@@ -549,6 +557,8 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
     is_new_time = _change_time(db, sip, details)
     if "account_id" in details.model_fields_set:
         _pay_from(db, sip, details.account_id)
+    if details.schedule is not None:
+        _reschedule(db, sip, details.schedule)
     if "end_date" in details.model_fields_set:
         if details.end_date is not None and details.end_date < max(sip.start_date, today()):
             raise InvalidRequest("Pick an end date from today on, or stop the SIP")
@@ -561,15 +571,37 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
                     SipInstallments.purchase_date > details.end_date,
                 )
             )
+    if details.schedule is not None and sip.end_date is not None and sip.end_date < sip.start_date:
+        raise InvalidRequest("The end date is before the next purchase. Pick a later one, or leave it empty.")
     if details.status is not None:
         _change_status(db, sip, details.status)
-    if sip.status == "ACTIVE":
+    if sip.status == "ACTIVE" or (details.schedule is not None and sip.status == "PAUSED"):
         _extend(db, sip)
     if is_new_time:
         _price_again(db, sip)
     _post_due(db, sip)
     db.commit()
     return get(db, user_id, sip_id)
+
+
+def _reschedule(db: Session, sip: SIPS, schedule: NewSchedule) -> None:
+    """Plan everything after today again. Earlier purchases, and later ones added by hand, stay."""
+    if schedule.next_date <= today():
+        raise InvalidRequest("Pick a day after today for the next purchase")
+    mine = SipInstallments.sip_id == sip.id
+    planned = SipInstallments.sequence >= 0
+    db.execute(
+        delete(SipInstallments).where(
+            mine, planned, SipInstallments.status != "POSTED", SipInstallments.purchase_date > today()
+        )
+    )
+    # The new schedule counts from zero again, so the old places move out of its way
+    lowest = min(db.scalar(select(func.min(SipInstallments.sequence)).where(mine)) or 0, 0)
+    db.execute(update(SipInstallments).where(mine, planned).values(sequence=lowest - 1 - SipInstallments.sequence))
+    sip.start_date, sip.sip_day = schedule.next_date, schedule.next_date.day
+    sip.interval_count, sip.interval_unit = schedule.interval_count, schedule.interval_unit
+    sip.repeat_on = schedule.repeat_on
+    sip.frequency = describe(schedule.interval_count, schedule.interval_unit, schedule.next_date, schedule.repeat_on)
 
 
 def _change_time(db: Session, sip: SIPS, details: SipChange) -> bool:
@@ -763,5 +795,8 @@ def remove(db: Session, user_id: int, sip_id: int, with_transactions: bool) -> N
     db.execute(delete(SipInstallments).where(SipInstallments.sip_id == sip_id))
     asset.forget_sip(sip_id, with_transactions)
     db.delete(sip)
-    asset.settle(user_id)
+    try:
+        asset.settle(user_id)
+    except Conflict as exc:
+        raise Conflict(f"{exc.message} Delete that sale first, or keep the purchases.") from exc
     db.commit()
