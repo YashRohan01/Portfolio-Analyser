@@ -17,7 +17,9 @@ def in_words(seconds: int) -> str:
     if seconds < 60:
         return f"{seconds} {'second' if seconds == 1 else 'seconds'}"
     minutes = math.ceil(seconds / 60)
-    return f"{minutes} {'minute' if minutes == 1 else 'minutes'}"
+    if minutes <= 90:
+        return f"{minutes} {'minute' if minutes == 1 else 'minutes'}"
+    return f"{math.ceil(minutes / 60)} hours"
 
 
 class RateLimiter:
@@ -176,6 +178,12 @@ address_limiter = RateLimiter(20, QUARTER_HOUR, "wrong passwords")
 account_limiter = RateLimiter(50, QUARTER_HOUR, "wrong passwords")
 sign_up_limiter = RateLimiter(10, 60 * 60, "new accounts")
 username_limiter = RateLimiter(30, 60, "checks")
+# Each try to find somebody by username or email says whether they use Kosha
+member_search_limiter = RateLimiter(20, 60 * 60, "searches for people")
+# Emails that one user causes, and that one person receives, whoever sends them
+invite_limiter = RateLimiter(10, 24 * 60 * 60, "invites today")
+inbox_limiter = RateLimiter(5, 24 * 60 * 60, "invites for this person today")
+invite_link_limiter = RateLimiter(30, 60 * 60, "invite links")
 # All requests. The numbers come from the settings.
 user_limiter = RateLimiter(300, 60)
 guest_limiter = RateLimiter(60, 60)
@@ -186,6 +194,10 @@ LIMITERS = (
     account_limiter,
     sign_up_limiter,
     username_limiter,
+    member_search_limiter,
+    invite_limiter,
+    inbox_limiter,
+    invite_link_limiter,
     user_limiter,
     guest_limiter,
 )

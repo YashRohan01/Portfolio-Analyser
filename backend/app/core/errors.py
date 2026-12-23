@@ -20,6 +20,10 @@ class NotAuthenticated(AppError):
     status_code = 401
 
 
+class NotAllowed(AppError):
+    status_code = 403
+
+
 class NotFound(AppError):
     status_code = 404
 

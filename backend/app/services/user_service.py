@@ -8,7 +8,7 @@ from app.core.errors import Conflict, NotAuthenticated
 from app.core.security import hash_password, verify_password
 from app.models import Users
 from app.schemas.user import CreateUser
-from app.services import session_service
+from app.services import family_service, session_service
 from app.services.rate_limiter import login_limiter
 
 
@@ -67,8 +67,9 @@ def change_password(db: Session, user: Users, current: str | None, new: str) -> 
 
 
 def deactivate(db: Session, user: Users, password: str | None) -> None:
-    """Disable the account. Its data is kept."""
+    """Disable the account. Its data is kept, but the family no longer sees it."""
     _confirm_password(user, password)
     user.is_active = False
+    family_service.leave(db, user.id)
     session_service.revoke_all(db, user.id)
     db.commit()
