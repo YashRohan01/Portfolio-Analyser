@@ -43,10 +43,12 @@ class PastOrder(BaseModel):
 
 
 class OrderTimeIn(BaseModel):
-    """What somebody paid on a few days, to find out when their orders run."""
+    """What somebody paid on at least three days, to find out when their orders run."""
 
     symbol: Symbol
-    orders: list[PastOrder] = Field(min_length=3, max_length=5)
+    orders: list[PastOrder] = Field(min_length=3, max_length=100)
+    # Leave out days without prices instead of refusing them
+    skip_unknown: bool = False
 
     @field_validator("orders")
     @classmethod
@@ -57,11 +59,12 @@ class OrderTimeIn(BaseModel):
 
 
 class TimeWindow(BaseModel):
-    """All orders fit anywhere from `since` to `until`, and best at `time`."""
+    """The orders fit anywhere from `since` to `until`, and best at `time`."""
 
     time: time
     since: time
     until: time
+    fits: int  # how many of the orders do
 
 
 class PastOrderOut(BaseModel):
@@ -75,8 +78,8 @@ class PastOrderOut(BaseModel):
 
 
 class OrderTimeOut(BaseModel):
-    times: list[TimeWindow]  # the best first, empty if no time fits all orders
-    orders: list[PastOrderOut]
+    times: list[TimeWindow]  # the best first, empty if no time fits
+    orders: list[PastOrderOut]  # those that could be compared
 
 
 class StockTransactionIn(BaseModel):

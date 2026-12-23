@@ -3777,6 +3777,11 @@ summary > svg {
   .dialog {
     padding: 1rem;
   }
+  .dialog .form-foot {
+    bottom: -1rem;
+    margin: auto -1rem -1rem;
+    padding-inline: 1rem;
+  }
   .card {
     padding: 1rem;
   }
@@ -3836,4 +3841,23 @@ input[type="file"]::file-selector-button {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+}
+
+/* The time that typed prices match, above the list of purchases */
+.time-match {
+  display: flex;
+  gap: 0.6rem;
+  font-size: var(--small);
+}
+.time-match > svg {
+  flex: none;
+  margin-top: 0.2rem;
+  color: var(--accent);
+}
+.time-match > div {
+  display: grid;
+  gap: 0.5rem;
+}
+.time-match .actions {
+  justify-content: start;
 }
