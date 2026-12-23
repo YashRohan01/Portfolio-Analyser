@@ -350,6 +350,33 @@ def test_single_lines_can_differ_from_their_group(api, add_account, read):
     assert part(api, statement, "SORTED")["swiggy"]["is_mixed"] is True
 
 
+def test_a_note_goes_with_the_transactions(api, add_account, read):
+    statement = read(add_account(balance="50000"), files.hdfc())
+    food = category(api, "EATING_OUT")
+    group = part(api, statement, "ASK")["rahul sharma"]
+    choose(api, statement, group, kind="EXPENSE", category_id=food, note=" Dinner in Goa ")
+    assert part(api, statement, "SORTED")["rahul sharma"]["note"] == "Dinner in Goa"
+    group = part(api, statement, "SORTED")["rahul sharma"]
+    choose(api, statement, group, "SORTED", kind="EXPENSE", category_id=food)  # says nothing about the note
+    save(api, statement)
+    notes = {item["payee"]: item["note"] for item in rows(api, "/entries")}
+    assert (notes["Rahul Sharma"], notes["Swiggy"]) == ("Dinner in Goa", None)
+
+
+def test_single_lines_can_have_their_own_note_and_lose_it(api, add_account, read):
+    statement = read(add_account(balance="50000"), files.hdfc())
+    group = part(api, statement, "SORTED")["swiggy"]
+    where = {"part": "SORTED", "key": "swiggy", "is_in": False}
+    line = api.get(f"/statements/{statement['id']}/lines", params=where).json()["items"][0]
+    same = {"kind": "EXPENSE", "category_id": group["category_id"]}
+    choose(api, statement, group, "SORTED", line_ids=[line["id"]], note="With friends", **same)
+    now = part(api, statement, "SORTED")["swiggy"]
+    assert (now["note"], now["notes_differ"], now["is_mixed"]) == (None, True, False)
+    choose(api, statement, group, "SORTED", note="", **same)
+    now = part(api, statement, "SORTED")["swiggy"]
+    assert (now["note"], now["notes_differ"]) == (None, False)
+
+
 def test_saving_adds_everything_and_unanswered_lines_have_no_category(api, add_account, read):
     account = add_account(balance="50000")
     saved = save(api, read(account, files.hdfc()))

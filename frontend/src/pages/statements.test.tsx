@@ -57,6 +57,8 @@ const GROUP: StatementGroup = {
   subcategory_name: null,
   is_mixed: false,
   other_account_id: null,
+  note: null,
+  notes_differ: false,
   reason: "UNKNOWN",
   same_as: null,
   sample: "UPI-RAHUL SHARMA-RAHUL@OKAXIS-4001",
@@ -289,6 +291,26 @@ test("a cab says which one it is, and the switch isn't remembered by itself", as
       remember: false,
     }),
   );
+});
+
+test("a note can be added while sorting, and only what was typed is sent", async () => {
+  const { sent } = ask({ ...GROUP, note: "Rent share" });
+  const note = await screen.findByLabelText("Note");
+  expect(note).toHaveValue("Rent share");
+  await choose(await screen.findByLabelText("Category"), "Food");
+  await userEvent.clear(note);
+  await userEvent.type(note, "Dinner in Goa");
+  await userEvent.click(screen.getByRole("button", { name: "Save and next" }));
+  await waitFor(() => expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({ note: "Dinner in Goa" }));
+});
+
+test("notes that differ are kept unless another one is typed", async () => {
+  const { sent } = ask({ ...GROUP, notes_differ: true });
+  expect(await screen.findByText(/different notes now/)).toBeInTheDocument();
+  await choose(await screen.findByLabelText("Category"), "Food");
+  await userEvent.click(screen.getByRole("button", { name: "Save and next" }));
+  await waitFor(() => expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(true));
+  expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).not.toHaveProperty("note");
 });
 
 test("money between own accounts asks for the other account", async () => {

@@ -142,7 +142,6 @@ test("the note helps to find the category", async () => {
   const sent = fakeApi(answers());
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Uber");
-  await userEvent.click(screen.getByText("Add a note"));
   await userEvent.type(screen.getByLabelText("Note"), "to the party");
   await waitFor(() => expect(sent.some((item) => /note=to(\+|%20)the(\+|%20)party/.test(item.url))).toBe(true));
 });
