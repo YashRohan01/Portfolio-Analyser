@@ -33,6 +33,7 @@ from app.routers import (
     users,
     voice,
     wealth,
+    widgets,
 )
 from app.services import daily_service
 
@@ -64,7 +65,7 @@ app.middleware("http")(protect)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
+    allow_origins=[*settings.CORS_ORIGINS, "https://localhost"],  # the last one is the Android app
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -128,6 +129,7 @@ for module in (
     voice,
     loans,
     wealth,
+    widgets,
     admin,
 ):
     app.include_router(module.router)

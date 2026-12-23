@@ -4,12 +4,15 @@ import { Circle, CircleCheck } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi, googleLoginUrl } from "../api/auth";
+import { siteName } from "../api/client";
+import { MyComputer } from "../app/MyComputer";
+import { isApp } from "../app/phone";
 import { useAuth } from "../auth/AuthContext";
 import { Brand } from "../components/Layout";
 import { PasswordInput } from "../components/PasswordInput";
 import { Skyline } from "../components/Skyline";
 import { Tour } from "../components/Tour";
-import { ErrorNote, Field } from "../components/ui";
+import { Button, ErrorNote, Field } from "../components/ui";
 import { useDebounced } from "../lib/useDebounced";
 
 const HEADLINE = "Everything you own and spend, in one place.".split(" ");
@@ -47,6 +50,7 @@ export function AuthShell({ title, lead, children }: { title: ReactNode; lead?: 
             {lead && <p className="hint">{lead}</p>}
           </div>
           {children}
+          <MyComputer />
         </section>
         <Tour paused={paused} onPause={setPaused} />
       </main>
@@ -67,7 +71,27 @@ const useAuthConfig = () => useQuery({ queryKey: ["auth-config"], queryFn: authA
 
 function GoogleButton() {
   const config = useAuthConfig();
+  const { startSession } = useAuth();
+  const navigate = useNavigate();
+  const login = useMutation({
+    mutationFn: async () => {
+      const answer = await authApi.loginWithGoogle();
+      if (answer === "needs password") navigate("/link-google");
+      else if (answer) await startSession(answer.access_token);
+    },
+  });
   if (!config.data?.google_enabled) return null;
+  if (isApp)
+    return (
+      <>
+        <p className="or">or</p>
+        <ErrorNote error={login.error} />
+        <Button onClick={() => login.mutate()} disabled={login.isPending}>
+          <GoogleMark />
+          Continue with Google
+        </Button>
+      </>
+    );
   return (
     <>
       <p className="or">or</p>
@@ -308,7 +332,7 @@ export function ChooseUsernamePage() {
           )}
         </Field>
         <p className="address">
-          {location.host}/<b>{username || "username"}</b>
+          {siteName()}/<b>{username || "username"}</b>
         </p>
       </Form>
       <p className="auth-switch">

@@ -1,33 +1,27 @@
+import { useMutation } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import type { Account } from "../api/accounts";
 import { statementsApi } from "../api/statements";
 import { today } from "../lib/format";
-import { useSave } from "../lib/useSave";
+import { keepFile } from "../lib/keepFile";
+import { toast } from "../lib/toasts";
 import { Form } from "./Form";
 import { Button, Dialog, Field } from "./ui";
-
-function keepFile(content: Blob, name: string) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(content);
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-}
 
 /** Everything Kosh has for an account, as a file for a spreadsheet. */
 export function DownloadStatement({ account }: { account: Account }) {
   const [open, setOpen] = useState(false);
   const [since, setSince] = useState("");
   const [until, setUntil] = useState("");
-  const save = useSave<void, Blob>(
-    () => statementsApi.download(account.id, { since, until }),
-    (content) => {
-      keepFile(content, `${account.name} ${until || today()}.csv`);
+  const save = useMutation({
+    mutationFn: async () => keepFile(await statementsApi.download(account.id, { since, until }), `${account.name} ${until || today()}.csv`),
+    onSuccess: (saved) => {
+      if (!saved) return;
       setOpen(false);
+      toast("Statement downloaded");
     },
-    "Statement downloaded",
-  );
+  });
   return (
     <>
       <Button onClick={() => setOpen(true)}>

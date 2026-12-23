@@ -1,6 +1,7 @@
 # Start everything:  docker compose up --build
 # The app is then on http://localhost:5173 and the API on http://localhost:8000/docs
-# Both ports are open to this computer only.
+# Both ports are open to this computer only. For the Android app on a phone in the same Wi-Fi, set KOSH_OPEN_ON=0.0.0.0:
+# then every device in that network can open the website, so do it only at home.
 
 services:
   backend:
@@ -21,7 +22,7 @@ services:
     build: ./frontend
     image: ${DOCKERHUB_USERNAME:-local}/portfolio-analyser-frontend:latest
     ports:
-      - "127.0.0.1:5173:5173"
+      - "${KOSH_OPEN_ON:-127.0.0.1}:5173:5173"
     depends_on:
       backend:
         condition: service_healthy

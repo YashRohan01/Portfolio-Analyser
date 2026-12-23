@@ -1,0 +1,55 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose' // the widgets are written with Glance
+
+// Where the backend is. The packed website reads the same variable when it is built.
+def api = System.getenv('VITE_API_BASE_URL') ?: 'http://localhost:8000'
+
+android {
+    namespace = 'app.kosh.wealth'
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId 'app.kosh.wealth'
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode((System.getenv('KOSH_BUILD') ?: '1') as Integer) // each release needs a higher one
+        versionName '5.0'
+        buildConfigField 'String', 'API', "\"$api\""
+        manifestPlaceholders = [host: new URI(api).host]
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
+    signingConfigs {
+        // Not a secret: the same key everywhere, so a newer test version replaces the one on a phone
+        debug { storeFile = file('test-versions.keystore') }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug' // stands beside the released app
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
+    implementation "androidx.core:core-splashscreen:$rootProject.ext.coreSplashScreenVersion"
+    implementation "androidx.credentials:credentials:$rootProject.ext.credentialsVersion"
+    implementation "androidx.credentials:credentials-play-services-auth:$rootProject.ext.credentialsVersion"
+    implementation "androidx.glance:glance-appwidget:$rootProject.ext.glanceVersion"
+    implementation "androidx.work:work-runtime:$rootProject.ext.workVersion"
+    implementation "com.google.android.libraries.identity.googleid:googleid:$rootProject.ext.googleIdVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$rootProject.ext.junitVersion"
+    testImplementation 'org.json:json:20250517' // the one in Android's own classes is empty in these tests
+    androidTestImplementation "androidx.test.ext:junit:$rootProject.ext.androidxJunitVersion"
+    androidTestImplementation "androidx.test:runner:$rootProject.ext.testRunnerVersion"
+}
+
+apply from: 'capacitor.build.gradle'

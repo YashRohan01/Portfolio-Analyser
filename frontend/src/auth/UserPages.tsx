@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useReducer } from "react";
 import { BrowserRouter } from "react-router-dom";
+import { MyComputer } from "../app/MyComputer";
 import { Brand } from "../components/Layout";
 import { Button } from "../components/ui";
 import { useAuth } from "./AuthContext";
@@ -44,6 +45,7 @@ export function UserPages({ children }: { children: ReactNode }) {
         <Button kind="primary" onClick={tryAgain}>
           Try again
         </Button>
+        <MyComputer />
       </main>
     );
   if (home) {

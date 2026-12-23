@@ -9,6 +9,7 @@
 }
 
 :root {
+  --notch: env(safe-area-inset-top, 0px);
   color-scheme: dark;
 
   --background: #000;
@@ -96,6 +97,25 @@ body {
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.5;
+  padding-top: var(--notch);
+}
+/* In the app, the page scrolls away under the clock and the camera, not through them */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: var(--notch);
+  background: var(--background);
+}
+
+/* Opened from a widget: the home screen stays in view behind it */
+.over-home,
+.over-home body {
+  background: transparent;
+}
+.over-home body::before {
+  content: none;
 }
 
 h1,
@@ -362,7 +382,7 @@ button.record,
   --side-width: 15rem;
   display: grid;
   grid-template-columns: var(--side-width) minmax(0, 1fr);
-  min-height: 100svh;
+  min-height: calc(100svh - var(--notch));
   background: linear-gradient(90deg, var(--side) var(--side-width), transparent var(--side-width));
 }
 .shell.folded {
@@ -393,8 +413,8 @@ button.record,
 
 .side {
   position: sticky;
-  top: 0;
-  height: 100svh;
+  top: var(--notch);
+  height: calc(100svh - var(--notch));
   display: flex;
   flex-direction: column;
   padding: 0 1rem 1rem;
@@ -525,7 +545,7 @@ button.record,
 }
 .topbar {
   position: sticky;
-  top: 0;
+  top: var(--notch);
   z-index: 20;
   display: flex;
   flex-wrap: wrap;
@@ -1808,7 +1828,7 @@ tbody tr.between:hover td {
 }
 .dialog {
   width: min(34rem, calc(100% - 2rem));
-  max-height: calc(100svh - 2rem);
+  max-height: calc(100svh - 2rem - var(--notch));
   padding: 1.5rem;
   border: 0;
   border-radius: 16px;
@@ -1831,10 +1851,10 @@ tbody tr.between:hover td {
   width: min(48rem, calc(100% - 2rem));
 }
 .dialog-steady {
-  height: min(44rem, calc(100svh - 2rem));
+  height: min(44rem, calc(100svh - 2rem - var(--notch)));
 }
 .dialog-question {
-  height: min(41rem, calc(100svh - 2rem));
+  height: min(41rem, calc(100svh - 2rem - var(--notch)));
   scroll-padding-bottom: 8rem;
 }
 .dialog-question .dialog-head h2 {
@@ -2538,7 +2558,7 @@ tbody tr.between:hover td {
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: 1rem;
-  min-height: 100svh;
+  min-height: calc(100svh - var(--notch));
   padding: 0.75rem clamp(1rem, 5vw, 4rem) 1.25rem;
 }
 .auth > * {
@@ -3463,6 +3483,7 @@ button.record:hover:not(:disabled) {
 
 /* A panel at the side of the page, for a closer look at one thing in a list */
 .dialog-side {
+  padding-top: calc(1.5rem + var(--notch));
   width: min(30rem, 100%);
   height: 100svh;
   max-height: none;
@@ -4260,7 +4281,7 @@ summary > svg {
   justify-items: start;
   gap: 1rem;
   max-width: 32rem;
-  min-height: 100svh;
+  min-height: calc(100svh - var(--notch));
   margin-inline: auto;
   padding: 1.5rem;
 }
@@ -4516,17 +4537,18 @@ input[type="file"]::file-selector-button {
   .dialog {
     width: 100%;
     max-width: 100%;
-    max-height: calc(100svh - 1rem);
+    max-height: calc(100svh - 1rem - var(--notch));
     margin: auto 0 0;
     padding-bottom: calc(1rem + env(safe-area-inset-bottom));
     border-radius: 16px 16px 0 0;
   }
   .dialog-steady,
   .dialog-question {
-    height: calc(100svh - 1rem);
+    height: calc(100svh - 1rem - var(--notch));
   }
   .dialog-side {
-    height: calc(100svh - 1rem);
+    height: calc(100svh - 1rem - var(--notch));
+    padding-top: 1.5rem;
   }
   .toasts {
     right: 1rem;
@@ -4683,4 +4705,16 @@ input[type="file"]::file-selector-button {
   .toasts {
     max-width: calc(50% - 3rem);
   }
+}
+
+/* ---------- Setting up a widget ---------- */
+
+.widget-setup {
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+  max-width: 34rem;
+  min-height: calc(100svh - var(--notch));
+  margin-inline: auto;
+  padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
 }

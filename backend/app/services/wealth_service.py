@@ -96,6 +96,13 @@ def overview(db: Session, user_id: int) -> WealthOut:
     )
 
 
+def total(db: Session, user_id: int) -> Decimal:
+    """What `overview` calls the total, without the rest of it."""
+    everything = _load(db, user_id)
+    held, cards = everything.balances(today())
+    return held + sum((item.value for item in everything.positions), ZERO) - cards - everything.owed_on(today())
+
+
 def _month(db: Session, user_id: int, first: date) -> MonthOut:
     income, spent = (spending_service.total(db, user_id, kind, first, today()) for kind in ("INCOME", "EXPENSE"))
     invested = -sum(
