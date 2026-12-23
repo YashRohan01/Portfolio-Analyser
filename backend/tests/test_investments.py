@@ -341,7 +341,7 @@ def test_selling_gold_is_matched_to_purchases(api, gold_price):
     entry(api, investment, kind="SELL", quantity="12", price="6500", charges="100", entry_date="2023-12-01")
     shown = show(api, investment)
     assert D(shown["units"]) == 3
-    assert [D(part["units"]) for part in shown["sales"][0]["parts"]] == [10, 2]
+    assert [D(part["units"]) for part in shown["sales"][0]["parts"]] == [2, 10]  # the newest purchase first
     message = entry(api, investment, 409, kind="SELL", quantity="4", price="6500", entry_date="2024-01-01")
     assert message == "On 01 Jan 2024 this takes out 4.00, but only 3.00 is there by then."
     response = api.put(f"/investments/{investment}/closing", json={"closed_on": "2024-01-01", "amount": "1"})

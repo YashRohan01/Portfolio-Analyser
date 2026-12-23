@@ -281,8 +281,8 @@ def test_old_and_new_shares_can_be_sold_together(api):
     trade(api, txn_type="SELL", trade_date="2024-01-30", quantity=55, price="26")
     [sale] = rows(api, f"/portfolio/stocks/{ACME}/sales")
     assert [(part["units"], part["buy_price"]) for part in sale["parts"]] == [
-        ("50.000000", "20.000000"),
         ("5.000000", "24.000000"),
+        ("50.000000", "20.000000"),
     ]
     assert detail(api)["units"] == "5.000000"
 

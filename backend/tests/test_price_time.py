@@ -140,9 +140,9 @@ def test_a_sip_buys_at_the_opening_price(api):
 def test_a_sip_at_a_custom_time_says_where_it_had_to_guess(api):
     found = api.post("/sips/preview", json=plan(**CUSTOM)).json()
     assert [(item["nav"], item["note"]) for item in found["items"]] == [
+        ("95.000000", "No 10:20 price for this day, so it is the opening price"),
+        ("95.000000", "No 10:20 price for this day, so it is the opening price"),
         ("100.000000", None),
-        ("95.000000", "No 10:20 price for this day, so it is the opening price"),
-        ("95.000000", "No 10:20 price for this day, so it is the opening price"),
     ]
     assert create(api, **CUSTOM)["price_time"] == "10:20:00"
 
