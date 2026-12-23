@@ -153,7 +153,7 @@ function Report({ spending, accounts, onShow }: ReportProps) {
         <div className="halves">
           <section className="card">
             <Title icon={ChartPie}>Spending by category</Title>
-            <SpendingBars parts={spending.by_category} onShow={(part) => onShow(inCategory(part))} />
+            <SpendingBars pictures parts={spending.by_category} onShow={(part) => onShow(inCategory(part))} />
           </section>
           <section className="card">
             <Title icon={Landmark}>Spending by account</Title>

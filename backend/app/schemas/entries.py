@@ -71,6 +71,7 @@ class EntryOut(BaseModel):
     category_id: int | None  # the subcategory if it has one, otherwise the main category
     category_name: str | None  # of the main category
     subcategory_name: str | None
+    category_options: list[int] = []  # those that fit, while it has none; only in lists
     note: str | None
     source: str
 

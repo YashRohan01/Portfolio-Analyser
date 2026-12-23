@@ -3,6 +3,7 @@ import type { SpendingPart } from "../api/entries";
 import { rupees, share } from "../lib/format";
 import { barColors } from "../lib/partColors";
 import { Dot } from "./AccountCards";
+import { CategoryMark } from "./CategoryChoices";
 
 type Props = {
   parts: SpendingPart[];
@@ -14,13 +15,15 @@ type Props = {
   colors?: (string | undefined)[];
   /** Two bars side by side where there is room. */
   wide?: boolean;
+  /** Whether these are categories, which have a picture. */
+  pictures?: boolean;
 };
 
 /** What the server calls payments of which only the main category is known. */
 const NO_PART = "No subcategory";
 
 /** Where the money went, against the period before. */
-export function SpendingBars({ parts, onShow, fixed, colors, wide }: Props) {
+export function SpendingBars({ parts, onShow, fixed, colors, wide, pictures }: Props) {
   const own = barColors(parts.map((part) => part.name));
   const [open, setOpen] = useState<string[]>([]);
   return (
@@ -28,6 +31,7 @@ export function SpendingBars({ parts, onShow, fixed, colors, wide }: Props) {
       {parts.map((part, index) => (
         <li key={`${part.ref}-${part.name}`}>
           <span className="bar-name">
+            {pictures && <CategoryMark id={part.ref} />}
             {colors?.[index] && <Dot color={colors[index]} />}
             {!onShow || fixed?.(part, index) || !Number(part.amount) ? (
               part.name
@@ -64,6 +68,7 @@ export function SpendingBars({ parts, onShow, fixed, colors, wide }: Props) {
           {open.includes(part.name) && (
             <div className="bars-inside">
               <SpendingBars
+                pictures
                 parts={part.parts}
                 onShow={onShow && ((inner, ...inside) => onShow(inner, ...inside, part))}
                 fixed={(inner) => inner.name === NO_PART}

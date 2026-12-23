@@ -19,6 +19,8 @@ export type Entry = {
   /** Of the main category. */
   category_name: string | null;
   subcategory_name: string | null;
+  /** Those that fit, while it has none. Only in lists. */
+  category_options: number[];
   note: string | null;
   source: "TYPED" | "VOICE" | "STATEMENT";
 };

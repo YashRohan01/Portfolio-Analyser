@@ -138,7 +138,7 @@ export function Empty({ title, icon: Icon, steps, action, children }: EmptyProps
 }
 
 type FoldProps = {
-  title: string;
+  title: ReactNode;
   /** The main point, so nobody has to open it to know. */
   summary?: ReactNode;
   children: ReactNode;
@@ -217,7 +217,13 @@ export function Dialog({ title, onClose, children, wide, narrow, steady, form, s
       dialog.close?.();
     };
   }, []);
-  const size = [wide && "dialog-wide", narrow && "dialog-narrow", steady && "dialog-steady", form && "dialog-form", side && "dialog-side"]
+  const size = [
+    wide && "dialog-wide",
+    narrow && "dialog-narrow",
+    steady && "dialog-steady",
+    form && "dialog-form",
+    side && "dialog-side",
+  ]
     .filter(Boolean)
     .join(" ");
   return (

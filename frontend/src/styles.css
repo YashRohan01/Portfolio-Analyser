@@ -3151,6 +3151,62 @@ button.record:hover:not(:disabled) {
 .text-button.opens svg {
   vertical-align: -0.2em;
 }
+.category-mark {
+  display: inline-block;
+  margin-right: 0.5rem;
+  color: color-mix(in oklab, var(--color) 70%, white);
+  vertical-align: -0.15em;
+}
+.category-mark svg {
+  display: block;
+}
+/* Next to a bar or a slice, which has a colour of its own already */
+.bar-name > .category-mark {
+  position: absolute;
+  top: 0.2rem;
+  left: 0;
+  margin: 0;
+  color: var(--ink-soft);
+}
+.bar-name:has(> .category-mark) {
+  position: relative;
+  padding-left: 1.6rem;
+}
+.ring {
+  display: grid;
+  gap: 1rem;
+}
+.category-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.notice .category-picks {
+  margin-top: 0.6rem;
+}
+.category-picks .pick {
+  color: var(--ink);
+  text-align: left;
+}
+.category-picks .pick .category-mark svg {
+  margin: 0;
+  color: inherit;
+}
+.choose svg {
+  flex: none;
+}
+.choose-list > li > svg,
+.choose-button > span > svg {
+  margin-right: 0.6rem;
+  color: var(--ink-soft);
+  vertical-align: -0.25em;
+}
+.tiles li > .category-mark {
+  margin-right: 0;
+}
+.tiles li > .category-mark + span {
+  flex: 1;
+}
 .bars-inside {
   grid-column: 1 / -1;
   margin: 0.5rem 0;

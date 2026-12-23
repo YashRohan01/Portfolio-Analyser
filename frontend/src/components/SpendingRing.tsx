@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Spending, SpendingPart } from "../api/entries";
 import { accountColors, useAccounts } from "../lib/accounts";
 import { compactRupees, rupees, share } from "../lib/format";
+import { CategoryMark } from "./CategoryChoices";
 import { Donut, OTHER, SHOWN } from "./Donut";
 import { Segments } from "./Segments";
 
@@ -54,7 +55,7 @@ export function SpendingRing({ spending, single }: Props) {
   const back = levels.slice(0, -1);
   const total = parts.reduce((sum, part) => sum + Number(part.amount), 0);
   return (
-    <div ref={ring}>
+    <div ref={ring} className="ring">
       {!single && (
         <Segments
           label="Split the ring by"
@@ -87,6 +88,11 @@ export function SpendingRing({ spending, single }: Props) {
         label={group === "by_category" ? "Expenses by category" : "Expenses by account"}
         colors={group === "by_account" && !back.length ? accountColors(parts, accounts.data) : undefined}
         amounts
+        picture={
+          group === "by_category" || back.length
+            ? (name) => <CategoryMark id={parts.find((part) => part.name === name)?.ref ?? null} />
+            : undefined
+        }
         opens={opens}
         onOpen={(name) => setPath([...levels.slice(1).map((level) => level.name), name])}
         middle={

@@ -3,13 +3,13 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.calculations.payees import longest_match, plain
+from app.calculations.payees import contains, longest_match, plain
 from app.core.errors import Conflict, InvalidRequest, NotFound
-from app.models import AccountEntries, Categories, PayeeRules
+from app.models import AccountEntries, Categories, PayeeRules, StatementLines, Users
 from app.schemas.categories import (
     CategoryChange,
     CategoryIn,
@@ -20,57 +20,110 @@ from app.schemas.categories import (
     RuleSaved,
     SuggestionOut,
 )
-from app.services.merchant_list import ALL, PLACES, built_in_key
+from app.services.merchant_list import ALL, MAIN_WORDS, PLACES, REPLACED, built_in_keys
 
 PAYEE = "PAYEE"
 KEYWORD = "KEYWORD"
+PARENTS = {item.key: parent for item, _, parent in ALL}
+GONE = "~"  # stands before the key of a category that was replaced and has no payments any more
 
 
 # ---------- Categories ----------
 
 
-def _ensure(db: Session, user_id: int) -> None:
-    """Give the user a copy of every built-in category they don't have yet. The caller commits."""
-    categories = db.scalars(select(Categories).where(Categories.user_id == user_id)).all()
-    known = {item.key for item in categories if item.key}
-    missing = [(item, kind, parent) for item, kind, parent in ALL if item.key not in known]
-    if not missing:
-        return
-    own = {(item.kind, item.name.lower()): item for item in categories if not item.key and not item.parent_id}
-    for parts in (False, True):  # the main ones first, because the others point at them
-        rows = []
-        ids = _ids(db, user_id)
-        for item, kind, parent in missing:
-            if bool(parent) != parts:
-                continue
-            if not parent and (same := own.get((kind, item.name.lower()))):
-                same.key = item.key  # the user had made this one already
-            else:
-                rows.append(
-                    {"user_id": user_id, "key": item.key, "kind": kind, "name": item.name, "parent_id": ids.get(parent)}
-                )
-        db.flush()
-        if rows:
-            db.execute(insert(Categories).values(rows).on_conflict_do_nothing())
-    _move_into_parts(db, user_id, {item.key: parent for item, _, parent in missing if parent})
+def _rows(db: Session, user_id: int) -> Sequence[Categories]:
+    """Everything the user has, also the built-in ones that the list doesn't have any more."""
+    query = select(Categories).where(Categories.user_id == user_id).execution_options(populate_existing=True)
+    return db.scalars(query).all()
 
 
-def _ids(db: Session, user_id: int) -> dict[str, int]:
+def _ids(categories: Sequence[Categories]) -> dict[str | None, int | None]:
     """The id of each built-in category by its key."""
-    query = select(Categories.key, Categories.id).where(Categories.user_id == user_id, Categories.key.is_not(None))
-    return dict(db.execute(query).tuples().all())
+    return {None: None, **{item.key: item.id for item in categories if item.key}}
+
+
+def _is_gone(category: Categories) -> bool:
+    return (category.key or "").startswith(GONE)
+
+
+def _follows_list(categories: Sequence[Categories]) -> bool:
+    ids = _ids(categories)
+    return (
+        PLACES.keys() <= ids.keys()
+        and not REPLACED.keys() & ids.keys()
+        and all(item.parent_id == ids[PARENTS[item.key]] for item in categories if item.key in PARENTS)
+    )
+
+
+def _ensure(db: Session, user_id: int) -> None:
+    """Bring the user's categories in step with the built-in list. The caller commits."""
+    db.flush()
+    if _follows_list(_rows(db, user_id)):
+        return
+    # A page asks for several things at once, and only one of them may do this
+    db.execute(select(Users.id).where(Users.id == user_id).with_for_update(key_share=True))
+    categories = _rows(db, user_id)
+    if _follows_list(categories):
+        return
+    known = _ids(categories)
+    _rename(categories)
+    for parts in (False, True):  # the main ones first, because the others point at them
+        _add_missing(db, user_id, parts)
+    _rearrange(db, user_id)
+    _move_into_parts(db, user_id, {key: parent for key, parent in PARENTS.items() if parent and key not in known})
+
+
+def _rename(categories: Sequence[Categories]) -> None:
+    was = {item.key: item for item, _, _ in ALL}
+    for category in categories:
+        if category.key in was and category.name in was[category.key].was:
+            category.name = was[category.key].name
+
+
+def _add_missing(db: Session, user_id: int, parts: bool) -> None:
+    db.flush()
+    categories = _rows(db, user_id)
+    ids = _ids(categories)
+    own = {(item.kind, item.parent_id, item.name.lower()): item for item in categories if not item.key}
+    for item, kind, parent in ALL:
+        if item.key in ids or bool(parent) != parts:
+            continue
+        if same := own.get((kind, ids[parent], item.name.lower())):
+            same.key = item.key  # the user had made this one already
+        else:
+            db.add(Categories(user_id=user_id, key=item.key, kind=kind, name=item.name, parent_id=ids[parent]))
+    db.flush()
+
+
+def _rearrange(db: Session, user_id: int) -> None:
+    """Put every category where the list has it. Payments and rules of a replaced one go to the one that replaced it."""
+    categories = _rows(db, user_id)
+    ids = _ids(categories)
+    for item in categories:
+        if item.key in PARENTS:
+            item.parent_id = ids[PARENTS[item.key]]
+        elif item.key in REPLACED:
+            to = ids[REPLACED[item.key]]
+            for table in (AccountEntries, PayeeRules, StatementLines):
+                db.execute(update(table).where(table.category_id == item.id).values(category_id=to))
+            item.key = f"{GONE}{item.key}:{item.id}"  # an older version of the app may add it once more
+    parents = {item.id: item.parent_id for item in categories}
+    for item in categories:  # the user's own ones below a category that is a subcategory now
+        while not item.key and item.parent_id and parents[item.parent_id]:
+            item.parent_id = parents[item.parent_id]
+    db.flush()
 
 
 def _move_into_parts(db: Session, user_id: int, added: dict[str, str]) -> None:
     """Payments and rules that were only in a main category go to a new subcategory of it, where one clearly fits.
     The main category always stays the same, and whatever fits none stays where it is."""
-    ids = _ids(db, user_id)
+    ids = _ids(_rows(db, user_id))
     mains = {ids[parent]: parent for parent in added.values()}
 
     def part(kind: str, category_id: int, payee: str | None, note: str) -> int | None:
-        found = built_in_key(kind, payee or "", note)
-        fits = found and added.get(found[0]) == mains[category_id]
-        return ids[found[0]] if fits else None
+        keys, _ = built_in_keys(kind, payee or "", note)
+        fits = [key for key in keys if added.get(key) == mains[category_id]]
+        return ids[fits[0]] if len(fits) == 1 else None
 
     entries = select(AccountEntries).where(AccountEntries.user_id == user_id, AccountEntries.category_id.in_(mains))
     for entry in db.scalars(entries):
@@ -84,7 +137,7 @@ def _move_into_parts(db: Session, user_id: int, added: dict[str, str]) -> None:
 def _all(db: Session, user_id: int) -> Sequence[Categories]:
     """The built-in ones in the order of the list, then the user's own."""
     _ensure(db, user_id)
-    categories = db.scalars(select(Categories).where(Categories.user_id == user_id)).all()
+    categories = [item for item in _rows(db, user_id) if not _is_gone(item)]
     return sorted(categories, key=lambda item: (PLACES.get(item.key, len(PLACES)), item.id))
 
 
@@ -116,7 +169,7 @@ def list_all(db: Session, user_id: int) -> list[CategoryOut]:
 
 def find(db: Session, user_id: int, category_id: int, kind: str | None = None) -> Categories:
     category = db.get(Categories, category_id)
-    if category is None or category.user_id != user_id:
+    if category is None or category.user_id != user_id or _is_gone(category):
         raise NotFound("Category not found")
     if kind is not None and category.kind != kind:
         raise InvalidRequest(f"{category.name} is not a category for {'income' if kind == 'INCOME' else 'expenses'}")
@@ -136,6 +189,7 @@ def _refuse_same_name(
         Categories.kind == kind,
         Categories.parent_id.is_not_distinct_from(parent_id),
         func.lower(Categories.name) == name.lower(),
+        func.coalesce(Categories.key, "").not_like(f"{GONE}%"),
     )
     if db.scalar(same.where(Categories.id != (category_id or 0))) is not None:
         raise Conflict(f"You already have a {'subcategory' if parent_id else 'category'} called {name}")
@@ -171,37 +225,68 @@ class Suggester:
     """One user's rules and categories, read once so that many payments can be looked up."""
 
     rules: Sequence[PayeeRules]
-    categories: dict[str, Categories]  # the built-in ones by key
+    categories: Sequence[Categories]
+
+    def __post_init__(self) -> None:
+        self._by_key = {item.key: item for item in self.categories if item.key}
+        self._by_id = {item.id: item for item in self.categories}
 
     def suggest(self, kind: str, payee: str | None, note: str | None = None) -> SuggestionOut:
-        key = plain(payee)
+        key, about = plain(payee), plain(note)
         rules = [rule for rule in self.rules if rule.kind == kind]
         for rule in rules:
             if rule.match == PAYEE and rule.pattern == key:
-                return SuggestionOut(category_id=rule.category_id, reason="REMEMBERED" if rule.category_id else "ASK")
+                if rule.category_id:
+                    return SuggestionOut(category_id=rule.category_id, reason="REMEMBERED")
+                options = [item.id for item in self._fitting(built_in_keys(kind, key, about)[0])]
+                return SuggestionOut(category_id=None, reason="ASK", options=options)
 
         words = {rule.pattern: rule for rule in rules if rule.match == KEYWORD}
-        for text in (key, plain(note)):
+        for text in (key, about):
             if found := longest_match(text, words):
                 return SuggestionOut(category_id=words[found].category_id, reason="KEYWORD")
 
-        if found := built_in_key(kind, key, plain(note)):
-            return self._built_in(*found)
-        return SuggestionOut(category_id=None, reason="UNKNOWN")
-
-    def _built_in(self, key: str, reason: str) -> SuggestionOut:
-        category = self.categories[key]
-        if category.parent_id is not None:
-            main = next(item for item in self.categories.values() if item.id == category.parent_id)
-            if main.is_hidden or category.is_hidden:
-                category = main
-        if category.is_hidden:  # the user doesn't want it, so ask
+        keys, reason = built_in_keys(kind, key, about)
+        fitting = self._fitting(keys)
+        if len(fitting) > 1:
+            named = [item for item in fitting if self._is_named(item, f"{key} {about}")]
+            if len(named) != 1:
+                return SuggestionOut(category_id=None, reason="CLASH", options=[item.id for item in fitting])
+            fitting = named
+        if not fitting:  # nothing is known, or the user doesn't want it
             return SuggestionOut(category_id=None, reason="UNKNOWN")
-        return SuggestionOut(category_id=category.id, reason=reason)
+        return SuggestionOut(category_id=fitting[0].id, reason=reason)
+
+    def _main(self, category: Categories) -> Categories:
+        return self._by_id[category.parent_id] if category.parent_id else category
+
+    def _is_shown(self, category: Categories) -> bool:
+        return not category.is_hidden and not self._main(category).is_hidden
+
+    def _fitting(self, keys: list[str]) -> list[Categories]:
+        """The categories the user can choose from: the built-in ones, and their own ones with the same name."""
+        if not keys:
+            return []
+        found = [self._by_key[key] for key in keys]
+        names = {plain(item.name) for item in found}
+        shown = [item for item in found if self._is_shown(item)]
+        if not shown:  # without its subcategory, the main category still fits
+            shown = [item for item in map(self._main, found) if not item.is_hidden][:1]
+        own = [
+            item
+            for item in self.categories
+            if not item.key and item.kind == found[0].kind and plain(item.name) in names and self._is_shown(item)
+        ]
+        return shown + own
+
+    def _is_named(self, category: Categories, text: str) -> bool:
+        """Whether the payment says which category it is for, such as a cab "to the party"."""
+        main = self._main(category)
+        return any(contains(text, word) for word in (plain(main.name), *MAIN_WORDS.get(main.key, ())))
 
 
 def suggester(db: Session, user_id: int) -> Suggester:
-    categories = {item.key: item for item in _all(db, user_id) if item.key}
+    categories = _all(db, user_id)
     rules = db.scalars(select(PayeeRules).where(PayeeRules.user_id == user_id)).all()
     return Suggester(rules, categories)
 

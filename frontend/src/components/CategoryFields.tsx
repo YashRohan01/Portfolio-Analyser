@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { categoriesApi, type Category, type CategoryKind } from "../api/categories";
+import { categoryIcon } from "../lib/categoryIcons";
 import { Choose } from "./Choose";
 import { Field } from "./ui";
 
@@ -29,7 +30,7 @@ export function CategoryFields({ categories, kind, value, onChange, none, hint, 
     { value: "", label: first },
     ...categoriesIn(categories, parent)
       .filter((item) => item.kind === kind && (!item.is_hidden || item.id === current))
-      .map((item) => ({ value: String(item.id), label: item.name })),
+      .map((item) => ({ value: String(item.id), label: item.name, icon: categoryIcon(item, categories) })),
   ];
   const parts = mainId === null ? [] : choices(mainId, "Not sure", value);
   const idOf = (text: string) => (text ? Number(text) : null);

@@ -4,6 +4,7 @@ import { categoriesApi, type Category, type CategoryKind, type Rule, type RuleIn
 import { Form } from "../components/Form";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
+import { CategoryMark } from "../components/CategoryChoices";
 import { CategoryFields, categoriesIn, useCategories } from "../components/CategoryFields";
 import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
@@ -103,6 +104,7 @@ function Rules() {
                 cell: (rule) =>
                   rule.category_name ? (
                     <>
+                      <CategoryMark id={rule.category_id} />
                       {rule.category_name}
                       {rule.subcategory_name && <span className="sub">{rule.subcategory_name}</span>}
                     </>
@@ -216,6 +218,26 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   );
 }
 
+/** Where else a subcategory with this name is. */
+const othersNamed = (name: string, kind: CategoryKind, categories: Category[], not?: Category) =>
+  categories.filter(
+    (item) =>
+      item.id !== not?.id &&
+      item.kind === kind &&
+      item.parent_id !== null &&
+      !item.is_hidden &&
+      item.name.toLowerCase() === name.trim().toLowerCase(),
+  );
+
+const mainNames = (items: Category[], categories: Category[]) =>
+  items.map((item) => categories.find((main) => main.id === item.parent_id)?.name).join(" and ");
+
+function AlsoIn({ category, categories }: { category: Category; categories: Category[] }) {
+  const others = othersNamed(category.name, category.kind, categories, category);
+  if (!others.length) return null;
+  return <span className="sub">Also in {mainNames(others, categories)}</span>;
+}
+
 type Naming = { existing?: Category; parent?: Category };
 
 function CategoryList() {
@@ -249,7 +271,12 @@ function CategoryList() {
       return (
         <Fold
           key={main.id}
-          title={main.name}
+          title={
+            <>
+              <CategoryMark id={main.id} />
+              {main.name}
+            </>
+          }
           summary={
             parts
               .filter((item) => !item.is_hidden)
@@ -260,9 +287,11 @@ function CategoryList() {
           <ul className="tiles">
             {parts.map((item) => (
               <li key={item.id}>
+                <CategoryMark id={item.id} />
                 <span>
                   {item.name}
                   {item.is_hidden && <span className="sub">Hidden from forms</span>}
+                  {!item.is_hidden && <AlsoIn category={item} categories={all} />}
                 </span>
                 {menu(item)}
               </li>
@@ -293,7 +322,10 @@ function CategoryList() {
           </Button>
         </div>
       </div>
-      <p className="hint">Open a category to see its subcategories, or to add your own.</p>
+      <p className="hint">
+        Open a category to see its subcategories, or to add your own. The same subcategory can be in several categories. Kosha
+        then asks which one a payment belongs to.
+      </p>
       <ErrorNote error={categories.error ?? change.error} />
       <div>{folds(mains.filter((item) => !item.is_hidden))}</div>
       {hidden.length > 0 && (
@@ -308,6 +340,7 @@ function CategoryList() {
 
 function CategoryForm({ existing, parent, kind, onClose }: Naming & { kind: CategoryKind; onClose: () => void }) {
   const [name, setName] = useState(existing?.name ?? "");
+  const all = useCategories().data ?? [];
   const what = parent || existing?.parent_id ? "subcategory" : "category";
   const save = useSave<void, Category>(
     () =>
@@ -315,6 +348,7 @@ function CategoryForm({ existing, parent, kind, onClose }: Naming & { kind: Cate
     onClose,
     existing ? "Name changed" : `${name} added`,
   );
+  const same = what === "subcategory" ? othersNamed(name, kind, all, existing) : [];
   return (
     <Dialog title={existing ? `Rename ${what}` : `Add ${what}`} onClose={onClose} narrow>
       <Form submit={`Save ${what}`} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
@@ -331,6 +365,11 @@ function CategoryForm({ existing, parent, kind, onClose }: Naming & { kind: Cate
             />
           )}
         </Field>
+        {same.length > 0 && (
+          <p className="notice" role="status">
+            {name.trim()} is also in {mainNames(same, all)}. You can have both, and Kosha asks which one when a payment fits both.
+          </p>
+        )}
       </Form>
     </Dialog>
   );

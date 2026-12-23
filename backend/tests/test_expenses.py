@@ -11,8 +11,9 @@ from app.services.rate_limiter import entry_throttle
 
 @pytest.fixture
 def categories(api):
-    """The id of each category by its name."""
-    return {item["name"]: item["id"] for item in api.get("/categories").json()}
+    """The id of each category by its name, for names that several have the main one or the first."""
+    listed = api.get("/categories").json()
+    return {item["name"]: item["id"] for item in sorted(listed, key=lambda item: -item["id"])}
 
 
 def suggest(api, payee, **more) -> dict:
@@ -54,23 +55,24 @@ def test_only_whole_words_match():
     ("payee", "category", "subcategory"),
     [
         ("Swiggy", "Restaurants and food delivery", "Food delivery"),
-        ("SWIGGY INSTAMART", "Groceries", "Quick delivery apps"),
+        ("SWIGGY INSTAMART", "Home", "Groceries"),
         ("zomato@hdfcbank", "Restaurants and food delivery", "Food delivery"),
-        ("Blinkit", "Groceries", "Quick delivery apps"),
+        ("Blinkit", "Home", "Groceries"),
         ("Amazon", "Shopping", None),  # it sells everything, so only the main category is certain
-        ("Amazon Fresh", "Groceries", "Supermarket"),
+        ("Amazon Fresh", "Home", "Groceries"),
         ("Jio", "Bills and recharges", "Mobile"),
-        ("JioMart", "Groceries", "Supermarket"),
-        ("Ola", "Transport and fuel", "Cabs, autos and bike taxis"),
-        ("HP", "Transport and fuel", "Fuel and charging"),
-        ("HP Gas", "Bills and recharges", "Cooking gas"),
+        ("JioMart", "Home", "Groceries"),
+        ("Delhi Metro", "Transport", "Metro, bus and local train"),
+        ("HP", "Vehicle", "Fuel"),
+        ("HP Gas", "Home", "Energy and utilities"),
+        ("Wine shop", "Bar and cafe", "Alcohol"),
+        ("Groww", "Investments", "Financial investments"),
         ("Netflix", "Entertainment", "Streaming and music"),
         ("Apollo", "Health", None),
-        ("Apollo Pharmacy", "Health", "Medicines"),
         ("IRCTC", "Travel", "Trains"),
-        ("electricity bill", "Bills and recharges", "Electricity"),
+        ("electricity bill", "Home", "Energy and utilities"),
         ("House rent", "Home", "Rent"),
-        ("car insurance", "Insurance", "Vehicle insurance"),
+        ("car insurance", "Vehicle", "Vehicle insurance"),
         ("insurance", "Insurance", None),
     ],
 )
@@ -82,15 +84,15 @@ def test_known_merchants_and_words(api, add_account, add_entry, payee, category,
 
 def test_unknown_payees_are_not_guessed(api):
     for payee in ("Ramesh", "Coca Cola", ""):
-        assert suggest(api, payee) == {"category_id": None, "reason": "UNKNOWN"}
+        assert suggest(api, payee) == {"category_id": None, "reason": "UNKNOWN", "options": []}
 
 
 def test_the_note_helps_when_the_payee_does_not(api, categories):
-    assert suggest(api, "Ramesh", note="petrol")["category_id"] == categories["Fuel and charging"]
+    assert suggest(api, "Ramesh", note="petrol")["category_id"] == categories["Fuel"]
 
 
 def test_income_has_its_own_categories(api, categories):
-    assert suggest(api, "Acme salary", kind="INCOME")["category_id"] == categories["Salary"]
+    assert suggest(api, "Acme salary", kind="INCOME")["category_id"] == categories["Wage and invoices"]
     assert suggest(api, "Swiggy", kind="INCOME")["reason"] == "UNKNOWN"
 
 
@@ -98,9 +100,9 @@ def test_the_first_match_wins(api, categories):
     """Answer about the payee, then the user's words, then the merchant list, then what it was for."""
     assert suggest(api, "Swiggy")["reason"] == "MERCHANT"
     api.post("/rules", json={"match": "KEYWORD", "text": "swiggy", "category_id": categories["Other"]})
-    assert suggest(api, "Swiggy") == {"category_id": categories["Other"], "reason": "KEYWORD"}
+    assert suggest(api, "Swiggy") == {"category_id": categories["Other"], "reason": "KEYWORD", "options": []}
     api.post("/rules", json={"match": "PAYEE", "text": "Swiggy", "category_id": categories["Travel"]})
-    assert suggest(api, "swiggy") == {"category_id": categories["Travel"], "reason": "REMEMBERED"}
+    assert suggest(api, "swiggy") == {"category_id": categories["Travel"], "reason": "REMEMBERED", "options": []}
     assert suggest(api, "Swiggy Genie")["reason"] == "KEYWORD"
     assert suggest(api, "Ramesh", note="rent")["reason"] == "WORDS"
 
@@ -116,7 +118,7 @@ def test_an_unknown_payee_is_asked_about_once(api, categories, add_account, add_
     add_entry(hdfc, payee="RAMESH", category_id=food, remember="ALWAYS")
     # The earlier payment is sorted as well, and the next one isn't asked about
     assert {item["category_id"] for item in api.get("/entries").json()["items"]} == {food}
-    assert suggest(api, "ramesh") == {"category_id": food, "reason": "REMEMBERED"}
+    assert suggest(api, "ramesh") == {"category_id": food, "reason": "REMEMBERED", "options": []}
     assert add_entry(hdfc, payee="Ramesh")["category_id"] == food
     [rule] = api.get("/rules").json()["items"]
     assert (rule["text"], rule["used"]) == ("RAMESH", 3)
@@ -125,7 +127,11 @@ def test_an_unknown_payee_is_asked_about_once(api, categories, add_account, add_
 def test_ask_each_time_keeps_asking_even_for_a_known_merchant(api, categories, add_account, add_entry):
     hdfc = add_account()
     add_entry(hdfc, payee="Amazon", category_id=categories["Education"], remember="ASK")
-    assert suggest(api, "Amazon") == {"category_id": None, "reason": "ASK"}
+    assert suggest(api, "Amazon") == {
+        "category_id": None,
+        "reason": "ASK",
+        "options": [categories["Shopping"]],
+    }
     assert add_entry(hdfc, payee="Amazon")["category_id"] is None
 
 
@@ -199,7 +205,7 @@ def test_rules_are_checked_and_can_be_deleted(api, categories):
     word = {"match": "KEYWORD", "text": "gulab", "category_id": categories["Other"]}
     assert api.post("/rules", json={**word, "category_id": None}).status_code == 422
     assert api.post("/rules", json={**word, "text": "?!"}).status_code == 422
-    assert api.post("/rules", json={**word, "category_id": categories["Salary"]}).status_code == 422
+    assert api.post("/rules", json={**word, "category_id": categories["Wage and invoices"]}).status_code == 422
     assert api.post("/rules", json=word).status_code == 201
     assert api.post("/rules", json={**word, "text": "GULAB "}).status_code == 409
     assert api.delete("/rules/1").status_code == 204
@@ -218,6 +224,7 @@ def test_rules_come_in_pages_and_can_be_searched(api, categories):
 def test_categories_can_be_added_renamed_and_hidden(api, categories, add_account, add_entry):
     assert api.post("/categories", json={"name": "Parties"}).status_code == 201
     assert api.post("/categories", json={"name": "pets"}).status_code == 409
+    before = len(api.get("/categories").json())
     food = categories["Restaurants and food delivery"]
     entry = add_entry(add_account(), payee="Swiggy")
     assert entry["category_id"] == categories["Food delivery"]
@@ -225,13 +232,13 @@ def test_categories_can_be_added_renamed_and_hidden(api, categories, add_account
     assert api.get("/entries").json()["items"][0]["category_name"] == "Eating out"
     assert suggest(api, "Zomato")["category_id"] == categories["Food delivery"]
     api.patch(f"/categories/{food}", json={"is_hidden": True})
-    assert suggest(api, "Zomato") == {"category_id": None, "reason": "UNKNOWN"}
-    assert len(api.get("/categories").json()) == len(categories) + 1
+    assert suggest(api, "Zomato") == {"category_id": None, "reason": "UNKNOWN", "options": []}
+    assert len(api.get("/categories").json()) == before
 
 
 def test_an_expense_can_not_go_in_an_income_category(api, categories, add_account):
     details = {"kind": "EXPENSE", "account_id": add_account()["id"], "amount": "5", "entry_date": "2024-01-31"}
-    assert api.post("/entries", json={**details, "category_id": categories["Salary"]}).status_code == 422
+    assert api.post("/entries", json={**details, "category_id": categories["Wage and invoices"]}).status_code == 422
 
 
 # ---------- One every five seconds ----------
@@ -328,7 +335,7 @@ def test_a_date_before_the_account_started_is_pointed_out(api, add_account):
 def test_transactions_can_be_searched_and_filtered(api, categories, add_account, add_entry):
     hdfc, icici = add_account(), add_account("ICICI")
     add_entry(hdfc, "1", payee="Swiggy", entry_date="2024-01-05")
-    add_entry(icici, "2", payee="100% Ramesh", note="party", entry_date="2024-01-10")
+    add_entry(icici, "2", payee="100% Ramesh", note="picnic", entry_date="2024-01-10")
     add_entry(hdfc, "3", kind="TRANSFER", to_account_id=icici["id"], entry_date="2024-01-20")
     add_entry(hdfc, "4", kind="INCOME", payee="Acme salary", entry_date="2024-01-31")
 
@@ -338,7 +345,7 @@ def test_transactions_can_be_searched_and_filtered(api, categories, add_account,
     assert found() == [4, 3, 2, 1]
     assert found(q="swig") == [1]
     assert found(q="food") == [1]  # the name of its category
-    assert found(q="party") == [2]
+    assert found(q="picnic") == [2]
     assert found(q="%") == [2]
     assert found(kind="INCOME") == [4]
     assert found(account_id=icici["id"]) == [3, 2]

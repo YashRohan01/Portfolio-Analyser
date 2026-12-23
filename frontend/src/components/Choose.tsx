@@ -1,7 +1,13 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
-export type Choice<Value extends string = string> = { value: Value; label: string; sub?: ReactNode; color?: string };
+export type Choice<Value extends string = string> = {
+  value: Value;
+  label: string;
+  sub?: ReactNode;
+  color?: string;
+  icon?: LucideIcon;
+};
 
 /** What a Field gives to its control. */
 type FieldProps = { id?: string; "aria-describedby"?: string; "aria-invalid"?: true };
@@ -120,7 +126,9 @@ function Dropdown({ choices, isChosen, shown, value, onPick, required, many, ...
       event.stopPropagation();
       return close();
     }
-    const to = { ArrowDown: active === last ? 0 : active + 1, ArrowUp: active === 0 ? last : active - 1, Home: 0, End: last }[key];
+    const to = { ArrowDown: active === last ? 0 : active + 1, ArrowUp: active === 0 ? last : active - 1, Home: 0, End: last }[
+      key
+    ];
     if (to !== undefined) setActive(to);
     else if (key === "Enter" || key === " ") pick(active);
     else if (key.length === 1 && !event.ctrlKey && !event.metaKey) return find(key);
@@ -173,6 +181,7 @@ function Dropdown({ choices, isChosen, shown, value, onPick, required, many, ...
             >
               <i className={many ? "mark mark-check" : "mark"} aria-hidden />
               {item.color && <i className="dot" style={{ background: item.color }} aria-hidden />}
+              {item.icon && <item.icon size={18} aria-hidden />}
               <span>
                 {item.label}
                 {item.sub && <span className="sub">{item.sub}</span>}
@@ -205,6 +214,7 @@ export function Choose<Value extends string>({ value, choices, onChange, ...rest
       shown={
         <>
           {chosen?.color && <i className="dot" style={{ background: chosen.color }} aria-hidden />}
+          {chosen?.icon && <chosen.icon size={18} aria-hidden />}
           {chosen?.label ?? "Choose one"}
         </>
       }

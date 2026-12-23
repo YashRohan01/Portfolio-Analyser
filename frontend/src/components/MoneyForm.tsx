@@ -10,6 +10,7 @@ import { saveTurn, useWait, waitText } from "../lib/turn";
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 import { accountChoices } from "./AccountField";
+import { CategoryChoices } from "./CategoryChoices";
 import { CategoryFields, useCategories } from "./CategoryFields";
 import { Combobox } from "./Combobox";
 import { Form } from "./Form";
@@ -85,6 +86,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   const isTransfer = kind === "TRANSFER";
   const name = payee.trim();
   const settledPayee = useDebounced(name);
+  const settledNote = useDebounced(note.trim());
   const categories = useCategories();
   const past = useQuery({
     queryKey: ["payees", settledPayee],
@@ -93,8 +95,9 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
     placeholderData: keepPreviousData,
   });
   const suggested = useQuery({
-    queryKey: ["suggestion", kind, settledPayee],
-    queryFn: () => categoriesApi.suggest(settledPayee, isTransfer ? "EXPENSE" : kind),
+    queryKey: ["suggestion", kind, settledPayee, settledNote],
+    queryFn: () => categoriesApi.suggest(settledPayee, isTransfer ? "EXPENSE" : kind, settledNote),
+    placeholderData: (last, query) => (query?.queryKey[2] === settledPayee && query.queryKey[1] === kind ? last : undefined),
     enabled: !isTransfer && settledPayee.length > 0,
   });
   const suggestion = name && settledPayee === name ? suggested.data : undefined;
@@ -283,6 +286,9 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
               setOwn(undefined);
             }}
           />
+          {!!suggestion && !existing?.category_id && (
+            <CategoryChoices payee={name} options={suggestion.options} value={categoryId} onPick={setOwn} />
+          )}
           <CategoryFields
             categories={categories.data ?? []}
             kind={kind}
@@ -330,6 +336,7 @@ const kindName = (kind: EntryKind) => ({ EXPENSE: "an expense", INCOME: "income"
 
 function categoryHint(suggestion: Suggestion | undefined, payee: string, categoryId: number | null): string {
   if (!suggestion) return "Filled in from who it was paid to";
+  if (suggestion.reason === "CLASH") return "";
   if (suggestion.reason === "UNKNOWN") return categoryId ? "" : `${payee} is new. What was it for?`;
   if (suggestion.reason === "ASK") return `You asked to choose each time for ${payee}`;
   if (suggestion.category_id !== categoryId) return "Your own choice";

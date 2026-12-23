@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { categoriesApi } from "../api/categories";
 import type { EntryKind } from "../api/entries";
 import { type LineChoice, type Part, type StatementGroup, type StatementImport, statementsApi } from "../api/statements";
 import { useAccounts } from "../lib/accounts";
@@ -8,6 +9,7 @@ import { counted } from "../lib/parts";
 import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
 import { accountChoices } from "./AccountField";
+import { CategoryChoices } from "./CategoryChoices";
 import { CategoryFields, useCategories } from "./CategoryFields";
 import { Choose } from "./Choose";
 import { Form } from "./Form";
@@ -31,9 +33,14 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
   const [kind, setKind] = useState<EntryKind>(group.kind);
   const [categoryId, setCategoryId] = useState(group.category_id);
   const [otherId, setOtherId] = useState(group.other_account_id);
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(group.reason !== "CLASH");
   const categories = useCategories();
   const accounts = useAccounts();
+  const fitting = useQuery({
+    queryKey: ["suggestion", out, group.payee],
+    queryFn: () => categoriesApi.suggest(group.payee ?? "", out),
+    enabled: !!group.payee && group.category_id === null,
+  });
   const lines = useLines(statement, group, part);
   const isTransfer = kind === "TRANSFER";
   const name = group.payee ?? "this payee";
@@ -77,11 +84,11 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
           <p className="question-sum">
             <b className={group.is_in ? "up" : "down"}>{rupeesExact(group.total)}</b> {group.is_in ? "came in" : "went out"}
             {group.count > 1 && ` over ${group.count} payments`}
-            {group.since === group.until ? ` on ${longDate(group.since)}` : `, ${longDate(group.since)} to ${longDate(group.until)}`}
+            {group.since === group.until
+              ? ` on ${longDate(group.since)}`
+              : `, ${longDate(group.since)} to ${longDate(group.until)}`}
           </p>
-          <p className="hint bank-text">
-            Your bank wrote “{group.sample}”
-          </p>
+          <p className="hint bank-text">Your bank wrote “{group.sample}”</p>
         </div>
         <Segments
           label="Type"
@@ -113,6 +120,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
           )
         ) : (
           <>
+            <CategoryChoices payee={name} options={fitting.data?.options ?? []} value={categoryId} onPick={setCategoryId} />
             {categories.isPending ? (
               <Loading what="your categories" />
             ) : (
@@ -138,7 +146,10 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
           </>
         )}
         {group.count > 1 && (
-          <Fold title="Sort single payments" summary={some ? `${lines.selected.length} chosen` : `All ${group.count} get this answer`}>
+          <Fold
+            title="Sort single payments"
+            summary={some ? `${lines.selected.length} chosen` : `All ${group.count} get this answer`}
+          >
             {lines.list}
           </Fold>
         )}
@@ -179,7 +190,8 @@ function useLines(statement: StatementImport, group: StatementGroup, part: Part)
             <label className="choice">
               <input type="checkbox" checked={has(line.id)} onClick={(event) => toggle(line.id, event)} readOnly />
               <span>
-                <b className={group.is_in ? "up" : "down"}>{rupeesExact(Math.abs(Number(line.amount)))}</b> on {longDate(line.line_date)}
+                <b className={group.is_in ? "up" : "down"}>{rupeesExact(Math.abs(Number(line.amount)))}</b> on{" "}
+                {longDate(line.line_date)}
                 <span className="sub">{line.subcategory_name ?? line.category_name ?? line.description}</span>
               </span>
             </label>

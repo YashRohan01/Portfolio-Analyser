@@ -22,7 +22,14 @@ test("a colour of one's own is used once it is complete", async () => {
 });
 
 test("a payee without a category is asked about in the list, and the answer is remembered", async () => {
-  const category = (id: number, name: string, kind = "EXPENSE") => ({ id, parent_id: null, key: name, kind, name, is_hidden: false });
+  const category = (id: number, name: string, kind = "EXPENSE") => ({
+    id,
+    parent_id: null,
+    key: name,
+    kind,
+    name,
+    is_hidden: false,
+  });
   const sent = fakeApi({
     "GET /accounts": [KOTAK],
     "GET /categories": [category(1, "Groceries"), category(2, "Salary", "INCOME")],
@@ -39,6 +46,7 @@ test("a payee without a category is asked about in the list, and the answer is r
     payee: "Raju",
     category_id: null,
     category_name: null,
+    category_options: [],
     note: null,
   } as unknown as Entry;
   show(<MoneyTable items={[entry]} />);
@@ -46,6 +54,48 @@ test("a payee without a category is asked about in the list, and the answer is r
   expect(screen.queryByRole("button", { name: "Salary" })).not.toBeInTheDocument();
   await userEvent.click(answer);
   await waitFor(() =>
-    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ category_id: 1, remember: "ALWAYS", payee: "Raju" }),
+    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({
+      category_id: 1,
+      remember: "ALWAYS",
+      payee: "Raju",
+    }),
+  );
+});
+
+test("a payment that fits several categories offers those, and only this one is sorted", async () => {
+  const main = (id: number, name: string) => ({
+    id,
+    parent_id: null as number | null,
+    key: name,
+    kind: "EXPENSE",
+    name,
+    is_hidden: false,
+  });
+  const sent = fakeApi({
+    "GET /accounts": [KOTAK],
+    "GET /categories": [
+      main(1, "Transport"),
+      main(2, "Party"),
+      { ...main(3, "Cabs"), parent_id: 1 },
+      { ...main(4, "Cabs"), parent_id: 2 },
+    ],
+    "PUT /entries/7": {},
+  });
+  const entry = {
+    id: 7,
+    kind: "EXPENSE",
+    account_id: 1,
+    account_name: "Kotak",
+    entry_date: "2024-03-02",
+    amount: "450",
+    payee: "Uber",
+    category_id: null,
+    category_options: [3, 4],
+  };
+  show(<MoneyTable items={[entry as unknown as Entry]} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Party: Cabs" }));
+  expect(screen.getByText("Which one was it?")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ category_id: 4, remember: "ONCE" }),
   );
 });

@@ -187,6 +187,28 @@ test("subcategories are listed in their category, and can be added there", async
   );
 });
 
+test("the same subcategory in two categories is pointed out", async () => {
+  const party = { id: 1, key: "PARTY", parent_id: null, kind: "EXPENSE", name: "Party", is_hidden: false };
+  const transport = { ...party, id: 2, key: "TRANSPORT", name: "Transport" };
+  fakeApi({
+    "GET /categories": [
+      party,
+      transport,
+      { ...party, id: 3, key: "PARTY_CABS", parent_id: 1, name: "Cabs" },
+      { ...party, id: 4, key: "CABS", parent_id: 2, name: "Cabs" },
+      { ...party, id: 5, key: "PARKING", parent_id: 2, name: "Parking" },
+    ],
+    "GET /rules": { total: 0, items: [] },
+  });
+  show(<RulesPage />);
+  expect(await screen.findByText("Also in Party")).toBeInTheDocument();
+  expect(screen.getByText("Also in Transport")).toBeInTheDocument();
+  await userEvent.click(within(screen.getByText("Party").closest("details")!).getByText("Add subcategory"));
+  await userEvent.type(screen.getByLabelText("Name"), "parking");
+  expect(screen.getByText(/^parking is also in Transport/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save subcategory" })).toBeEnabled();
+});
+
 test("transactions without a category can be sorted from the notice, whatever their date", async () => {
   const sent = fakeApi({ "GET /entries/spending": SPENDING, "GET /entries": { total: 2, items: [] } });
   show(<SpendingPage />);
