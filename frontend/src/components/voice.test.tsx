@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -12,7 +13,7 @@ import { choose } from "../test/choose";
 const recorder = vi.hoisted(() => ({ record: vi.fn(), canRecord: vi.fn() }));
 vi.mock("../lib/recorder", async (original) => ({ ...(await original<object>()), ...recorder }));
 
-const account = (id: number, name: string, more = {}) => ({
+const account = (id: Id, name: string, more = {}) => ({
   id,
   name,
   type: "SAVINGS",
@@ -23,12 +24,12 @@ const account = (id: number, name: string, more = {}) => ({
 });
 
 const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
-  request_id: 9,
+  request_id: "9",
   transcript: "Paid 450 to Swiggy from HDFC yesterday",
   kind: "EXPENSE",
   kind_said: null,
   amount: "450.00",
-  account_id: 1,
+  account_id: "1",
   to_account_id: null,
   entry_date: "2024-01-30",
   payee: "Swiggy",
@@ -39,12 +40,12 @@ const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
 
 const answers = (more: Record<string, unknown> = {}) => ({
   "GET /voice": { enabled: true, max_seconds: 30, sent_to: ["NVIDIA", "Groq"] },
-  "GET /accounts": [account(1, "HDFC"), account(2, "ICICI", { last_used: true })],
-  "GET /categories": [{ id: 1, key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
+  "GET /accounts": [account("1", "HDFC"), account("2", "ICICI", { last_used: true })],
+  "GET /categories": [{ id: "1", key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
   "GET /entries/payees": [],
-  "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT", options: [] },
+  "GET /categories/suggestion": { category_id: "1", reason: "MERCHANT", options: [] },
   "POST /entries/check": [],
-  "POST /entries": { id: 1 },
+  "POST /entries": { id: "1" },
   "POST /voice/transactions": draft(),
   ...more,
 });
@@ -83,10 +84,10 @@ test("a spoken expense fills the form and is saved with one tap", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /entries")?.body).toMatchObject({
-      voice_request_id: 9,
+      voice_request_id: "9",
       amount: "450.00",
       payee: "Swiggy",
-      category_id: 1,
+      category_id: "1",
     }),
   );
 });
@@ -94,7 +95,7 @@ test("a spoken expense fills the form and is saved with one tap", async () => {
 test("sends the button that was pressed and the account of the page", async () => {
   fakeApi(answers());
   const spy = vi.spyOn(FormData.prototype, "append");
-  show(<AddMoney accountId={2} />);
+  show(<AddMoney accountId="2" />);
   await speak("Speak income");
   await screen.findByLabelText("Amount (₹)");
   expect(spy.mock.calls.map(([name, value]) => [name, typeof value === "string" ? value : "file"])).toEqual([

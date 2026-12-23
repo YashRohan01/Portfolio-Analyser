@@ -13,15 +13,15 @@ import { fakeApi, show } from "../test/render";
 import { StatementPage } from "./StatementPage";
 import { StatementsPage } from "./StatementsPage";
 
-const CARD = { ...ACCOUNT, id: 2, name: "Visa", type: "CREDIT_CARD" as const, balance: "-8000.00", last_used: false };
+const CARD = { ...ACCOUNT, id: "2", name: "Visa", type: "CREDIT_CARD" as const, balance: "-8000.00", last_used: false };
 const CATEGORIES = [
-  { id: 10, parent_id: null, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false },
-  { id: 11, parent_id: 10, key: "EATING_OUT", kind: "EXPENSE", name: "Eating out", is_hidden: false },
-  { id: 20, parent_id: null, key: "SALARY", kind: "INCOME", name: "Salary", is_hidden: false },
+  { id: "10", parent_id: null, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false },
+  { id: "11", parent_id: "10", key: "EATING_OUT", kind: "EXPENSE", name: "Eating out", is_hidden: false },
+  { id: "20", parent_id: null, key: "SALARY", kind: "INCOME", name: "Salary", is_hidden: false },
 ];
 const STATEMENT: StatementImport = {
-  id: 5,
-  account_id: 1,
+  id: "5",
+  account_id: "1",
   account_name: "HDFC",
   file_name: "january.pdf",
   status: "REVIEW",
@@ -67,8 +67,8 @@ const OTHER = { ...GROUP, key: "meera", payee: "Meera", count: 1, total: "100.00
 const LINES = {
   total: 2,
   items: [
-    { ...GROUP, id: 71, line_date: "2024-01-03", description: "UPI-1", amount: "-500.00", is_left_out: false },
-    { ...GROUP, id: 72, line_date: "2024-01-20", description: "UPI-2", amount: "-400.00", is_left_out: false },
+    { ...GROUP, id: "71", line_date: "2024-01-03", description: "UPI-1", amount: "-500.00", is_left_out: false },
+    { ...GROUP, id: "72", line_date: "2024-01-20", description: "UPI-2", amount: "-400.00", is_left_out: false },
   ],
 };
 const PRINTED = {
@@ -77,7 +77,7 @@ const PRINTED = {
     { ...LINES.items[0], part: "ASK", balance: "8500.00", group: GROUP },
     {
       ...LINES.items[1],
-      id: 80,
+      id: "80",
       payee: "Swiggy",
       line_date: "2024-01-05",
       category_name: "Food",
@@ -88,7 +88,7 @@ const PRINTED = {
     },
     {
       ...LINES.items[1],
-      id: 81,
+      id: "81",
       payee: "Infosys",
       line_date: "2024-01-20",
       amount: "5000.00",
@@ -147,7 +147,7 @@ const giveFile = async () => {
 test("a locked file asks for its password, and a wrong one can be corrected", async () => {
   const answers = [locked("It is protected."), locked("This password doesn't open the statement."), STATEMENT];
   const sent = fakeApi({ ...BASE, "POST /statements": () => answers.shift() });
-  show(<ImportStatement accountId={1} />);
+  show(<ImportStatement accountId="1" />);
   await giveFile();
   const box = await screen.findByLabelText("Password of the statement");
   expect(screen.queryByText("It is protected.")).not.toBeInTheDocument(); // the field says it already
@@ -163,7 +163,7 @@ test("a locked file asks for its password, and a wrong one can be corrected", as
 
 test("without the password the statement stays closed, and Kosha says so", async () => {
   const sent = fakeApi({ ...BASE, "POST /statements": () => locked("It is protected.") });
-  show(<ImportStatement accountId={1} />);
+  show(<ImportStatement accountId="1" />);
   await giveFile();
   await userEvent.click(await screen.findByRole("button", { name: "I don't have the password" }));
   expect(screen.getByText(/can't be opened without its password/)).toBeInTheDocument();
@@ -173,7 +173,7 @@ test("without the password the statement stays closed, and Kosha says so", async
 
 test("the form says that a file is missing", async () => {
   fakeApi(BASE);
-  show(<ImportStatement accountId={1} />);
+  show(<ImportStatement accountId="1" />);
   await userEvent.click(screen.getByRole("button", { name: "Import statement" }));
   await userEvent.click(await screen.findByRole("button", { name: "Read statement" }));
   expect(screen.getByText("Choose a file from your computer.")).toBeInTheDocument();
@@ -188,7 +188,7 @@ test("the list starts with how it works", async () => {
 test("the list says which statements still need answers", async () => {
   fakeApi({
     ...BASE,
-    "GET /statements": { total: 2, items: [STATEMENT, { ...STATEMENT, id: 6, status: "SAVED" }] },
+    "GET /statements": { total: 2, items: [STATEMENT, { ...STATEMENT, id: "6", status: "SAVED" }] },
   });
   show(<StatementsPage />);
   expect(await screen.findByText("2 payees to sort")).toBeInTheDocument();
@@ -208,7 +208,7 @@ test("answers go from one payee to the next", async () => {
     key: "rahul sharma",
     is_in: false,
     kind: "EXPENSE",
-    category_id: 11,
+    category_id: "11",
     other_account_id: null,
     remember: true,
   });
@@ -263,22 +263,22 @@ test("single payments can get their own answer, which is not remembered for all"
   await userEvent.click(screen.getByRole("button", { name: "Save 1 payment" }));
   await waitFor(() => expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(true));
   expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({
-    line_ids: [71],
-    category_id: 10,
+    line_ids: ["71"],
+    category_id: "10",
     remember: false,
   });
   expect(onDone).not.toHaveBeenCalled(); // the other payment is still open
 });
 
 test("a cab says which one it is, and the switch isn't remembered by itself", async () => {
-  const party = { id: 30, parent_id: null, key: "PARTY", kind: "EXPENSE", name: "Party", is_hidden: false };
-  const twin = { ...party, id: 31, parent_id: 30, key: "PARTY_FOOD", name: CATEGORIES.find((item) => item.id === 11)!.name };
+  const party = { id: "30", parent_id: null, key: "PARTY", kind: "EXPENSE", name: "Party", is_hidden: false };
+  const twin = { ...party, id: "31", parent_id: "30", key: "PARTY_FOOD", name: CATEGORIES.find((item) => item.id === "11")!.name };
   const sent = fakeApi({
     ...BASE,
     "GET /categories": [...CATEGORIES, party, twin],
-    "GET /categories/suggestion": { category_id: 11, reason: "MERCHANT", options: [11, 31] },
+    "GET /categories/suggestion": { category_id: "11", reason: "MERCHANT", options: ["11", "31"] },
   });
-  const group = { ...GROUP, category_id: 11, reason: "MERCHANT" };
+  const group = { ...GROUP, category_id: "11", reason: "MERCHANT" };
   show(
     <StatementQuestion statement={STATEMENT} group={group} part="SORTED" onDone={vi.fn()} onClose={vi.fn()} hasNext={false} />,
   );
@@ -287,7 +287,7 @@ test("a cab says which one it is, and the switch isn't remembered by itself", as
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PATCH /statements/5/lines")?.body).toMatchObject({
-      category_id: 31,
+      category_id: "31",
       remember: false,
     }),
   );
@@ -321,7 +321,7 @@ test("money between own accounts asks for the other account", async () => {
   await waitFor(() => expect(sent.some((item) => item.call.startsWith("PATCH"))).toBe(true));
   expect(sent.find((item) => item.call.startsWith("PATCH"))?.body).toMatchObject({
     kind: "TRANSFER",
-    other_account_id: 2,
+    other_account_id: "2",
     category_id: null,
     remember: false,
   });

@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { readFileSync } from "node:fs";
 import { Fuel, House, Shapes } from "lucide-react";
 import { expect, test } from "vitest";
@@ -20,7 +21,7 @@ test("pictures that stand next to each other are different", () => {
 });
 
 test("the user's own categories look like the one with the same name, or like the one they are in", () => {
-  const make = (id: number, key: string | null, name: string, parent_id: number | null = null): Category => ({
+  const make = (id: Id, key: string | null, name: string, parent_id: Id | null = null): Category => ({
     id,
     key,
     name,
@@ -28,10 +29,10 @@ test("the user's own categories look like the one with the same name, or like th
     kind: "EXPENSE",
     is_hidden: false,
   });
-  const fuel = make(4, null, "fuel", 3);
-  const plants = make(5, null, "Plants", 1);
-  const trip = make(3, null, "Goa trip");
-  const all = [make(1, "HOME", "Home"), make(2, "FUEL", "Fuel", 9), trip, fuel, plants];
+  const fuel = make("4", null, "fuel", "3");
+  const plants = make("5", null, "Plants", "1");
+  const trip = make("3", null, "Goa trip");
+  const all = [make("1", "HOME", "Home"), make("2", "FUEL", "Fuel", "9"), trip, fuel, plants];
   expect(categoryIcon(fuel, all)).toBe(Fuel);
   expect(categoryIcon(plants, all)).toBe(House);
   expect(categoryIcon(trip, all)).toBe(Shapes);

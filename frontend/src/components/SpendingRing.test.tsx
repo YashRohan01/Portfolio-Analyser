@@ -1,3 +1,4 @@
+import type { Id } from "../api/client";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -9,7 +10,7 @@ import { SpendingRing } from "./SpendingRing";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const part = (ref: number | null, name: string, amount: number, share: number, parts: SpendingPart[] = []): SpendingPart => ({
+const part = (ref: Id | null, name: string, amount: number, share: number, parts: SpendingPart[] = []): SpendingPart => ({
   ref,
   name,
   amount: String(amount),
@@ -17,10 +18,10 @@ const part = (ref: number | null, name: string, amount: number, share: number, p
   previous: "0",
   parts,
 });
-const FOOD = part(1, "Food", 900, 0.75, [part(11, "Food delivery", 600, 2 / 3), part(null, "No subcategory", 300, 1 / 3)]);
-const TRAVEL = part(2, "Travel", 300, 0.25);
-const HDFC = part(5, "HDFC", 900, 0.75, [FOOD]);
-const CASH = part(6, "Cash", 300, 0.25, [TRAVEL]);
+const FOOD = part("1", "Food", 900, 0.75, [part("11", "Food delivery", 600, 2 / 3), part(null, "No subcategory", 300, 1 / 3)]);
+const TRAVEL = part("2", "Travel", 300, 0.25);
+const HDFC = part("5", "HDFC", 900, 0.75, [FOOD]);
+const CASH = part("6", "Cash", 300, 0.25, [TRAVEL]);
 const SPENDING = { by_category: [FOOD, TRAVEL], by_account: [HDFC, CASH] };
 
 const legend = () => within(screen.getByRole("list")).getAllByRole("listitem");
@@ -63,7 +64,7 @@ test("the keyboard goes on from the way back once a part is open", async () => {
 });
 
 test("parts too small for the ring are inside everything else, as shares of it", async () => {
-  const many = Array.from({ length: 8 }, (_, index) => part(index, `Part ${index}`, 100, 1 / 8));
+  const many = Array.from({ length: 8 }, (_, index) => part(String(index), `Part ${index}`, 100, 1 / 8));
   open({ spending: { by_category: many, by_account: [] } });
   await userEvent.click(screen.getByRole("button", { name: "Everything else" }));
   expect(names()).toEqual(["Part 6", "Part 7"]);
