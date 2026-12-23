@@ -16,6 +16,13 @@ export function entryTitle(entry: Entry): string {
   return entry.payee ?? entry.note ?? (entry.kind === "INCOME" ? "Income" : "Expense");
 }
 
+export const amountOf = (entry: Entry) => {
+  if (entry.kind === "INCOME") return `+${rupeesExact(entry.amount)}`;
+  if (entry.kind === "EXPENSE") return `−${rupeesExact(entry.amount)}`;
+  return rupeesExact(entry.amount);
+};
+export const TONES: Partial<Record<Entry["kind"], string>> = { INCOME: "up", EXPENSE: "down" };
+
 /** Editing and deleting one transaction, wherever it is listed. */
 export function useEntryActions() {
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -124,8 +131,8 @@ export function MoneyTable({ items }: { items: Entry[] }) {
           {
             label: "Amount",
             kind: "number",
-            tone: (item) => (item.kind === "INCOME" ? "income" : ""),
-            cell: (item) => `${item.kind === "INCOME" ? "+" : ""}${rupeesExact(item.amount)}`,
+            tone: (item) => TONES[item.kind] ?? "",
+            cell: amountOf,
           },
           { label: "Actions", kind: "actions", cell: actions },
         ]}

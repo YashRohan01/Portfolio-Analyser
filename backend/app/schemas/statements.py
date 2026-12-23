@@ -1,0 +1,111 @@
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.schemas.entries import EntryKind
+from app.schemas.numbers import Rupees
+
+Part = Literal["ASK", "SORTED", "KNOWN", "LEFT_OUT"]
+
+
+class StatementOut(BaseModel):
+    """An imported statement. Until it is saved, nothing in it counts."""
+
+    id: int
+    account_id: int
+    account_name: str
+    file_name: str
+    status: Literal["REVIEW", "SAVED"]
+    since: date
+    until: date
+    created_at: datetime
+    lines: int
+    unread: int
+    breaks: int
+    has_balance: bool  # so the lines could be checked against it
+    closing_balance: Rupees | None
+    names_account: bool | None
+    money_in: Rupees
+    money_out: Rupees
+    asks: int  # groups that have no answer yet
+    counts: dict[Part, int]  # lines in each part
+    can_start_here: bool  # the account can start with this statement, so its past balances are right
+    starts_here: bool
+    account_starts: date
+    kosha_balance: Rupees | None  # on the last day, once it is saved
+
+
+class StatementGroup(BaseModel):
+    """Lines with the same payee, all in or all out."""
+
+    key: str
+    payee: str | None
+    is_in: bool
+    count: int
+    total: Rupees
+    since: date
+    until: date
+    kind: EntryKind
+    category_id: int | None
+    category_name: str | None
+    subcategory_name: str | None
+    is_mixed: bool  # its lines were sorted differently
+    other_account_id: int | None
+    reason: str
+    same_as: str | None
+    sample: str  # as the bank wrote one of them
+
+
+class StatementLineOut(BaseModel):
+    id: int
+    line_date: date
+    description: str
+    amount: Rupees
+    kind: EntryKind
+    payee: str | None
+    category_id: int | None
+    category_name: str | None
+    subcategory_name: str | None
+    other_account_id: int | None
+    same_as: str | None
+    is_left_out: bool
+
+
+class PrintedLineOut(StatementLineOut):
+    """A line in its place in the statement."""
+
+    part: Part
+    balance: Rupees | None  # after this line; empty when the file has none, or when lines are missing
+    group: StatementGroup  # everything that is sorted together with it
+
+
+class LineChoice(BaseModel):
+    """What some lines are. Name one group, or single lines of it."""
+
+    part: Part
+    key: str
+    is_in: bool
+    line_ids: Annotated[list[int], Field(max_length=500)] | None = None  # empty = all of the group
+    kind: EntryKind | None = None
+    category_id: int | None = None
+    other_account_id: int | None = None
+    is_left_out: bool | None = None
+    remember: bool = False  # use the category for this payee from now on
+
+    @model_validator(mode="after")
+    def fits(self):
+        if self.kind is None and self.is_left_out is None:
+            raise ValueError("Choose what these are")
+        if self.kind == "TRANSFER":
+            self.category_id = None
+            self.remember = False
+        else:
+            self.other_account_id = None
+        if self.remember and self.category_id is None:
+            raise ValueError("Choose the category to remember")
+        return self
+
+
+class StatementSaveIn(BaseModel):
+    start_here: bool = False

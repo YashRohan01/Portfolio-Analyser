@@ -5,6 +5,7 @@ import {
   ChartNoAxesCombined,
   ChartPie,
   CreditCard,
+  FileText,
   LayoutDashboard,
   PiggyBank,
   ReceiptIndianRupee,
@@ -30,6 +31,8 @@ import { SipPage } from "./pages/SipPage";
 import { SipsPage } from "./pages/SipsPage";
 import { SpendingPage } from "./pages/SpendingPage";
 import { FundPage } from "./pages/FundPage";
+import { StatementPage } from "./pages/StatementPage";
+import { StatementsPage } from "./pages/StatementsPage";
 import { StockPage } from "./pages/StockPage";
 import { StocksPage } from "./pages/StocksPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
@@ -40,6 +43,7 @@ const NAV: NavItem[] = [
   { to: "/wealth", label: "Wealth", icon: Wallet, group: "Overview" },
   { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
   { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money" },
+  { to: "/statements", label: "Statements", icon: FileText, group: "Money" },
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
   { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
@@ -77,6 +81,8 @@ export function App() {
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/accounts/:id" element={<MoneyAccountPage />} />
         <Route path="/spending" element={<SpendingPage />} />
+        <Route path="/statements" element={<StatementsPage />} />
+        <Route path="/statements/:id" element={<StatementPage />} />
         <Route path="/rules" element={<RulesPage />} />
         <Route path="/portfolio" element={<PortfolioPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />

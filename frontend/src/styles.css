@@ -994,6 +994,9 @@ input:disabled {
   background: var(--warn-wash);
   color: var(--warn-ink);
 }
+.notice > .actions {
+  margin-top: 0.75rem;
+}
 .error-note {
   background: var(--down-wash);
   color: var(--down-ink);
@@ -1138,6 +1141,13 @@ td a {
 tbody tr:hover td {
   background: var(--raised);
 }
+/* A line that still needs an answer. It says so in words too. */
+tbody tr.wants td {
+  background: var(--warn-wash);
+}
+tbody tr.wants td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn-ink);
+}
 tbody tr.chosen td {
   background: var(--chosen);
 }
@@ -1273,6 +1283,13 @@ tbody tr.between:hover td {
     & tr:hover {
       background: var(--raised);
     }
+    & tr.wants {
+      background: var(--warn-wash);
+      box-shadow: inset 3px 0 0 var(--warn-ink);
+    }
+    & tr.wants td:first-child {
+      box-shadow: none;
+    }
     & tr.chosen {
       background: var(--chosen);
     }
@@ -1336,6 +1353,13 @@ tbody tr.between:hover td {
     & tr:hover {
       background: var(--raised);
     }
+    & tr.wants {
+      background: var(--warn-wash);
+      box-shadow: inset 3px 0 0 var(--warn-ink);
+    }
+    & tr.wants td:first-child {
+      box-shadow: none;
+    }
     & tr.chosen {
       background: var(--chosen);
     }
@@ -1398,6 +1422,13 @@ tbody tr.between:hover td {
     }
     & tr:hover {
       background: var(--raised);
+    }
+    & tr.wants {
+      background: var(--warn-wash);
+      box-shadow: inset 3px 0 0 var(--warn-ink);
+    }
+    & tr.wants td:first-child {
+      box-shadow: none;
     }
     & tr.chosen {
       background: var(--chosen);
@@ -2530,10 +2561,6 @@ td.down > div::before {
   content: "↓ ";
   content: "↓ " / "";
 }
-/* What came into an account is not a gain */
-td.income {
-  color: var(--up-ink);
-}
 
 /* ---------- Main figures, each on its own card ---------- */
 
@@ -3616,4 +3643,60 @@ summary > svg {
   .card {
     padding: 1rem;
   }
+}
+
+/* ---------- Bank statements ---------- */
+
+input[type="file"] {
+  padding: 0.35rem 0.5rem;
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raised-2);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.question-sum b {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Banks write long texts without spaces */
+.bank-text {
+  overflow-wrap: anywhere;
+}
+.check-good {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--up-ink);
+}
+.check-good > svg {
+  flex: none;
+  margin-top: 0.1rem;
+}
+.plain-list {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 65ch;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.pick-lines {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.pick-lines .choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }

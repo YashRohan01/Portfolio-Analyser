@@ -1,0 +1,547 @@
+"""Importing statements: read the file, let the user go through it, then add its lines as transactions.
+
+A statement waits in review until it is saved. Saving can be undone, which takes away only what it added.
+"""
+
+import csv
+import io
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+from sqlalchemy import case, delete, func, select, update
+from sqlalchemy.orm import Session
+
+from app.calculations.narrations import mentions
+from app.core.errors import Conflict, InvalidRequest, NotFound
+from app.models import AccountEntries, Accounts, StatementImports, StatementLines
+from app.schemas.pages import Page, PageRequest, cut
+from app.schemas.statements import LineChoice, PrintedLineOut, StatementGroup, StatementLineOut, StatementOut
+from app.services import (
+    account_service,
+    balance_service,
+    category_service,
+    entry_service,
+    statement_reader,
+    statement_sorter,
+)
+from app.services.account_service import CARD
+from app.services.contracts import AccountMovement
+from app.services.statement_sorter import EXPENSE, INCOME, TRANSFER
+from app.services.transaction_service import lock_user
+from app.utils.dates import today
+
+ZERO = Decimal(0)
+DAY = timedelta(days=1)
+REVIEW, SAVED = "REVIEW", "SAVED"
+ASK, SORTED, KNOWN, LEFT_OUT = "ASK", "SORTED", "KNOWN", "LEFT_OUT"
+CHOSEN = "CHOSEN"  # the reason of what the user picked
+
+
+# ---------- Reading a file ----------
+
+
+def add(db: Session, user_id: int, account_id: int, name: str, content: bytes, password: str | None) -> StatementOut:
+    account = account_service.find(db, user_id, account_id)
+    found = statement_reader.read(content, password, account.type == CARD)
+    table = found.table
+    rows = [row for row in table.rows if row.on <= today()]
+    if not rows:
+        raise InvalidRequest("Every date in this file is in the future. Check that it is a statement.")
+    statement = StatementImports(
+        user_id=user_id,
+        account_id=account_id,
+        file_name=name.strip()[-120:] or "Statement",
+        since=min(row.on for row in rows),
+        until=max(row.on for row in rows),
+        opening_balance=table.opening,
+        closing_balance=table.closing,
+        unread=table.unread + len(table.rows) - len(rows),
+        breaks=table.breaks,
+        names_account=mentions(found.text, account.last4) if account.last4 else None,
+    )
+    db.add(statement)
+    db.flush()
+    sorter = statement_sorter.sorter(db, user_id, account)
+    lines = []
+    for position, row in enumerate(rows):
+        line = StatementLines(
+            import_id=statement.id,
+            position=position,
+            line_date=row.on,
+            description=row.text[:500],
+            amount=row.amount,
+            is_left_out=False,
+        )
+        sorter.sort(line)
+        lines.append(line)
+    statement_sorter.mark_known(db, user_id, account, lines)
+    db.add_all(lines)
+    db.commit()
+    return get(db, user_id, statement.id)
+
+
+# ---------- Going through it ----------
+
+
+def _find(db: Session, user_id: int, statement_id: int) -> StatementImports:
+    statement = db.get(StatementImports, statement_id)
+    if statement is None or statement.user_id != user_id:
+        raise NotFound("Statement not found")
+    return statement
+
+
+def _in_review(db: Session, user_id: int, statement_id: int) -> StatementImports:
+    statement = _find(db, user_id, statement_id)
+    if statement.status != REVIEW:
+        raise Conflict("This statement is saved already. Change its transactions on the page of the account.")
+    return statement
+
+
+def _lines(db: Session, statement_ids: Iterable[int]) -> Sequence[StatementLines]:
+    return db.scalars(
+        select(StatementLines)
+        .where(StatementLines.import_id.in_(list(statement_ids)))
+        .order_by(StatementLines.import_id, StatementLines.position)
+    ).all()
+
+
+def _part(line: StatementLines) -> str:
+    if line.is_left_out:
+        return KNOWN if line.same_as else LEFT_OUT
+    answer = line.other_account_id if line.kind == TRANSFER else line.category_id
+    return SORTED if answer is not None else ASK
+
+
+def _groups(lines: Iterable[StatementLines]) -> dict[tuple[str, str, bool], list[StatementLines]]:
+    groups: dict[tuple[str, str, bool], list[StatementLines]] = {}
+    for line in lines:
+        groups.setdefault((_part(line), line.payee_key, line.amount > 0), []).append(line)
+    return groups
+
+
+def _can_start_here(statement: StatementImports, account: Accounts) -> bool:
+    return (
+        statement.status == REVIEW
+        and account.type != CARD
+        and account.closed_on is None
+        and statement.opening_balance is not None
+        and not statement.breaks
+        and statement.since < account.opened_on
+    )
+
+
+def _out(
+    statement: StatementImports, account: Accounts, lines: Sequence[StatementLines], in_kosha: Decimal | None
+) -> StatementOut:
+    counts = dict.fromkeys((ASK, SORTED, KNOWN, LEFT_OUT), 0)
+    for line in lines:
+        counts[_part(line)] += 1
+    return StatementOut(
+        id=statement.id,
+        account_id=account.id,
+        account_name=account.name,
+        file_name=statement.file_name,
+        status=statement.status,
+        since=statement.since,
+        until=statement.until,
+        created_at=statement.created_at,
+        lines=len(lines),
+        unread=statement.unread,
+        breaks=statement.breaks,
+        has_balance=statement.closing_balance is not None,
+        closing_balance=statement.closing_balance,
+        names_account=statement.names_account,
+        money_in=sum((line.amount for line in lines if line.amount > 0), ZERO),
+        money_out=-sum((line.amount for line in lines if line.amount < 0), ZERO),
+        asks=sum(1 for part, _, _ in _groups(lines) if part == ASK),
+        counts=counts,
+        can_start_here=_can_start_here(statement, account),
+        starts_here=statement.old_opened_on is not None,
+        account_starts=account.opened_on,
+        kosha_balance=in_kosha,
+    )
+
+
+def get(db: Session, user_id: int, statement_id: int) -> StatementOut:
+    statement = _find(db, user_id, statement_id)
+    account = account_service.find(db, user_id, statement.account_id)
+    in_kosha = None
+    if statement.status == SAVED and statement.closing_balance is not None and statement.until >= account.opened_on:
+        in_kosha = balance_service.book(db, user_id).balance(account.id, statement.until)
+    return _out(statement, account, _lines(db, [statement.id]), in_kosha)
+
+
+def list_page(db: Session, user_id: int, account_id: int | None, paging: PageRequest) -> Page[StatementOut]:
+    """Those in review first, then the newest."""
+    query = select(StatementImports, Accounts).join(Accounts, Accounts.id == StatementImports.account_id)
+    query = query.where(StatementImports.user_id == user_id)
+    if account_id is not None:
+        query = query.where(StatementImports.account_id == account_id)
+    total = db.scalar(select(func.count()).select_from(query.with_only_columns(StatementImports.id).subquery()))
+    rows = db.execute(
+        query.order_by(StatementImports.status, StatementImports.until.desc(), StatementImports.id.desc())
+        .limit(paging.limit)
+        .offset(paging.offset)
+    ).all()
+    by_statement: dict[int, list[StatementLines]] = {statement.id: [] for statement, _ in rows}
+    for line in _lines(db, by_statement):
+        by_statement[line.import_id].append(line)
+    items = [_out(statement, account, by_statement[statement.id], None) for statement, account in rows]
+    return Page(total=total, items=items)
+
+
+Names = Mapping[int | None, tuple[str | None, str | None]]
+
+
+def _group(key: str, is_in: bool, lines: Sequence[StatementLines], names: Names) -> StatementGroup:
+    first = lines[0]
+    is_mixed = len({(line.kind, line.category_id, line.other_account_id) for line in lines}) > 1
+    main, part_name = (None, None) if is_mixed else names[first.category_id]
+    return StatementGroup(
+        key=key,
+        payee=first.payee,
+        is_in=is_in,
+        count=len(lines),
+        total=abs(sum((line.amount for line in lines), ZERO)),
+        since=min(line.line_date for line in lines),
+        until=max(line.line_date for line in lines),
+        kind=first.kind,
+        category_id=None if is_mixed else first.category_id,
+        category_name=main,
+        subcategory_name=part_name,
+        is_mixed=is_mixed,
+        other_account_id=None if is_mixed else first.other_account_id,
+        reason=first.reason,
+        same_as=first.same_as,
+        sample=first.description,
+    )
+
+
+def _line(line: StatementLines, names: Names) -> dict[str, object]:
+    main, part_name = names[line.category_id]
+    return {
+        "id": line.id,
+        "line_date": line.line_date,
+        "description": line.description,
+        "amount": line.amount,
+        "kind": line.kind,
+        "payee": line.payee,
+        "category_id": line.category_id,
+        "category_name": main,
+        "subcategory_name": part_name,
+        "other_account_id": line.other_account_id,
+        "same_as": line.same_as,
+        "is_left_out": line.is_left_out,
+    }
+
+
+def groups(db: Session, user_id: int, statement_id: int, part: str, paging: PageRequest) -> Page[StatementGroup]:
+    """One part of a statement by payee, the largest amounts first."""
+    statement = _find(db, user_id, statement_id)
+    names = category_service.names(db, user_id)
+    found = _groups(_lines(db, [statement.id])).items()
+    result = [_group(key, is_in, lines, names) for (own, key, is_in), lines in found if own == part]
+    result.sort(key=lambda group: (-group.total, group.key))
+    return cut(result, paging)
+
+
+def lines_of(
+    db: Session, user_id: int, statement_id: int, part: str, key: str, is_in: bool, paging: PageRequest
+) -> Page[StatementLineOut]:
+    """The single lines of one group."""
+    statement = _find(db, user_id, statement_id)
+    names = category_service.names(db, user_id)
+    page = cut(_groups(_lines(db, [statement.id])).get((part, key, is_in), []), paging)
+    return Page(total=page.total, items=[StatementLineOut(**_line(line, names)) for line in page.items])
+
+
+def as_printed(db: Session, user_id: int, statement_id: int, paging: PageRequest) -> Page[PrintedLineOut]:
+    """Every line, the earliest first, with the balance after it where the bank prints one."""
+    statement = _find(db, user_id, statement_id)
+    names = category_service.names(db, user_id)
+    lines = sorted(_lines(db, [statement.id]), key=lambda line: (line.line_date, line.position))
+    by_payee = _groups(lines)
+    balance = None if statement.breaks else statement.opening_balance
+    after: dict[int, Decimal | None] = {}
+    for line in lines:
+        balance = None if balance is None else balance + line.amount
+        after[line.id] = balance
+    page = cut(lines, paging)
+    items = []
+    for line in page.items:
+        part, is_in = _part(line), line.amount > 0
+        group = _group(line.payee_key, is_in, by_payee[part, line.payee_key, is_in], names)
+        items.append(PrintedLineOut(**_line(line, names), part=part, balance=after[line.id], group=group))
+    return Page(total=page.total, items=items)
+
+
+def choose(db: Session, user_id: int, statement_id: int, choice: LineChoice) -> int:
+    """Keep what the user says about a group or some of its lines. Answers with how many lines changed."""
+    statement = _in_review(db, user_id, statement_id)
+    lines = _groups(_lines(db, [statement.id])).get((choice.part, choice.key, choice.is_in), [])
+    if choice.line_ids is not None:
+        lines = [line for line in lines if line.id in choice.line_ids]
+    if not lines:
+        raise NotFound("These lines were sorted already. Reload the page.")
+    values: dict[str, object] = {}
+    if choice.kind is not None:
+        kind = INCOME if choice.is_in else EXPENSE
+        if choice.kind not in (TRANSFER, kind):
+            way = "came in" if choice.is_in else "went out"
+            raise InvalidRequest(f"Money that {way} can't be {choice.kind.lower()}")
+        if choice.category_id is not None:
+            category_service.find(db, user_id, choice.category_id, kind)
+        if choice.other_account_id is not None:
+            if choice.other_account_id == statement.account_id:
+                raise InvalidRequest("Choose another account than the one of this statement")
+            account_service.find_open(db, user_id, choice.other_account_id)
+        values |= {
+            "kind": choice.kind,
+            "reason": CHOSEN,
+            "category_id": choice.category_id,
+            "other_account_id": choice.other_account_id,
+        }
+        if choice.remember:
+            _remember(db, user_id, lines[0], choice)
+    if choice.is_left_out is not None:
+        values["is_left_out"] = choice.is_left_out
+    # One statement for all of them, because the database can be far away
+    db.execute(update(StatementLines).where(StatementLines.id.in_([line.id for line in lines])).values(values))
+    db.commit()
+    return len(lines)
+
+
+def _remember(db: Session, user_id: int, line: StatementLines, choice: LineChoice) -> None:
+    if not line.payee_key:
+        raise InvalidRequest("The bank names no payee here, so there is nothing to remember")
+    like = AccountEntries(kind=choice.kind, payee=line.payee, payee_key=line.payee_key, category_id=choice.category_id)
+    category_service.remember(db, user_id, like, "ALWAYS")
+
+
+# ---------- Keeping today's balance right ----------
+
+
+@dataclass
+class _Anchor:
+    """A day whose balance the user gave, from before the account started with an older statement."""
+
+    statement: StatementImports
+    on: date
+    balance: Decimal
+
+
+def _balance(book: balance_service.Book, account_id: int, on: date, gaps: dict[int | None, date]) -> Decimal:
+    """The balance of a day. A correction counts from the day it is for, wherever it is shown."""
+    account = book.accounts[account_id]
+    if on < account.opened_on:
+        return ZERO
+    moved = (item.amount for item in book.movements[account_id] if (_gap_day(item, gaps) or item.on) <= on)
+    return account.opening_balance + sum(moved, ZERO)
+
+
+def _gap_day(item: AccountMovement, gaps: dict[int | None, date]) -> date | None:
+    return gaps.get(int(item.ref)) if item.source == entry_service.SOURCE else None
+
+
+def _anchors(db: Session, user_id: int, account_id: int) -> list[_Anchor]:
+    rows = db.scalars(
+        select(StatementImports)
+        .where(StatementImports.account_id == account_id, StatementImports.old_opened_on.is_not(None))
+        .order_by(StatementImports.old_opened_on)
+    ).all()
+    book = balance_service.book(db, user_id) if rows else None
+    days = [(row, row.old_opened_on - DAY) for row in rows]
+    gaps = {row.correction_id: on for row, on in days}
+    return [_Anchor(row, on, _balance(book, account_id, on, gaps)) for row, on in days]
+
+
+def _gap_end(db: Session, book: balance_service.Book, anchor: _Anchor, gaps: dict[int | None, date]) -> date:
+    """The first transaction after the statement and those that follow it. Until then the balance stays."""
+    statement = anchor.statement
+    end, closing = statement.until, statement.closing_balance
+    saved = db.scalars(
+        select(StatementImports)
+        .where(
+            StatementImports.account_id == statement.account_id,
+            StatementImports.status == SAVED,
+            StatementImports.since <= anchor.on,
+        )
+        .order_by(StatementImports.since, StatementImports.until)
+    )
+    for other in saved:
+        follows = other.since <= end + DAY or (closing is not None and other.opening_balance == closing)
+        if follows and other.until > end:
+            end, closing = other.until, other.closing_balance
+    later = (item.on for item in book.movements[statement.account_id] if item.on > end and _gap_day(item, gaps) is None)
+    return min(min(later, default=max(end, anchor.on) + DAY), today())
+
+
+def _hold(db: Session, user_id: int, account_id: int, anchors: Sequence[_Anchor]) -> None:
+    """Months without a statement leave a gap. One visible correction fills it, and shrinks as they are imported."""
+    for anchor in anchors:
+        db.flush()
+        book = balance_service.book(db, user_id)
+        gaps = {item.statement.correction_id: item.on for item in anchors if item.statement.correction_id}
+        difference = anchor.balance - _balance(book, account_id, anchor.on, gaps)
+        found = anchor.statement.correction_id and db.get(AccountEntries, anchor.statement.correction_id)
+        amount = (found.amount if found else ZERO) + difference
+        if amount:
+            found = found or AccountEntries(
+                user_id=user_id,
+                account_id=account_id,
+                kind="CORRECTION",
+                note="Months without a statement",
+                source="STATEMENT",
+            )
+            found.amount, found.entry_date = amount, _gap_end(db, book, anchor, gaps)
+            db.add(found)
+            db.flush()
+            anchor.statement.correction_id = found.id
+        elif found:
+            anchor.statement.correction_id = None
+            db.flush()
+            db.delete(found)
+    db.flush()
+
+
+# ---------- Saving and undoing ----------
+
+
+def _entry(statement: StatementImports, line: StatementLines) -> AccountEntries:
+    is_in = line.amount > 0
+    entry = AccountEntries(
+        user_id=statement.user_id,
+        account_id=statement.account_id,
+        kind=line.kind,
+        entry_date=line.line_date,
+        amount=abs(line.amount),
+        source="STATEMENT",
+    )
+    if line.kind == TRANSFER:
+        own, other = statement.account_id, line.other_account_id
+        entry.account_id, entry.to_account_id = (other, own) if is_in else (own, other)
+    else:
+        entry.payee, entry.payee_key, entry.category_id = line.payee, line.payee_key or None, line.category_id
+    return entry
+
+
+def save(db: Session, user_id: int, statement_id: int, start_here: bool) -> StatementOut:
+    """Adds the lines as transactions. Those without a category are added without one."""
+    lock_user(db, user_id)
+    statement = _in_review(db, user_id, statement_id)
+    db.refresh(statement)
+    if statement.status != REVIEW:
+        raise Conflict("This statement is saved already")
+    account = account_service.find_open(db, user_id, statement.account_id)
+    if start_here and not _can_start_here(statement, account):
+        raise Conflict(f"{account.name} can't start with this statement")
+    lines = _lines(db, [statement.id])
+    # Something may have been added since the file was read. What the user chose to add anyway stays.
+    open_lines = [line for line in lines if not line.is_left_out and line.same_as is None]
+    statement_sorter.mark_known(db, user_id, account, open_lines)
+
+    anchors = _anchors(db, user_id, account.id)
+    if start_here:
+        statement.old_opening_balance, statement.old_opened_on = account.opening_balance, account.opened_on
+        anchors.append(_Anchor(statement, account.opened_on - DAY, account.opening_balance))
+        account.opening_balance, account.opened_on = statement.opening_balance, statement.since
+    added = {}
+    for line in lines:
+        # A transfer needs both accounts. Counting it as spending instead would count that money twice.
+        if line.kind == TRANSFER and line.other_account_id is None:
+            line.is_left_out = True
+        if not line.is_left_out:
+            added[line.id] = _entry(statement, line)
+    db.add_all(added.values())
+    db.flush()
+    if added:
+        entry_ids = {line_id: entry.id for line_id, entry in added.items()}
+        db.execute(
+            update(StatementLines)
+            .where(StatementLines.id.in_(entry_ids))
+            .values(entry_id=case(entry_ids, value=StatementLines.id))
+            .execution_options(synchronize_session=False)
+        )
+    statement.status, statement.saved_at = SAVED, datetime.now(timezone.utc)
+    _hold(db, user_id, account.id, sorted(anchors, key=lambda item: item.on))
+    db.commit()
+    return get(db, user_id, statement.id)
+
+
+def remove(db: Session, user_id: int, statement_id: int) -> None:
+    """Throws away a review, or takes back everything that a saved statement added."""
+    lock_user(db, user_id)
+    statement = _find(db, user_id, statement_id)
+    account = account_service.find(db, user_id, statement.account_id)
+    anchors = _anchors(db, user_id, account.id)
+    added = [line.entry_id for line in _lines(db, [statement.id]) if line.entry_id is not None]
+    added.append(statement.correction_id)
+    if statement.old_opened_on is not None:
+        starts = (statement.since, statement.opening_balance)
+        before = (statement.old_opened_on, statement.old_opening_balance)
+        earlier = next((item.statement for item in anchors if _started(item.statement) == starts), None)
+        if (account.opened_on, account.opening_balance) == starts:
+            account.opened_on, account.opening_balance = before
+        elif earlier is not None:  # an even older statement took over the start, so it also takes over this gap
+            added.append(earlier.correction_id)
+            earlier.correction_id = None
+            earlier.old_opened_on, earlier.old_opening_balance = before
+            anchors = [item for item in anchors if item.statement is not earlier]
+            for item in anchors:
+                if item.statement is statement:
+                    item.statement = earlier
+    anchors = [item for item in anchors if item.statement is not statement]
+    db.flush()
+    db.delete(statement)
+    db.flush()
+    db.execute(delete(AccountEntries).where(AccountEntries.id.in_([item for item in added if item is not None])))
+    db.expire_all()
+    _hold(db, user_id, account.id, [item for item in anchors if item.on >= account.opened_on])
+    db.commit()
+
+
+def _started(statement: StatementImports) -> tuple[date | None, Decimal | None]:
+    """What the account started with before this statement."""
+    return statement.old_opened_on, statement.old_opening_balance
+
+
+# ---------- Taking a statement out ----------
+
+
+def _safe(text: str) -> str:
+    """A spreadsheet would run a text that starts with one of these as a formula."""
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def export(db: Session, user_id: int, account_id: int, since: date | None, until: date | None) -> str:
+    """Everything that went in and out of an account as CSV, oldest first, with the balance after each."""
+    account = account_service.find(db, user_id, account_id)
+    if since and until and since > until:
+        raise InvalidRequest("The first day of the period is after the last one")
+    names = category_service.names(db, user_id)
+    entries = {entry.id: entry for entry in db.scalars(select(AccountEntries).where(AccountEntries.user_id == user_id))}
+    file = io.StringIO()
+    writer = csv.writer(file)
+    writer.writerow(["Date", "Description", "Category", "Subcategory", "Note", "Money out", "Money in", "Balance"])
+    balance = account.opening_balance
+    for item in balance_service.book(db, user_id).movements[account.id]:
+        balance += item.amount
+        if (since and item.on < since) or (until and item.on > until):
+            continue
+        entry = entries.get(int(item.ref)) if item.source == entry_service.SOURCE else None
+        main, part_name = names[entry.category_id] if entry else ("Investment", None)
+        writer.writerow(
+            [
+                item.on.isoformat(),
+                _safe(item.label),
+                _safe(main or ""),
+                _safe(part_name or ""),
+                _safe((entry and entry.note) or ""),
+                -item.amount if item.amount < 0 else "",
+                item.amount if item.amount > 0 else "",
+                balance,
+            ]
+        )
+    return file.getvalue()

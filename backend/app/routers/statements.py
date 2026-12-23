@@ -1,0 +1,79 @@
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, Query, UploadFile
+
+from app.dependencies import CurrentUser, DbSession
+from app.schemas.pages import Page, Paging
+from app.schemas.statements import (
+    LineChoice,
+    Part,
+    PrintedLineOut,
+    StatementGroup,
+    StatementLineOut,
+    StatementOut,
+    StatementSaveIn,
+)
+from app.services import statement_reader, statement_service
+
+router = APIRouter(prefix="/statements", tags=["Bank and card statements"])
+
+Key = Annotated[str, Query(max_length=200)]
+
+
+@router.post("", response_model=StatementOut, status_code=201)
+def read_statement(
+    user: CurrentUser,
+    db: DbSession,
+    account_id: Annotated[int, Form()],
+    file: Annotated[UploadFile, File(description="PDF, Excel or CSV, up to 15 MB")],
+    password: Annotated[str | None, Form(max_length=200, description="Only when the file has one. Never kept.")] = None,
+):
+    """Reads a statement for review. Answers 423 when the file is locked. Adds no transaction yet."""
+    content = file.file.read(statement_reader.LARGEST + 1)  # one more, so that too large is noticed
+    return statement_service.add(db, user.id, account_id, file.filename or "", content, password)
+
+
+@router.get("", response_model=Page[StatementOut])
+def list_statements(user: CurrentUser, db: DbSession, paging: Paging, account_id: int | None = None):
+    return statement_service.list_page(db, user.id, account_id, paging)
+
+
+@router.get("/{statement_id}", response_model=StatementOut)
+def get_statement(statement_id: int, user: CurrentUser, db: DbSession):
+    return statement_service.get(db, user.id, statement_id)
+
+
+@router.get("/{statement_id}/groups", response_model=Page[StatementGroup])
+def list_groups(statement_id: int, part: Part, user: CurrentUser, db: DbSession, paging: Paging):
+    """The lines by payee: those to ask about, those sorted, and those the app has already."""
+    return statement_service.groups(db, user.id, statement_id, part, paging)
+
+
+@router.get("/{statement_id}/all", response_model=Page[PrintedLineOut])
+def list_everything(statement_id: int, user: CurrentUser, db: DbSession, paging: Paging):
+    """Every line, the earliest first, to compare with the statement itself."""
+    return statement_service.as_printed(db, user.id, statement_id, paging)
+
+
+@router.get("/{statement_id}/lines", response_model=Page[StatementLineOut])
+def list_lines(
+    statement_id: int, part: Part, is_in: bool, user: CurrentUser, db: DbSession, paging: Paging, key: Key = ""
+):
+    return statement_service.lines_of(db, user.id, statement_id, part, key, is_in, paging)
+
+
+@router.patch("/{statement_id}/lines")
+def choose_for_lines(statement_id: int, choice: LineChoice, user: CurrentUser, db: DbSession) -> dict[str, int]:
+    return {"changed": statement_service.choose(db, user.id, statement_id, choice)}
+
+
+@router.post("/{statement_id}/save", response_model=StatementOut)
+def save_statement(statement_id: int, details: StatementSaveIn, user: CurrentUser, db: DbSession):
+    """Adds its lines as transactions. The five seconds between two typed transactions don't apply here."""
+    return statement_service.save(db, user.id, statement_id, details.start_here)
+
+
+@router.delete("/{statement_id}", status_code=204)
+def delete_statement(statement_id: int, user: CurrentUser, db: DbSession):
+    """Throws away a review, or undoes a saved statement."""
+    statement_service.remove(db, user.id, statement_id)

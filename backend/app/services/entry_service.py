@@ -15,6 +15,7 @@ from app.services import account_service, category_service, voice_request_servic
 from app.services.contracts import AccountMovement
 
 SOURCE = "ENTRY"
+CORRECTED = "Balance correction"
 
 ToAccounts = aliased(Accounts)
 Mains = aliased(Categories)
@@ -204,15 +205,19 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """Every entry as money into or out of an account. A transfer is one of each."""
     result = []
     for entry, account, to_account, category, _ in db.execute(ROWS.where(AccountEntries.user_id == user_id)):
+        # What fills a gap between statements comes before the first transaction after it
+        order = 0 if entry.kind == "CORRECTION" and entry.source == "STATEMENT" else entry.id
 
-        def move(account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry) -> None:
-            result.append(AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, str(entry.id), entry.id))
+        def move(
+            account_id: int, amount: Decimal, label: str, entry: AccountEntries = entry, order: int = order
+        ) -> None:
+            result.append(AccountMovement(account_id, entry.entry_date, amount, label, SOURCE, str(entry.id), order))
 
         if entry.kind == "TRANSFER":
             move(entry.account_id, -entry.amount, f"Transfer to {to_account}")
             move(entry.to_account_id, entry.amount, f"Transfer from {account}")
         elif entry.kind == "CORRECTION":
-            move(entry.account_id, entry.amount, "Balance correction")
+            move(entry.account_id, entry.amount, CORRECTED)
         else:
             label = entry.payee or entry.note or category or entry.kind.capitalize()
             move(entry.account_id, entry.amount if entry.kind == "INCOME" else -entry.amount, label)

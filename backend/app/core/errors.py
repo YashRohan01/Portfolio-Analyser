@@ -28,6 +28,12 @@ class Conflict(AppError):
     status_code = 409
 
 
+class PasswordNeeded(AppError):
+    """A file is locked: no password was given, or the wrong one."""
+
+    status_code = 423
+
+
 class TooManyAttempts(AppError):
     status_code = 429
 

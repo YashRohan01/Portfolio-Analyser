@@ -20,7 +20,7 @@ export type Entry = {
   category_name: string | null;
   subcategory_name: string | null;
   note: string | null;
-  source: "TYPED" | "VOICE";
+  source: "TYPED" | "VOICE" | "STATEMENT";
 };
 
 export type EntryInput = {
