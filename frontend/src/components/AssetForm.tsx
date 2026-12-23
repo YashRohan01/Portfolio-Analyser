@@ -25,11 +25,11 @@ const FEW = 6;
 /** How the money grows, which is asked after what was put in. */
 const isTerm = (field: AssetField) => field.kind === "choice" || field.kind === "percent";
 
-type Props = { existing?: Asset; onClose: () => void; top?: ReactNode };
+type Props = { existing?: Asset; /** Chosen already, by its key. */ type?: string; onClose: () => void; top?: ReactNode };
 
-export function AssetForm({ existing, onClose, top }: Props) {
+export function AssetForm({ existing, type, onClose, top }: Props) {
   const types = useAssetTypes();
-  const [key, setKey] = useState(existing?.type ?? "");
+  const [key, setKey] = useState(existing?.type ?? type ?? "");
   const kind = types.data?.find((item) => item.key === key);
   return (
     <Dialog title={existing ? `Edit ${existing.name}` : "Add transaction"} onClose={onClose} steady>

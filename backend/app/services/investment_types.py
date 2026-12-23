@@ -81,6 +81,48 @@ EXAMPLES = {
     "percent": "7.1",
 }
 
+# In the menu and above the page of a type. The others are short enough already
+SHORT = {
+    "BANK_FD": "Fixed deposits",
+    "TAX_SAVER_FD": "Tax saver FDs",
+    "BANK_RD": "Recurring deposits",
+    "CORPORATE_FD": "Company deposits",
+    "SAVINGS_ACCOUNT": "Savings accounts",
+    "PO_TD": "Post office deposits",
+    "PO_MIS": "Monthly Income",
+    "NSC": "NSC",
+    "KVP": "KVP",
+    "SCSS": "Senior Citizens",
+    "PPF": "PPF",
+    "EPF": "EPF",
+    "VPF": "VPF",
+    "GPF": "GPF",
+    "SSY": "Sukanya Samriddhi",
+    "NPS": "NPS",
+    "GOVT_BOND": "Government bonds",
+    "STATE_BOND": "State bonds",
+    "T_BILL": "Treasury bills",
+    "CORPORATE_BOND": "Corporate bonds",
+    "TAX_FREE_BOND": "Tax free bonds",
+    "ZERO_COUPON_BOND": "Zero coupon bonds",
+    "CAPITAL_GAIN_BOND": "54EC bonds",
+    "RBI_FLOATING": "RBI floating bonds",
+    "GOLD_COIN": "Gold coins and bars",
+    "SGB": "Gold bonds (SGB)",
+    "HOUSE": "Houses and flats",
+    "LAND": "Land and plots",
+    "COMMERCIAL_PROPERTY": "Shops and offices",
+    "INSURANCE_PLAN": "Insurance policies",
+    "ULIP": "ULIPs",
+    "LOAN_GIVEN": "Money lent",
+    "P2P_LENDING": "Peer lending",
+    "CHIT_FUND": "Chit funds",
+    "UNLISTED_SHARES": "Unlisted shares",
+    "PMS": "PMS",
+    "AIF": "AIFs",
+    "STARTUP": "Startups",
+}
+
 
 @dataclass(frozen=True)
 class InvestmentType:
@@ -106,6 +148,12 @@ class InvestmentType:
     pays_back_face: bool = False
     by_days: bool = False  # interest for the actual days of every quarter, see bank_deposits.py
     world: str | None = None  # Yahoo's symbol for the world price in dollars
+    yearly_limit: Decimal | None = None  # the most one account may get in a financial year
+
+    @property
+    def short(self) -> str:
+        """The name in the menu, where there is room for a few words."""
+        return SHORT.get(self.key, self.name)
 
 
 # ---------- Questions used by several types ----------
@@ -474,6 +522,7 @@ _ALL = (
         MATURES_AUTO,
         tenure_months=180,
         tenure_from_march=True,
+        yearly_limit=Decimal(150_000),
         rates=tuple(official_rates.PPF),
         follows_rates=True,
         rule=accounts.FROM_FIFTH,
@@ -517,6 +566,7 @@ _ALL = (
         Field("child", "Name of the child"),
         MATURES_AUTO,
         tenure_months=252,
+        yearly_limit=Decimal(150_000),
         rates=tuple(official_rates.SUKANYA),
         follows_rates=True,
         rule=accounts.FROM_FIFTH,

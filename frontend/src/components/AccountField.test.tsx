@@ -21,6 +21,7 @@ const FUND = { scheme_code: 100, scheme_name: "Alpha Fund" } as never;
 const EPF = {
   key: "EPF",
   name: "EPF",
+  short: "EPF",
   group: "Retirement",
   method: "ACCOUNT",
   about: "",

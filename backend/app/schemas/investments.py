@@ -8,6 +8,7 @@ from app.schemas.holdings import OpenLotOut, SaleOut
 from app.schemas.ids import AccountId, InvestmentEntryId, InvestmentId
 from app.schemas.numbers import Price, Ratio, Rupees, Units
 from app.schemas.pages import Page
+from app.schemas.portfolio import TotalsOut, UpcomingOut
 from app.schemas.transactions import not_in_future
 
 Kind = Literal["DEPOSIT", "WITHDRAW", "BUY", "SELL", "VALUE", "RATE", "INCOME"]
@@ -38,6 +39,7 @@ class RatePoint(BaseModel):
 class TypeOut(BaseModel):
     key: str
     name: str
+    short: str  # for the menu and headings
     group: str
     method: str
     about: str
@@ -47,6 +49,14 @@ class TypeOut(BaseModel):
     fields: list[FieldOut]
     rates: list[RatePoint]
     retired: bool  # what is there stays, but no new ones
+
+
+class KindOut(BaseModel):
+    """A type the user has something of."""
+
+    key: str
+    name: str  # the short one
+    count: int
 
 
 class InvestmentIn(BaseModel):
@@ -199,6 +209,17 @@ class InvestmentTotals(BaseModel):
     price_is_estimate: bool
 
 
+class InvestmentRow(InvestmentTotals):
+    """One of several of the same type, with what is worth comparing between them."""
+
+    paid_this_year: Rupees  # since 1 April
+    earned_this_year: Rupees
+    instalment: Rupees | None  # of a recurring deposit
+    next_instalment: date | None
+    next_payout: PayoutOut | None
+    valued_on: date | None  # the last time the user said what it is worth
+
+
 class InvestmentOut(InvestmentTotals):
     """With every row behind the totals. These are only sent in pages."""
 
@@ -207,3 +228,49 @@ class InvestmentOut(InvestmentTotals):
     entries: list[EntryOut]
     open_lots: list[OpenLotOut]
     sales: list[SaleOut]
+
+
+class KindTotals(BaseModel):
+    """Everything of one type together."""
+
+    key: str
+    name: str
+    count: int  # still running
+    invested: Rupees
+    value: Rupees
+    total_gain: Rupees
+    gain_ratio: Ratio | None
+    share: Ratio | None
+
+
+class ContributionOut(BaseModel):
+    """What was paid in by one side, such as the employer."""
+
+    name: str
+    amount: Rupees
+
+
+class OverviewOut(BaseModel):
+    """The chosen investments together. `places` and `closed` are of all of them, for choosing between."""
+
+    totals: TotalsOut
+    count: int  # still running
+    closed: int
+    places: list[str]
+    kinds: list[KindTotals]
+
+    year_start: date  # 1 April
+    paid_this_year: Rupees
+    earned_this_year: Rupees
+    yearly_limit: Rupees | None  # when there is one account that has a limit
+
+    average_rate: Price | None  # percent a year, weighted by what each is worth
+    maturity_value: Rupees | None
+    maturing_soon: Rupees  # in the next 12 months
+    maturities: list[UpcomingOut]  # the next few
+
+    instalments: Rupees  # a month, into recurring deposits
+    next_instalment: date | None
+    next_payout: PayoutOut | None
+    units: Units | None  # only of one type that is counted in units
+    contributions: list[ContributionOut]

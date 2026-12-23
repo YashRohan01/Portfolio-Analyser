@@ -66,7 +66,7 @@ function Fund({ scheme }: { scheme: string }) {
     <Page
       title={name ?? "Fund"}
       waiting={!isReady && "Fund"}
-      parent={held ? { to: "/portfolio", label: "My portfolio" } : undefined}
+      parent={held ? { to: "/funds", label: "Mutual funds" } : undefined}
       actions={<AddTransaction fund={fund ?? known.fund} />}
     >
       <Handoff data={position} outline={positionOutline} what="the fund">

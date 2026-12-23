@@ -10,7 +10,7 @@ Usage in a router:
     def refresh_navs(): ...
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, Header, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
@@ -21,6 +21,7 @@ from app.core.security import TokenError, decode_access_token, verify_admin_toke
 from app.db.session import get_db
 from app.models import Users
 from app.schemas.ids import AccountId
+from app.services.contracts import Chosen
 
 # The login endpoint must exist at this path and accept form data.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -51,6 +52,18 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSessio
 
 
 CurrentUser = Annotated[Users, Depends(get_current_user)]
+
+
+def _choice(
+    kind: Annotated[list[str] | None, Query(max_length=100)] = None,
+    place: Annotated[list[str] | None, Query(max_length=100)] = None,
+    state: Literal["open", "closed"] | None = None,
+) -> Chosen:
+    return Chosen(tuple(kind or ()), tuple(place or ()), state)
+
+
+# Repeat it for several: ?kind=BANK_FD&kind=PPF
+Choice = Annotated[Chosen, Depends(_choice)]
 
 
 def require_admin(x_admin_token: Annotated[str | None, Header()] = None) -> None:

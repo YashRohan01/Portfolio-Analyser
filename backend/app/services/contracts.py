@@ -55,6 +55,22 @@ class Position:
 
 
 @dataclass(frozen=True)
+class Chosen:
+    """Which holdings to look at. Whatever is empty leaves nothing out."""
+
+    kinds: tuple[str, ...] = ()  # keys of investment_types
+    places: tuple[str, ...] = ()  # fund houses, banks and companies
+    state: str | None = None  # "open" or "closed"
+
+    def includes(self, item: Position) -> bool:
+        return (
+            (not self.kinds or item.groups.get("type") in self.kinds)
+            and (not self.places or item.groups.get("issuer") in self.places)
+            and (self.state is None or item.is_open == (self.state == "open"))
+        )
+
+
+@dataclass(frozen=True)
 class AccountMovement:
     """Money into (positive) or out of (negative) one of the user's accounts, whatever caused it."""
 

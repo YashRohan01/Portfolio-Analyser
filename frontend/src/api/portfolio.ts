@@ -119,8 +119,12 @@ export type FundHolding = {
   realised_gain: string;
 };
 
+/** Only some of the holdings. Whatever is left out leaves nothing out. */
+export type Chosen = { kind?: string[]; place?: string[]; state?: "open" | "closed" };
+
 export type HoldingSort = "name" | "invested" | "value" | "total_gain" | "yearly_return" | "share";
-export type HoldingFilter = PageFilter & { asset_type?: AssetType; q?: string; category?: string; sort?: HoldingSort; ascending?: boolean };
+export type HoldingFilter = PageFilter &
+  Chosen & { asset_type?: AssetType; q?: string; category?: string; sort?: HoldingSort; ascending?: boolean };
 export type HoldingPage = Paged<Holding> & { held: number; categories: string[] };
 
 export type UpcomingEvent = {
@@ -136,7 +140,7 @@ export type UpcomingEvent = {
 
 export type Slice = { name: string; value: string; share: string };
 export type AllocationGroup = "asset_type" | "category" | "issuer" | "holding";
-export type TimelineFilter = { asset_type?: AssetType; ref?: string; benchmark?: string[]; since?: string; until?: string };
+export type TimelineFilter = Chosen & { asset_type?: AssetType; ref?: string; benchmark?: string[]; since?: string; until?: string };
 
 export type MarketCap = { large: number; mid: number; small: number; other: number };
 
@@ -202,7 +206,8 @@ export const portfolioApi = {
   fund: (scheme: string) => request<FundHolding>(`/portfolio/mutual-funds/${scheme}`),
   fundLots: (scheme: string, page: PageFilter) => request<Paged<OpenLot>>(`/portfolio/mutual-funds/${scheme}/lots${toQuery(page)}`),
   fundSales: (scheme: string, page: PageFilter) => request<Paged<Sale>>(`/portfolio/mutual-funds/${scheme}/sales${toQuery(page)}`),
-  allocation: () => request<Record<AllocationGroup, Slice[]>>("/portfolio/allocation"),
+  allocation: (filter: Chosen & { asset_type?: AssetType } = {}) =>
+    request<Record<AllocationGroup, Slice[]>>(`/portfolio/allocation${toQuery(filter)}`),
   analysis: () => request<Analysis>("/portfolio/analysis"),
   inside: (filter: PageFilter & { group: InsideGroup; q?: string; size?: string }) =>
     request<Paged<Inside> & { held: number }>(`/portfolio/analysis/inside${toQuery(filter)}`),
