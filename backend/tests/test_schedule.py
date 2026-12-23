@@ -90,3 +90,4 @@ def test_weekday_rules_in_words():
     assert describe(1, "MONTH", friday, "SAME_WEEKDAY") == "Every month on the fourth Friday"
     assert describe(2, "MONTH", friday, "LAST_WEEKDAY") == "Every 2 months on the last Friday"
     assert describe(1, "MONTH", friday) == "Every month"
+    assert describe(1, "WEEK", friday) == "Every week on Friday"

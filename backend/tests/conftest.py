@@ -33,6 +33,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from alembic import command  # noqa: E402
+from app.clients import yahoo_client  # noqa: E402
 from app.core.security import create_access_token, hash_password  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
@@ -229,3 +230,8 @@ def make_fund(db):
         return fund
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def forget_prices_during_the_day():
+    yahoo_client._during_the_day.cache_clear()
