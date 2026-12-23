@@ -31,10 +31,10 @@ const account = (id: number, name: string, more: Partial<Account> = {}): Account
 });
 
 const CATEGORIES = [
-  { id: 1, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false },
-  { id: 2, key: "HOME", kind: "EXPENSE", name: "Home", is_hidden: false },
-  { id: 3, key: "TAXES", kind: "EXPENSE", name: "Taxes", is_hidden: true },
-  { id: 4, key: "SALARY", kind: "INCOME", name: "Salary", is_hidden: false },
+  { id: 1, key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false },
+  { id: 2, key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false },
+  { id: 3, key: "TAXES", parent_id: null, kind: "EXPENSE", name: "Taxes", is_hidden: true },
+  { id: 4, key: "SALARY", parent_id: null, kind: "INCOME", name: "Salary", is_hidden: false },
 ];
 
 const answers = (more: Record<string, unknown> = {}) => ({
@@ -85,6 +85,30 @@ test("asks once about an unknown payee and sends the answer", async () => {
     category_id: 2,
     remember: "ALWAYS",
   });
+});
+
+test("a category offers its subcategories, and a payee can fill in both", async () => {
+  const more = [
+    { id: 11, key: "FOOD_DELIVERY", parent_id: 1, kind: "EXPENSE", name: "Food delivery", is_hidden: false },
+    { id: 12, key: "EATING_OUT", parent_id: 1, kind: "EXPENSE", name: "Eating out", is_hidden: false },
+    { id: 13, key: "BARS", parent_id: 1, kind: "EXPENSE", name: "Bars", is_hidden: true },
+  ];
+  const sent = fakeApi(
+    answers({
+      "GET /categories": [...CATEGORIES, ...more],
+      "GET /categories/suggestion": { category_id: 11, reason: "MERCHANT" },
+    }),
+  );
+  show(<MoneyForm onClose={vi.fn()} />);
+  expect(screen.queryByLabelText("Subcategory")).not.toBeInTheDocument();
+  await fill("Swiggy");
+  const subcategory = await screen.findByLabelText("Subcategory");
+  expect(subcategory).toHaveValue("11");
+  expect(screen.getByLabelText("Category")).toHaveValue("1");
+  expect(await offered(subcategory)).toEqual(["Not sure", "Food delivery", "Eating out"]);
+  await choose(subcategory, "Eating out");
+  await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ category_id: 12 }));
 });
 
 test("fills in the category of a known payee without asking", async () => {
@@ -142,7 +166,8 @@ test("income has its own categories", async () => {
 });
 
 test("the button counts down after a transaction, and when the server says it is too soon", async () => {
-  const refusal = () => new Response(JSON.stringify({ detail: "Ready in 3 seconds." }), { status: 429, headers: { "Retry-After": "3" } });
+  const refusal = () =>
+    new Response(JSON.stringify({ detail: "Ready in 3 seconds." }), { status: 429, headers: { "Retry-After": "3" } });
   const sent = fakeApi(answers({ "POST /entries": refusal }));
   show(<MoneyForm onClose={vi.fn()} />);
   await fill("Zepto");
@@ -171,16 +196,21 @@ test("an old transaction keeps its category and can be saved without waiting", a
     payee: "Swiggy",
     category_id: 2,
     category_name: "Home",
+    subcategory_name: null,
     note: null,
     source: "VOICE" as const,
   };
   saveTurn.used();
-  const sent = fakeApi(answers({ "PUT /entries/7": { id: 7 }, "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }));
+  const sent = fakeApi(
+    answers({ "PUT /entries/7": { id: 7 }, "GET /categories/suggestion": { category_id: 1, reason: "MERCHANT" } }),
+  );
   show(<MoneyForm existing={existing} onClose={vi.fn()} />);
   await waitFor(() => expect(screen.getByLabelText("Category")).toHaveTextContent("Home"));
   expect(screen.getByLabelText("Category")).toHaveValue("2");
   expect(screen.getByLabelText("Paid from")).toHaveValue("3");
   fireEvent.change(screen.getByLabelText("Amount (₹)"), { target: { value: "60" } });
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  await waitFor(() => expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: 2 }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({ amount: "60", category_id: 2 }),
+  );
 });

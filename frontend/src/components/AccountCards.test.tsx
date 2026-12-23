@@ -22,7 +22,7 @@ test("a colour of one's own is used once it is complete", async () => {
 });
 
 test("a payee without a category is asked about in the list, and the answer is remembered", async () => {
-  const category = (id: number, name: string, kind = "EXPENSE") => ({ id, key: name, kind, name, is_hidden: false });
+  const category = (id: number, name: string, kind = "EXPENSE") => ({ id, parent_id: null, key: name, kind, name, is_hidden: false });
   const sent = fakeApi({
     "GET /accounts": [KOTAK],
     "GET /categories": [category(1, "Groceries"), category(2, "Salary", "INCOME")],

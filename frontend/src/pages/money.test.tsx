@@ -15,7 +15,15 @@ import { choose } from "../test/choose";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const CARD = { ...ACCOUNT, id: 2, type: "CREDIT_CARD", name: "Regalia", balance: "-2500.00", available: "47500.00", credit_limit: "50000" };
+const CARD = {
+  ...ACCOUNT,
+  id: 2,
+  type: "CREDIT_CARD",
+  name: "Regalia",
+  balance: "-2500.00",
+  available: "47500.00",
+  credit_limit: "50000",
+};
 
 test("accounts show what is there and what is owed separately", async () => {
   fakeApi({ "GET /accounts": [ACCOUNT, CARD, { ...ACCOUNT, id: 3, name: "Old", balance: "0", closed_on: "2024-01-01" }] });
@@ -143,6 +151,42 @@ test("spending is compared with the period before, and a part opens its transact
   expect(screen.getByRole("heading", { name: "Transactions" })).toBeInTheDocument();
 });
 
+test("a category inside an account opens only its transactions from there", async () => {
+  const [food] = SPENDING.by_category;
+  const hdfc = { ...SPENDING.by_account[0], parts: [{ ...food, parts: [] }] };
+  const sent = fakeApi({ "GET /entries/spending": { ...SPENDING, by_account: [hdfc] }, "GET /entries": { total: 0, items: [] } });
+  show(<SpendingPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Show details of HDFC" }));
+  await userEvent.click(screen.getAllByRole("button", { name: "Food" }).at(-1)!);
+  expect(await screen.findByRole("heading", { name: "Food, HDFC" })).toBeInTheDocument();
+  expect(sent.at(-1)?.url).toMatch(/category_id=1/);
+  expect(sent.at(-1)?.url).toMatch(/account_id=1/);
+});
+
+test("subcategories are listed in their category, and can be added there", async () => {
+  const home = { id: 1, key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false };
+  const sent = fakeApi({
+    "GET /categories": [home, { ...home, id: 2, key: "RENT", parent_id: 1, name: "Rent" }],
+    "GET /rules": { total: 0, items: [] },
+    "POST /categories": { ...home, id: 3, key: null, parent_id: 1, name: "Plants" },
+  });
+  show(<RulesPage />);
+  const fold = (await screen.findByText("Home")).closest("details")!;
+  expect(fold.querySelector("summary")).toHaveTextContent("Rent");
+  await userEvent.click(within(fold).getByText("Add subcategory"));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("Goes in Home")).toBeInTheDocument();
+  await userEvent.type(dialog.getByLabelText("Name"), "Plants");
+  await userEvent.click(dialog.getByRole("button", { name: "Save subcategory" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /categories")?.body).toEqual({
+      kind: "EXPENSE",
+      name: "Plants",
+      parent_id: 1,
+    }),
+  );
+});
+
 test("transactions without a category can be sorted from the notice, whatever their date", async () => {
   const sent = fakeApi({ "GET /entries/spending": SPENDING, "GET /entries": { total: 2, items: [] } });
   show(<SpendingPage />);
@@ -155,7 +199,7 @@ test("transactions without a category can be sorted from the notice, whatever th
 
 test("rules are listed with their category, and a new one can change past transactions", async () => {
   const sent = fakeApi({
-    "GET /categories": [{ id: 1, key: "HOME", kind: "EXPENSE", name: "Home", is_hidden: false }],
+    "GET /categories": [{ id: 1, key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false }],
     "GET /rules": {
       total: 1,
       items: [{ id: 5, kind: "EXPENSE", match: "PAYEE", text: "Ramesh", category_id: null, category_name: null, used: 3 }],
