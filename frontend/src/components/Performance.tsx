@@ -6,7 +6,8 @@ import { longDate, percent, rupees, signedRupees, tone } from "../lib/format";
 import { LineChart, type Row, type Series } from "./LineChart";
 import { Table } from "./Table";
 import { useRange } from "./RangePicker";
-import { Bone } from "./Skeleton";
+import { of, timelineOutline } from "../lib/outlines";
+import { Handoff } from "./Skeleton";
 import { ErrorNote, Fold, Title } from "./ui";
 
 /** Each index keeps its colour, whichever others are shown. */
@@ -110,11 +111,16 @@ function PeriodFacts({ period, who }: { period: Timeline["period"]; who: ViewPro
   return (
     <dl className="period">
       <div>
-        <dt>{longDate(period.start)}</dt>
+        <dt>
+          <span className="is-data">{longDate(period.start)}</span>
+        </dt>
         <dd>{rupees(period.start_value)}</dd>
       </div>
       <div>
-        <dt>{who === "You" && "You "}{who === "You" ? (added < 0 ? "took out" : "added") : added < 0 ? "Taken out" : "Added"}</dt>
+        <dt>
+          {who === "You" && "You "}
+          {who === "You" ? (added < 0 ? "took out" : "added") : added < 0 ? "Taken out" : "Added"}
+        </dt>
         <dd>{rupees(Math.abs(added))}</dd>
       </div>
       <div>
@@ -124,7 +130,9 @@ function PeriodFacts({ period, who }: { period: Timeline["period"]; who: ViewPro
         </dd>
       </div>
       <div>
-        <dt>{longDate(period.end)}</dt>
+        <dt>
+          <span className="is-data">{longDate(period.end)}</span>
+        </dt>
         <dd>{rupees(period.end_value)}</dd>
       </div>
     </dl>
@@ -177,20 +185,23 @@ export function Performance({
       </div>
       {children}
       <ErrorNote error={timeline.error} />
-      {timeline.isPending && <Bone height={20} />}
-      {/* For the whole time, the totals already say this */}
-      {timeline.data && (range.since || range.until) && <PeriodFacts period={timeline.data.period} who={who} />}
-      {timeline.data && (
-        <TimelineView
-          waiting={timeline.isPlaceholderData}
-          timeline={timeline.data}
-          valueName={valueName}
-          label={title}
-          indexes={indexes}
-          onIndexes={setIndexes}
-          who={who}
-        />
-      )}
+      <Handoff data={timeline.data} outline={of(timelineOutline, name, assetType, refId)} error={timeline.error}>
+        {(data) => (
+          <>
+            {/* For the whole time, the totals already say this */}
+            {(range.since || range.until) && <PeriodFacts period={data.period} who={who} />}
+            <TimelineView
+              waiting={timeline.isPlaceholderData}
+              timeline={data}
+              valueName={valueName}
+              label={title}
+              indexes={indexes}
+              onIndexes={setIndexes}
+              who={who}
+            />
+          </>
+        )}
+      </Handoff>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Pencil, Trash2 } from "lucide-react";
@@ -73,19 +74,24 @@ describe("hold to confirm", () => {
   });
 
   test("the outline and the page cross over, then the outline is gone", () => {
-    const view = (ready: boolean) => (
-      <Handoff ready={ready} what="funds" skeleton={<i data-testid="outline" />}>
-        {() => <p>Page</p>}
-      </Handoff>
+    const outline = { name: "funds", first: { rows: 2 }, measure: (rows: string[]) => ({ rows: rows.length }), make: () => ["Sample"] };
+    const queries = new QueryClient();
+    const view = (data?: string[]) => (
+      <QueryClientProvider client={queries}>
+        <Handoff data={data} outline={outline} what="funds">
+          {(rows) => <p>{rows.join()}</p>}
+        </Handoff>
+      </QueryClientProvider>
     );
-    const { rerender } = render(view(false));
+    const { rerender } = render(view());
     expect(screen.getByRole("status")).toHaveTextContent("Loading funds…");
-    expect(screen.queryByText("Page")).not.toBeInTheDocument();
-    rerender(view(true));
-    expect(screen.getByText("Page")).toBeInTheDocument();
-    expect(screen.getByTestId("outline")).toBeInTheDocument();
+    expect(screen.getByText("Sample", { ignore: false }).closest(".ghost")).toHaveAttribute("aria-hidden", "true");
+    rerender(view(["Page"]));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Page").closest(".ghost")).toBeNull();
+    expect(screen.getByText("Sample", { ignore: false }).closest(".ghost")).toHaveClass("leaving");
     pass(300);
-    expect(screen.queryByTestId("outline")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sample", { ignore: false })).not.toBeInTheDocument();
   });
 });
 

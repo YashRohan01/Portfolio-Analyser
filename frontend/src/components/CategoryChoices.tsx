@@ -1,13 +1,21 @@
 import type { Id } from "../api/client";
+import { Tag } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { Category } from "../api/categories";
 import { categoryColor, categoryIcon } from "../lib/categoryIcons";
 import { useCategories } from "./CategoryFields";
+import { useGhost } from "./Skeleton";
 
 /** The picture of a category, in front of its name. */
 export function CategoryMark({ id }: { id: Id | null }) {
   const categories = useCategories().data ?? [];
   const category = categories.find((item) => item.id === id);
+  if (useGhost())
+    return (
+      <span className="category-mark">
+        <Tag size={16} />
+      </span>
+    );
   if (!category) return null;
   const Icon = categoryIcon(category, categories);
   return (
@@ -57,22 +65,16 @@ type PicksProps = Props & { disabled?: boolean };
 
 export function CategoryPicks({ options, value, onPick, disabled }: PicksProps): ReactNode {
   const categories = useCategories().data ?? [];
+  const isGhost = useGhost();
   return (
     <span className="category-picks">
       {options.map((id) => {
         const category = categories.find((item) => item.id === id);
-        if (!category) return null;
+        if (!category && !isGhost) return null;
         return (
-          <button
-            key={id}
-            type="button"
-            className="pick"
-            aria-pressed={value === id}
-            disabled={disabled}
-            onClick={() => onPick(id)}
-          >
+          <button key={id} type="button" className="pick" aria-pressed={value === id} disabled={disabled} onClick={() => onPick(id)}>
             <CategoryMark id={id} />
-            {nameWithMain(category, categories)}
+            {category ? nameWithMain(category, categories) : "Transport"}
           </button>
         );
       })}

@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Ghost } from "./Skeleton";
 import { useCameFrom, useScrollMemory } from "../lib/place";
 import { PhoneBar } from "./PhoneBar";
 import { Search } from "./Search";
@@ -149,13 +150,21 @@ type PageProps = {
   /** The page this one belongs to. */
   parent?: { to: string; label: string };
   actions?: ReactNode;
+  /** What the page is called while its own title, lead and actions are still an outline. */
+  waiting?: string | false;
   children: ReactNode;
 };
 
 /** The title and main actions at the top, then the page itself. */
-export function Page({ title, lead, parent, actions, children }: PageProps) {
+export function Page({ title, lead, parent, actions, waiting, children }: PageProps) {
   const navigate = useNavigate();
   const cameFrom = useCameFrom();
+  const name = (
+    <>
+      <h1>{title}</h1>
+      {lead && <p className="hint">{lead}</p>}
+    </>
+  );
   return (
     <>
       <header className="topbar">
@@ -175,11 +184,11 @@ export function Page({ title, lead, parent, actions, children }: PageProps) {
               </Link>
             </p>
           )}
-          <h1>{title}</h1>
-          {lead && <p className="hint">{lead}</p>}
+          {waiting && <h1 className="visually-hidden">{waiting}</h1>}
+          {waiting ? <Ghost>{name}</Ghost> : name}
         </div>
         <Search />
-        {actions && <div className="actions">{actions}</div>}
+        {actions && <div className="actions">{waiting ? <Ghost>{actions}</Ghost> : actions}</div>}
       </header>
       <div className="page-body">{children}</div>
     </>

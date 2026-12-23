@@ -6,7 +6,8 @@ import { portfolioApi, type Slice } from "../api/portfolio";
 import { share } from "../lib/format";
 import { Donut } from "./Donut";
 import { useAnalysis } from "./HoldingsPie";
-import { Bone } from "./Skeleton";
+import { of, slicesOutline } from "../lib/outlines";
+import { Handoff } from "./Skeleton";
 import { ErrorNote, Title } from "./ui";
 
 const SHOWN = 6;
@@ -39,6 +40,7 @@ export function SharePie() {
   const whole = Number(analysis.data?.kinds.find((part) => part.name === "Equity")?.value ?? 0);
   const items = (shares.data?.items ?? []).map((item) => ({ name: item.name, amount: Number(item.value) }));
   const isPending = shares.isPending || analysis.isPending;
+  const slices = isPending ? undefined : whole > 0 ? withRest(items, whole) : [];
   return (
     <section className="card">
       <div className="section-head">
@@ -46,32 +48,45 @@ export function SharePie() {
         <Link to="/analysis">See every share</Link>
       </div>
       <ErrorNote error={shares.error} />
-      {isPending && <Bone height={12} />}
-      {!isPending && whole > 0 && items.length > 0 && (
-        <Donut slices={withRest(items, whole)} label="Shares by name" amounts middle={<Largest slice={withRest(items, whole)[0]} />} />
-      )}
-      {!isPending && !items.length && <p className="hint">You own no shares yet, directly or through a fund.</p>}
-      {items.length > 0 && <p className="hint">Of your money in shares, also those inside your funds.</p>}
+      <Handoff data={slices} outline={slicesOutline} error={shares.error ?? analysis.error}>
+        {(slices) =>
+          slices.length ? (
+            <>
+              <Donut slices={slices} label="Shares by name" amounts middle={<Largest slice={slices[0]} />} />
+              <p className="hint">Of your money in shares, also those inside your funds.</p>
+            </>
+          ) : (
+            <p className="hint">You own no shares yet, directly or through a fund.</p>
+          )
+        }
+      </Handoff>
     </section>
   );
 }
 
 /** The same for one fund. */
 export function FundSharePie({ scheme }: { scheme: string }) {
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["fund-holdings", scheme, "largest"],
     queryFn: () => fundsApi.holdings(scheme, {}),
     staleTime: 3_600_000,
   });
-  if (!data?.items.length) return null;
-  const slices = withRest(
-    data.items.map((item) => ({ name: item.name, amount: item.weight })),
-    100,
-  );
+  const known =
+    data &&
+    withRest(
+      data.items.map((item) => ({ name: item.name, amount: item.weight })),
+      100,
+    );
   return (
-    <section className="card">
-      <Title icon={Building2}>Holdings by name</Title>
-      <Donut slices={slices} label="Holdings by name" middle={<Largest slice={slices[0]} />} />
-    </section>
+    <Handoff data={known} outline={of(slicesOutline, "fund", scheme)} error={error}>
+      {(slices) =>
+        slices.length > 0 && (
+          <section className="card">
+            <Title icon={Building2}>Holdings by name</Title>
+            <Donut slices={slices} label="Holdings by name" middle={<Largest slice={slices[0]} />} />
+          </section>
+        )
+      }
+    </Handoff>
   );
 }

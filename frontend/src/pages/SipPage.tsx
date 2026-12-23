@@ -2,7 +2,7 @@ import type { Id } from "../api/client";
 import { Form } from "../components/Form";
 import { useQuery } from "@tanstack/react-query";
 import { CircleX, Pencil, ShoppingCart, SkipForward, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { PageFilter } from "../api/client";
 import {
@@ -25,7 +25,7 @@ import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
 import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
-import { CardSkeleton, PageSkeleton } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Dialog, Ending, ErrorNote, Field, Fold, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
@@ -37,6 +37,7 @@ import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
 import { useSelection } from "../lib/useSelection";
 import { SIP_CHIP, SIP_STATUS } from "./SipsPage";
+import { accountsOutline, of, purchasesOutline, sipOutline, together } from "../lib/outlines";
 
 const STATUS: Record<Installment["status"], string> = {
   POSTED: "Bought",
@@ -57,36 +58,34 @@ const CHIP: Record<Installment["status"], string> = {
 /** Nothing was bought, and it can be brought back. */
 const isOff = (item: Installment) => item.status === "SKIPPED" || item.status === "FAILED";
 
+const PARENT = { to: "/sips", label: "SIPs" };
+
 export function SipPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<"edit" | "account" | "stop" | null>(null);
-  const accounts = useAccounts();
+  const accounts = useKnown(useAccounts().data, accountsOutline);
   const sip = useQuery({ queryKey: ["sip", id], queryFn: () => sipsApi.get(id) });
   const change = useSave(
     (body: SipChange) => sipsApi.change(id!, body),
     () => setDialog(null),
     (body) => (body.status === "PAUSED" ? "SIP paused" : body.status === "ACTIVE" ? "SIP resumed" : "SIP stopped"),
   );
+  const outline = sipOutline(id);
+  const data = useKnown(sip.data, outline);
   if (sip.error)
     return (
-      <Page title="SIP">
+      <Page title="SIP" parent={PARENT}>
         <ErrorNote error={sip.error} />
       </Page>
     );
-  if (!sip.data)
-    return (
-      <Page title="SIP">
-        <PageSkeleton />
-      </Page>
-    );
-  const data = sip.data;
   const gain = Number(data.value) - Number(data.invested);
   const running = data.status === "ACTIVE" || data.status === "PAUSED";
   return (
     <Page
       title={data.name ?? "SIP"}
-      parent={{ to: "/sips", label: "SIPs" }}
+      waiting={!sip.data && "SIP"}
+      parent={PARENT}
       actions={
         <>
           {data.status !== "STOPPED" && <Button onClick={() => setDialog("edit")}>Edit</Button>}
@@ -104,65 +103,72 @@ export function SipPage() {
       }
     >
       {!dialog && <ErrorNote error={change.error} />}
-      {data.account_id === null && data.status !== "STOPPED" && accounts.data?.some((item) => !item.closed_on) && (
-        <p className="notice">
-          Which account pays this SIP?{" "}
-          <button type="button" className="text-button" onClick={() => setDialog("account")}>
-            Choose it
-          </button>
-        </p>
-      )}
-      <section className="card">
-        <p>
-          <span className={`chip ${SIP_CHIP[data.status]}`}>{SIP_STATUS[data.status]}</span> {sizeText(data)} {lowerFirst(data.frequency)}
-          {data.kind !== "FUND" && ` at ${priceTimeText(data)}`}
-          {data.quantity && ` (${roughly({ ...data, is_estimate: true })} each time)`} from {longDate(data.start_date)}
-          {data.end_date ? ` to ${longDate(data.end_date)}` : " until you stop it"}.
-          {data.account_id !== null && (
-            <>
-              {" "}
-              Paid from <Link to={`/accounts/${data.account_id}`}>{data.account_name}</Link>.
-            </>
-          )}
-          {data.next_date && (
-            <>
-              {" "}
-              Next purchase <DueDate date={data.next_date} />
-            </>
-          )}
-        </p>
-      </section>
-      {data.warning && data.status === "ACTIVE" && <p className="error-note">{data.warning} Until then, purchases are skipped.</p>}
-      <dl className="stats">
-        <div>
-          <dt>Worth</dt>
-          <dd>{rupees(data.value)}</dd>
-          <dd>{counted(data.posted_count, "purchase")} so far</dd>
-        </div>
-        <div>
-          <dt>Invested</dt>
-          <dd>{rupees(data.invested)}</dd>
-        </div>
-        <div>
-          <dt>Gain</dt>
-          <dd className={tone(gain)}>{signedRupees(gain)}</dd>
-          {Number(data.invested) > 0 && <dd>{percent(gain / Number(data.invested))} of what you put in</dd>}
-        </div>
-      </dl>
-      {data.posted_count > 0 && <SipPerformance title="Growth of this SIP" valueName="This SIP" sipId={data.id} />}
-      <Installments sip={data} />
-      {running && (
-        <Fold card title="Stop this SIP">
-          <Ending text="No more purchases are made. What you already bought stays in your portfolio.">
-            <Button onClick={() => setDialog("stop")}>Stop SIP</Button>
-          </Ending>
-        </Fold>
-      )}
-      {data.status === "STOPPED" && (
-        <Fold card title="Delete this SIP">
-          <DeleteSip sip={data} onDeleted={() => navigate("/sips")} />
-        </Fold>
-      )}
+      <Handoff data={sip.data} outline={outline} what="the SIP">
+        {(data) => (
+          <>
+            {data.account_id === null && data.status !== "STOPPED" && accounts.some((item) => !item.closed_on) && (
+              <p className="notice">
+                Which account pays this SIP?{" "}
+                <button type="button" className="text-button" onClick={() => setDialog("account")}>
+                  Choose it
+                </button>
+              </p>
+            )}
+            <section className="card">
+              <p>
+                <span className={`chip ${SIP_CHIP[data.status]}`}>{SIP_STATUS[data.status]}</span> {sizeText(data)}{" "}
+                {lowerFirst(data.frequency)}
+                {data.kind !== "FUND" && ` at ${priceTimeText(data)}`}
+                {data.quantity && ` (${roughly({ ...data, is_estimate: true })} each time)`} from {longDate(data.start_date)}
+                {data.end_date ? ` to ${longDate(data.end_date)}` : " until you stop it"}.
+                {data.account_id !== null && (
+                  <>
+                    {" "}
+                    Paid from <Link to={`/accounts/${data.account_id}`}>{data.account_name}</Link>.
+                  </>
+                )}
+                {data.next_date && (
+                  <>
+                    {" "}
+                    Next purchase <DueDate date={data.next_date} />
+                  </>
+                )}
+              </p>
+            </section>
+            {data.warning && data.status === "ACTIVE" && <p className="error-note">{data.warning} Until then, purchases are skipped.</p>}
+            <dl className="stats">
+              <div>
+                <dt>Worth</dt>
+                <dd>{rupees(data.value)}</dd>
+                <dd>{counted(data.posted_count, "purchase")} so far</dd>
+              </div>
+              <div>
+                <dt>Invested</dt>
+                <dd>{rupees(data.invested)}</dd>
+              </div>
+              <div>
+                <dt>Gain</dt>
+                <dd className={tone(gain)}>{signedRupees(gain)}</dd>
+                {Number(data.invested) > 0 && <dd>{percent(gain / Number(data.invested))} of what you put in</dd>}
+              </div>
+            </dl>
+            {data.posted_count > 0 && <SipPerformance title="Growth of this SIP" valueName="This SIP" sipId={data.id} />}
+            <Installments sip={data} />
+            {running && (
+              <Fold card title="Stop this SIP">
+                <Ending text="No more purchases are made. What you already bought stays in your portfolio.">
+                  <Button onClick={() => setDialog("stop")}>Stop SIP</Button>
+                </Ending>
+              </Fold>
+            )}
+            {data.status === "STOPPED" && (
+              <Fold card title="Delete this SIP">
+                <DeleteSip sip={data} onDeleted={() => navigate("/sips")} />
+              </Fold>
+            )}
+          </>
+        )}
+      </Handoff>
       {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} onDeleted={() => navigate("/sips")} />}
       {dialog === "account" && <PayFrom sip={data} onClose={() => setDialog(null)} />}
       {dialog === "stop" && (
@@ -199,6 +205,8 @@ function PayFrom({ sip, onClose }: { sip: Sip; onClose: () => void }) {
     </Dialog>
   );
 }
+
+const PURCHASES = together({ upcoming: purchasesOutline(true), past: purchasesOutline(false) });
 
 function Installments({ sip }: { sip: Sip }) {
   const load = (upcoming: boolean) => (page: PageFilter) => sipsApi.installments(sip.id, { upcoming, ...page });
@@ -315,45 +323,61 @@ function Installments({ sip }: { sip: Sip }) {
       ]}
     />
   );
+  const both = useMemo(
+    () => (upcoming.data && past.data ? { upcoming: upcoming.data, past: past.data } : undefined),
+    [upcoming.data, past.data],
+  );
   const failed = upcoming.error ?? past.error;
   if (failed) return <ErrorNote error={failed} />;
-  if (!upcoming.data || !past.data) return <CardSkeleton />;
-  if (!upcoming.data.total && !past.data.total) return null;
   return (
     <>
-      <section className="card">
-        <div className="section-head">
-          <Title icon={ShoppingCart}>Purchases</Title>
-          <label className="check">
-            <input type="checkbox" checked={selection.all} onChange={selection.toggleAll} />
-            Select all shown
-          </label>
-        </div>
-        <BulkBar
-          by={sip.quantity ? "quantity" : "amount"}
-          count={selection.selected.length}
-          busy={change.isPending}
-          onSize={(value) => changeSelected(sip.quantity ? { units: value } : { amount: value })}
-          onPrice={(nav) => changeSelected({ nav })}
-          onSkip={() => changeSelected({ skipped: true })}
-          onInclude={() => changeSelected({ skipped: false })}
-        />
-        <ErrorNote error={change.error} />
-        {upcoming.data.total > 0 && (
-          <>
-            <h3>Upcoming</h3>
-            {table(upcoming.data, true)}
-            {upcoming.pager}
-          </>
-        )}
-        {past.data.total > 0 && (
-          <>
-            <h3>Past</h3>
-            {table(past.data, false)}
-            {past.pager}
-          </>
-        )}
-      </section>
+      <Handoff data={both} outline={of(PURCHASES, sip.id)}>
+        {(both) =>
+          (both.upcoming.total > 0 || both.past.total > 0) && (
+            <section className="card">
+              <div className="section-head">
+                <Title icon={ShoppingCart}>Purchases</Title>
+                <label className="check">
+                  <input type="checkbox" checked={selection.all} onChange={selection.toggleAll} />
+                  Select all shown
+                </label>
+              </div>
+              <BulkBar
+                by={sip.quantity ? "quantity" : "amount"}
+                count={selection.selected.length}
+                busy={change.isPending}
+                onSize={(value) => changeSelected(sip.quantity ? { units: value } : { amount: value })}
+                onPrice={(nav) => changeSelected({ nav })}
+                onSkip={() => changeSelected({ skipped: true })}
+                onInclude={() => changeSelected({ skipped: false })}
+              />
+              <ErrorNote error={change.error} />
+              {both.upcoming.total > 0 && (
+                <Handoff data={both.upcoming} outline={purchasesOutline(true)}>
+                  {(page) => (
+                    <>
+                      <h3>Upcoming</h3>
+                      {table(page, true)}
+                      {upcoming.pager}
+                    </>
+                  )}
+                </Handoff>
+              )}
+              {both.past.total > 0 && (
+                <Handoff data={both.past} outline={purchasesOutline(false)}>
+                  {(page) => (
+                    <>
+                      <h3>Past</h3>
+                      {table(page, false)}
+                      {past.pager}
+                    </>
+                  )}
+                </Handoff>
+              )}
+            </section>
+          )
+        }
+      </Handoff>
       {adding && (
         <AddPurchase
           gap={adding}

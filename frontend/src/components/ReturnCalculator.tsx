@@ -4,7 +4,9 @@ import { useState } from "react";
 import type { WhatIf, WhatIfInput } from "../api/market";
 import { longDate, percent, rupees, signedRupees, tone } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
+import { whatIfOutline } from "../lib/outlines";
 import { Segments } from "./Segments";
+import { Handoff } from "./Skeleton";
 import { ErrorNote, Field, Title } from "./ui";
 
 const YEARS = ["1", "3", "5", "10"].map((value) => ({ value, label: value === "1" ? "1 year" : `${value} years` }));
@@ -30,7 +32,6 @@ export function ReturnCalculator({ of, load }: Props) {
     staleTime: 600_000,
     retry: false,
   });
-  const gain = result.data && Number(result.data.value) - Number(result.data.invested);
   return (
     <section className="card">
       <Title icon={Calculator}>If you had invested</Title>
@@ -55,30 +56,37 @@ export function ReturnCalculator({ of, load }: Props) {
         </Field>
       </div>
       <ErrorNote error={result.error} />
-      {result.data && !result.error && (
-        <>
-          <dl className="totals" aria-live="polite">
-            <div className="lead">
-              <dt>Worth today</dt>
-              <dd>{rupees(result.data.value)}</dd>
-            </div>
-            <div>
-              <dt>Put in</dt>
-              <dd>{rupees(result.data.invested)}</dd>
-            </div>
-            <div>
-              <dt>Gain</dt>
-              <dd className={tone(gain)}>{signedRupees(gain)}</dd>
-            </div>
-            <div>
-              <dt>Yearly return</dt>
-              <dd className={tone(result.data.yearly)}>{percent(result.data.yearly)}</dd>
-            </div>
-          </dl>
-          <p className="hint">
-            From {longDate(result.data.since)} until today, before charges and tax. The past says little about the future.
-          </p>
-        </>
+      {!result.error && (Number(settled) >= 1 || result.data) && (
+        <Handoff data={result.data} outline={whatIfOutline}>
+          {(data) => {
+            const gain = Number(data.value) - Number(data.invested);
+            return (
+              <>
+                <dl className="totals" aria-live="polite">
+                  <div className="lead">
+                    <dt>Worth today</dt>
+                    <dd>{rupees(data.value)}</dd>
+                  </div>
+                  <div>
+                    <dt>Put in</dt>
+                    <dd>{rupees(data.invested)}</dd>
+                  </div>
+                  <div>
+                    <dt>Gain</dt>
+                    <dd className={tone(gain)}>{signedRupees(gain)}</dd>
+                  </div>
+                  <div>
+                    <dt>Yearly return</dt>
+                    <dd className={tone(data.yearly)}>{percent(data.yearly)}</dd>
+                  </div>
+                </dl>
+                <p className="hint">
+                  From {longDate(data.since)} until today, before charges and tax. The past says little about the future.
+                </p>
+              </>
+            );
+          }}
+        </Handoff>
       )}
     </section>
   );

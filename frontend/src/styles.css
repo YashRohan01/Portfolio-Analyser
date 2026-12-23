@@ -1770,42 +1770,147 @@ tbody tr.between:hover td {
   gap: 1rem;
 }
 
-/* ---------- Loading: the outline of a page, which fades into the page itself ---------- */
+/* ---------- Loading: the page drawn as its own outline, which fades out on top of the page itself ---------- */
 
 .handoff {
   display: grid;
+  gap: inherit;
+}
+.handoff,
+.handoff-page,
+.ghost,
+.ghost-content {
   grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
 }
 .handoff-page,
-.handoff-skeleton {
+.ghost {
   grid-area: 1 / 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
+  gap: inherit;
   align-content: start;
 }
-.handoff-page.arriving {
-  animation: appear 260ms var(--ease);
+.ghost {
+  position: relative;
 }
-.handoff-skeleton.leaving {
-  height: 0; /* the page alone decides how tall this is */
+.ghost-content {
+  display: grid;
+  gap: inherit;
+  align-content: start;
+}
+.card {
+  --surface: var(--card);
+}
+.ghost.leaving {
+  position: absolute; /* the page alone decides how tall this is */
+  inset: 0;
+  z-index: 1;
+  overflow-y: clip;
+  background: var(--surface, var(--background));
   animation: leave 260ms var(--ease) forwards;
   pointer-events: none;
 }
-.bone {
-  display: block;
-  max-width: 100%;
-  border-radius: 6px;
-  background: var(--raised);
+.handoff:has(> .leaving) {
+  position: relative;
+}
+.bones {
+  position: absolute;
+  inset: 0;
   animation: breathe 1.6s ease-in-out infinite;
 }
-.bone-round {
-  border-radius: 50%;
+.bones i {
+  position: absolute;
+  background: var(--raised-2);
 }
-.bone-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 1.5rem;
+
+/* What depends on the data is invisible, and the bones are in its place */
+.ghost-content * {
+  visibility: hidden;
+}
+/* What is the same with any data stays */
+.ghost :is(.card, .stats > div, .sizes > div, .account-card, .account-pick, .bulk, .empty, .empty > h2),
+.ghost :is(dt, th, td, input, .field > label, .fold-title, .stat-icon, .chart-outline),
+.ghost :is(.card > h3, .stack > h3, .insight h3, label.check),
+.ghost :is(.title, .segments, .button, .icon-button, .choose-button),
+.ghost :is(.title, .segments, .button, .icon-button, .choose-button, .stat-icon, th, summary > svg, .insight h3, label.check, .chart-outline) *,
+.ghost summary > svg,
+.donut-outline {
+  visibility: visible;
+}
+.ghost :is(.segments .count, .is-data, .is-data *) {
+  visibility: hidden;
+}
+.is-data {
+  display: contents; /* only marks the part of a heading that depends on the data */
+}
+.ghost :is(.account-card, .account-pick) {
+  --color: var(--raised-2) !important;
+}
+/* Buttons are complete as they are, in a row that lays them out itself */
+.actions > .ghost,
+.actions > .ghost > .ghost-content {
+  display: contents;
+}
+.actions > .ghost > .bones {
+  display: none;
+}
+
+/* One line that is on its way, inside a text that is there */
+.unknown {
+  border-radius: 6px;
+  background: var(--raised-2);
+  color: transparent;
+  animation: breathe 1.6s ease-in-out infinite;
+}
+.unknown * {
+  visibility: hidden;
+}
+
+.donut-outline {
+  height: 100%;
+  border-radius: 50%;
+  background: var(--raised-2);
+  mask: radial-gradient(closest-side, transparent 69.5%, #000 70%);
+}
+.chart-outline {
+  position: relative;
+  color: var(--ink-soft);
+}
+.chart-outline-lines,
+.chart-outline svg,
+.chart-outline-dates {
+  position: absolute;
+}
+.chart-outline-lines span {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--raised);
+}
+.chart-outline b {
+  border-radius: 6px;
+  background: var(--raised-2);
+  color: transparent;
+  line-height: 1;
+}
+.chart-outline-lines b {
+  position: absolute;
+  right: calc(100% + 0.5rem);
+  translate: 0 -50%;
+}
+.chart-outline svg {
+  fill: var(--raised);
+}
+.chart-outline path {
+  fill: none;
+  stroke: var(--raised-2);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.chart-outline-dates {
+  right: 0;
+  bottom: 0.25rem;
+  display: flex;
+  justify-content: space-between;
 }
 
 /* ---------- Messages ---------- */
@@ -4121,8 +4226,6 @@ input[type="file"]::file-selector-button {
     gap: 1rem;
     padding: 0.25rem 1rem 1.5rem;
   }
-  .handoff-page,
-  .handoff-skeleton,
   .split,
   .halves,
   .column {
@@ -4249,11 +4352,14 @@ input[type="file"]::file-selector-button {
     --hinge-end: env(viewport-segment-left 1 0);
   }
   .page-body,
-  .handoff-page {
+  .page-body > .handoff > .handoff-page,
+  .page-body > .handoff > .ghost > .ghost-content,
+  .handoff:has(> .handoff-page > .split) > .handoff-page {
     grid-template-columns: calc(var(--hinge-start) - var(--side-width) - 2.5rem) minmax(0, 1fr);
     column-gap: calc(var(--hinge-end) - var(--hinge-start) + 2rem);
   }
-  .page-body > .handoff {
+  .page-body > .handoff,
+  .handoff:has(> .handoff-page > .split) {
     grid-column: 1 / -1;
   }
   .split,
@@ -4262,7 +4368,8 @@ input[type="file"]::file-selector-button {
     display: contents;
   }
   .page-body,
-  .handoff-page {
+  .handoff-page,
+  .ghost-content {
     align-items: start;
   }
   /* Something short on the left leaves room for the next card below it, not an empty space */

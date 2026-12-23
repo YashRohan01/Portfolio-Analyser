@@ -11,7 +11,7 @@ import { Holders, HoldingName, HoldingsTable, holdingKey } from "../components/H
 import { Page } from "../components/Layout";
 import { Performance } from "../components/Performance";
 import { Segments } from "../components/Segments";
-import { CardSkeleton, DashboardSkeleton, Handoff } from "../components/Skeleton";
+import { Handoff, Unknown, useKnown } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
 import { Button, Empty, ErrorNote, Field, Title } from "../components/ui";
@@ -19,6 +19,7 @@ import { percent, rupees, share, signedRupees, tone } from "../lib/format";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { useSave } from "../lib/useSave";
+import { familyOutline, familySummaryOutline, holdingsOutline, of } from "../lib/outlines";
 
 type Tab = "overview" | "holdings" | "members";
 
@@ -26,11 +27,19 @@ type Tab = "overview" | "holdings" | "members";
 export function FamilyPage() {
   const state = useQuery({ queryKey: ["family"], queryFn: familyApi.get });
   const [inviting, setInviting] = useState(false);
-  const family = state.data?.family;
+  const { family } = useKnown(state.data, familyOutline);
   return (
     <Page
       title="Family portfolio"
-      lead={family ? `The holdings of ${family.name}, added up.` : "The holdings of your whole family in one place."}
+      lead={
+        family ? (
+          <>
+            The holdings of <Unknown waiting={!state.data}>{family.name}</Unknown>, added up.
+          </>
+        ) : (
+          "The holdings of your whole family in one place."
+        )
+      }
       actions={
         family?.is_owner && (
           <Button kind="primary" onClick={() => setInviting(true)}>
@@ -41,25 +50,19 @@ export function FamilyPage() {
       }
     >
       <ErrorNote error={state.error} />
-      {!!state.data?.invites_waiting && (
-        <p className="notice">
-          {state.data.invites_waiting === 1
-            ? "You have an invite to a family."
-            : `You have ${state.data.invites_waiting} invites to families.`}{" "}
-          Open the link in the email we sent you to read it and answer.
-        </p>
-      )}
-      {!state.error && (
-        <Handoff ready={!!state.data} what="your family" skeleton={<DashboardSkeleton />}>
-          {() =>
-            family ? (
-              <Together key={family.id} family={family} onInvite={() => setInviting(true)} emailReady={state.data!.email_ready} />
-            ) : (
-              <Start />
-            )
-          }
-        </Handoff>
-      )}
+      <Handoff data={state.data} outline={familyOutline} error={state.error} what="your family">
+        {({ family, invites_waiting: waiting, email_ready }) => (
+          <>
+            {waiting > 0 && (
+              <p className="notice">
+                {waiting === 1 ? "You have an invite to a family." : `You have ${waiting} invites to families.`} Open the link in the email
+                we sent you to read it and answer.
+              </p>
+            )}
+            {family ? <Together key={family.id} family={family} onInvite={() => setInviting(true)} emailReady={email_ready} /> : <Start />}
+          </>
+        )}
+      </Handoff>
       {inviting && <InviteDialog emailReady={!!state.data?.email_ready} onClose={() => setInviting(false)} />}
     </Page>
   );
@@ -106,7 +109,7 @@ function Together({ family, onInvite, emailReady }: { family: Family; onInvite: 
     setTab(next);
     window.scrollTo(0, 0);
   };
-  const hasHoldings = !!summary.data && Object.keys(summary.data.by_asset_type).length > 0;
+  const hasHoldings = (data: FamilySummary) => Object.keys(data.by_asset_type).length > 0;
   return (
     <>
       <div className="section-head">
@@ -170,7 +173,6 @@ function Together({ family, onInvite, emailReady }: { family: Family; onInvite: 
       ) : (
         <>
           <ErrorNote error={summary.error} />
-          {summary.isPending && <CardSkeleton chart />}
           {family.members.length === 1 && (
             <p className="notice">
               {family.is_owner ? "You are the only one here so far, so these are your own holdings." : "Nobody else is in this family now."}{" "}
@@ -181,25 +183,33 @@ function Together({ family, onInvite, emailReady }: { family: Family; onInvite: 
               )}
             </p>
           )}
-          {summary.data && !hasHoldings && (
-            <Empty icon={List} title="No holdings yet">
-              <p>As soon as somebody in the family adds a fund, stock, deposit or other asset, it is added up here.</p>
-            </Empty>
-          )}
-          {hasHoldings && tab === "overview" && <Overview summary={summary.data!} member={member} onHoldings={() => open("holdings")} />}
-          {hasHoldings && tab === "holdings" && (
-            <>
-              <section className="card">
-                <HoldingsTable
-                  key={member.join()}
-                  holders
-                  name={["family", member]}
-                  load={(filter) => familyApi.holdings({ ...filter, member })}
-                />
-              </section>
-              <Allocation name={["family", member]} load={() => familyApi.allocation({ member })} />
-            </>
-          )}
+          <Handoff data={summary.data} outline={of(familySummaryOutline, member)} error={summary.error}>
+            {(summary) => (
+              <>
+                {!hasHoldings(summary) && (
+                  <Empty icon={List} title="No holdings yet">
+                    <p>As soon as somebody in the family adds a fund, stock, deposit or other asset, it is added up here.</p>
+                  </Empty>
+                )}
+                {hasHoldings(summary) && tab === "overview" && (
+                  <Overview summary={summary} member={member} onHoldings={() => open("holdings")} />
+                )}
+                {hasHoldings(summary) && tab === "holdings" && (
+                  <>
+                    <section className="card">
+                      <HoldingsTable
+                        key={member.join()}
+                        holders
+                        name={["family", member]}
+                        load={(filter) => familyApi.holdings({ ...filter, member })}
+                      />
+                    </section>
+                    <Allocation name={["family", member]} load={() => familyApi.allocation({ member })} />
+                  </>
+                )}
+              </>
+            )}
+          </Handoff>
         </>
       )}
     </>
@@ -292,16 +302,20 @@ function Overview({ summary, member, onHoldings }: { summary: FamilySummary; mem
             </button>
           </div>
           <ErrorNote error={largest.error} />
-          <Table
-            size="small"
-            rows={(largest.data?.items ?? []).slice(0, FEW)}
-            rowKey={holdingKey}
-            columns={[
-              { label: "Name", bare: true, cell: (item) => <HoldingName item={item} /> },
-              { label: "Held by", cell: (item) => <Holders item={item} /> },
-              { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.value) },
-            ]}
-          />
+          <Handoff data={largest.data} outline={of(holdingsOutline, "largest", "family", member)} error={largest.error}>
+            {({ items }) => (
+              <Table
+                size="small"
+                rows={items.slice(0, FEW)}
+                rowKey={holdingKey}
+                columns={[
+                  { label: "Name", bare: true, cell: (item) => <HoldingName item={item} /> },
+                  { label: "Held by", cell: (item) => <Holders item={item} /> },
+                  { label: "Worth", brief: "value", kind: "number", cell: (item) => rupees(item.value) },
+                ]}
+              />
+            )}
+          </Handoff>
         </section>
       </div>
     </>

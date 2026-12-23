@@ -2,7 +2,7 @@ import { ArrowLeftRight, ClipboardList } from "lucide-react";
 import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
-import { type FundDetail, fundsApi } from "../api/funds";
+import { type FundDetail, type FundFacts, fundsApi } from "../api/funds";
 import { type FundHolding, portfolioApi } from "../api/portfolio";
 import { transactionsApi } from "../api/transactions";
 import { AddTransaction } from "../components/AddTransaction";
@@ -16,11 +16,12 @@ import { PriceGraph } from "../components/PriceGraph";
 import { RelatedFunds } from "../components/RelatedFunds";
 import { ReturnCalculator } from "../components/ReturnCalculator";
 import { Segments } from "../components/Segments";
-import { PageSkeleton } from "../components/Skeleton";
+import { Handoff, Unknown, useKnown } from "../components/Skeleton";
 import { TransactionsTable } from "../components/TransactionsTable";
 import { ErrorNote, Title } from "../components/ui";
 import { MUTUAL_FUND } from "../lib/assets";
 import { crore, longDate, percent, price, rupees, signedRupees, tone, units } from "../lib/format";
+import { factsOutline, fundOutline, fundPositionOutline, of, transactionsOutline } from "../lib/outlines";
 
 type Tab = "overview" | "inside" | "similar" | "mine";
 
@@ -41,44 +42,67 @@ function Fund({ scheme }: { scheme: string }) {
     retry: false,
   });
   const fund = details.data?.fund ?? mine.data;
-  const parent = mine.data ? { to: "/portfolio", label: "My portfolio" } : undefined;
-  if (!fund || mine.isPending)
-    return <Page title="Fund">{details.error && !mine.isPending ? <ErrorNote error={details.error} /> : <PageSkeleton />}</Page>;
+  const isReady = !!fund && !mine.isPending;
+  const position = isReady ? (mine.data ?? null) : undefined;
+  const positionOutline = of(fundPositionOutline, scheme);
+  const held = useKnown(position, positionOutline);
+  const outline = fundOutline(scheme);
+  const known = useKnown(details.data, outline);
+  if (details.error && !mine.isPending && !fund) {
+    return (
+      <Page title="Fund">
+        <ErrorNote error={details.error} />
+      </Page>
+    );
+  }
+  const { scheme_name: name } = fund ?? known.fund;
   const tabs = [
     { value: "overview", label: "Overview" },
     { value: "inside", label: "What it holds" },
     { value: "similar", label: "Similar funds" },
-    ...(mine.data ? [{ value: "mine", label: "Your investment" }] : []),
+    ...(held ? [{ value: "mine", label: "Your investment" }] : []),
   ] as { value: Tab; label: string }[];
   return (
-    <Page title={fund.scheme_name ?? "Fund"} parent={parent} actions={<AddTransaction fund={fund} />}>
-      {mine.data && <Position data={mine.data} />}
-      <Segments tabs label="Fund" options={tabs} value={tab} onChange={setTab} />
-      {tab === "overview" && (
-        <>
-          <ErrorNote error={details.error} />
-          {!details.data && !details.error && <PageSkeleton />}
-          {details.data && <Overview scheme={scheme} data={details.data} />}
-        </>
-      )}
-      {tab === "inside" && <FundHoldings scheme={scheme} />}
-      {tab === "similar" && (
-        <>
-          <RelatedFunds
-            title="Other plans of this fund"
-            of={scheme}
-            load={(page) => fundsApi.plans(scheme, page)}
-            none="This fund has no other plans."
-          />
-          <RelatedFunds
-            title="Funds of the same kind"
-            of={scheme}
-            load={(page) => fundsApi.similar(scheme, page)}
-            none="No other fund of this kind is known."
-          />
-        </>
-      )}
-      {tab === "mine" && mine.data && <Mine scheme={scheme} />}
+    <Page
+      title={name ?? "Fund"}
+      waiting={!isReady && "Fund"}
+      parent={held ? { to: "/portfolio", label: "My portfolio" } : undefined}
+      actions={<AddTransaction fund={fund ?? known.fund} />}
+    >
+      <Handoff data={position} outline={positionOutline} what="the fund">
+        {(position) => (
+          <>
+            {position && <Position data={position} />}
+            <Segments tabs label="Fund" options={tabs} value={tab} onChange={setTab} />
+            {tab === "overview" && (
+              <>
+                <ErrorNote error={details.error} />
+                <Handoff data={details.data} outline={outline} error={details.error}>
+                  {(data) => <Overview scheme={scheme} data={data} />}
+                </Handoff>
+              </>
+            )}
+            {tab === "inside" && <FundHoldings scheme={scheme} />}
+            {tab === "similar" && (
+              <>
+                <RelatedFunds
+                  title="Other plans of this fund"
+                  of={scheme}
+                  load={(page) => fundsApi.plans(scheme, page)}
+                  none="This fund has no other plans."
+                />
+                <RelatedFunds
+                  title="Funds of the same kind"
+                  of={scheme}
+                  load={(page) => fundsApi.similar(scheme, page)}
+                  none="No other fund of this kind is known."
+                />
+              </>
+            )}
+            {tab === "mine" && position && <Mine scheme={scheme} />}
+          </>
+        )}
+      </Handoff>
     </Page>
   );
 }
@@ -109,10 +133,14 @@ function Position({ data }: { data: FundHolding }) {
   );
 }
 
+const NO_FACTS: Partial<FundFacts> = {};
+
 function Overview({ scheme, data }: { scheme: string; data: FundDetail }) {
   const facts = useQuery({ queryKey: ["fund-facts", scheme], queryFn: () => fundsApi.facts(scheme), staleTime: 3_600_000, retry: false });
+  const known = useKnown(facts.data, of(factsOutline, scheme));
+  const waiting = !facts.data;
   const day = data.changes.find((item) => item.period === "1D");
-  const { size_crore: size, size_period, minimum, launched, expense_ratio: expense } = facts.data ?? {};
+  const { size_crore: size, size_period, minimum, launched, expense_ratio: expense } = facts.error ? NO_FACTS : known;
   return (
     <>
       <div className="split">
@@ -136,10 +164,18 @@ function Overview({ scheme, data }: { scheme: string; data: FundDetail }) {
               },
               data.fund.category !== null && { name: "Kind", value: data.fund.category.replace(/^.* - /, "") },
               data.fund.fund_house !== null && { name: "Fund house", value: data.fund.fund_house },
-              size != null && { name: "Fund size", value: crore(size), note: size_period && `Average for ${size_period}` },
-              expense != null && { name: "Expense ratio", value: `${expense}% a year`, note: "Already taken out of the NAV" },
-              minimum != null && { name: "Smallest amount", value: rupees(minimum) },
-              launched != null && { name: "Launched", value: longDate(launched) },
+              size != null && {
+                name: "Fund size",
+                value: <Unknown waiting={waiting}>{crore(size)}</Unknown>,
+                note: size_period && <Unknown waiting={waiting}>Average for {size_period}</Unknown>,
+              },
+              expense != null && {
+                name: "Expense ratio",
+                value: <Unknown waiting={waiting}>{expense}% a year</Unknown>,
+                note: "Already taken out of the NAV",
+              },
+              minimum != null && { name: "Smallest amount", value: <Unknown waiting={waiting}>{rupees(minimum)}</Unknown> },
+              launched != null && { name: "Launched", value: <Unknown waiting={waiting}>{longDate(launched)}</Unknown> },
               { name: "Scheme code", value: <span className="code">{data.fund.scheme_code}</span> },
             ]}
           />
@@ -163,13 +199,15 @@ function Mine({ scheme }: { scheme: string }) {
       <OpenLots of={`fund-${scheme}`} load={(page) => portfolioApi.fundLots(scheme, page)} />
       <Sales of={`fund-${scheme}`} load={(page) => portfolioApi.fundSales(scheme, page)} />
       <ErrorNote error={transactions.error} />
-      {transactions.data && (
-        <section className="card">
-          <Title icon={ArrowLeftRight}>Transactions</Title>
-          <TransactionsTable items={transactions.data.items} showFund={false} />
-          {transactions.pager}
-        </section>
-      )}
+      <Handoff data={transactions.data} outline={of(transactionsOutline, scheme)} error={transactions.error}>
+        {({ items }) => (
+          <section className="card">
+            <Title icon={ArrowLeftRight}>Transactions</Title>
+            <TransactionsTable items={items} showFund={false} />
+            {transactions.pager}
+          </section>
+        )}
+      </Handoff>
     </>
   );
 }
