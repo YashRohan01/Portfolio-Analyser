@@ -14,6 +14,7 @@ OPEN = {
     ("POST", "/auth/app/login"),
     ("POST", "/auth/app/refresh"),
     ("POST", "/auth/app/logout"),
+    ("POST", "/auth/confirm-email"),
     ("GET", "/auth/google/login"),
     ("GET", "/auth/google/callback"),
     ("POST", "/auth/google/link"),

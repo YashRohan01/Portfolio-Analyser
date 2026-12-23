@@ -1,12 +1,15 @@
+import re
 from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
 from sqlalchemy import select, update
 
+from app.clients import smtp_client
 from app.core.config import settings
 from app.core.security import create_access_token, create_token
 from app.models import RefreshTokens, Users
+from app.services import user_service
 from tests.conftest import PASSWORD
 
 NEW_USER = {"email": "New@Example.com", "password": "long enough", "first_name": "New", "last_name": "User"}
@@ -286,22 +289,108 @@ def test_guessing_in_the_app_counts_like_on_the_website(client, user):
 # ---------- Who can join ----------
 
 
+@pytest.mark.parametrize("environment", ["dev", "prod"])
 @pytest.mark.parametrize(
-    ("environment", "listed", "status"),
-    [
-        ("dev", "", 201),
-        ("dev", "someone@example.com", 403),
-        ("prod", "", 403),
-        ("prod", "someone@example.com, new@example.com", 201),
-    ],
+    ("listed", "status"), [("", 201), ("someone@example.com", 403), ("someone@example.com, new@example.com", 201)]
 )
-def test_only_people_on_the_list_can_join(client, monkeypatch, environment, listed, status):
+def test_everybody_can_join_unless_there_is_a_list(client, monkeypatch, outbox, environment, listed, status):
     monkeypatch.setattr(settings, "ENVIRONMENT", environment)
     monkeypatch.setattr(settings, "SIGN_UP_EMAILS", listed)
     assert client.post("/users/create-new-user", json=NEW_USER).status_code == status
-    assert client.get("/auth/config").json()["sign_up_open"] is (environment == "dev" and not listed)
+    assert client.get("/auth/config").json()["sign_up_open"] is not bool(listed)
 
 
 def test_somebody_with_an_account_needs_no_list(client, user, monkeypatch):
-    monkeypatch.setattr(settings, "ENVIRONMENT", "prod")
+    monkeypatch.setattr(settings, "SIGN_UP_EMAILS", "someone@example.com")
     assert login(client).status_code == 200
+
+
+# ---------- Showing that an email address is one's own ----------
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """Email is set up, and every message lands here instead of being sent."""
+    sent = []
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.test")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "Kosh <hello@kosh.test>")
+    monkeypatch.setattr(smtp_client, "send", sent.append)
+    return sent
+
+
+def link_token(message) -> str:
+    text = message.get_body(("plain",)).get_content()
+    return re.search(r"/confirm-email#(\S+)", text)[1]
+
+
+def join(client, password="long enough"):
+    return client.post("/users/create-new-user", json={**NEW_USER, "password": password})
+
+
+def test_a_new_account_works_once_its_email_is_confirmed(client, outbox):
+    assert join(client).json()["awaits_confirmation"] is True
+    assert outbox[0]["To"] == "new@example.com"
+    assert outbox[0]["From"] == "Kosh <hello@kosh.test>"
+    assert client.post("/auth/confirm-email", json={"token": link_token(outbox[0])}).status_code == 204
+    assert login(client, "new@example.com", "long enough").status_code == 200
+    # Opening the link twice does no harm
+    assert client.post("/auth/confirm-email", json={"token": link_token(outbox[0])}).status_code == 204
+
+
+@pytest.mark.parametrize("path", ["/auth/login", "/auth/app/login"])
+def test_logging_in_too_early_sends_another_link(client, outbox, path):
+    join(client)
+    form = {"data": {"username": "new@example.com", "password": "long enough"}}
+    body = {"json": {"email": "new@example.com", "password": "long enough"}}
+    response = client.post(path, **(form if path == "/auth/login" else body))
+    assert response.status_code == 403
+    assert "Confirm your email first" in response.json()["detail"]
+    assert "set-cookie" not in response.headers
+    assert client.post("/auth/confirm-email", json={"token": link_token(outbox[1])}).status_code == 204
+
+
+def test_a_wrong_password_sends_nothing(client, outbox):
+    join(client)
+    assert login(client, "new@example.com", "a wrong one").status_code == 401
+    assert len(outbox) == 1
+
+
+def test_a_stranger_can_not_hold_an_address(client, outbox):
+    join(client, "the stranger's password")
+    assert join(client, "the owner's password").status_code == 201
+    # The stranger's link confirms nothing any more, and neither does the stranger's password
+    assert client.post("/auth/confirm-email", json={"token": link_token(outbox[0])}).status_code == 401
+    assert client.post("/auth/confirm-email", json={"token": link_token(outbox[1])}).status_code == 204
+    assert login(client, "new@example.com", "the stranger's password").status_code == 401
+    assert login(client, "new@example.com", "the owner's password").status_code == 200
+    assert join(client).status_code == 409
+
+
+def test_one_address_gets_five_emails_a_day_at_most(client, outbox):
+    answers = [join(client).status_code for _ in range(6)]
+    assert answers == [201] * 5 + [429]
+    assert len(outbox) == 5
+
+
+@pytest.mark.parametrize("token", ["made-up", ""])
+def test_a_made_up_link_confirms_nothing(client, token):
+    assert client.post("/auth/confirm-email", json={"token": token}).status_code == 401
+
+
+def test_a_login_token_is_not_a_link(client, user):
+    token = create_access_token(user.public_id)
+    assert client.post("/auth/confirm-email", json={"token": token}).status_code == 401
+
+
+def test_without_email_on_the_internet_only_google_makes_accounts(client, monkeypatch, user):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "prod")
+    assert client.get("/auth/config").json()["password_sign_up"] is False
+    refused = join(client)
+    assert refused.status_code == 403
+    assert "Google" in refused.json()["detail"]
+    assert login(client).status_code == 200  # accounts from before are not asked
+
+
+def test_nobody_is_found_before_they_confirmed(client, db, outbox):
+    join(client)
+    assert user_service.find_by_username_or_email(db, "new@example.com") is None

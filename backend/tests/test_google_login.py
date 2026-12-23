@@ -174,3 +174,12 @@ def test_google_cannot_get_around_the_list(client, network, monkeypatch, db):
     answer(network, sent)
     assert finish(client, sent).headers["location"].endswith("/login?error=closed")
     assert db.scalar(select(Users)) is None
+
+
+def test_google_takes_over_an_address_nobody_confirmed(client, network, make_user, db):
+    make_user(awaits_confirmation=True)
+    sent = start(client)
+    answer(network, sent)
+    assert finish(client, sent).headers["location"] == "http://frontend.test"
+    user = db.scalar(select(Users))
+    assert (user.google_sub, user.has_password, user.awaits_confirmation) == ("google-123", False, False)

@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthContext";
 import { fakeApi, show } from "../test/render";
-import { LoginPage, RegisterPage } from "./AuthPages";
+import { ConfirmEmailPage, LoginPage, RegisterPage } from "./AuthPages";
 
 beforeEach(() => fakeApi({}));
 afterEach(() => vi.unstubAllGlobals());
@@ -66,6 +66,55 @@ test("sign-up says beforehand that there is a list", async () => {
   fakeApi({ "GET /auth/config": { google_enabled: false, sign_up_open: false } });
   open("register");
   expect(await screen.findByText(/Only people on the list can join/)).toBeInTheDocument();
+});
+
+const fillIn = async () => {
+  await userEvent.type(await screen.findByLabelText("First name"), "Priya");
+  await userEvent.type(screen.getByLabelText("Email"), "priya@example.com");
+  await userEvent.type(screen.getByLabelText("Password"), "long enough");
+  await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+};
+const OPEN = { google_enabled: true, sign_up_open: true, password_sign_up: true };
+
+test("a new account is told to look in its email", async () => {
+  const sent = fakeApi({ "GET /auth/config": OPEN, "POST /users/create-new-user": { awaits_confirmation: true } });
+  open("register");
+  await fillIn();
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+  expect(screen.getByText(/We sent a link to priya@example.com/)).toBeInTheDocument();
+  expect(sent.map(({ call }) => call)).not.toContain("POST /auth/login");
+});
+
+test("without email on the server, a new account is made with Google", async () => {
+  fakeApi({ "GET /auth/config": { ...OPEN, password_sign_up: false } });
+  open("register");
+  expect(await screen.findByText("New accounts are made with Google here.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Continue with Google" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Password")).toBeNull();
+});
+
+const openLink = (answer: unknown) => {
+  const sent = fakeApi({ "GET /auth/config": OPEN, "POST /auth/confirm-email": answer });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/confirm-email#t0k"]}>
+        <ConfirmEmailPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return sent;
+};
+
+test("the link in the email confirms the address", async () => {
+  const sent = openLink(null);
+  expect(await screen.findByRole("heading", { name: "Your email is confirmed" })).toBeInTheDocument();
+  expect(sent.find(({ call }) => call === "POST /auth/confirm-email")?.body).toEqual({ token: "t0k" });
+});
+
+test("an old link says what to do", async () => {
+  openLink(new Response(JSON.stringify({ detail: "This link no longer works." }), { status: 401 }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("This link no longer works.");
+  expect(screen.getByRole("link", { name: "Log in" })).toBeInTheDocument();
 });
 
 test("somebody whose Google account isn't on the list learns why they are back at the login", async () => {
