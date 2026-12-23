@@ -2,6 +2,8 @@ import { useId, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart as Chart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { GAIN_COLORS, gainStops } from "../lib/gainColors";
 import { compactRupees, longDate, monthYear, rupees, rupeesExact } from "../lib/format";
+import { ChartOutline } from "./ChartOutline";
+import { useGhost } from "./Skeleton";
 import { Table } from "./Table";
 import { Button } from "./ui";
 
@@ -95,6 +97,7 @@ function ChartTooltip({
 
 export function LineChart({ label, rows, series, height = 320, againstInvested, prices, area, waiting }: Props) {
   const gradient = useId();
+  const isGhost = useGhost();
   const [asTable, setAsTable] = useState(false);
   const data = useMemo(
     () => rows.map((row) => ({ ...row, time: toTime(row.date), gap: [Number(row.invested), Number(row.value)] })),
@@ -134,7 +137,9 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
           {asTable ? "Show graph" : "Show table"}
         </Button>
       </figcaption>
-      {asTable ? (
+      {isGhost ? (
+        <ChartOutline height={height} />
+      ) : asTable ? (
         <DataTable rows={rows} series={series} prices={prices} />
       ) : (
         <div className={waiting ? "plot waiting" : "plot"}>

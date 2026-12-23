@@ -14,7 +14,7 @@ import { MoneyTable } from "../components/MoneyTable";
 import { usePages } from "../components/Pager";
 import { usePeriod } from "../components/PeriodPicker";
 import { Segments } from "../components/Segments";
-import { CardSkeleton, Handoff } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { SpendingBars } from "../components/SpendingBars";
 import { ErrorNote, Field, Fold, Title } from "../components/ui";
 import { accountColors, useAccounts } from "../lib/accounts";
@@ -22,6 +22,7 @@ import { longDate, rupees } from "../lib/format";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
+import { accountsOutline, entriesOutline, of, spendingOutline } from "../lib/outlines";
 
 const KINDS = [
   { value: "", label: "All" },
@@ -34,9 +35,12 @@ type Kind = (typeof KINDS)[number]["value"];
 /** What the list below is narrowed down to by a click on a bar. */
 type Chosen = { name: string; category_id?: Id; uncategorised?: boolean; account?: Id; q?: string };
 
+/** Most people have none. */
+const UNSORTED = of({ ...entriesOutline, first: { total: 0 } }, "unsorted");
+
 export function SpendingPage() {
   const { since, until, isValid, picker } = usePeriod();
-  const accounts = useAccounts().data ?? [];
+  const accounts = useKnown(useAccounts().data, accountsOutline);
   const [params] = useSearchParams();
   const [picked, setPicked] = useKept<Id[]>("accounts", params.getAll("account"));
   const [chosen, setChosen] = useKept<Chosen | null>("chosen", null);
@@ -51,7 +55,6 @@ export function SpendingPage() {
     queryKey: ["entries", "unsorted"],
     queryFn: () => entriesApi.list({ uncategorised: true, limit: 1 }),
   });
-  const missing = unsorted.data?.total ?? 0;
   const show = (next: Chosen) => {
     setChosen(next);
     list.current?.scrollIntoView?.();
@@ -59,20 +62,26 @@ export function SpendingPage() {
   const [everything, setEverything] = useKept("everything", false);
   return (
     <Page title="Spending" lead="Where your money goes, across bank accounts, cards and cash." actions={<AddMoney />}>
-      {missing > 0 && !chosen?.uncategorised && (
-        <p className="notice">
-          {missing === 1 ? "1 transaction has" : `${missing} transactions have`} no category.{" "}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setEverything(true);
-              show({ name: "Without a category", uncategorised: true });
-            }}
-          >
-            Sort them
-          </button>
-        </p>
+      {!chosen?.uncategorised && (
+        <Handoff data={unsorted.data} outline={UNSORTED} error={unsorted.error}>
+          {({ total: missing }) =>
+            missing > 0 && (
+              <p className="notice">
+                {missing === 1 ? "1 transaction has" : `${missing} transactions have`} no category.{" "}
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setEverything(true);
+                    show({ name: "Without a category", uncategorised: true });
+                  }}
+                >
+                  Sort them
+                </button>
+              </p>
+            )
+          }
+        </Handoff>
       )}
       <div className="stack">
         {picker}
@@ -93,20 +102,9 @@ export function SpendingPage() {
         )}
       </div>
       <ErrorNote error={spending.error} />
-      {!spending.error && (
-        <Handoff
-          ready={!!spending.data}
-          what="your spending"
-          skeleton={
-            <>
-              <CardSkeleton chart />
-              <CardSkeleton />
-            </>
-          }
-        >
-          {() => <Report spending={spending.data!} accounts={accounts} onShow={show} />}
-        </Handoff>
-      )}
+      <Handoff data={spending.data} outline={of(spendingOutline, "page", picked)} error={spending.error} what="your spending">
+        {(spending) => <Report spending={spending} accounts={accounts} onShow={show} />}
+      </Handoff>
       <div ref={list} className="anchor">
         <Transactions
           period={everything && chosen?.uncategorised ? {} : { since, until }}
@@ -143,7 +141,9 @@ function Report({ spending, accounts, onShow }: ReportProps) {
         </div>
         <div>
           <dt>
-            {longDate(spending.previous_since)} to {longDate(spending.previous_until)}
+            <span className="is-data">
+              {longDate(spending.previous_since)} to {longDate(spending.previous_until)}
+            </span>
           </dt>
           <dd>{rupees(previous)}</dd>
           <dd>The period before</dd>
@@ -249,21 +249,24 @@ function Transactions({ period, accounts, chosen, onClear }: TransactionsProps) 
         )}
       </div>
       <ErrorNote error={page.error} />
-      {page.data && !page.data.total && (
-        <p className="hint">
-          {chosen
-            ? "Nothing here in this period. Choose a longer one above."
-            : q
-              ? `Nothing matches “${q}” in this period. Try fewer letters or a longer period.`
-              : "Nothing in this period yet. Add what you spend with the button at the top, or choose a longer period."}
-        </p>
-      )}
-      {!!page.data?.total && (
-        <>
-          <MoneyTable items={page.data.items} />
-          {page.pager}
-        </>
-      )}
+      <Handoff data={page.data} outline={of(entriesOutline, "spending", accounts, kind)} error={page.error}>
+        {({ items, total }) =>
+          total === 0 ? (
+            <p className="hint">
+              {chosen
+                ? "Nothing here in this period. Choose a longer one above."
+                : q
+                  ? `Nothing matches “${q}” in this period. Try fewer letters or a longer period.`
+                  : "Nothing in this period yet. Add what you spend with the button at the top, or choose a longer period."}
+            </p>
+          ) : (
+            <>
+              <MoneyTable items={items} />
+              {page.pager}
+            </>
+          )
+        }
+      </Handoff>
     </section>
   );
 }

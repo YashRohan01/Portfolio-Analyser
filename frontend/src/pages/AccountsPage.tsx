@@ -5,20 +5,22 @@ import { AccountCards } from "../components/AccountCards";
 import { AccountForm } from "../components/AccountForm";
 import { AddMoney } from "../components/AddMoney";
 import { Page } from "../components/Layout";
-import { CardSkeleton, Handoff } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { Button, Empty, ErrorNote, Fold, Title } from "../components/ui";
 import { useAccounts } from "../lib/accounts";
 import { dueText, isSoon } from "../lib/due";
 import { longDate, rupees } from "../lib/format";
 import { counted } from "../lib/parts";
+import { accountsOutline } from "../lib/outlines";
 
 const total = (accounts: Account[]) => accounts.reduce((sum, item) => sum + Number(item.balance), 0);
 
 export function AccountsPage() {
   const [adding, setAdding] = useState(false);
   const accounts = useAccounts();
+  const known = useKnown(accounts.data, accountsOutline);
   const add = (
-    <Button kind={accounts.data?.length ? "plain" : "primary"} onClick={() => setAdding(true)}>
+    <Button kind={known.length ? "plain" : "primary"} onClick={() => setAdding(true)}>
       <Plus size={16} aria-hidden />
       Add account
     </Button>
@@ -29,33 +31,31 @@ export function AccountsPage() {
       lead="The colour of each card follows it into your spending filters and charts."
       actions={
         <>
-          {!!accounts.data?.length && <AddMoney />}
+          {known.length > 0 && <AddMoney />}
           {add}
         </>
       }
     >
       <ErrorNote error={accounts.error} />
-      {!accounts.error && (
-        <Handoff ready={!!accounts.data} what="your accounts" skeleton={<CardSkeleton rows={5} />}>
-          {() =>
-            accounts.data!.length ? (
-              <Accounts accounts={accounts.data!} />
-            ) : (
-              <Empty
-                icon={Landmark}
-                title="Start with the account you use most"
-                steps={[
-                  "Press “Add account” at the top right and enter the balance your bank shows now.",
-                  "Add your cards, wallets and cash the same way, so nothing is missing from the total.",
-                  "Add what you spend, by typing or speaking. Each account then shows its own statement.",
-                ]}
-              >
-                <p>Only you enter these. The app never connects to your bank.</p>
-              </Empty>
-            )
-          }
-        </Handoff>
-      )}
+      <Handoff data={accounts.data} outline={accountsOutline} error={accounts.error} what="your accounts">
+        {(accounts) =>
+          accounts.length ? (
+            <Accounts accounts={accounts} />
+          ) : (
+            <Empty
+              icon={Landmark}
+              title="Start with the account you use most"
+              steps={[
+                "Press “Add account” at the top right and enter the balance your bank shows now.",
+                "Add your cards, wallets and cash the same way, so nothing is missing from the total.",
+                "Add what you spend, by typing or speaking. Each account then shows its own statement.",
+              ]}
+            >
+              <p>Only you enter these. The app never connects to your bank.</p>
+            </Empty>
+          )
+        }
+      </Handoff>
       {adding && <AccountForm onClose={() => setAdding(false)} />}
     </Page>
   );

@@ -2,11 +2,14 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { PAGE, type Paged, type PageFilter } from "../api/client";
 import { useKept } from "../lib/place";
+import { useSampleTotal } from "./Skeleton";
 import { Button } from "./ui";
 
 type Props = { offset: number; size?: number; total: number; onChange: (offset: number) => void };
 
-export function Pager({ offset, size = PAGE, total, onChange }: Props) {
+export function Pager({ offset, size = PAGE, total: known, onChange }: Props) {
+  const sample = useSampleTotal();
+  const total = known || sample;
   if (total <= size) return null;
   return (
     <nav className="actions pager" aria-label="Pages">

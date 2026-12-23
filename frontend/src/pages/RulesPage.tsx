@@ -11,12 +11,13 @@ import { CategoryPicker } from "../components/CategoryPicker";
 import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
 import { Segments } from "../components/Segments";
-import { CardSkeleton } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Dialog, ErrorNote, Field, Fold, Title } from "../components/ui";
 import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
+import { categoriesOutline, rulesOutline } from "../lib/outlines";
 
 const KINDS = [
   { value: "EXPENSE", label: "Expenses" },
@@ -49,22 +50,16 @@ function Rules() {
   const q = useDebounced(text.trim());
   const rules = usePages(["rules", q], (page) => categoriesApi.rules({ q, ...page }));
   const remove = useSave(categoriesApi.removeRule, undefined, "Rule deleted");
-  if (rules.isPending) return <CardSkeleton rows={4} />;
+  const known = useKnown(rules.data, rulesOutline);
   return (
     <section className="card">
       <div className="section-head">
         <Title icon={WandSparkles}>Your rules</Title>
-        {(!!rules.data?.total || text) && (
+        {(known.total > 0 || text) && (
           <div className="toolbar">
             <Field label="Search rules">
               {(field) => (
-                <input
-                  {...field}
-                  type="search"
-                  placeholder="e.g. swiggy"
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                />
+                <input {...field} type="search" placeholder="e.g. swiggy" value={text} onChange={(event) => setText(event.target.value)} />
               )}
             </Field>
           </div>
@@ -74,64 +69,67 @@ function Rules() {
         Your answer about a payee comes first, then your own words, then the built-in list of merchants such as Swiggy and Zepto.
       </p>
       <ErrorNote error={rules.error ?? remove.error} />
-      {rules.data && !rules.data.total && (
-        <p>
-          {q
-            ? `No rule has “${q}” in it. Try fewer letters.`
-            : "When you choose “Always this” for a payee, the answer is kept here. You can also add rules yourself."}
-        </p>
-      )}
-      {!!rules.data?.total && (
-        <>
-          <Table
-            size="small"
-            rows={rules.data.items}
-            rowKey={(rule) => rule.id}
-            columns={[
-              {
-                label: "Payee or word",
-                bare: true,
-                cell: (rule) => (
-                  <>
-                    {rule.text}
-                    <span className="sub">
-                      {rule.match === "PAYEE" ? "This payee" : "Any payee or note with this word"}
-                      {rule.kind === "INCOME" && ", income"}
-                    </span>
-                  </>
-                ),
-              },
-              {
-                label: "Category",
-                cell: (rule) =>
-                  rule.category_name ? (
-                    <>
-                      <CategoryMark id={rule.category_id} />
-                      {rule.category_name}
-                      {rule.subcategory_name && <span className="sub">{rule.subcategory_name}</span>}
-                    </>
-                  ) : (
-                    <span className="chip">Ask each time</span>
-                  ),
-              },
-              { label: "Transactions", kind: "number", cell: (rule) => rule.used },
-              {
-                label: "Actions",
-                kind: "actions",
-                cell: (rule) => (
-                  <RowActions
-                    of={rule.text}
-                    onEdit={() => setEditing(rule)}
-                    onDelete={() => remove.mutate(rule.id)}
-                    busy={remove.isPending}
-                  />
-                ),
-              },
-            ]}
-          />
-          {rules.pager}
-        </>
-      )}
+      <Handoff data={rules.data} outline={rulesOutline} error={rules.error} what="your rules">
+        {({ items, total }) =>
+          total === 0 ? (
+            <p>
+              {q
+                ? `No rule has “${q}” in it. Try fewer letters.`
+                : "When you choose “Always this” for a payee, the answer is kept here. You can also add rules yourself."}
+            </p>
+          ) : (
+            <>
+              <Table
+                size="small"
+                rows={items}
+                rowKey={(rule) => rule.id}
+                columns={[
+                  {
+                    label: "Payee or word",
+                    bare: true,
+                    cell: (rule) => (
+                      <>
+                        {rule.text}
+                        <span className="sub">
+                          {rule.match === "PAYEE" ? "This payee" : "Any payee or note with this word"}
+                          {rule.kind === "INCOME" && ", income"}
+                        </span>
+                      </>
+                    ),
+                  },
+                  {
+                    label: "Category",
+                    cell: (rule) =>
+                      rule.category_name ? (
+                        <>
+                          <CategoryMark id={rule.category_id} />
+                          {rule.category_name}
+                          {rule.subcategory_name && <span className="sub">{rule.subcategory_name}</span>}
+                        </>
+                      ) : (
+                        <span className="chip">Ask each time</span>
+                      ),
+                  },
+                  { label: "Transactions", kind: "number", cell: (rule) => rule.used },
+                  {
+                    label: "Actions",
+                    kind: "actions",
+                    cell: (rule) => (
+                      <RowActions
+                        of={rule.text}
+                        onEdit={() => setEditing(rule)}
+                        onDelete={() => remove.mutate(rule.id)}
+                        busy={remove.isPending}
+                      />
+                    ),
+                  },
+                ]}
+              />
+              {rules.pager}
+            </>
+          )
+        }
+      </Handoff>
       {editing && <RuleForm existing={editing} onClose={() => setEditing(null)} />}
     </section>
   );
@@ -169,12 +167,7 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
   );
   return (
     <Dialog title={existing ? "Edit rule" : "Add rule"} onClose={onClose}>
-      <Form
-        submit={existing ? "Save changes" : "Save rule"}
-        onSubmit={() => save.mutate()}
-        busy={save.isPending}
-        error={save.error}
-      >
+      <Form submit={existing ? "Save changes" : "Save rule"} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
         <Segments
           label="For"
           options={KINDS}
@@ -253,10 +246,6 @@ function CategoryList() {
     undefined,
     (item) => `${item.name} ${item.is_hidden ? "shown again" : "hidden"}`,
   );
-  if (categories.isPending) return <CardSkeleton rows={8} />;
-  const all = categories.data ?? [];
-  const mains = categoriesIn(all, null).filter((item) => item.kind === kind);
-  const hidden = mains.filter((item) => item.is_hidden);
   const menu = (item: Category) => (
     <Menu
       label={`Actions for ${item.name}`}
@@ -269,17 +258,17 @@ function CategoryList() {
       ]}
     />
   );
-  const folds = (items: Category[]) =>
+  const folds = (items: Category[], all: Category[]) =>
     items.map((main) => {
       const parts = categoriesIn(all, main.id);
       return (
         <Fold
           key={main.id}
           title={
-            <>
+            <span className="is-data">
               <CategoryMark id={main.id} />
               {main.name}
-            </>
+            </span>
           }
           summary={
             parts
@@ -327,16 +316,31 @@ function CategoryList() {
         </div>
       </div>
       <p className="hint">
-        Open a category to see its subcategories, or to add your own. The same subcategory can be in several categories. Kosh
-        then asks which one a payment belongs to.
+        Open a category to see its subcategories, or to add your own. The same subcategory can be in several categories. Kosh then asks
+        which one a payment belongs to.
       </p>
       <ErrorNote error={categories.error ?? change.error} />
-      <div>{folds(mains.filter((item) => !item.is_hidden))}</div>
-      {hidden.length > 0 && (
-        <Fold title="Hidden from forms" summary={hidden.map((item) => item.name).join(", ")}>
-          {folds(hidden)}
-        </Fold>
-      )}
+      <Handoff data={categories.data} outline={categoriesOutline} error={categories.error} what="your categories">
+        {(all) => {
+          const mains = categoriesIn(all, null).filter((item) => item.kind === kind);
+          const hidden = mains.filter((item) => item.is_hidden);
+          return (
+            <>
+              <div>
+                {folds(
+                  mains.filter((item) => !item.is_hidden),
+                  all,
+                )}
+              </div>
+              {hidden.length > 0 && (
+                <Fold title="Hidden from forms" summary={hidden.map((item) => item.name).join(", ")}>
+                  {folds(hidden, all)}
+                </Fold>
+              )}
+            </>
+          );
+        }}
+      </Handoff>
       {naming && <CategoryForm {...naming} kind={kind} onClose={() => setNaming(null)} />}
     </section>
   );
@@ -347,8 +351,7 @@ function CategoryForm({ existing, parent, kind, onClose }: Naming & { kind: Cate
   const all = useCategories().data ?? [];
   const what = parent || existing?.parent_id ? "subcategory" : "category";
   const save = useSave<void, Category>(
-    () =>
-      existing ? categoriesApi.change(existing.id, { name }) : categoriesApi.add({ kind, name, parent_id: parent?.id ?? null }),
+    () => (existing ? categoriesApi.change(existing.id, { name }) : categoriesApi.add({ kind, name, parent_id: parent?.id ?? null })),
     onClose,
     existing ? "Name changed" : `${name} added`,
   );

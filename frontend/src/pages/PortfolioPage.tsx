@@ -1,14 +1,8 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { CalendarSync, LayoutDashboard, List, Trophy, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
-import {
-  type AssetType,
-  type Holding,
-  type Insights as InsightData,
-  portfolioApi,
-  type Summary,
-  type UpcomingEvent,
-} from "../api/portfolio";
+import { type AssetType, type Holding, type Insights as InsightData, portfolioApi, type Summary } from "../api/portfolio";
 import { AddTransaction } from "../components/AddTransaction";
 import { Allocation } from "../components/Allocation";
 import { Choose } from "../components/Choose";
@@ -22,7 +16,7 @@ import { usePages } from "../components/Pager";
 import { Performance } from "../components/Performance";
 import { Segments } from "../components/Segments";
 import { SharePie } from "../components/SharePie";
-import { CardSkeleton, DashboardSkeleton, Handoff } from "../components/Skeleton";
+import { Handoff, Unknown, useKnown } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Totals } from "../components/Totals";
 import { EventDate, EventName, Upcoming } from "../components/Upcoming";
@@ -32,8 +26,12 @@ import { notices } from "../lib/due";
 import { percent, rupees, share, signedRupees, tone } from "../lib/format";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
+import { holdingsOutline, insightsOutline, of, summaryOutline, together, upcomingOutline } from "../lib/outlines";
 
 type Tab = "overview" | "holdings" | "upcoming";
+
+const LARGEST = of(holdingsOutline, "largest");
+const EVERYTHING = together({ summary: summaryOutline(), holdings: LARGEST });
 
 /** Everything about the investments. The money in the accounts is on the dashboard. */
 export function PortfolioPage() {
@@ -43,7 +41,11 @@ export function PortfolioPage() {
   const upcoming = usePages(["upcoming"], portfolioApi.upcoming);
   const insights = useQuery({ queryKey: ["insights"], queryFn: portfolioApi.insights });
   const error = summary.error ?? holdings.error ?? upcoming.error;
-  const urgent = upcoming.data ? notices(upcoming.data) : [];
+  const everything = useMemo(
+    () => (summary.data && holdings.data ? { summary: summary.data, holdings: holdings.data } : undefined),
+    [summary.data, holdings.data],
+  );
+  const coming = useKnown(upcoming.data, upcomingOutline);
   const open = (next: Tab) => {
     setTab(next);
     window.scrollTo(0, 0);
@@ -51,17 +53,26 @@ export function PortfolioPage() {
   return (
     <Page title="My portfolio" lead="Every investment you hold, how it is doing and where your money is." actions={<AddTransaction />}>
       <ErrorNote error={error} />
-      {urgent.length > 0 && tab === "overview" && (
-        <p className="notice">
-          {urgent.join(". ")}.{" "}
-          <button type="button" className="text-button" onClick={() => setTab("upcoming")}>
-            See them
-          </button>
-        </p>
+      {tab === "overview" && (
+        <Handoff data={upcoming.data} outline={upcomingOutline} error={error}>
+          {(upcoming) => {
+            const urgent = notices(upcoming);
+            return (
+              urgent.length > 0 && (
+                <p className="notice">
+                  {urgent.join(". ")}.{" "}
+                  <button type="button" className="text-button" onClick={() => setTab("upcoming")}>
+                    See them
+                  </button>
+                </p>
+              )
+            );
+          }}
+        </Handoff>
       )}
       {!error && (
-        <Handoff ready={!!summary.data && !!holdings.data} what="your portfolio" skeleton={<DashboardSkeleton />}>
-          {() => (
+        <Handoff data={everything} outline={EVERYTHING} what="your portfolio">
+          {({ summary, holdings }) => (
             <>
               <Segments
                 tabs
@@ -93,14 +104,22 @@ export function PortfolioPage() {
                       <>
                         <CalendarSync size={16} aria-hidden />
                         Upcoming
-                        {!!upcoming.data?.total && <span className="count">{upcoming.data.total}</span>}
+                        {coming.total > 0 && (
+                          <span className="count">
+                            <Unknown waiting={!upcoming.data}>{coming.total}</Unknown>
+                          </span>
+                        )}
                       </>
                     ),
                   },
                 ]}
               />
-              {tab === "upcoming" && upcoming.data && <Upcoming events={upcoming.data.items} pager={upcoming.pager} />}
-              {tab !== "upcoming" && !holdings.data!.held && (
+              {tab === "upcoming" && (
+                <Handoff data={upcoming.data} outline={upcomingOutline}>
+                  {({ items }) => <Upcoming events={items} pager={upcoming.pager} />}
+                </Handoff>
+              )}
+              {tab !== "upcoming" && !holdings.held && (
                 <Empty
                   icon={Wallet}
                   title="Start with one thing you own"
@@ -114,17 +133,17 @@ export function PortfolioPage() {
                   <Link to="/sips">Go to SIPs</Link>
                 </Empty>
               )}
-              {tab === "overview" && holdings.data!.held > 0 && (
+              {tab === "overview" && holdings.held > 0 && (
                 <Overview
-                  summary={summary.data!}
-                  largest={holdings.data!.items}
+                  summary={summary}
+                  largest={holdings.items}
                   insights={insights}
-                  coming={upcoming.data?.items ?? []}
+                  upcoming={upcoming.data}
                   onUpcoming={() => open("upcoming")}
                   onHoldings={() => open("holdings")}
                 />
               )}
-              {tab === "holdings" && holdings.data!.held > 0 && <Holdings summary={summary.data!} insights={insights.data} />}
+              {tab === "holdings" && holdings.held > 0 && <Holdings summary={summary} insights={insights} />}
             </>
           )}
         </Handoff>
@@ -133,7 +152,7 @@ export function PortfolioPage() {
   );
 }
 
-function Holdings({ summary, insights }: { summary: Summary; insights?: InsightData }) {
+function Holdings({ summary, insights }: { summary: Summary; insights: UseQueryResult<InsightData> }) {
   const [kind, setKind] = useKept<AssetType | "">("kind", "");
   const held = Object.keys(summary.by_asset_type) as AssetType[];
   const kinds: { value: AssetType | ""; label: string }[] = [
@@ -150,7 +169,9 @@ function Holdings({ summary, insights }: { summary: Summary; insights?: InsightD
         <HoldingLines title="Value of each holding" />
         <Allocation />
       </div>
-      {insights && <InsideFunds data={insights} />}
+      <Handoff data={insights.data} outline={insightsOutline} error={insights.error}>
+        {(insights) => insights.companies.length > 0 && <InsideFunds data={insights} />}
+      </Handoff>
     </>
   );
 }
@@ -159,7 +180,7 @@ type OverviewProps = {
   summary: Summary;
   largest: Holding[];
   insights: UseQueryResult<InsightData>;
-  coming: UpcomingEvent[];
+  upcoming: ReturnType<typeof upcomingOutline.make> | undefined;
   onUpcoming: () => void;
   onHoldings: () => void;
 };
@@ -167,8 +188,9 @@ type OverviewProps = {
 const FEW = 5;
 
 /** The money first, then what it is in and what comes next. The finer points are folded away with their main result. */
-function Overview({ summary, largest, insights, coming, onUpcoming, onHoldings }: OverviewProps) {
+function Overview({ summary, largest, insights, upcoming, onUpcoming, onHoldings }: OverviewProps) {
   const [scope, setScope] = useKept("graph", "");
+  const { total: coming } = useKnown(upcoming, upcomingOutline);
   const chosen = largest.find((item) => holdingKey(item) === scope);
   const kinds = Object.values(summary.by_asset_type).filter((totals) => Number(totals.value) > 0).length;
   return (
@@ -242,42 +264,47 @@ function Overview({ summary, largest, insights, coming, onUpcoming, onHoldings }
       <section className="card">
         <div className="section-head">
           <Title icon={CalendarSync}>Coming up</Title>
-          {coming.length > 0 && (
+          {coming > 0 && (
             <button type="button" className="text-button" onClick={onUpcoming}>
               See all
             </button>
           )}
         </div>
-        {coming.length ? (
-          <ul className="coming">
-            {coming.slice(0, FEW - 1).map((item) => (
-              <li key={`${item.what}-${item.ref}`}>
-                <div>
-                  <EventName item={item} />
-                </div>
-                <div>
-                  <EventDate item={item} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="hint">Set up a SIP or add a deposit, and its next payments show up here.</p>
-        )}
+        <Handoff data={upcoming} outline={upcomingOutline}>
+          {({ items }) =>
+            items.length ? (
+              <ul className="coming">
+                {items.slice(0, FEW - 1).map((item) => (
+                  <li key={`${item.what}-${item.ref}`}>
+                    <div>
+                      <EventName item={item} />
+                    </div>
+                    <div>
+                      <EventDate item={item} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">Set up a SIP or add a deposit, and its next payments show up here.</p>
+            )
+          }
+        </Handoff>
       </section>
       <ErrorNote error={insights.error} />
-      {insights.isPending && <CardSkeleton rows={2} />}
-      {insights.data && (
-        <div className="halves folds">
-          <Fold card title="How well it is spread" summary={spreadSummary(insights.data)} remember="spread">
-            <Spread data={insights.data} />
-          </Fold>
-          <Fold card title="Health and risk" summary={riskSummary(insights.data)} remember="health">
-            <Health health={insights.data.health} />
-            <Risk data={insights.data} />
-          </Fold>
-        </div>
-      )}
+      <Handoff data={insights.data} outline={insightsOutline} error={insights.error}>
+        {(insights) => (
+          <div className="halves folds">
+            <Fold card title="How well it is spread" summary={spreadSummary(insights)} remember="spread">
+              <Spread data={insights} />
+            </Fold>
+            <Fold card title="Health and risk" summary={riskSummary(insights)} remember="health">
+              <Health health={insights.health} />
+              <Risk data={insights} />
+            </Fold>
+          </div>
+        )}
+      </Handoff>
     </>
   );
 }

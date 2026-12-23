@@ -18,7 +18,7 @@ import { useEntryActions } from "../components/MoneyTable";
 import { usePages } from "../components/Pager";
 import { usePeriod } from "../components/PeriodPicker";
 import { useRange } from "../components/RangePicker";
-import { Bone, CardSkeleton, PageSkeleton } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { Against, SpendingRing } from "../components/SpendingRing";
 import { Table } from "../components/Table";
 import { Button, Empty, Ending, ErrorNote, Fold, Title } from "../components/ui";
@@ -26,26 +26,41 @@ import { accountDetails, balanceText, colorName, colorOf, showsLeft } from "../l
 import { holdingLink } from "../lib/assets";
 import { clockTime, longDate, rupees, rupeesExact, tone } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { accountOutline, historyOutline, of, spendingOutline, statementOutline } from "../lib/outlines";
 
 const PARENT = { to: "/accounts", label: "Accounts" };
 
 export function MoneyAccountPage() {
   const id = useParams().id!;
   const account = useQuery({ queryKey: ["account", id], queryFn: () => accountsApi.get(id) });
-  if (!account.data) {
+  const outline = accountOutline(id);
+  const known = useKnown(account.data, outline);
+  if (account.error && !account.data) {
     return (
       <Page title="Account" parent={PARENT}>
-        {account.error ? <ErrorNote error={account.error} /> : <PageSkeleton />}
+        <ErrorNote error={account.error} />
       </Page>
     );
   }
   return (
-    <Page key={id} title={account.data.name} parent={PARENT} actions={!account.data.closed_on && <AddMoney accountId={id} />}>
-      <Summary account={account.data} />
-      <History account={account.data} />
-      <Spent account={account.data} />
-      <Statement account={account.data} />
-      <Endings account={account.data} />
+    <Page
+      key={id}
+      title={known.name}
+      waiting={!account.data && "Account"}
+      parent={PARENT}
+      actions={!known.closed_on && <AddMoney accountId={id} />}
+    >
+      <Handoff data={account.data} outline={outline} what="the account">
+        {(account) => (
+          <>
+            <Summary account={account} />
+            <History account={account} />
+            <Spent account={account} />
+            <Statement account={account} />
+            <Endings account={account} />
+          </>
+        )}
+      </Handoff>
     </Page>
   );
 }
@@ -180,16 +195,20 @@ function History({ account }: { account: Account }) {
         {picker}
       </div>
       <ErrorNote error={history.error} />
-      {history.isPending && <Bone height={16} />}
-      {history.data && (
-        <LineChart
-          label={`${name} over time`}
-          height={240}
-          rows={history.data.map((point) => ({ date: point.date, balance: isCard ? -point.balance : point.balance }))}
-          series={[{ key: "balance", name, color: colorOf(account) }]}
-        />
-      )}
-      {history.data?.length === 0 && <p className="hint">Nothing to show for this period.</p>}
+      <Handoff data={history.data} outline={of(historyOutline, account.id)} error={history.error}>
+        {(points) =>
+          points.length ? (
+            <LineChart
+              label={`${name} over time`}
+              height={240}
+              rows={points.map((point) => ({ date: point.date, balance: isCard ? -point.balance : point.balance }))}
+              series={[{ key: "balance", name, color: colorOf(account) }]}
+            />
+          ) : (
+            <p className="hint">Nothing to show for this period.</p>
+          )
+        }
+      </Handoff>
     </section>
   );
 }
@@ -203,23 +222,30 @@ function Spent({ account }: { account: Account }) {
     enabled: isValid,
     placeholderData: keepPreviousData,
   });
-  const total = Number(spending.data?.total);
   return (
     <section className="card">
       <div className="section-head">
-        <Title icon={ChartPie}>Spent from {account.name}</Title>
+        <Title icon={ChartPie}>
+          Spent from <span className="is-data">{account.name}</span>
+        </Title>
         {picker}
       </div>
       <ErrorNote error={spending.error} />
-      {spending.isPending && <Bone height={16} />}
-      {spending.data && (
-        <p className="big-figure">
-          <strong>{rupees(total)}</strong>
-          <Against now={spending.data.total} before={spending.data.previous} />
-        </p>
-      )}
-      {spending.data && total > 0 && <SpendingRing spending={spending.data} single />}
-      {spending.data && !total && <p className="hint">Nothing was spent from {account.name} in this period. Choose a longer one above.</p>}
+      <Handoff data={spending.data} outline={of(spendingOutline, account.id)} error={spending.error}>
+        {(spending) => (
+          <>
+            <p className="big-figure">
+              <strong>{rupees(spending.total)}</strong>
+              <Against now={spending.total} before={spending.previous} />
+            </p>
+            {Number(spending.total) > 0 ? (
+              <SpendingRing spending={spending} single />
+            ) : (
+              <p className="hint">Nothing was spent from {account.name} in this period. Choose a longer one above.</p>
+            )}
+          </>
+        )}
+      </Handoff>
     </section>
   );
 }
@@ -228,81 +254,86 @@ function Statement({ account }: { account: Account }) {
   const { actions, form } = useEntryActions();
   const page = usePages(["statement", account.id], (filter) => accountsApi.statement(account.id, filter));
   if (page.error) return <ErrorNote error={page.error} />;
-  if (!page.data) return <CardSkeleton rows={6} />;
-  if (!page.data.total) {
-    return (
-      <Empty
-        icon={ReceiptIndianRupee}
-        title="Its statement starts with the first transaction"
-        steps={
-          account.closed_on
-            ? undefined
-            : [
-                "Add what you spend, receive or move with the button at the top right, or import a statement from your bank.",
-                "Choose this account in your SIPs and other investments, and their payments come in by themselves.",
-                "Compare the balance after each line with your bank, and correct it above if it differs.",
-              ]
-        }
-        action={!account.closed_on && <ImportStatement accountId={account.id} />}
-      />
-    );
-  }
   return (
-    <section className="card">
-      <div className="section-head">
-        <div>
-          <Title icon={ReceiptText}>Statement</Title>
-          <span className="hint">{page.data.total} in total</span>
-        </div>
-        <div className="actions">
-          {!account.closed_on && <ImportStatement accountId={account.id} />}
-          <DownloadStatement account={account} />
-        </div>
-      </div>
-      {form}
-      <Table
-        size="medium"
-        rows={page.data.items}
-        rowKey={(line) => `${line.source}-${line.ref}-${line.on}-${line.amount}`}
-        columns={[
-          {
-            label: "What",
-            bare: true,
-            cell: (line) => (
-              <>
-                {holdingLink(line.source, line.ref) ? <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link> : line.label}
-                {(line.entry?.category_name || line.entry?.note) && (
-                  <span className="sub">
-                    {[fullName(line.entry.category_name, line.entry.subcategory_name), line.entry.note !== line.label && line.entry.note]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </span>
-                )}
-              </>
-            ),
-          },
-          {
-            label: "Date",
-            brief: "under",
-            cell: (line) => (
-              <>
-                {longDate(line.on)}
-                {line.entry?.entry_time && <span className="sub">{clockTime(line.entry.entry_time)}</span>}
-              </>
-            ),
-          },
-          {
-            label: "Amount",
-            brief: "value",
-            kind: "number",
-            tone: (line) => tone(line.amount),
-            cell: (line) => `${Number(line.amount) > 0 ? "+" : ""}${rupeesExact(line.amount)}`,
-          },
-          { label: "Balance", kind: "number", cell: (line) => balanceText({ ...account, balance: line.balance }) },
-          { label: "Actions", kind: "actions", cell: (line) => line.entry && actions(line.entry) },
-        ]}
-      />
-      {page.pager}
-    </section>
+    <Handoff data={page.data} outline={of(statementOutline, account.id)}>
+      {({ items, total }) =>
+        total === 0 ? (
+          <Empty
+            icon={ReceiptIndianRupee}
+            title="Its statement starts with the first transaction"
+            steps={
+              account.closed_on
+                ? undefined
+                : [
+                    "Add what you spend, receive or move with the button at the top right, or import a statement from your bank.",
+                    "Choose this account in your SIPs and other investments, and their payments come in by themselves.",
+                    "Compare the balance after each line with your bank, and correct it above if it differs.",
+                  ]
+            }
+            action={!account.closed_on && <ImportStatement accountId={account.id} />}
+          />
+        ) : (
+          <section className="card">
+            <div className="section-head">
+              <div>
+                <Title icon={ReceiptText}>Statement</Title>
+                <span className="hint">{total} in total</span>
+              </div>
+              <div className="actions">
+                {!account.closed_on && <ImportStatement accountId={account.id} />}
+                <DownloadStatement account={account} />
+              </div>
+            </div>
+            {form}
+            <Table
+              size="medium"
+              rows={items}
+              rowKey={(line) => `${line.source}-${line.ref}-${line.on}-${line.amount}`}
+              columns={[
+                {
+                  label: "What",
+                  bare: true,
+                  cell: (line) => (
+                    <>
+                      {holdingLink(line.source, line.ref) ? <Link to={holdingLink(line.source, line.ref)!}>{line.label}</Link> : line.label}
+                      {(line.entry?.category_name || line.entry?.note) && (
+                        <span className="sub">
+                          {[
+                            fullName(line.entry.category_name, line.entry.subcategory_name),
+                            line.entry.note !== line.label && line.entry.note,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
+                      )}
+                    </>
+                  ),
+                },
+                {
+                    label: "Date",
+                    brief: "under",
+                    cell: (line) => (
+                      <>
+                        {longDate(line.on)}
+                        {line.entry?.entry_time && <span className="sub">{clockTime(line.entry.entry_time)}</span>}
+                      </>
+                    ),
+                  },
+                {
+                  label: "Amount",
+                  brief: "value",
+                  kind: "number",
+                  tone: (line) => tone(line.amount),
+                  cell: (line) => `${Number(line.amount) > 0 ? "+" : ""}${rupeesExact(line.amount)}`,
+                },
+                { label: "Balance", kind: "number", cell: (line) => balanceText({ ...account, balance: line.balance }) },
+                { label: "Actions", kind: "actions", cell: (line) => line.entry && actions(line.entry) },
+              ]}
+            />
+            {page.pager}
+          </section>
+        )
+      }
+    </Handoff>
   );
 }

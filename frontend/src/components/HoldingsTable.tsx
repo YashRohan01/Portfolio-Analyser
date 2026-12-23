@@ -8,7 +8,8 @@ import { useDebounced } from "../lib/useDebounced";
 import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
 import { Sparkline } from "./Sparkline";
-import { Bone } from "./Skeleton";
+import { holdingsOutline, of } from "../lib/outlines";
+import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { type Column, Table } from "./Table";
 import { Choose } from "./Choose";
 import { Button, ErrorNote, Field, Title } from "./ui";
@@ -62,7 +63,8 @@ export function HoldingsTable({ assetType, detailed, load = portfolioApi.holding
   const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>("sort", { key: "value", up: false });
   const filter = { asset_type: assetType, q: useDebounced(text.trim()), category, sort: sort.key, ascending: sort.up };
   const holdings = usePages(["holdings", filter, name], (page) => load({ ...filter, ...page }));
-  const { total = 0, held = 0, categories = [], items = [] } = holdings.data ?? {};
+  const outline = of(holdingsOutline, assetType, name);
+  const { total, held, categories } = useKnown(holdings.data, outline);
 
   const sortable = (key: HoldingSort, label: string): Pick<Column<Holding>, "label" | "head" | "sorted"> => {
     const active = sort.key === key;
@@ -85,7 +87,9 @@ export function HoldingsTable({ assetType, detailed, load = portfolioApi.holding
         <div>
           <Title icon={Layers}>Holdings</Title>
           <span className="hint">
-            {total === held ? held : `${total} of ${held}`} {held === 1 ? "investment" : "investments"}
+            <Unknown waiting={!holdings.data}>
+              {total === held ? held : `${total} of ${held}`} {held === 1 ? "investment" : "investments"}
+            </Unknown>
           </span>
         </div>
         <div className="toolbar">
@@ -108,47 +112,55 @@ export function HoldingsTable({ assetType, detailed, load = portfolioApi.holding
           )}
         </div>
       </div>
-      <Table
-        size={detailed ? "large" : "medium"}
-        rows={items}
-        rowKey={holdingKey}
-        columns={[
-          {
-            ...sortable("name", "Name"),
-            cell: (item) => <HoldingName item={item} />,
-            bare: true,
-          },
-          holders && { label: "Held by", cell: (item) => <Holders item={item} /> },
-          detailed && { label: "Units", cell: (item) => units(item.units), kind: "code" },
-          detailed && {
-            label: "Latest price",
-            cell: (item) => (
-              <>
-                {item.asset_type === "MUTUAL_FUND" ? price(item.price) : decimal(item.price)}
-                <span className="sub">{item.price_date && longDate(item.price_date)}</span>
-              </>
-            ),
-            kind: "code",
-          },
-          { ...sortable("invested", "Invested"), cell: (item) => rupees(item.invested), kind: "number" },
-          { ...sortable("value", "Worth"), brief: "value", cell: (item) => rupees(item.value), kind: "number" },
-          detailed && { label: "Gain, 1 year", cell: (item) => <Sparkline values={item.trend} /> },
-          {
-            ...sortable("total_gain", "Gain"),
-            brief: "under",
-            cell: (item) => (
-              <>
-                {signedRupees(item.total_gain)}
-                <span className={`sub ${tone(item.total_gain)}`}>{percent(item.gain_ratio)}</span>
-              </>
-            ),
-            kind: "number",
-            tone: (item) => tone(item.total_gain),
-          },
-          detailed && { ...sortable("yearly_return", "Yearly"), cell: (item) => percent(item.yearly_return), kind: "number" },
-          { ...sortable("share", "Share"), cell: (item) => share(item.share), kind: "number" },
-        ]}
-      />
+      <Handoff data={holdings.data} outline={outline} error={holdings.error}>
+        {({ items }) => (
+          <>
+            {" "}
+            <Table
+              size={detailed ? "large" : "medium"}
+              rows={items}
+              rowKey={holdingKey}
+              columns={[
+                {
+                  ...sortable("name", "Name"),
+                  cell: (item) => <HoldingName item={item} />,
+                  bare: true,
+                },
+                holders && { label: "Held by", cell: (item) => <Holders item={item} /> },
+                detailed && { label: "Units", cell: (item) => units(item.units), kind: "code" },
+                detailed && {
+                  label: "Latest price",
+                  cell: (item) => (
+                    <>
+                      {item.asset_type === "MUTUAL_FUND" ? price(item.price) : decimal(item.price)}
+                      <span className="sub">{item.price_date && longDate(item.price_date)}</span>
+                    </>
+                  ),
+                  kind: "code",
+                },
+                { ...sortable("invested", "Invested"), cell: (item) => rupees(item.invested), kind: "number" },
+                { ...sortable("value", "Worth"), brief: "value", cell: (item) => rupees(item.value), kind: "number" },
+                detailed && { label: "Gain, 1 year", cell: (item) => <Sparkline values={item.trend} /> },
+                {
+                  ...sortable("total_gain", "Gain"),
+                  brief: "under",
+                  cell: (item) => (
+                    <>
+                      {signedRupees(item.total_gain)}
+                      <span className={`sub ${tone(item.total_gain)}`}>{percent(item.gain_ratio)}</span>
+                    </>
+                  ),
+                  kind: "number",
+                  tone: (item) => tone(item.total_gain),
+                },
+                detailed && { ...sortable("yearly_return", "Yearly"), cell: (item) => percent(item.yearly_return), kind: "number" },
+                { ...sortable("share", "Share"), cell: (item) => share(item.share), kind: "number" },
+              ]}
+            />
+            {holdings.pager}
+          </>
+        )}
+      </Handoff>
       {holdings.data && !total && (
         <div className="stack">
           <p>
@@ -168,8 +180,6 @@ export function HoldingsTable({ assetType, detailed, load = portfolioApi.holding
         </div>
       )}
       <ErrorNote error={holdings.error} />
-      {holdings.isPending && <Bone height={16} />}
-      {holdings.pager}
     </>
   );
 }

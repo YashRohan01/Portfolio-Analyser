@@ -4,7 +4,8 @@ import type { PriceHistory } from "../api/market";
 import { percent, tone } from "../lib/format";
 import { LineChart } from "./LineChart";
 import { useRange } from "./RangePicker";
-import { Bone } from "./Skeleton";
+import { of as outlineOf, pricesOutline } from "../lib/outlines";
+import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { ErrorNote, Title } from "./ui";
 
 type Props = {
@@ -27,33 +28,40 @@ export function PriceGraph({ title, name, of, load }: Props) {
     staleTime: 600_000,
     retry: false,
   });
-  const { data } = history;
+  const outline = outlineOf(pricesOutline, of);
+  const known = useKnown(history.data, outline);
   return (
     <section className="card">
       <div className="section-head">
         <div>
           <Title icon={ChartLine}>{title}</Title>
-          {data && data.change !== null && (
+          {!history.error && known.change !== null && (
             <p>
-              <strong className={tone(data.change)}>{percent(data.change)}</strong> <span className="hint">in this period</span>
-              {data.yearly !== null && <span className="hint">, {percent(data.yearly)} a year</span>}
+              <Unknown waiting={!history.data}>
+                <strong className={tone(known.change)}>{percent(known.change)}</strong> <span className="hint">in this period</span>
+                {known.yearly !== null && <span className="hint">, {percent(known.yearly)} a year</span>}
+              </Unknown>
             </p>
           )}
         </div>
         {range.picker}
       </div>
       <ErrorNote error={history.error} />
-      {history.isPending && <Bone height={20} />}
-      {data && !data.points.length && <p className="hint">There are no prices in this period.</p>}
-      {!!data?.points.length && (
-        <LineChart
-          label={title}
-          rows={data.points}
-          series={[{ key: "price", name, color: "var(--primary)" }]}
-          prices
-          waiting={history.isPlaceholderData}
-        />
-      )}
+      <Handoff data={history.data} outline={outline} error={history.error}>
+        {({ points }) =>
+          points.length ? (
+            <LineChart
+              label={title}
+              rows={points}
+              series={[{ key: "price", name, color: "var(--primary)" }]}
+              prices
+              waiting={history.isPlaceholderData}
+            />
+          ) : (
+            <p className="hint">There are no prices in this period.</p>
+          )
+        }
+      </Handoff>
     </section>
   );
 }

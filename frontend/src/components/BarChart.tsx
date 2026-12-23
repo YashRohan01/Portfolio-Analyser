@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Bar, CartesianGrid, ComposedChart as Chart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { compactRupees, longDate, monthYear, rupees } from "../lib/format";
+import { ChartOutline } from "./ChartOutline";
+import { useGhost } from "./Skeleton";
 import { Table } from "./Table";
 import { Button } from "./ui";
 
@@ -12,6 +14,7 @@ const AXIS = { fill: "var(--ink-soft)", fontSize: 14, fontWeight: 500 };
 
 /** One amount per day, week or month. */
 export function BarChart({ label, name, rows, step, height = 240 }: Props) {
+  const isGhost = useGhost();
   const [asTable, setAsTable] = useState(false);
   const short = (date: string) => (step === "MONTH" ? monthYear(date) : longDate(date).replace(/ \d{4}$/, ""));
   const full = (date: string) => (step === "MONTH" ? monthYear(date) : step === "WEEK" ? `Week from ${longDate(date)}` : longDate(date));
@@ -22,7 +25,9 @@ export function BarChart({ label, name, rows, step, height = 240 }: Props) {
           {asTable ? "Show graph" : "Show table"}
         </Button>
       </figcaption>
-      {asTable ? (
+      {isGhost ? (
+        <ChartOutline height={height} bars />
+      ) : asTable ? (
         <div className="chart-table">
           <Table
             size="small"

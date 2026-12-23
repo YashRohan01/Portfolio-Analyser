@@ -1,7 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BellRing, CalendarDays, ChartLine, ChartPie, Landmark, Layers, Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import type { Account } from "../api/accounts";
 import { entriesApi } from "../api/entries";
 import type { Slice } from "../api/portfolio";
 import { type Attention, type Wealth, type WealthPart, wealthApi } from "../api/wealth";
@@ -14,43 +15,47 @@ import { Loans, showLoans } from "../components/Loans";
 import { usePeriod } from "../components/PeriodPicker";
 import { useRange } from "../components/RangePicker";
 import { Segments } from "../components/Segments";
-import { Bone, DashboardSkeleton, Handoff } from "../components/Skeleton";
+import { Handoff, useKnown } from "../components/Skeleton";
 import { SpendingBars } from "../components/SpendingBars";
 import { Button, Empty, ErrorNote, Title } from "../components/ui";
 import { ACCOUNT_TYPES, accountColors, useAccounts } from "../lib/accounts";
 import { ASSET_NAMES } from "../lib/assets";
 import { useKept } from "../lib/place";
 import { monthYear, rupees, share, signedRupees, tone } from "../lib/format";
+import { accountsOutline, of, spendingOutline, together, wealthOutline, wealthTimelineOutline } from "../lib/outlines";
+
+const EVERYTHING = together({ wealth: wealthOutline, accounts: accountsOutline });
 
 /** Everything owned less everything owed, and what needs a look. */
 export function WealthPage() {
   const [adding, setAdding] = useState(false);
   const wealth = useQuery({ queryKey: ["wealth"], queryFn: wealthApi.get });
   const accounts = useAccounts();
-  const hasAccounts = accounts.data?.some((item) => !item.closed_on);
+  const known = useKnown(accounts.data, accountsOutline);
+  const everything = useMemo(
+    () => (wealth.data && !accounts.isPending ? { wealth: wealth.data, accounts: accounts.data ?? [] } : undefined),
+    [wealth.data, accounts.data, accounts.isPending],
+  );
+  const hasOpen = (accounts: Account[]) => accounts.some((item) => !item.closed_on);
   return (
     <Page
       title="Wealth"
       lead="Everything you own less everything you owe."
       actions={
-        hasAccounts ? (
+        hasOpen(known) ? (
           <AddMoney />
         ) : (
-          accounts.data && (
-            <Button kind="primary" onClick={() => setAdding(true)}>
-              <Plus size={16} aria-hidden />
-              Add account
-            </Button>
-          )
+          <Button kind="primary" onClick={() => setAdding(true)}>
+            <Plus size={16} aria-hidden />
+            Add account
+          </Button>
         )
       }
     >
       <ErrorNote error={wealth.error} />
-      {!wealth.error && (
-        <Handoff ready={!!wealth.data} what="your wealth" skeleton={<DashboardSkeleton />}>
-          {() => <Everything wealth={wealth.data!} hasAccounts={!!hasAccounts} />}
-        </Handoff>
-      )}
+      <Handoff data={everything} outline={EVERYTHING} error={wealth.error} what="your wealth">
+        {({ wealth, accounts }) => <Everything wealth={wealth} hasAccounts={hasOpen(accounts)} />}
+      </Handoff>
       {adding && <AccountForm onClose={() => setAdding(false)} />}
     </Page>
   );
@@ -186,8 +191,6 @@ function OverTime() {
     queryFn: () => wealthApi.timeline({ since, until }),
     placeholderData: keepPreviousData,
   });
-  // A line that is always zero says nothing
-  const lines = LINES.filter(({ key }) => key === "total" || timeline.data?.some((point) => point[key as "owed"]));
   return (
     <section className="card">
       <div className="section-head">
@@ -195,9 +198,17 @@ function OverTime() {
         {picker}
       </div>
       <ErrorNote error={timeline.error} />
-      {timeline.isPending && <Bone height={20} />}
-      {timeline.data && <LineChart label="Wealth over time" rows={timeline.data} series={lines} height={400} />}
-      {timeline.data?.length === 0 && <p className="hint">Nothing to show for this period.</p>}
+      <Handoff data={timeline.data} outline={wealthTimelineOutline} error={timeline.error}>
+        {(rows) => {
+          // A line that is always zero says nothing
+          const lines = LINES.filter(({ key }) => key === "total" || rows.some((point) => point[key as "owed"]));
+          return rows.length ? (
+            <LineChart label="Wealth over time" rows={rows} series={lines} height={400} />
+          ) : (
+            <p className="hint">Nothing to show for this period.</p>
+          );
+        }}
+      </Handoff>
     </section>
   );
 }
@@ -313,7 +324,6 @@ function Spent() {
     placeholderData: keepPreviousData,
   });
   const accounts = useAccounts();
-  const parts = spending.data?.[group].filter((part) => Number(part.amount)).slice(0, FEW) ?? [];
   return (
     <section className="card">
       <div className="section-head">
@@ -322,11 +332,16 @@ function Spent() {
       </div>
       {picker}
       <ErrorNote error={spending.error} />
-      {spending.isPending && <Bone height={12} />}
-      {spending.data && !parts.length && (
-        <p className="hint">No expenses in this period. Add one with the button at the top, or by speaking.</p>
-      )}
-      <SpendingBars parts={parts} colors={group === "by_account" ? accountColors(parts, accounts.data) : undefined} />
+      <Handoff data={spending.data} outline={of(spendingOutline, "wealth")} error={spending.error}>
+        {(spending) => {
+          const parts = spending[group].filter((part) => Number(part.amount)).slice(0, FEW);
+          return parts.length ? (
+            <SpendingBars parts={parts} colors={group === "by_account" ? accountColors(parts, accounts.data) : undefined} />
+          ) : (
+            <p className="hint">No expenses in this period. Add one with the button at the top, or by speaking.</p>
+          );
+        }}
+      </Handoff>
       <p>
         <Link to="/spending">See all spending</Link>
       </p>

@@ -1,5 +1,9 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
 import { forgetPlaces } from "../lib/place";
+
+// The outline of a page has the same words as the page, but nobody sees or hears them
+configure({ defaultIgnore: "script, style, .ghost *" });
 
 afterEach(() => {
   forgetPlaces();

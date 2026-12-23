@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { request } from "../api/client";
+import { useGhost } from "./Skeleton";
 import { initialsOf, logoAddresses } from "../lib/logos";
 
 type Props = {
@@ -19,7 +20,8 @@ const useClientId = () =>
 
 /** Sits beside the name, so it is hidden from screen readers. Without a picture it shows the first letters. */
 export function Logo({ name, isin }: Props) {
-  const addresses = logoAddresses(name, isin, useClientId());
+  const client = useClientId();
+  const addresses = useGhost() ? [] : logoAddresses(name, isin, client);
   const [failed, setFailed] = useState<string[]>([]);
   const address = addresses.find((item) => !failed.includes(item));
   return (

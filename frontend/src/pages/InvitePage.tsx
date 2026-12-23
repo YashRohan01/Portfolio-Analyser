@@ -5,11 +5,12 @@ import { ApiError } from "../api/client";
 import { familyApi, type InviteView } from "../api/family";
 import { useAuth } from "../auth/AuthContext";
 import { rememberPlace } from "../auth/addresses";
-import { Bone } from "../components/Skeleton";
+import { Handoff, Unknown, useKnown } from "../components/Skeleton";
 import { Button, ErrorNote } from "../components/ui";
 import { longDate } from "../lib/format";
 import { toast } from "../lib/toasts";
 import { AuthShell } from "./AuthPages";
+import { inviteOutline } from "../lib/outlines";
 
 /** Where the link in an invite's email leads. The token is behind the #, so it is never sent along with the address. */
 export function InvitePage() {
@@ -37,18 +38,20 @@ export function InvitePage() {
     );
   if (!user)
     return (
-      <AuthShell title="You are invited to a family" lead="Log in with the email address the invite was sent to. Then you can read it and decide.">
+      <AuthShell
+        title="You are invited to a family"
+        lead="Log in with the email address the invite was sent to. Then you can read it and decide."
+      >
         <Link className="button button-primary" to="/login" onClick={comeBack}>
           Log in to see the invite
         </Link>
       </AuthShell>
     );
-  if (invite.data) return <Answer invite={invite.data} token={token} />;
+  if (!invite.error) return <Answer data={invite.data} token={token} />;
   const isOther = invite.error instanceof ApiError && invite.error.status === 403;
   return (
     <AuthShell title="Your invite" lead={`You are logged in as ${user.email}.`}>
       <ErrorNote error={invite.error} />
-      {invite.isPending && <Bone height={6} />}
       {isOther && (
         <Button
           kind="primary"
@@ -61,16 +64,16 @@ export function InvitePage() {
           Log in with another account
         </Button>
       )}
-      {invite.error && (
-        <p className="auth-switch">
-          <Link to="/">Go to your dashboard</Link>
-        </p>
-      )}
+      <p className="auth-switch">
+        <Link to="/">Go to your dashboard</Link>
+      </p>
     </AuthShell>
   );
 }
 
-function Answer({ invite, token }: { invite: InviteView; token: string }) {
+function Answer({ data, token }: { data: InviteView | undefined; token: string }) {
+  const known = useKnown(data, inviteOutline);
+  const waiting = !data;
   const queries = useQueryClient();
   const navigate = useNavigate();
   const done = (to: string, text: string) => () => {
@@ -81,44 +84,63 @@ function Answer({ invite, token }: { invite: InviteView; token: string }) {
   };
   const accept = useMutation({
     mutationFn: () => familyApi.accept(token),
-    onSuccess: done("/family", `You joined ${invite.family_name}`),
+    onSuccess: done("/family", `You joined ${known.family_name}`),
   });
   const decline = useMutation({ mutationFn: () => familyApi.decline(token), onSuccess: done("/", "Invite declined") });
   const busy = accept.isPending || decline.isPending;
-  const { members, leaves_first: current } = invite;
   return (
-    <AuthShell title={`Join ${invite.family_name}?`} lead={`${invite.invited_by} invited you. The invite ends on ${longDate(invite.expires_on)}.`}>
-      <div className="stack">
-        <p>
-          <b>If you accept, you share with each other:</b> every fund, stock, deposit and other asset, with its amounts and its past. People who join later see yours too.
-        </p>
-        <p>
-          <b>What stays private:</b> your bank accounts, spending, statements and loans.
-        </p>
-        <p>
-          <b>In the family now:</b> {members.join(", ")}. You can leave at any time, and they stop seeing your holdings at once.
-        </p>
-      </div>
-      {current && (
-        <p className="notice">
-          You are in the family “{current}”, and can only be in one. Leave it under Family portfolio, then open the link in the email again.
-        </p>
-      )}
-      <ErrorNote error={accept.error ?? decline.error} />
-      <div className="actions">
-        <Button disabled={busy} onClick={() => decline.mutate()}>
-          {decline.isPending ? "Declining…" : "Decline"}
-        </Button>
-        {current ? (
-          <Button kind="primary" onClick={() => navigate("/family")}>
-            Go to your family
-          </Button>
-        ) : (
-          <Button kind="primary" disabled={busy} onClick={() => accept.mutate()}>
-            {accept.isPending ? "Joining…" : "Accept and share"}
-          </Button>
+    <AuthShell
+      title={
+        <>
+          Join <Unknown waiting={waiting}>{known.family_name}</Unknown>?
+        </>
+      }
+      lead={
+        <>
+          <Unknown waiting={waiting}>{known.invited_by}</Unknown> invited you. The invite ends on{" "}
+          <Unknown waiting={waiting}>{longDate(known.expires_on)}</Unknown>.
+        </>
+      }
+    >
+      <Handoff data={data} outline={inviteOutline} what="your invite">
+        {({ members, leaves_first: current }) => (
+          <>
+            <div className="stack">
+              <p>
+                <b>If you accept, you share with each other:</b> every fund, stock, deposit and other asset, with its amounts and its past.
+                People who join later see yours too.
+              </p>
+              <p>
+                <b>What stays private:</b> your bank accounts, spending, statements and loans.
+              </p>
+              <p>
+                <b>In the family now:</b> {members.join(", ")}. You can leave at any time, and they stop seeing your holdings at once.
+              </p>
+            </div>
+            {current && (
+              <p className="notice">
+                You are in the family “{current}”, and can only be in one. Leave it under Family portfolio, then open the link in the email
+                again.
+              </p>
+            )}
+            <ErrorNote error={accept.error ?? decline.error} />
+            <div className="actions">
+              <Button disabled={busy} onClick={() => decline.mutate()}>
+                {decline.isPending ? "Declining…" : "Decline"}
+              </Button>
+              {current ? (
+                <Button kind="primary" onClick={() => navigate("/family")}>
+                  Go to your family
+                </Button>
+              ) : (
+                <Button kind="primary" disabled={busy} onClick={() => accept.mutate()}>
+                  {accept.isPending ? "Joining…" : "Accept and share"}
+                </Button>
+              )}
+            </div>
+          </>
         )}
-      </div>
+      </Handoff>
     </AuthShell>
   );
 }

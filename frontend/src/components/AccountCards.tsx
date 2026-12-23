@@ -6,15 +6,17 @@ import { balanceText, colorName, colorOf, showsLeft, typeName, useAccounts } fro
 import { longDate, rupees } from "../lib/format";
 import { DueDate } from "./DueDate";
 import { Logo } from "./Logo";
+import { useGhost } from "./Skeleton";
 
 export const Dot = ({ color }: { color: string }) => <i className="dot" style={{ background: color }} aria-hidden />;
 
 /** The name of an account with its colour before it. */
 export function AccountName({ id, name }: { id: Id; name: string }) {
   const account = useAccounts().data?.find((item) => item.id === id);
+  const isGhost = useGhost();
   return (
     <span className="with-dot">
-      {account && <Dot color={colorOf(account)} />}
+      {(account || isGhost) && <Dot color={account ? colorOf(account) : ""} />}
       {name}
     </span>
   );

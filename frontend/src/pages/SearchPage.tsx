@@ -7,12 +7,13 @@ import { portfolioApi } from "../api/portfolio";
 import { stocksApi } from "../api/stocks";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
-import { Bone } from "../components/Skeleton";
+import { Handoff } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Empty, ErrorNote, Field, Title } from "../components/ui";
 import { longDate, price } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
 import { type Found, foundFund, foundHolding, foundHouse, foundStock, houseName } from "../lib/useFound";
+import { foundOutline } from "../lib/outlines";
 
 /** Everything that matches the words, a page at a time. */
 export function SearchPage() {
@@ -62,6 +63,7 @@ function HouseFunds({ house }: { house: string }) {
       <Group
         icon={ChartPie}
         title="Mutual funds"
+        outline={foundOutline(house, query, 30, true)}
         items={funds.data?.items.map((fund) => ({ ...withNav(fund), sub: fund.category ?? "Mutual fund" }))}
         count={funds.data?.total}
         error={funds.error}
@@ -88,12 +90,32 @@ function Results({ query }: { query: string }) {
           </p>
         </Empty>
       )}
-      <Group icon={Landmark} title="Fund house" items={houses.data?.map(foundHouse) ?? []} error={houses.error} />
-      <Group icon={Wallet} title="You hold" items={mine.data?.items.map(foundHolding)} error={mine.error} pager={mine.pager} />
-      <Group icon={ChartCandlestick} title="Stocks and ETFs" items={stocks.data?.map(foundStock)} error={stocks.error} />
+      <Group
+        icon={Landmark}
+        title="Fund house"
+        outline={foundOutline("houses", query, 0, false)}
+        items={houses.data?.map(foundHouse)}
+        error={houses.error}
+      />
+      <Group
+        icon={Wallet}
+        title="You hold"
+        outline={foundOutline("mine", query, 0, false)}
+        items={mine.data?.items.map(foundHolding)}
+        error={mine.error}
+        pager={mine.pager}
+      />
+      <Group
+        icon={ChartCandlestick}
+        title="Stocks and ETFs"
+        outline={foundOutline("stocks", query, 2, false)}
+        items={stocks.data?.map(foundStock)}
+        error={stocks.error}
+      />
       <Group
         icon={ChartPie}
         title="Mutual funds"
+        outline={foundOutline("funds", query, 5, true)}
         items={funds.data?.items.map(withNav)}
         count={funds.data?.total}
         error={funds.error}
@@ -106,43 +128,54 @@ function Results({ query }: { query: string }) {
 type GroupProps = {
   icon: LucideIcon;
   title: string;
+  outline: ReturnType<typeof foundOutline>;
   items: (Found & { nav?: string })[] | undefined;
   count?: number;
   error: unknown;
   pager?: ReactNode;
 };
 
-function Group({ icon, title, items, count, error, pager }: GroupProps) {
-  if (items?.length === 0) return null;
-  return (
-    <section className="card">
-      <div className="section-head">
+function Group({ icon, title, outline, items, count, error, pager }: GroupProps) {
+  if (error && !items) {
+    return (
+      <section className="card">
         <Title icon={icon}>{title}</Title>
-        {!!count && <span className="hint">{count === 1 ? "1 match" : `${count} matches`}</span>}
-      </div>
-      <ErrorNote error={error} />
-      {!items && !error && <Bone height={8} />}
-      {items && (
-        <Table
-          size="small"
-          rows={items}
-          rowKey={(item) => item.to}
-          columns={[
-            {
-              label: "Name",
-              cell: (item) => (
-                <>
-                  <Link to={item.to}>{item.title}</Link>
-                  <span className="sub">{item.sub}</span>
-                </>
-              ),
-              bare: true,
-            },
-            items.some((item) => item.nav) && { label: "Latest NAV", cell: (item) => item.nav, kind: "code" },
-          ]}
-        />
-      )}
-      {pager}
-    </section>
+        <ErrorNote error={error} />
+      </section>
+    );
+  }
+  return (
+    <Handoff data={items && { items, total: count ?? items.length }} outline={outline}>
+      {({ items }) =>
+        items.length > 0 && (
+          <section className="card">
+            <div className="section-head">
+              <Title icon={icon}>{title}</Title>
+              {!!count && <span className="hint">{count === 1 ? "1 match" : `${count} matches`}</span>}
+            </div>
+            <ErrorNote error={error} />
+            <Table
+              size="small"
+              rows={items}
+              rowKey={(item) => item.to}
+              columns={[
+                {
+                  label: "Name",
+                  cell: (item) => (
+                    <>
+                      <Link to={item.to}>{item.title}</Link>
+                      <span className="sub">{item.sub}</span>
+                    </>
+                  ),
+                  bare: true,
+                },
+                items.some((item) => item.nav) && { label: "Latest NAV", cell: (item) => item.nav, kind: "code" },
+              ]}
+            />
+            {pager}
+          </section>
+        )
+      }
+    </Handoff>
   );
 }
