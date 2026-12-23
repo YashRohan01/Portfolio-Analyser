@@ -19,6 +19,25 @@ stop() {
 }
 setting() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$SETTINGS_FILE" | tail -n 1 | tr -d "\r\"'"; }
 
+# Builds a folder into an image. In a new project Google needs some minutes until Cloud Build may work there,
+# and refuses it until then. Only that is worth another try: an error in the code would stay.
+build() {
+  local wait log
+  log=$(mktemp)
+  for wait in 30 60 90 120 0; do
+    if gcloud builds submit "$1" --tag "$2" --quiet 2>&1 | tee "$log"; then
+      rm "$log"
+      return
+    fi
+    grep -qiE "PERMISSION_DENIED|does not have [^ ]* ?(permission|access)" "$log" || stop "The $1 could not be built. The lines above say why."
+    [ "$wait" = 0 ] && break
+    echo "Google is still setting up Cloud Build in this project. Trying again in $wait seconds."
+    sleep "$wait"
+  done
+  stop "Google still refuses to build here, after five minutes. Wait a while and run this script again. If that doesn't help, send this:
+$(gcloud projects get-iam-policy "$PROJECT" --flatten='bindings[].members' --format='value(bindings.role,bindings.members)' --filter='bindings.members:(build compute)')"
+}
+
 cd "$(dirname "$0")/.."
 PROJECT=$(gcloud config get-value project 2>/dev/null)
 [ -n "$PROJECT" ] && [ "$PROJECT" != "(unset)" ] || stop "Choose a project first: gcloud config set project YOUR_PROJECT_ID"
@@ -93,9 +112,12 @@ gcloud artifacts repositories describe kosh --location="$REGION" >/dev/null 2>&1
 gcloud artifacts repositories set-cleanup-policies kosh --location="$REGION" --policy=deploy/keep-images.json --no-dry-run >/dev/null
 gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" \
   --role=roles/cloudbuild.builds.builder --condition=None >/dev/null
+# Cloud Build's own account at Google, without which every build is refused. Does nothing when it is there,
+# and when it fails, the builds below still get their tries
+gcloud beta services identity create --service=cloudbuild.googleapis.com --quiet >/dev/null || true
 VERSION=$(git rev-parse --short HEAD)-$(date +%s)
-gcloud builds submit backend --tag "$IMAGES/backend:$VERSION" --quiet
-gcloud builds submit frontend --tag "$IMAGES/frontend:$VERSION" --quiet
+build backend "$IMAGES/backend:$VERSION"
+build frontend "$IMAGES/frontend:$VERSION"
 
 URL=https://kosh-$NUMBER.$REGION.run.app
 VALUES="^;^ENVIRONMENT=prod;ENV_FILE=/settings/kosh.env;ENABLE_SCHEDULER=false;FRONTEND_URL=$URL"
