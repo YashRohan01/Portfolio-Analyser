@@ -1,9 +1,12 @@
+from datetime import date
+
 from fastapi import APIRouter, BackgroundTasks
 
 from app.dependencies import CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.ids import InstallmentId, SipId
 from app.schemas.pages import Paging
+from app.schemas.schedule import LaterOut
 from app.schemas.sips import (
     AddedDate,
     InstallmentChange,
@@ -54,6 +57,12 @@ def change_sip(sip_id: SipId, details: SipChange, user: CurrentUser, db: DbSessi
 @router.delete("/{sip_id}", status_code=204)
 def delete_sip(sip_id: SipId, user: CurrentUser, db: DbSession, with_transactions: bool = False):
     sip_service.remove(db, user.id, sip_id, with_transactions)
+
+
+@router.get("/{sip_id}/after", response_model=LaterOut)
+def count_later(sip_id: SipId, day: date, user: CurrentUser, db: DbSession):
+    """The purchases made after a day, before that becomes the end."""
+    return sip_service.later(db, user.id, sip_id, day)
 
 
 @router.get("/{sip_id}/installments", response_model=InstallmentPage)

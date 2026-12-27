@@ -16,6 +16,7 @@ from app.core.errors import Conflict, InvalidRequest, NotFound, SourceUnavailabl
 from app.models import SIPS, Accounts, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
 from app.schemas.ids import RowId
 from app.schemas.pages import PageRequest, cut
+from app.schemas.schedule import LaterOut
 from app.schemas.sips import (
     LATEST,
     AddedDate,
@@ -179,7 +180,7 @@ def _installment_from(details: SipCreate, sequence: int, item: PlannedDate | Add
     return row
 
 
-def _check_dates(asset: Asset, items: list[SipInstallments]) -> None:
+def _check_dates(asset: Asset, items: list[SipInstallments], end: date | None) -> None:
     seen: set[date] = set()
     for item in items:
         if item.purchase_date in seen:
@@ -189,6 +190,7 @@ def _check_dates(asset: Asset, items: list[SipInstallments]) -> None:
     chosen = [item for item in items if item.status == "SCHEDULED"]
     if not chosen:
         raise InvalidRequest("Select at least one date")
+    _refuse_after_end(end, max(item.purchase_date for item in chosen))
     _refuse_dates_before_first_price(asset, [item.purchase_date for item in chosen if item.custom_nav is None])
 
 
@@ -197,10 +199,11 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
     asset = sip_assets.of_plan(db, details)
     details.quantity = asset.closest(details.quantity)
     items = _installments_of(details, asset)
-    _check_dates(asset, items)
+    open_ended = details.end_date is None and details.installment_count is None
+    end = None if open_ended else _last_date(details)
+    _check_dates(asset, items, end)
     due = sorted((item for item in items if _is_due(item)), key=lambda item: item.purchase_date)
     _prices_for(asset, due)  # fetching newer ones can commit, so that comes before anything is added
-    open_ended = details.end_date is None and details.installment_count is None
     sip = SIPS(
         user_id=user_id,
         **asset.link,
@@ -214,7 +217,7 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
         repeat_on=details.repeat_on,
         sip_day=details.start_date.day,
         start_date=details.start_date,
-        end_date=None if open_ended else _last_date(details),
+        end_date=end,
         status="ACTIVE",
         account_id=details.account_id,
     )
@@ -238,6 +241,13 @@ def _saved(db: Session, sip: SIPS) -> SipOut:
     result = get(db, sip.user_id, sip.id)
     db.commit()
     return result
+
+
+def _refuse_after_end(end: date | None, day: date) -> None:
+    if end is not None and day > end:
+        raise InvalidRequest(
+            f"This SIP ends on {end:%d %b %Y}, so it can't buy on {day:%d %b %Y}. Pick an earlier day or a later end."
+        )
 
 
 def _refuse_dates_before_first_price(asset: Asset, days: list[date]) -> None:
@@ -264,6 +274,7 @@ def _post_due(db: Session, sip: SIPS) -> int:
     """
     lock_user(db, sip.user_id)  # a second run waits here, and then finds nothing left to post
     until = min(today(), sip.paused_on) if sip.status == "PAUSED" and sip.paused_on else today()
+    until = min(until, sip.end_date or until)
     due = db.scalars(
         select(SipInstallments)
         .where(
@@ -433,7 +444,7 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
     asset = sip_assets.of_sip(db, sip)
     price = asset.latest_price
     is_short = sip.quantity is None and price is not None and not asset.units(sip.amount, price)
-    finished = sip.status == "ACTIVE" and not counts.get("SCHEDULED") and sip.end_date is not None
+    finished = sip.status != "STOPPED" and not counts.get("SCHEDULED") and sip.end_date is not None
     return {
         "id": sip.id,
         "kind": asset.kind,
@@ -623,8 +634,8 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
     if details.schedule is not None:
         _reschedule(db, sip, details.schedule)
     if "end_date" in details.model_fields_set:
-        if details.end_date is not None and details.end_date < max(sip.start_date, today()):
-            raise InvalidRequest("Pick an end date from today on, or stop the SIP")
+        if details.end_date is not None and details.end_date < today():
+            _end_in_the_past(db, sip, details.end_date, details.remove_later)
         sip.end_date = details.end_date
         if details.end_date is not None:
             db.execute(
@@ -644,6 +655,35 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
         _price_again(db, sip)
     _post_due(db, sip)
     return _saved(db, sip)
+
+
+def _end_in_the_past(db: Session, sip: SIPS, end: date, remove_later: bool) -> None:
+    """Purchases from after the end stay in the portfolio, unless they are to go."""
+    first = db.scalar(select(func.min(SipInstallments.purchase_date)).where(SipInstallments.sip_id == sip.id))
+    first = min(first or sip.start_date, sip.start_date)
+    if end < first:
+        raise InvalidRequest(
+            f"The first purchase is on {first:%d %b %Y}. Pick an end date from then on, or delete the SIP."
+        )
+    if not remove_later:
+        return
+    asset = sip_assets.of_sip(db, sip)
+    after = SipInstallments.sip_id == sip.id, SipInstallments.purchase_date > end
+    bought = asset.bought(db.scalars(select(SipInstallments).where(*after)).all())
+    db.execute(delete(SipInstallments).where(*after))
+    asset.take_back([item.id for item in bought.values()])
+    try:
+        asset.settle(sip.user_id)
+    except Conflict as exc:
+        raise Conflict(f"{exc.message} Delete that sale first, or keep the purchases.") from exc
+
+
+def later(db: Session, user_id: int, sip_id: int, day: date) -> LaterOut:
+    """The purchases that were made after a day."""
+    sip = _find(db, user_id, sip_id)
+    items = select(SipInstallments).where(SipInstallments.sip_id == sip.id, SipInstallments.purchase_date > day)
+    bought = sip_assets.of_sip(db, sip).bought(db.scalars(items).all()).values()
+    return LaterOut(count=len(bought), amount=sum((item.amount for item in bought), Decimal(0)))
 
 
 def _reschedule(db: Session, sip: SIPS, schedule: NewSchedule) -> None:
@@ -738,6 +778,8 @@ def change_installment(
             _refuse_dates_before_first_price(sip_assets.of_sip(db, sip), [details.date])
         _refuse_taken(db, sip_id, details.date)
         _refuse_if_stopped(sip, item, details)
+        if sip.status != "STOPPED":
+            _refuse_after_end(sip.end_date, details.date)
         item.purchase_date = details.date
     _repost(db, sip, [item], details)
     return _saved(db, sip)
@@ -749,6 +791,8 @@ def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) 
     sip = _find(db, user_id, sip_id)
     if sip.status == "STOPPED" and details.date > today():
         raise Conflict("This SIP was stopped, so it can't buy anything later")
+    if sip.status != "STOPPED":
+        _refuse_after_end(sip.end_date, details.date)
     asset = sip_assets.of_sip(db, sip)
     units = asset.closest(details.units)
     if details.nav is None:

@@ -1,5 +1,5 @@
 import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
-import type { OpenLot, Sale } from "./portfolio";
+import type { Chosen, OpenLot, Sale, Totals, UpcomingEvent } from "./portfolio";
 
 /** Everything that is not a fund, stock or ETF: deposits, bonds, metals, accounts, property and more. */
 
@@ -25,6 +25,8 @@ export type AssetField = {
 export type AssetKind = {
   key: string;
   name: string;
+  /** For the menu and headings, such as "Fixed deposits". */
+  short: string;
   group: string;
   method: Method;
   about: string;
@@ -90,6 +92,60 @@ export type Asset = {
   price_is_estimate: boolean;
 };
 
+/** A type the user has something of. */
+export type OwnedKind = { key: string; name: string; count: number };
+
+/** One of several of the same type, with what is worth comparing between them. */
+export type AssetRow = Asset & {
+  /** Since 1 April. */
+  paid_this_year: string;
+  earned_this_year: string;
+  /** Of a recurring deposit. */
+  instalment: string | null;
+  next_instalment: string | null;
+  next_payout: Payment | null;
+  /** The last time the user said what it is worth. */
+  valued_on: string | null;
+};
+
+export type KindTotals = {
+  key: string;
+  name: string;
+  count: number;
+  invested: string;
+  value: string;
+  total_gain: string;
+  gain_ratio: string | null;
+  share: string | null;
+};
+
+/** The chosen assets together. */
+export type AssetOverview = {
+  totals: Totals;
+  /** Still running. */
+  count: number;
+  /** Closed ones and all places, whatever is chosen, because they are what to choose from. */
+  closed: number;
+  places: string[];
+  kinds: KindTotals[];
+  year_start: string;
+  paid_this_year: string;
+  earned_this_year: string;
+  /** The most that may be paid in a year, when there is one account with a limit. */
+  yearly_limit: string | null;
+  average_rate: string | null;
+  maturity_value: string | null;
+  /** In the next 12 months. */
+  maturing_soon: string;
+  maturities: UpcomingEvent[];
+  /** A month, into recurring deposits. */
+  instalments: string;
+  next_instalment: string | null;
+  next_payout: Payment | null;
+  units: string | null;
+  contributions: { name: string; amount: string }[];
+};
+
 export type Payment = { on: string; amount: string };
 
 /** What a deposit comes to, by the general rule and beside the user's own figures. */
@@ -110,6 +166,9 @@ const at = (id: Id) => `/investments/${id}`;
 
 export const assetsApi = {
   types: () => request<AssetKind[]>("/investments/types"),
+  kinds: () => request<OwnedKind[]>("/investments/kinds"),
+  overview: (chosen: Chosen) => request<AssetOverview>(`/investments/overview${toQuery(chosen)}`),
+  list: (filter: Chosen & PageFilter) => request<Paged<AssetRow>>(`/investments${toQuery(filter)}`),
   get: (id: Id) => request<Asset>(at(id)),
   entries: (id: Id, page: PageFilter) => request<Paged<Entry>>(`${at(id)}/entries${toQuery(page)}`),
   payouts: (id: Id, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/payouts${toQuery(page)}`),
@@ -120,8 +179,7 @@ export const assetsApi = {
   estimate: (type: string, values: Values) => request<Estimate>("/investments/estimate", { method: "POST", body: { type, values } }),
   add: (type: string, values: Values, account_id: Id | null) =>
     request<{ id: Id }>("/investments", { method: "POST", body: { type, values, account_id } }),
-  change: (id: Id, values: Values, account_id: Id | null) =>
-    request<void>(at(id), { method: "PUT", body: { values, account_id } }),
+  change: (id: Id, values: Values, account_id: Id | null) => request<void>(at(id), { method: "PUT", body: { values, account_id } }),
   remove: (id: Id) => request<void>(at(id), { method: "DELETE" }),
   close: (id: Id, body: { closed_on: string; amount: string; account_id: Id | null }) =>
     request<void>(`${at(id)}/closing`, { method: "PUT", body }),

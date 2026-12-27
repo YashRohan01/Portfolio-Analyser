@@ -6,14 +6,21 @@ export const CONTROLS = "input, textarea, button[data-choice]"; // the button of
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
-/** "Amount deposited (₹), optional" as "amount deposited". A short form such as "NAV" keeps its capitals. */
+/** "Amount deposited (₹), optional" as "Amount deposited". */
+const bare = (label: string) => label.replace(/\s*\([^)]*\)/g, "").replace(/, optional$/, "");
+
+/** The same inside a sentence, so "amount deposited". A short form such as "NAV" keeps its capitals. */
 export function plainName(label: string): string {
-  const text = label.replace(/\s*\([^)]*\)/g, "").replace(/, optional$/, "");
+  const text = bare(label);
   return /^[A-Z]{2}/.test(text) ? text : lowerFirst(text);
 }
 
+const labelOf = (input: Control) => input.labels?.[0]?.textContent || input.getAttribute("aria-label") || "Answer";
+/** A control that stands for more than itself brings its own title in `data-title`. */
+const titleOf = (input: Control) => input.dataset.title ?? bare(labelOf(input));
+
 function nameOf(input: Control): string {
-  const name = plainName(input.labels?.[0]?.textContent || input.getAttribute("aria-label") || "answer");
+  const name = plainName(labelOf(input));
   return name.endsWith(" on") ? `“${name}” date` : name; // "Matures on" does not read as a name by itself
 }
 
@@ -58,27 +65,24 @@ export function problemOf(input: Control, name = nameOf(input)): string | null {
   return validity.valid ? null : input.validationMessage;
 }
 
-export type Problem = { input: Control; name: string; missing: boolean };
+export type Problem = {
+  input: Control;
+  /** The label, without its unit. */
+  title: string;
+  /** How to put it right. */
+  text: string;
+  /** Nothing is filled in yet, so there is nothing wrong with it either. */
+  missing: boolean;
+};
 
 /** Everything in a form that still needs the user. Tools beside the answers, such as the bar for bulk changes, don't count. */
 export function problemsIn(form: HTMLFormElement): Problem[] {
   return [...form.querySelectorAll<Control>(CONTROLS)]
-    .filter((input) => input.form === form && !input.closest("[data-aside]") && problemOf(input))
-    .map((input) => ({ input, name: nameOf(input), missing: !input.value || !!input.dataset.problem }));
-}
-
-const asList = (names: string[]) => {
-  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
-  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
-};
-
-/** Why a form can't be sent yet, in one line. */
-export function whyNot(problems: Problem[]): string | null {
-  const wrong = problems.filter((item) => !item.missing);
-  // Nothing is wrong yet with the field someone is typing in
-  if (wrong.length === 1 && wrong[0].input === document.activeElement) return `Finish the ${wrong[0].name}`;
-  if (wrong.length) return `Check the ${asList(wrong.map((item) => item.name))}`;
-  return problems.length ? `Still needed: ${asList(problems.map((item) => item.name))}` : null;
+    .filter((input) => input.form === form && !input.closest("[data-aside]"))
+    .flatMap((input) => {
+      const text = problemOf(input);
+      return text ? [{ input, title: titleOf(input), text, missing: !input.value && !input.validity.badInput }] : [];
+    });
 }
 
 let pressed = false;

@@ -120,7 +120,7 @@ for (const [width, height] of [
     await expect(note).toHaveValue("Flat rent");
 
     await card.getByRole("button", { name: "Between my accounts" }).click();
-    await expect(card.getByText("It went to", { exact: true })).toBeAttached();
+    await expect(card.locator("label", { hasText: "It went to" })).toBeAttached();
     await fits();
   });
 }

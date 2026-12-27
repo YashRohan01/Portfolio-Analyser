@@ -269,6 +269,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
         <strong>{all ? `${count.past} of ${all} past purchases included.` : "Nothing to check yet, because no purchase is due."}</strong>{" "}
         {count.past > 0 && `${count.past === 1 ? "It adds" : "They add"} ${rupees(count.money)} to your portfolio now.`}{" "}
         {firstPage.next_date && `The next purchase is on ${writtenDate(firstPage.next_date)} and is added for you once its price is out.`}
+        {!firstPage.next_date && plan.end_date && `The SIP ends on ${writtenDate(plan.end_date)}, so nothing is bought after that.`}
       </p>
       {all > 0 && (
         <>

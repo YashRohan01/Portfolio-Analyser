@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 import { today } from "../lib/format";
 import { show } from "../test/render";
 import { Form } from "./Form";
+import { placeReason } from "./SubmitButton";
 import { Field, Fold } from "./ui";
 
 type InputProps = { label: string; hint?: string; check?: string; type?: string; [rule: string]: unknown };
@@ -74,31 +75,81 @@ test("a doubt replaces the hint but stops nothing", async () => {
   expect(send).toHaveBeenCalled();
 });
 
-test("the main button says what is missing, and pressing it goes there", async () => {
+test("the main button is off until everything is filled in, and says what is left", async () => {
   const send = vi.fn();
   show(
     <Form submit="Save" onSubmit={send}>
       <Question label="Name" required start="Ash" />
       <Question label="Amount (₹)" type="number" required />
+      <Question label="Paid on" type="date" required />
       <Fold title="More">
         <Question label="Email" type="email" start="nope" />
       </Fold>
     </Form>,
   );
   const save = screen.getByRole("button", { name: "Save" });
-  expect(save).toHaveAccessibleDescription("Check the email");
+  const reason = screen.getByRole("tooltip", { hidden: true });
+  expect(save).toHaveAttribute("aria-disabled", "true");
+  expect(save).toHaveAccessibleDescription(
+    "Fill in to continue: Amount Paid on Check to continue: Email: Invalid email. Write it like name@example.com.",
+  );
+  expect(reason).not.toBeVisible();
   await userEvent.click(save);
   expect(send).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("Amount (₹)")).toHaveFocus();
+  expect(reason).toBeVisible();
   expect(screen.getByText("Enter the amount.")).toBeInTheDocument();
-  await userEvent.type(screen.getByLabelText("Amount (₹)"), "5");
-  await userEvent.click(save);
-  expect(screen.getByLabelText("Email")).toHaveFocus();
+  expect(save).toHaveFocus();
   expect(screen.getByLabelText("Email").closest("details")).toHaveAttribute("open");
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "5");
+  fireEvent.change(screen.getByLabelText("Paid on"), { target: { value: "2024-01-15" } });
   await userEvent.type(screen.getByLabelText("Email"), "@example.com");
   expect(save).not.toHaveAttribute("aria-disabled");
+  expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
   await userEvent.click(save);
   expect(send).toHaveBeenCalledOnce();
+});
+
+test("the reason shows under the mouse and on keyboard focus, and Escape closes only the reason", async () => {
+  const closed = vi.fn();
+  show(
+    <div onKeyDown={closed}>
+      <Form submit="Save" onSubmit={vi.fn()}>
+        <Question label="Name" required />
+      </Form>
+    </div>,
+  );
+  const save = screen.getByRole("button", { name: "Save" });
+  const reason = screen.getByRole("tooltip", { hidden: true });
+  await userEvent.hover(save);
+  expect(reason).toBeVisible();
+  await userEvent.unhover(save);
+  expect(reason).not.toBeVisible();
+  await userEvent.click(screen.getByLabelText("Name"));
+  await userEvent.tab();
+  expect(save).toHaveFocus();
+  expect(reason).toBeVisible();
+  closed.mockClear();
+  await userEvent.keyboard("{Escape}");
+  expect(reason).not.toBeVisible();
+  expect(closed).not.toHaveBeenCalled();
+});
+
+test("the reason stays on the screen", () => {
+  const button = (left: number, top: number) => new DOMRect(left, top, 80, 40);
+  expect(placeReason(button(700, 500), { width: 200, height: 100 }, { width: 1000 })).toEqual({ top: 392, left: 580 });
+  expect(placeReason(button(10, 500), { width: 200, height: 100 }, { width: 390 }).left).toBe(8);
+  expect(placeReason(button(300, 50), { width: 200, height: 100 }, { width: 390 }).top).toBe(98);
+});
+
+test("Enter in a field goes to the first one that is left", async () => {
+  show(
+    <Form submit="Save" onSubmit={vi.fn()}>
+      <Question label="Name" required />
+      <Question label="City" required />
+    </Form>,
+  );
+  await userEvent.type(screen.getByLabelText("City"), "Pune{Enter}");
+  expect(screen.getByLabelText("Name")).toHaveFocus();
 });
 
 test("another reason is given in words too", async () => {
@@ -166,10 +217,9 @@ test("a problem never shows while someone is typing, also when they come back to
   expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Enter the password."]);
   await userEvent.type(screen.getByLabelText("Password"), "secret");
   expect(screen.getByRole("alert")).toHaveTextContent("Invalid email");
-  expect(button).toHaveAccessibleDescription("Check the email");
+  expect(button).toHaveAccessibleDescription(/^Check to continue: Email: Invalid email/);
   await userEvent.type(email, "o");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(button).toHaveAccessibleDescription("Finish the email");
   await userEvent.keyboard("{Enter}"); // sending it is asking for the check
   expect(screen.getByRole("alert")).toHaveTextContent("Invalid email");
 });

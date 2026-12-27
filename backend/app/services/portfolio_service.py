@@ -34,7 +34,7 @@ from app.schemas.portfolio import (
 )
 from app.services import benchmark_service, holding_service, investment_service, sip_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
-from app.services.contracts import CashFlow, Position
+from app.services.contracts import CashFlow, Chosen, Position
 from app.utils.dates import today
 
 PROVIDERS: dict[str, Callable[[Session, int], list[Position]]] = {
@@ -44,12 +44,15 @@ PROVIDERS: dict[str, Callable[[Session, int], list[Position]]] = {
 }
 
 ZERO = Decimal(0)
+EVERYTHING = Chosen()
 YEAR = timedelta(days=365)
 TREND_POINTS = 24
 SOON = timedelta(days=5)  # closer than this, a payment is worth a reminder
 
 
-def positions(db: Session, user_id: int, asset_type: str | None = None, ref: str | None = None) -> list[Position]:
+def positions(
+    db: Session, user_id: int, asset_type: str | None = None, ref: str | None = None, chosen: Chosen = EVERYTHING
+) -> list[Position]:
     if asset_type is not None and asset_type not in PROVIDERS:
         raise NotFound("Unknown type of investment")
     wanted = [asset_type] if asset_type else list(PROVIDERS)
@@ -58,7 +61,7 @@ def positions(db: Session, user_id: int, asset_type: str | None = None, ref: str
         found = [position for position in found if position.ref == ref]
         if not found:
             raise NotFound("You don't have this investment")
-    return found
+    return [position for position in found if chosen.includes(position)]
 
 
 def _flows(items: list[Position]) -> list[CashFlow]:
@@ -74,7 +77,7 @@ def _ratio(part: Decimal, whole: Decimal) -> Decimal | None:
     return part / whole if whole else None
 
 
-def _totals(items: list[Position]) -> TotalsOut:
+def totals_of(items: list[Position]) -> TotalsOut:
     invested = sum((item.invested for item in items), ZERO)
     value = sum((item.value for item in items), ZERO)
     put_in = sum((flow.amount for flow in _flows(items) if flow.amount > 0), ZERO)
@@ -100,15 +103,15 @@ def summary_of(items: list[Position]) -> SummaryOut:
     for item in items:
         by_type[item.asset_type].append(item)
     return SummaryOut(
-        total=_totals(items),
-        by_asset_type={key: _totals(group) for key, group in by_type.items()},
+        total=totals_of(items),
+        by_asset_type={key: totals_of(group) for key, group in by_type.items()},
         holding_count=sum(item.is_open for item in items),
     )
 
 
 def _category(item: Position) -> str:
-    """AMFI writes "Equity Scheme - Large Cap Fund". The second part says enough."""
-    return re.sub(r"^.*? Scheme - ", "", item.groups.get("category", "Other"))
+    """AMFI writes "Equity Scheme - Large Cap Fund", or "Equity Schemes - ...". The second part says enough."""
+    return re.sub(r"^.*? Schemes? - ", "", item.groups.get("category", "Other"))
 
 
 SORT_KEYS: dict[str, Callable[[HoldingOut], object]] = {
@@ -130,9 +133,10 @@ def holdings_page(
     category: str | None = None,
     sort: str = "value",
     ascending: bool = False,
+    chosen: Chosen = EVERYTHING,
 ) -> HoldingPage:
     """What the user holds, searched and sorted."""
-    return page_of(positions(db, user_id, asset_type), paging, text, category, sort, ascending)
+    return page_of(positions(db, user_id, asset_type, chosen=chosen), paging, text, category, sort, ascending)
 
 
 def page_of(
@@ -206,9 +210,9 @@ def _listed(items: list[Position]) -> list[HoldingOut]:
     return sorted(result, key=lambda item: (not item.is_open, -item.value))
 
 
-def allocation(db: Session, user_id: int) -> AllocationOut:
+def allocation(db: Session, user_id: int, asset_type: str | None = None, chosen: Chosen = EVERYTHING) -> AllocationOut:
     """How the current value is split. This is the diversification view."""
-    return allocation_of(positions(db, user_id))
+    return allocation_of(positions(db, user_id, asset_type, chosen=chosen))
 
 
 def allocation_of(owned: list[Position]) -> AllocationOut:
@@ -220,7 +224,7 @@ def _split(items: list[Position], group: str) -> list[SliceOut]:
     totals: dict[str, Decimal] = defaultdict(Decimal)
     for item in items:
         label = item.asset_type if group == "asset_type" else item.name
-        totals[item.groups.get(group, label)] += item.value
+        totals[_category(item) if group == "category" else item.groups.get(group, label)] += item.value
     whole = sum(totals.values(), ZERO)
     slices = sorted(totals.items(), key=lambda pair: -pair[1])
     if len(slices) > PAGE_SIZE:
@@ -298,9 +302,10 @@ def timeline(
     benchmarks: list[str] | None = None,
     since: date | None = None,
     until: date | None = None,
+    chosen: Chosen = EVERYTHING,
 ) -> TimelineOut:
     """Money invested against its value over time, next to the same money in each index."""
-    return compare(positions(db, user_id, asset_type, ref), benchmarks or [], since, until)
+    return compare(positions(db, user_id, asset_type, ref, chosen), benchmarks or [], since, until)
 
 
 def compare(
@@ -359,9 +364,10 @@ def timeline_by_holding(
     since: date | None = None,
     until: date | None = None,
     top: int = 7,
+    chosen: Chosen = EVERYTHING,
 ) -> list[dict]:
     """The value of each holding over time. The largest get their own line, the rest become Other."""
-    return _lines(positions(db, user_id, asset_type), since, until, top)
+    return _lines(positions(db, user_id, asset_type, chosen=chosen), since, until, top)
 
 
 def _lines(items: list[Position], since: date | None, until: date | None = None, top: int = 7) -> list[dict]:

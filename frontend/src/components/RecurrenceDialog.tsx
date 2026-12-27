@@ -14,6 +14,8 @@ type Props = {
   onClose: () => void;
   /** Where the end is asked for somewhere else. */
   withoutEnd?: boolean;
+  /** It already runs, so it can also end before the next one, even in the past. */
+  canEndEarlier?: boolean;
 };
 
 const endings = (of: string): { value: Recurrence["end"]; label: string }[] => [
@@ -23,7 +25,7 @@ const endings = (of: string): { value: Recurrence["end"]; label: string }[] => [
 ];
 
 /** How often something repeats and when it ends. Nothing changes until OK. */
-export function RecurrenceDialog({ value, start, of = "purchase", onDone, onClose, withoutEnd }: Props) {
+export function RecurrenceDialog({ value, start, of = "purchase", onDone, onClose, withoutEnd, canEndEarlier }: Props) {
   const [draft, setDraft] = useState({ ...value, repeatOn: repeatOnFor(value, start) });
   const [count, setCount] = useState(String(value.count));
   const [times, setTimes] = useState(String(value.times));
@@ -103,7 +105,7 @@ export function RecurrenceDialog({ value, start, of = "purchase", onDone, onClos
                     {...field}
                     type="date"
                     required
-                    min={start || undefined}
+                    min={canEndEarlier ? undefined : start || undefined}
                     value={draft.endDate}
                     onChange={(event) => change({ endDate: event.target.value })}
                   />

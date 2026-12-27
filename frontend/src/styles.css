@@ -15,7 +15,14 @@
   --side: #0d0d0d;
   --card: #0d0d0d;
   /* A card on the page, with its top lit softly */
-  --lit-card: linear-gradient(to bottom, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.02) 2.5rem, rgb(255 255 255 / 0.007) 5.5rem, transparent 9rem) var(--card);
+  --lit-card: linear-gradient(
+      to bottom,
+      rgb(255 255 255 / 0.035),
+      rgb(255 255 255 / 0.02) 2.5rem,
+      rgb(255 255 255 / 0.007) 5.5rem,
+      transparent 9rem
+    )
+    var(--card);
   --raised: #1a1a1a;
   --raised-2: #262626;
   --line: #333;
@@ -470,6 +477,55 @@ button.record,
 .folded .side-check {
   display: none;
 }
+/* A page of the menu with others below it */
+.nest-head {
+  position: relative;
+}
+.nest-head .side-link {
+  padding-right: 2.75rem;
+}
+.nest-head .side-check {
+  display: none !important; /* the arrow is in its place */
+}
+.nest-toggle {
+  position: absolute;
+  inset: 0 0.15rem 0 auto;
+  margin: auto;
+}
+.nest-toggle svg {
+  transition: rotate 200ms var(--ease);
+}
+.nest-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.nest-list {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  list-style: none;
+  animation: nest-open 200ms var(--ease);
+}
+.nest-list .side-link {
+  padding-left: calc(1.5rem + 18px); /* below the name, not the icon */
+}
+.nest-list .side-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes nest-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35rem);
+  }
+}
+.folded .nest-toggle,
+.folded .nest-list {
+  display: none;
+}
+.folded .nest-head .side-link {
+  padding-right: 0;
+}
 .side :focus-visible {
   outline-offset: -2px;
 }
@@ -623,7 +679,7 @@ form {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.1rem;
 }
-/* The reason on the left and the main button on the right, in every form */
+/* The main button on the right, in every form */
 .form-foot {
   display: flex;
   flex-wrap: wrap;
@@ -631,26 +687,45 @@ form {
   justify-content: flex-end;
   gap: 0.5rem 1rem;
 }
-.form-foot > .hint {
-  flex: 1 1 10rem;
-  min-height: 1.2em;
-}
 .form-aside {
   display: flex;
   margin-right: auto;
   gap: 0.25rem;
 }
-/* With other buttons at the left, the reason gets a line of its own above them */
-.form-aside + .hint {
-  order: -1;
-  flex-basis: 100%;
-}
-.form-aside + .hint:empty {
-  display: none;
-}
 .form-foot > .actions {
   margin-left: auto;
   justify-content: flex-end;
+}
+.submit {
+  display: inline-flex;
+}
+/* Why the main button is off, over everything else */
+.reason {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(20rem, calc(100% - 1rem));
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--raised-2);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 8px 24px rgb(0 0 0 / 0.6);
+  color: var(--ink);
+  font-size: var(--small);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: appear 160ms var(--ease);
+}
+.reason ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+.reason ul + p {
+  margin-top: 0.5rem;
 }
 .dialog > .form,
 .dialog > .stack {
@@ -785,6 +860,12 @@ button.progress-step:hover {
 legend {
   font-size: var(--small);
   font-weight: 500;
+}
+/* What has to be filled in. A screen reader already hears "required" from the field itself, so it skips the star. */
+form .field:has(:required, [aria-required="true"]) > label::after {
+  content: " *";
+  content: " *" / "";
+  color: var(--down-ink);
 }
 .field-row {
   display: grid;
@@ -1005,12 +1086,14 @@ fieldset {
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* Not ready yet. It can still be pressed, to be shown what is missing. */
+/* Not ready yet. Pressing it only says what is missing. */
 .button[aria-disabled="true"],
 .button[aria-disabled="true"]:hover {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink-soft);
+  opacity: 0.75;
+  cursor: not-allowed;
 }
 .button-primary {
   --sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05) 45%, transparent);
@@ -1966,7 +2049,9 @@ tbody tr.between:hover td {
 .ghost :is(dt, th, td, input, .field > label, .fold-title, .stat-icon, .chart-outline),
 .ghost :is(.card > h3, .stack > h3, .insight h3, label.check),
 .ghost :is(.title, .segments, .button, .icon-button, .choose-button),
-.ghost :is(.title, .segments, .button, .icon-button, .choose-button, .stat-icon, th, summary > svg, .insight h3, label.check, .chart-outline) *,
+.ghost
+  :is(.title, .segments, .button, .icon-button, .choose-button, .stat-icon, th, summary > svg, .insight h3, label.check, .chart-outline)
+  *,
 .ghost summary > svg,
 .donut-outline {
   visibility: visible;
@@ -2668,6 +2753,7 @@ tbody tr.between:hover td {
   min-height: 2.75rem;
   font-size: 1rem;
 }
+.auth-panel .submit,
 .auth-panel .form-foot > .actions {
   flex: 1 1 100%;
 }
@@ -3044,6 +3130,10 @@ td.down > div::before {
 .stats:has(> :nth-child(5)) > div {
   flex-basis: max(33.3% - 1rem, 12.5rem);
 }
+/* Seven or eight go on two rows of four */
+.stats:has(> :nth-child(7)):not(:has(> :nth-child(9))) > div {
+  flex-basis: max(25% - 1rem, 12.5rem);
+}
 .stats dt {
   color: var(--ink-soft);
 }
@@ -3084,7 +3174,8 @@ td.down > div::before {
     gap: 0.75rem;
   }
   .stats > div,
-  .stats:has(> :nth-child(5)) > div {
+  .stats:has(> :nth-child(5)) > div,
+  .stats:has(> :nth-child(7)):not(:has(> :nth-child(9))) > div {
     flex-basis: 9rem;
     padding: 1rem;
   }
@@ -4394,6 +4485,16 @@ input[type="file"]::file-selector-button {
 .phone-menu .side-link {
   justify-content: flex-start;
   padding-inline: 0.75rem;
+}
+.phone-menu .nest-toggle,
+.phone-menu .nest-list {
+  display: grid;
+}
+.phone-menu .nest-head .side-link {
+  padding-right: 3.25rem;
+}
+.phone-menu .nest-list .side-link {
+  padding-left: calc(1.5rem + 18px);
 }
 .phone-menu .side-link.active .side-check {
   display: block;

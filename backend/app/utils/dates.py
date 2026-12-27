@@ -17,6 +17,11 @@ def now() -> datetime:
     return datetime.now(INDIA).replace(second=0, microsecond=0, tzinfo=None)
 
 
+def financial_year(day: date) -> date:
+    """The 1 April on which the financial year of a day began."""
+    return date(day.year - (day.month < 4), 4, 1)
+
+
 def monthly_on(day: int, after: date) -> date:
     """The next time a day of the month comes round, today included. In a short month that is its last day."""
     this_month = after + relativedelta(day=day)

@@ -32,6 +32,8 @@ type FieldOptions = {
   hint?: ReactNode;
   /** The day of the payment, to say when it is too old to change the balance. */
   date?: string;
+  /** "No account" is then no answer. */
+  required?: boolean;
 };
 
 const NO_ACCOUNT = "No balance changes without an account, so your total wealth and financial health will be less accurate";
@@ -46,7 +48,7 @@ export function useAccountChoice({ saved, start, without }: Options) {
   const id = picked !== undefined ? picked : first;
   const chosen = usable.find((item) => item.id === id);
 
-  const field = (label: string, { hint, date }: FieldOptions = {}) => {
+  const field = (label: string, { hint, date, required }: FieldOptions = {}) => {
     if (accounts.error) return <ErrorNote error={accounts.error} />;
     if (accounts.data && !usable.length) {
       return (
@@ -58,12 +60,19 @@ export function useAccountChoice({ saved, start, without }: Options) {
     const isOld = chosen && date && date < chosen.opened_on;
     const text = isOld ? `${chosen.name} starts on ${longDate(chosen.opened_on)}, so this doesn't change its balance` : hint;
     return (
-      <Field label={label} hint={text} check={accounts.data && id === null && !without ? NO_ACCOUNT : undefined}>
+      <Field label={label} hint={text} check={accounts.data && id === null && !without && !required ? NO_ACCOUNT : undefined}>
         {(props) => (
           <Choose
             {...props}
             // Nothing is saved without an account by accident
-            data-problem={accounts.isPending ? "Your accounts are still loading. Try again in a moment." : undefined}
+            data-problem={
+              accounts.isPending
+                ? "Your accounts are still loading. Try again in a moment."
+                : required && id === null
+                  ? "Choose one of your accounts."
+                  : undefined
+            }
+            required={required}
             value={id ?? NONE}
             choices={[
               ...accountChoices(usable),

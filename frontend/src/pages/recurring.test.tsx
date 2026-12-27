@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Recurring, RecurringLink } from "../api/recurring";
@@ -217,6 +217,48 @@ test("an empty page says how to begin", async () => {
   fakeApi(answers({ "GET /recurring": { total: 0, month: "0", items: [] } }));
   show(<RecurringPage />);
   expect(await screen.findByText(/taken from your account on its day/)).toBeInTheDocument();
+});
+
+test("a payment can end in the past, and what it paid since then goes", async () => {
+  const sent = fakeApi(answers({ "GET /recurring/rent/after": { count: 1, amount: "18000.00" }, "PUT /recurring/rent": null }));
+  show(<RecurringPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Actions for Rent" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+  await screen.findByLabelText("Goes into");
+  await userEvent.click(screen.getByRole("button", { name: "When and from where" }));
+  await userEvent.click(screen.getByLabelText("Recurrence"));
+  await choose(screen.getByLabelText("Ends"), "On a date");
+  fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2024-02-10" } });
+  await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
+  expect(await screen.findByRole("checkbox", { name: /Also delete the payment after 10 Feb 2024, ₹18,000/ })).toBeChecked();
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PUT /recurring/rent")?.body).toMatchObject({
+      start_date: "2099-01-31",
+      end_date: "2024-02-10",
+      remove_later: true,
+    }),
+  );
+});
+
+test("a new payment sends its end, and says when it is already over", async () => {
+  const over = { frequency: "Every month", past_count: 2, past_amount: "36000.00", next_date: null };
+  const sent = fakeApi(answers({ "POST /recurring/preview": over }));
+  show(<RecurringPage />);
+  await openForm();
+  await userEvent.type(screen.getByLabelText("Name"), "Rent");
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "18000");
+  await next();
+  fireEvent.change(screen.getByLabelText("First payment"), { target: { value: "2024-01-05" } });
+  await userEvent.click(screen.getByLabelText("Recurrence"));
+  await choose(screen.getByLabelText("Ends"), "On a date");
+  fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2024-02-10" } });
+  await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
+  expect(await screen.findByText("It has already ended, so nothing is paid from today on.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save payment" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /recurring")?.body).toMatchObject({ start_date: "2024-01-05", end_date: "2024-02-10" }),
+  );
 });
 
 test("every recurring payment has a logo, or a picture of what it is for", async () => {

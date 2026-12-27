@@ -22,6 +22,7 @@ const field = (name: string, label: string, kind: AssetField["kind"], more: Part
 });
 const kind = (more: Partial<AssetKind>): AssetKind => ({
   key: "NSC",
+  short: "",
   name: "National Savings Certificate",
   group: "Post office",
   method: "DEPOSIT",
