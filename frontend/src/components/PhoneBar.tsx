@@ -20,11 +20,11 @@ type Props = {
 /** The bar at the bottom of a phone, where a thumb reaches it. Wider screens have the menu at the side instead. */
 export function PhoneBar({ items, menu }: Props) {
   const [open, setOpen] = useState<"add" | "menu" | null>(null);
-  const { key } = useLocation();
+  const { key, pathname } = useLocation();
   useEffect(() => setOpen(null), [key]);
   const close = () => setOpen(null);
-  const link = ({ to, label, short, icon: Icon }: NavItem) => (
-    <NavLink key={to} to={to} end={to === "/"} className="bar-item">
+  const link = ({ to, label, short, icon: Icon, also }: NavItem) => (
+    <NavLink key={to} to={to} end={to === "/"} className={also && pathname.startsWith(`${also}/`) ? "bar-item active" : "bar-item"}>
       <Icon size={20} aria-hidden />
       <span>{short ?? label}</span>
     </NavLink>

@@ -35,7 +35,7 @@ import { priceTimeText } from "../lib/priceTime";
 import { ownedText, roughly, sizeText } from "../lib/sipSize";
 import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
-import { SIP_CHIP, SIP_STATUS } from "./SipsPage";
+import { SIP_CHIP, SIP_STATUS } from "../components/SipList";
 import { accountsOutline, of, purchasesOutline, sipOutline } from "../lib/outlines";
 
 const STATUS: Record<Installment["status"], string> = {
@@ -57,7 +57,9 @@ const CHIP: Record<Installment["status"], string> = {
 /** Nothing was bought, and it can be brought back. */
 const isOff = (item: Installment) => item.status === "SKIPPED" || item.status === "FAILED";
 
-const PARENT = { to: "/sips", label: "SIPs" };
+/** SIPs are a tab of the portfolio. */
+const SIPS = "/portfolio?tab=sips";
+const PARENT = { to: SIPS, label: "My portfolio" };
 
 export function SipPage() {
   const { id = "" } = useParams();
@@ -173,13 +175,13 @@ export function SipPage() {
             )}
             {data.status === "STOPPED" && (
               <Fold card danger title="Delete this SIP">
-                <DeleteSip sip={data} onDeleted={() => navigate("/sips")} />
+                <DeleteSip sip={data} onDeleted={() => navigate(SIPS)} />
               </Fold>
             )}
           </>
         )}
       </Handoff>
-      {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} onDeleted={() => navigate("/sips")} />}
+      {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} onDeleted={() => navigate(SIPS)} />}
       {dialog === "account" && <PayFrom sip={data} onClose={() => setDialog(null)} />}
       {dialog === "stop" && (
         <Dialog title="Stop this SIP?" onClose={() => setDialog(null)}>

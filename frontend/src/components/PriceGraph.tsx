@@ -31,7 +31,7 @@ export function PriceGraph({ title, name, of, load }: Props) {
   const outline = outlineOf(pricesOutline, of);
   const known = useKnown(history.data, outline);
   return (
-    <section className="card">
+    <section className="card fills">
       <div className="section-head">
         <div>
           <Title icon={ChartLine}>{title}</Title>
@@ -55,6 +55,7 @@ export function PriceGraph({ title, name, of, load }: Props) {
               rows={points}
               series={[{ key: "price", name, color: "var(--primary)" }]}
               prices
+              fill
               waiting={history.isPlaceholderData}
             />
           ) : (

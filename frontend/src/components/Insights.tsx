@@ -19,27 +19,11 @@ const CAPS = [
 
 /** How the money is divided over companies, sizes and industries. Only what can be worked out is shown. */
 export function Spread({ data }: { data: InsightData }) {
-  const { market_cap: caps, sectors, overlap } = data;
-  const waiting = data.funds - data.funds_known;
+  const { sectors, overlap } = data;
   return (
     <>
       <div className="insights">
-        <Insight icon={Building2} title="Diversification">
-          {data.effective_companies !== null ? (
-            <>
-              <strong>{data.company_count} companies</strong>
-              <p>
-                As well spread as {Math.round(data.effective_companies)} equally large ones.
-                {data.companies[0] && ` The largest is ${data.companies[0].name} at ${share(data.companies[0].share)}.`}
-              </p>
-            </>
-          ) : (
-            <Unknown>The companies inside your funds are not known yet.</Unknown>
-          )}
-        </Insight>
-        <Insight icon={Layers} title="Company size">
-          {caps ? <CapSplit caps={caps} /> : <Unknown>Needs a fund that holds shares.</Unknown>}
-        </Insight>
+        <Companies data={data} />
         <Insight icon={Factory} title="Largest industry">
           {sectors[0] ? (
             <>
@@ -80,36 +64,74 @@ export function Spread({ data }: { data: InsightData }) {
           <ShareBars slices={data.companies.slice(0, 5)} amounts={false} />
         </div>
       )}
-      {data.funds > 0 && (
-        <p className="hint">
-          {data.funds_known > 0 && data.month && (
-            <>
-              Fund holdings as of {monthName(data.month)}. <Credit />{" "}
-            </>
-          )}
-          {waiting > 0 && `The holdings of ${waiting} of your ${data.funds} funds are not known yet. They are added in the daily update.`}
-        </p>
+      <Source data={data} />
+    </>
+  );
+}
+
+/** How many companies the money is in, and how large they are. */
+function Companies({ data }: { data: InsightData }) {
+  const { market_cap: caps } = data;
+  return (
+    <>
+      <Insight icon={Building2} title="Diversification">
+        {data.effective_companies !== null ? (
+          <>
+            <strong>{data.company_count} companies</strong>
+            <p>
+              As well spread as {Math.round(data.effective_companies)} equally large ones.
+              {data.companies[0] && ` The largest is ${data.companies[0].name} at ${share(data.companies[0].share)}.`}
+            </p>
+          </>
+        ) : (
+          <Unknown>The companies inside your funds are not known yet.</Unknown>
+        )}
+      </Insight>
+      <Insight icon={Layers} title="Company size">
+        {caps ? <CapSplit caps={caps} /> : <Unknown>Needs a fund that holds shares.</Unknown>}
+      </Insight>
+    </>
+  );
+}
+
+/** Where the holdings of the funds come from, and which are still missing. */
+function Source({ data }: { data: InsightData }) {
+  const waiting = data.funds - data.funds_known;
+  if (!data.funds) return null;
+  return (
+    <p className="hint">
+      {data.funds_known > 0 && data.month && (
+        <>
+          Fund holdings as of {monthName(data.month)}. <Credit />{" "}
+        </>
       )}
+      {waiting > 0 && `The holdings of ${waiting} of your ${data.funds} funds are not known yet. They are added in the daily update.`}
+    </p>
+  );
+}
+
+/** The spread and the risk of the funds alone, where their industries and what they share have cards of their own. */
+export function FundInsights({ data }: { data: InsightData }) {
+  return (
+    <>
+      <div className="insights">
+        <Companies data={data} />
+        <Insight icon={CircleGauge} title="Risk">
+          <Swings data={data} />
+        </Insight>
+      </div>
+      <Source data={data} />
     </>
   );
 }
 
 /** How bumpy the way was, and which funds stayed behind their index. */
 export function Risk({ data }: { data: InsightData }) {
-  const { risk, lagging } = data;
+  const { lagging } = data;
   return (
     <div className="insights">
       <Insight icon={CircleGauge} title="Risk">
-        {risk ? (
-          <>
-            <strong>{RISK[risk.level]}</strong>
-            <p>
-              Results swing by about {share(risk.volatility)} a year. The deepest fall in the last year was {share(risk.deepest_fall)}.
-            </p>
-          </>
-        ) : (
-          <Unknown>Needs about half a year of results.</Unknown>
-        )}
+        <Swings data={data} />
       </Insight>
       <Insight icon={TrendingDown} title="Behind their index">
         {data.compared_funds === 0 ? (
@@ -130,6 +152,19 @@ export function Risk({ data }: { data: InsightData }) {
         )}
       </Insight>
     </div>
+  );
+}
+
+/** How much the results go up and down. */
+function Swings({ data: { risk } }: { data: InsightData }) {
+  if (!risk) return <Unknown>Needs about half a year of results.</Unknown>;
+  return (
+    <>
+      <strong>{RISK[risk.level]}</strong>
+      <p>
+        Results swing by about {share(risk.volatility)} a year. The deepest fall in the last year was {share(risk.deepest_fall)}.
+      </p>
+    </>
   );
 }
 
@@ -199,7 +234,7 @@ export function InsideFunds({ data }: { data: InsightData }) {
       <section className="card">
         <Title icon={Building2}>Largest companies</Title>
         <ShareBars slices={data.companies} />
-        <p className="hint">Counts what your funds hold and your own stocks. {data.funds_known > 0 && <Credit />}</p>
+        <p className="hint">Counts what your funds hold. {data.funds_known > 0 && <Credit />}</p>
       </section>
       {data.sectors.length > 0 && (
         <section className="card">

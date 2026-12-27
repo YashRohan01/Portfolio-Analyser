@@ -1,6 +1,5 @@
 import {
   ArrowLeftRight,
-  CalendarSync,
   ChartCandlestick,
   ChartNoAxesCombined,
   ChartPie,
@@ -40,7 +39,6 @@ import { RecurringPage } from "./pages/RecurringPage";
 import { RulesPage } from "./pages/RulesPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SipPage } from "./pages/SipPage";
-import { SipsPage } from "./pages/SipsPage";
 import { SpendingPage } from "./pages/SpendingPage";
 import { FamilyPage } from "./pages/FamilyPage";
 import { FundPage } from "./pages/FundPage";
@@ -60,9 +58,8 @@ const NAV: NavItem[] = [
   { to: "/recurring", label: "Recurring payments", icon: Repeat, group: "Money" },
   { to: "/statements", label: "Statements", icon: FileText, group: "Money" },
   { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
-  { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments", bar: 3, short: "Portfolio" },
+  { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments", bar: 3, short: "Portfolio", also: "/sips" },
   { to: "/family", label: "Family portfolio", icon: Users, group: "Investments" },
-  { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
   { to: "/funds", label: "Mutual funds", icon: Coins, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
   { to: "/assets", label: "Other assets", icon: PiggyBank, group: "Investments" },
@@ -123,7 +120,7 @@ export function App() {
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
         <Route path="/activity" element={<ActivityPage />} />
-        <Route path="/sips" element={<SipsPage />} />
+        <Route path="/sips" element={<Navigate to="/portfolio?tab=sips" replace />} />
         <Route path="/sips/:id" element={<SipPage />} />
         <Route path="/stocks" element={<StocksPage />} />
         <Route path="/stocks/:symbol" element={<StockPage />} />
