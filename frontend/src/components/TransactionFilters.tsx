@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from "lucide-react";
+import { type LucideIcon, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import type { Id } from "../api/client";
 import type { Narrowing } from "../api/transactions";
@@ -11,7 +11,7 @@ import { accountChoices } from "./AccountField";
 import { Choose, ChooseMany } from "./Choose";
 import { periodDates } from "./PeriodPicker";
 import { useKnown } from "./Skeleton";
-import { Button, Field } from "./ui";
+import { Button, Field, Title } from "./ui";
 
 const PERIODS = [
   { value: "ALL", label: "Any time" },
@@ -42,7 +42,7 @@ function asked({ text, accounts, period, since, until, lowest, highest }: Filled
   return Object.fromEntries(Object.entries(all).filter(([, value]) => value?.length));
 }
 
-/** The filters that every tab of the transactions page shares. `extra` are those of one tab. `day` is filled in at first. */
+/** The filters that all lists of transactions share. `extra` are those of one list. `day` is filled in at first. */
 export function useTransactionFilters(day?: string | null) {
   const [filled, setFilled] = useKept<Filled>("filters", day ? { ...NOTHING, period: "CUSTOM", since: day, until: day } : NOTHING);
   const [open, setOpen] = useState(false); // only matters on a phone, where the rest is folded away
@@ -59,13 +59,15 @@ export function useTransactionFilters(day?: string | null) {
   });
   const isBackwards = since && until && since > until;
   const isUpsideDown = lowest && highest && Number(lowest) > Number(highest);
-  const fields = (extra: ReactNode) => (
+  const fields = (extra: ReactNode, hasSearch = true) => (
     <section className="card filters" role="search" aria-label="Find transactions">
-      <Field label="Search" className="filter-search">
-        {(field) => (
-          <input {...field} type="search" maxLength={100} placeholder="Name, note, category, account or amount" {...input("text")} />
-        )}
-      </Field>
+      {hasSearch && (
+        <Field label="Search" className="filter-search">
+          {(field) => (
+            <input {...field} type="search" maxLength={100} placeholder="Name, note, category, account or amount" {...input("text")} />
+          )}
+        </Field>
+      )}
       {accounts.length > 0 && (
         <Field label="Accounts">
           {(field) => (
@@ -108,4 +110,33 @@ export function useTransactionFilters(day?: string | null) {
     </section>
   );
   return { narrowing, isNarrowed: Object.keys(narrowing).length > 0, fields, clear: () => setFilled(NOTHING) };
+}
+
+type FoundProps = {
+  icon: LucideIcon;
+  title: string;
+  total: number;
+  isNarrowed: boolean;
+  onClear: () => void;
+  /** Said when nothing fits. */
+  tip: string;
+  children: ReactNode;
+};
+
+/** The list below the filters, with how much was found and the way back to all of it. */
+export function Found({ icon, title, total, isNarrowed, onClear, tip, children }: FoundProps) {
+  return (
+    <section className="card">
+      <div className="section-head">
+        <Title icon={icon}>{title}</Title>
+        <span className="toolbar">
+          <span className="hint" aria-live="polite">
+            {total} {isNarrowed ? "found" : "in total"}
+          </span>
+          {isNarrowed && <Button onClick={onClear}>Clear filters</Button>}
+        </span>
+      </div>
+      {total === 0 ? <p className="hint">Nothing here fits all the filters. {tip}</p> : children}
+    </section>
+  );
 }

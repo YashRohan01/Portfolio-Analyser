@@ -1,30 +1,28 @@
-import { ArrowLeftRight, ClipboardList } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { type FundDetail, type FundFacts, fundsApi } from "../api/funds";
 import { type FundHolding, portfolioApi } from "../api/portfolio";
-import { transactionsApi } from "../api/transactions";
 import { AddTransaction } from "../components/AddTransaction";
+import { FundHistory } from "../components/FundHistory";
 import { FundHoldings } from "../components/FundHoldings";
 import { GoalsOf } from "../components/GoalStatus";
 import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
 import { Facts, Returns, Risk } from "../components/MarketFigures";
-import { usePages } from "../components/Pager";
 import { Performance } from "../components/Performance";
 import { PriceGraph } from "../components/PriceGraph";
 import { RelatedFunds } from "../components/RelatedFunds";
 import { ReturnCalculator } from "../components/ReturnCalculator";
 import { Segments } from "../components/Segments";
 import { Handoff, Unknown, useKnown } from "../components/Skeleton";
-import { TransactionsTable } from "../components/TransactionsTable";
 import { ErrorNote, Title } from "../components/ui";
 import { MUTUAL_FUND } from "../lib/assets";
 import { crore, longDate, percent, price, rupees, signedRupees, tone, units } from "../lib/format";
-import { factsOutline, fundOutline, fundPositionOutline, of, transactionsOutline } from "../lib/outlines";
+import { factsOutline, fundOutline, fundPositionOutline, of } from "../lib/outlines";
 
-type Tab = "overview" | "inside" | "similar" | "mine";
+type Tab = "overview" | "inside" | "similar" | "history";
 
 /** Any fund, held or not. */
 export function FundPage() {
@@ -61,7 +59,7 @@ function Fund({ scheme }: { scheme: string }) {
     { value: "overview", label: "Overview" },
     { value: "inside", label: "What it holds" },
     { value: "similar", label: "Similar funds" },
-    ...(held ? [{ value: "mine", label: "Your investment" }] : []),
+    ...(held ? [{ value: "history", label: "Transaction history" }] : []),
   ] as { value: Tab; label: string }[];
   return (
     <Page
@@ -79,6 +77,9 @@ function Fund({ scheme }: { scheme: string }) {
             <Segments tabs label="Fund" options={tabs} value={tab} onChange={setTab} />
             {tab === "overview" && (
               <>
+                {position && (
+                  <Performance title="Growth of your investment" valueName="This fund" assetType={MUTUAL_FUND} refId={scheme} />
+                )}
                 <ErrorNote error={details.error} />
                 <Handoff data={details.data} outline={outline} error={details.error}>
                   {(data) => <Overview scheme={scheme} data={data} />}
@@ -102,7 +103,7 @@ function Fund({ scheme }: { scheme: string }) {
                 />
               </>
             )}
-            {tab === "mine" && position && <Mine scheme={scheme} />}
+            {tab === "history" && position && <History scheme={scheme} />}
           </>
         )}
       </Handoff>
@@ -194,23 +195,13 @@ function Overview({ scheme, data }: { scheme: string; data: FundDetail }) {
   );
 }
 
-function Mine({ scheme }: { scheme: string }) {
-  const transactions = usePages(["transactions", "fund", scheme], (page) => transactionsApi.list({ scheme_code: scheme, ...page }));
+/** The latest first: all of it, then what is left of each purchase, then what each sale came from. */
+function History({ scheme }: { scheme: string }) {
   return (
     <>
-      <Performance title="Growth of your investment" valueName="This fund" assetType={MUTUAL_FUND} refId={scheme} />
+      <FundHistory scheme={scheme} />
       <OpenLots of={`fund-${scheme}`} load={(page) => portfolioApi.fundLots(scheme, page)} />
       <Sales of={`fund-${scheme}`} load={(page) => portfolioApi.fundSales(scheme, page)} />
-      <ErrorNote error={transactions.error} />
-      <Handoff data={transactions.data} outline={of(transactionsOutline, scheme)} error={transactions.error}>
-        {({ items }) => (
-          <section className="card">
-            <Title icon={ArrowLeftRight}>Transactions</Title>
-            <TransactionsTable items={items} showFund={false} />
-            {transactions.pager}
-          </section>
-        )}
-      </Handoff>
     </>
   );
 }

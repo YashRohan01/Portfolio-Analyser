@@ -48,7 +48,7 @@ export type TransactionInput = {
 };
 
 export const transactionsApi = {
-  list: (filter: PageFilter & Narrowing & { scheme_code?: string; sip_id?: Id; txn_type?: string }) =>
+  list: (filter: PageFilter & Narrowing & { scheme_code?: string; sip_id?: Id; txn_type?: string; by_sip?: boolean }) =>
     request<Paged<Transaction>>(`/transactions${toQuery(filter)}`),
   counts: (filter: Narrowing) => request<TransactionCounts>(`/transactions/counts${toQuery(filter)}`),
   save: (id: Id | null, body: TransactionInput) =>
