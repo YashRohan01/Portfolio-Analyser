@@ -258,11 +258,12 @@ def test_later_changes_to_other_details_stay(api, history, undo, add_account):
 
 def test_a_sale_that_needs_the_purchase_stops_the_undo(api, trade, history, snapshot):
     trade()
-    trade("SELL", "2024-01-15", units="10")
+    sale = trade("SELL", "2024-01-15", units="10")
     before = snapshot()
     ids = {"ids": [history()[1]["id"]]}
     plan = api.post("/activity/undo/check", json=ids).json()
     assert "short: it sells 10" in plan["problem"]
+    assert plan["in_the_way"] == {"id": sale["id"], "kind": "funds", "on": "2024-01-15"}
     assert snapshot() == before
     assert api.post("/activity/undo", json=ids).status_code == 409
     assert snapshot() == before

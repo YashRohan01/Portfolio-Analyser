@@ -1,5 +1,7 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Link, MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { HOLD_TIME } from "../components/HoldButton";
 import { ACCOUNT } from "../test/accounts";
@@ -146,4 +148,40 @@ test("deleting says what goes along, and interest can't be deleted by itself", a
   await hold("Actions for Holiday money, deposited on 10 Jan 2024", "Hold to delete the whole deposit");
   expect(await screen.findByRole("alert")).toHaveTextContent("Not now");
   expect(sent.some((item) => item.call === "DELETE /investments/i1")).toBe(true);
+});
+
+test("a link opens the right tab with only that day, and frames the transaction", async () => {
+  const sale = {
+    id: "t7",
+    scheme_code: 100,
+    scheme_name: "Alpha Fund",
+    txn_type: "SELL",
+    txn_date: "2025-11-14",
+    nav_date: "2025-11-14",
+    nav: "10",
+    nav_is_custom: false,
+    amount: "1000.00",
+    units: "100",
+    sip_id: null,
+    account_id: null,
+  };
+  const sent = fakeApi({
+    "GET /accounts": [],
+    "GET /transactions": { total: 2, items: [{ ...sale, id: "t6", scheme_name: "Beta Fund" }, sale] },
+  });
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queries}>
+      <MemoryRouter initialEntries={["/transactions"]}>
+        <Link to="/transactions?kind=funds&on=2025-11-14&show=t7">Show that sale</Link>
+        <TransactionsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByText("Show that sale")); // also from the page itself
+  const row = (await screen.findByText("Alpha Fund")).closest("tr")!;
+  expect(row).toHaveAttribute("aria-current", "true");
+  expect(screen.getByText("Beta Fund").closest("tr")).not.toHaveAttribute("aria-current");
+  const asked = new URL(sent.findLast((item) => item.call === "GET /transactions")!.url, "http://test").searchParams;
+  expect([asked.get("since"), asked.get("until")]).toEqual(["2025-11-14", "2025-11-14"]);
 });

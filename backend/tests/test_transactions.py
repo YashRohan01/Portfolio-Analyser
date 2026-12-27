@@ -187,3 +187,20 @@ def test_leaving_the_price_out_later_goes_back_to_the_nav(api):
 @pytest.mark.parametrize("nav", ["0", "-5"])
 def test_a_price_must_be_positive(api, nav):
     assert api.post("/transactions", json={**body(), "nav": nav}).status_code == 422
+
+
+# ---------- What stops a change ----------
+
+
+def test_only_another_transaction_is_in_the_way(api):
+    bought = add(api, units="100")
+    sale = body("SELL", on="2020-01-04", amount=None, units="100")
+    refused = api.post("/transactions", json={**sale, "units": "500"})
+    assert (refused.status_code, "in_the_way" in refused.json()) == (409, False)  # it was never saved
+    sold = api.post("/transactions", json=sale).json()
+    refused = api.put(f"/transactions/{sold['id']}", json={**sale, "units": "500"})
+    assert (refused.status_code, "in_the_way" in refused.json()) == (409, False)  # the user is looking at it
+    in_the_way = api.delete(f"/transactions/{bought['id']}").json()["in_the_way"]
+    assert in_the_way == {"id": sold["id"], "kind": "funds", "on": "2020-01-04"}  # its own day, not that of its NAV
+    listed = api.get("/transactions", params={"since": in_the_way["on"], "until": in_the_way["on"]}).json()
+    assert [item["id"] for item in listed["items"]] == [sold["id"]]

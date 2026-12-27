@@ -581,3 +581,36 @@ def test_every_bank_follows_the_same_rule(api):
 )
 def test_the_rule_is_told_in_words(api, changes, words):
     assert words in estimate(api, **changes)["rules"]
+
+
+# ---------- Which entry is in the way ----------
+
+
+@pytest.mark.parametrize(
+    ("key", "values", "paid_in", "taken_out"),
+    [
+        (
+            "PPF",
+            {**PPF, "balance": "1000", "balance_on": "2023-04-01"},
+            {"kind": "DEPOSIT", "amount": "5000"},
+            {"kind": "WITHDRAW", "amount": "4000"},
+        ),
+        (
+            "GOLD_COIN",
+            GOLD,
+            {"kind": "BUY", "quantity": "5", "price": "6000"},
+            {"kind": "SELL", "quantity": "12", "price": "6500"},
+        ),
+    ],
+)
+def test_a_refused_delete_names_the_entry_that_took_it_out(api, gold_price, key, values, paid_in, taken_out):
+    investment = add(api, key, values)
+    entry(api, investment, **paid_in)
+    entry(api, investment, entry_date="2023-12-01", **taken_out)
+    entries = {
+        item["kind"]: item["id"] for item in show(api, investment)["entries"] if item["entry_date"] >= "2023-06-01"
+    }
+    response = api.delete(f"/investments/{investment}/entries/{entries[paid_in['kind']]}")
+    assert response.status_code == 409
+    in_the_way = {"id": entries[taken_out["kind"]], "kind": "other_assets", "on": "2023-12-01"}
+    assert response.json()["in_the_way"] == in_the_way
