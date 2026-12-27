@@ -37,7 +37,8 @@ export function TransactionsTable({ items, showFund = true, marked }: { items: T
           },
           {
             label: "Date",
-            brief: "under",
+            brief: showFund ? "under" : undefined,
+            bare: !showFund,
             cell: (item) => (
               <>
                 {longDate(item.txn_date)}
@@ -47,6 +48,7 @@ export function TransactionsTable({ items, showFund = true, marked }: { items: T
           },
           {
             label: "Type",
+            brief: showFund ? undefined : "under",
             cell: (item) => (
               <>
                 <span className={`chip ${item.txn_type === "BUY" ? "chip-good" : "chip-bad"}`}>

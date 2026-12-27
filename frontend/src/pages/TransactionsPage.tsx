@@ -18,9 +18,9 @@ import { usePages } from "../components/Pager";
 import { Segments } from "../components/Segments";
 import { Handoff } from "../components/Skeleton";
 import { TradesTable } from "../components/StockTransactions";
-import { useTransactionFilters } from "../components/TransactionFilters";
+import { Found, useTransactionFilters } from "../components/TransactionFilters";
 import { TransactionsTable } from "../components/TransactionsTable";
-import { Button, Empty, ErrorNote, Field, Title } from "../components/ui";
+import { Empty, ErrorNote, Field } from "../components/ui";
 import { categoryColor, categoryIcon } from "../lib/categoryIcons";
 import { assetTransactionsOutline, entriesOutline, of, type Outline, tradesOutline, transactionsOutline } from "../lib/outlines";
 import { useKept } from "../lib/place";
@@ -262,23 +262,17 @@ function List({ tab, marked, narrowing, type, categories, isNarrowed, onClear }:
         total === 0 && !isNarrowed ? (
           <Empty icon={ArrowLeftRight} {...empty} />
         ) : (
-          <section className="card">
-            <div className="section-head">
-              <Title icon={icon}>{label}</Title>
-              <span className="toolbar">
-                <span className="hint" aria-live="polite">
-                  {total} {isNarrowed ? "found" : "in total"}
-                </span>
-                {isNarrowed && <Button onClick={onClear}>Clear filters</Button>}
-              </span>
-            </div>
-            {total === 0 ? (
-              <p className="hint">Nothing here fits all the filters. Try fewer words, or look at the numbers beside the other tabs.</p>
-            ) : (
-              table(items, marked)
-            )}
+          <Found
+            icon={icon}
+            title={label}
+            total={total}
+            isNarrowed={isNarrowed}
+            onClear={onClear}
+            tip="Try fewer words, or look at the numbers beside the other tabs."
+          >
+            {table(items, marked)}
             {page.pager}
-          </section>
+          </Found>
         )
       }
     </Handoff>
