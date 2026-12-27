@@ -24,7 +24,7 @@ test("adds a purchase: find a fund, see its NAV, save", async () => {
   const closed = vi.fn();
   show(<TransactionForm onClose={closed} />);
   const save = screen.getByRole("button", { name: "Save transaction" });
-  await waitFor(() => expect(save).toHaveAccessibleDescription("Still needed: fund, date and amount"));
+  await waitFor(() => expect(save).toHaveAccessibleDescription("Fill in to continue: Fund Date Amount"));
 
   await userEvent.type(screen.getByLabelText("Fund"), "alpha");
   await userEvent.click(await screen.findByText("Alpha Fund"));
@@ -111,4 +111,18 @@ test("ticking the SIP box goes on at once, however little is filled in", async (
   expect(sent.some((item) => item.call.startsWith("POST"))).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: "Sold" }));
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+});
+
+test("a sale needs the amount or the units, and says so as one thing", async () => {
+  fakeApi({});
+  show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Sold" }));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
+  const save = screen.getByRole("button", { name: "Save transaction" });
+  expect(save).toHaveAccessibleDescription("Fill in to continue: Amount or units");
+  expect(screen.getByLabelText("Amount (₹)")).toBeRequired();
+  expect(screen.getByLabelText("Units")).toBeRequired();
+  await userEvent.type(screen.getByLabelText("Units"), "4");
+  expect(save).not.toHaveAttribute("aria-disabled");
+  expect(screen.getByLabelText("Amount (₹)")).not.toBeRequired();
 });

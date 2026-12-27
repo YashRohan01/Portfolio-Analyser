@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Totals as TotalsData } from "../api/portfolio";
 import { percent, rupees, signedRupees, tone } from "../lib/format";
 
@@ -9,10 +10,25 @@ type Props = {
   inline?: boolean;
   /** Something to say below the worth. */
   note?: string;
+  /** More figures after these, each a `Figure`. */
+  children?: ReactNode;
 };
 
+type FigureProps = { name: string; tone?: string; /** A line below it. */ note?: ReactNode; children: ReactNode };
+
+/** One more figure beside the main ones. */
+export function Figure({ name, tone, note, children }: FigureProps) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd className={tone}>{children}</dd>
+      {note && <dd>{note}</dd>}
+    </div>
+  );
+}
+
 /** The main figures of the portfolio or of one holding. */
-export function Totals({ totals, inline, note }: Props) {
+export function Totals({ totals, inline, note, children }: Props) {
   return (
     <dl className={inline ? "totals" : "stats"}>
       <div>
@@ -46,6 +62,7 @@ export function Totals({ totals, inline, note }: Props) {
           <dd className="up">{signedRupees(totals.income)}</dd>
         </div>
       )}
+      {children}
     </dl>
   );
 }

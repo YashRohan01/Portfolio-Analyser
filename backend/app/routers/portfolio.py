@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path, Query
 from pydantic import Field
 
-from app.dependencies import CurrentUser, DbSession
+from app.dependencies import Choice, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.analysis import AnalysisOut, Group, InsidePage, OwnerFunds, Size
 from app.schemas.holdings import FundHoldingTotals, OpenLotOut, SaleOut
@@ -39,13 +39,14 @@ def list_holdings(
     user: CurrentUser,
     db: DbSession,
     paging: Paging,
+    chosen: Choice,
     asset_type: str | None = None,
     q: Annotated[str, Query(max_length=100)] = "",
     category: str | None = None,
     sort: Literal["name", "invested", "value", "total_gain", "yearly_return", "share"] = "value",
     ascending: bool = False,
 ):
-    return portfolio_service.holdings_page(db, user.id, paging, asset_type, q, category, sort, ascending)
+    return portfolio_service.holdings_page(db, user.id, paging, asset_type, q, category, sort, ascending, chosen)
 
 
 @router.get("/upcoming", response_model=UpcomingPage)
@@ -93,9 +94,9 @@ def list_stock_dividends(symbol: Symbol, user: CurrentUser, db: DbSession, pagin
 
 
 @router.get("/allocation", response_model=AllocationOut)
-def get_allocation(user: CurrentUser, db: DbSession):
+def get_allocation(user: CurrentUser, db: DbSession, chosen: Choice, asset_type: str | None = None):
     """The current value by type, category, company and holding."""
-    return portfolio_service.allocation(db, user.id)
+    return portfolio_service.allocation(db, user.id, asset_type, chosen)
 
 
 @router.get("/analysis", response_model=AnalysisOut)
@@ -138,24 +139,26 @@ def list_benchmarks(user: CurrentUser):
 def get_timeline(
     user: CurrentUser,
     db: DbSession,
+    chosen: Choice,
     asset_type: str | None = None,
     ref: str | None = None,
     benchmark: Annotated[list[str] | None, Query()] = None,
     since: date | None = None,
     until: date | None = None,
 ):
-    return portfolio_service.timeline(db, user.id, asset_type, ref, benchmark, since, until)
+    return portfolio_service.timeline(db, user.id, asset_type, ref, benchmark, since, until, chosen)
 
 
 @router.get("/timeline/by-holding", response_model=list[HoldingLine])
 def get_timeline_by_holding(
     user: CurrentUser,
     db: DbSession,
+    chosen: Choice,
     asset_type: str | None = None,
     since: date | None = None,
     until: date | None = None,
 ):
-    return portfolio_service.timeline_by_holding(db, user.id, asset_type, since, until)
+    return portfolio_service.timeline_by_holding(db, user.id, asset_type, since, until, chosen=chosen)
 
 
 @router.get("/timeline/compare", response_model=list[ComparedHolding])
