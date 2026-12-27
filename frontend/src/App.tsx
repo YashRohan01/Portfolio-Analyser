@@ -4,6 +4,7 @@ import {
   ChartCandlestick,
   ChartNoAxesCombined,
   ChartPie,
+  Coins,
   CreditCard,
   FileText,
   History,
@@ -21,6 +22,8 @@ import { GoHome } from "./auth/UserPages";
 import { rememberPlace } from "./auth/addresses";
 import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
+import { kindLink } from "./lib/assets";
+import { useOwnedKinds } from "./lib/ownedKinds";
 import { AccountPage } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
 import { ChooseUsernamePage, ConfirmEmailPage, LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
@@ -28,6 +31,7 @@ import { ActivityPage } from "./pages/ActivityPage";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
+import { AssetKindPage } from "./pages/AssetKindPage";
 import { AssetsPage } from "./pages/AssetsPage";
 import { InvitePage } from "./pages/InvitePage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
@@ -40,6 +44,7 @@ import { SipsPage } from "./pages/SipsPage";
 import { SpendingPage } from "./pages/SpendingPage";
 import { FamilyPage } from "./pages/FamilyPage";
 import { FundPage } from "./pages/FundPage";
+import { FundsPage } from "./pages/FundsPage";
 import { StatementPage } from "./pages/StatementPage";
 import { StatementsPage } from "./pages/StatementsPage";
 import { StockPage } from "./pages/StockPage";
@@ -58,6 +63,7 @@ const NAV: NavItem[] = [
   { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments", bar: 3, short: "Portfolio" },
   { to: "/family", label: "Family portfolio", icon: Users, group: "Investments" },
   { to: "/sips", label: "SIPs", icon: CalendarSync, group: "Investments" },
+  { to: "/funds", label: "Mutual funds", icon: Coins, group: "Investments" },
   { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
   { to: "/assets", label: "Other assets", icon: PiggyBank, group: "Investments" },
   { to: "/analysis", label: "Holdings analysis", icon: ChartNoAxesCombined, group: "Analysis" },
@@ -66,10 +72,17 @@ const NAV: NavItem[] = [
   { to: "/account", label: "Settings", icon: Settings },
 ];
 
+/** The menu lists the types of other assets the user has. */
+function Frame() {
+  const { kinds, waiting } = useOwnedKinds();
+  const inside = kinds.map(({ key, name }) => ({ to: kindLink(key), label: name, waiting }));
+  return <Layout items={NAV.map((item) => (item.to === "/assets" ? { ...item, inside } : item))} />;
+}
+
 function LoggedIn() {
   const { user } = useAuth();
   const { pathname, search } = useLocation();
-  if (user) return <Layout items={NAV} />;
+  if (user) return <Frame />;
   if (pathname !== "/") rememberPlace(pathname + search);
   return <Navigate to="/login" replace />;
 }
@@ -115,7 +128,9 @@ export function App() {
         <Route path="/stocks" element={<StocksPage />} />
         <Route path="/stocks/:symbol" element={<StockPage />} />
         <Route path="/assets" element={<AssetsPage />} />
+        <Route path="/assets/kinds/:kind" element={<AssetKindPage />} />
         <Route path="/assets/:id" element={<AssetPage />} />
+        <Route path="/funds" element={<FundsPage />} />
         <Route path="/funds/:scheme" element={<FundPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/account" element={<AccountPage />} />

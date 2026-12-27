@@ -70,6 +70,18 @@ test.describe("on a phone", () => {
     });
   }
 
+  test("the menu opens to the types of other assets", async ({ page }) => {
+    await open(page, "");
+    await page.locator(".phone-bar").getByRole("button", { name: "More" }).tap();
+    const menu = page.getByRole("dialog");
+    await expect(menu.getByRole("link", { name: "Fixed deposits" })).toHaveCount(0);
+    await menu.getByRole("button", { name: "Show what is in Other assets" }).tap();
+    expect(await problems(page)).toEqual([]);
+    await menu.getByRole("link", { name: "Fixed deposits" }).tap();
+    await expect(page.getByRole("heading", { level: 1, name: "Fixed deposits" })).toBeVisible();
+    await expect(menu).toHaveCount(0);
+  });
+
   test("a row opens to show the rest of it", async ({ page }) => {
     await open(page, "/transactions");
     const units = page.locator("tbody tr").first().getByText("42.425");
@@ -131,4 +143,19 @@ test("the bar to undo stays in view on a phone", async ({ page }) => {
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await expect(page.getByRole("button", { name: "Undo 1" })).toBeInViewport({ ratio: 1 });
   expect(await problems(page)).toEqual([]);
+});
+
+test("the menu marks the type that is open, and stays the way it was left", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "/assets/kinds/epf");
+  const menu = page.getByRole("navigation", { name: "Main" });
+  await expect(menu.getByRole("link", { name: "EPF" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "Other assets" })).not.toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "EPF" })).toBeInViewport({ ratio: 1 });
+  await menu.getByRole("button", { name: "Hide what is in Other assets" }).click();
+  await page.reload();
+  await expect(menu.getByRole("button", { name: "Show what is in Other assets" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "EPF" })).toHaveCount(0);
+  await menu.getByRole("link", { name: "Other assets" }).click();
+  await expect(menu.getByRole("link", { name: "EPF" })).toBeVisible();
 });
