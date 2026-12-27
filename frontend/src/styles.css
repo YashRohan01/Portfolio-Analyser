@@ -4336,10 +4336,6 @@ summary > svg {
   color: var(--ink-soft);
   font-weight: 500;
 }
-.note {
-  font-size: var(--small);
-  font-weight: 500;
-}
 
 .every {
   display: grid;

@@ -14,8 +14,16 @@ from app.schemas.stocks import Symbol
 
 # What the user may type instead of the plan's amount, the published NAV and the units worked out from them
 OwnAmount = Annotated[Decimal, Field(ge=1, max_digits=15, decimal_places=2)]
+# What is left of the amount for a fund after stamp duty
+OwnInvested = Annotated[Decimal, Field(gt=0, max_digits=15, decimal_places=2)]
 OwnNav = Annotated[Decimal, Field(gt=0, max_digits=16, decimal_places=6)]
 OwnUnits = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=6)]
+
+
+def _invested_fits(self):
+    if self.amount is not None and self.invested is not None and self.invested > self.amount:
+        raise ValueError("The amount invested can't be more than the amount you paid")
+    return self
 
 
 def _time_for(price_at: PriceAt | None, price_time: time | None) -> time | None:
@@ -93,8 +101,11 @@ class AddedDate(BaseModel):
 
     date: Date = Field(ge=EARLIEST, le=LATEST)
     amount: OwnAmount | None = None
+    invested: OwnInvested | None = None
     nav: OwnNav | None = None
     units: OwnUnits | None = None
+
+    _invested = model_validator(mode="after")(_invested_fits)
 
 
 class ChangedDate(AddedDate):
@@ -158,13 +169,16 @@ class SipChange(BaseModel):
 
 
 class InstallmentValues(BaseModel):
-    """Fields that are left out stay as they are. A null NAV or units goes back to the published figures."""
+    """Fields that are left out stay as they are. A null NAV, units or invested amount is worked out again."""
 
     amount: OwnAmount | None = None
+    invested: OwnInvested | None = None
     nav: OwnNav | None = None
     units: OwnUnits | None = None
     skipped: bool | None = None
     failed: bool = False  # the bank didn't pay it, so it is skipped
+
+    _invested = model_validator(mode="after")(_invested_fits)
 
     @model_validator(mode="after")
     def failed_is_skipped(self):
@@ -191,6 +205,8 @@ class InstallmentOut(BaseModel):
     # WAITING means the date has passed but its price isn't published yet
     status: Literal["POSTED", "SCHEDULED", "WAITING", "SKIPPED", "FAILED"]
     transaction_id: Ref | None
+    invested: Rupees | None  # without the stamp duty. None for a stock or ETF, or while it isn't known.
+    invested_is_custom: bool
     nav: Price | None
     nav_is_custom: bool
     units_are_custom: bool

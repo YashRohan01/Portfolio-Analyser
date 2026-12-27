@@ -31,7 +31,7 @@ const bought = {
   txn_date: "2024-01-02",
   nav_date: "2024-01-02",
   amount: "1000.00",
-  charges: "0.00",
+  invested: "1000.00",
   nav: "10",
   nav_is_custom: false,
   units: "100",

@@ -8,7 +8,10 @@ export type Transaction = {
   txn_type: "BUY" | "SELL";
   txn_date: string;
   nav_date: string | null;
+  /** Paid, or received. */
   amount: string;
+  /** Without the stamp duty of a purchase. */
+  invested: string;
   nav: string;
   nav_is_custom: boolean;
   units: string;
@@ -40,6 +43,8 @@ export type TransactionInput = {
   txn_type: "BUY" | "SELL";
   txn_date: string;
   amount: string | null;
+  /** What was left of the amount after stamp duty. Worked out if it is null. */
+  invested: string | null;
   units: string | null;
   /** A price of your own instead of the published NAV. */
   nav: string | null;
