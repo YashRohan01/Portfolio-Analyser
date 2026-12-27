@@ -36,6 +36,7 @@ const PREVIEW = {
   selected: 3,
   selected_past: 3,
   past_amount: "3000",
+  past_invested: "2999.85",
   quantity: null,
   last_date: "2021-02-02",
   before: null,
@@ -284,6 +285,7 @@ test("a SIP can buy the same quantity each time", async () => {
       ...PREVIEW,
       quantity: "50.000000",
       past_amount: "1500.00",
+      past_invested: "1500.00",
       items: PREVIEW.items.map((item) => ({ ...item, units: "50" })),
     },
     "POST /sips": { id: "7" },
@@ -293,13 +295,13 @@ test("a SIP can buy the same quantity each time", async () => {
   await userEvent.type(screen.getByLabelText("Units each time"), "50");
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(await screen.findByLabelText("Amount of purchase 1")).toHaveValue(500.03); // with stamp duty
-  expect(screen.getByText(/add ₹1,500 to your portfolio now/)).toBeInTheDocument();
+  expect(screen.getByText(/add ₹1,500.00 to your portfolio now/)).toBeInTheDocument();
   const price = screen.getByLabelText("Price of purchase 1");
   await userEvent.clear(price);
   await userEvent.type(price, "12{Enter}");
   expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(50); // the quantity stays, the cost follows
   expect(screen.getByLabelText("Amount of purchase 1")).toHaveValue(600.03);
-  expect(screen.getByText(/add ₹1,600 to your portfolio now/)).toBeInTheDocument();
+  expect(screen.getByText(/add ₹1,600.00 to your portfolio now/)).toBeInTheDocument();
   await userEvent.click(screen.getByLabelText("Select 19 Jan 2021"));
   await userEvent.type(screen.getByLabelText("New quantity"), "60{Enter}");
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
@@ -367,7 +369,17 @@ test("only past purchases are listed, and the next one is named", async () => {
 
 test("a SIP that starts later has no dates to check and can be created", async () => {
   const first = { ...planned(0, "2099-02-16"), is_past: false, nav: null, nav_date: null, units: null };
-  const later = { ...PREVIEW, total: 0, items: [], selected: 5, selected_past: 0, past_amount: "0", first, next_date: first.date };
+  const later = {
+    ...PREVIEW,
+    total: 0,
+    items: [],
+    selected: 5,
+    selected_past: 0,
+    past_amount: "0",
+    past_invested: "0",
+    first,
+    next_date: first.date,
+  };
   const { closed } = await reachDates({ "POST /sips/preview": later });
   expect(await screen.findByText(/Nothing to check yet/)).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -521,7 +533,10 @@ test("dates are written out", async () => {
 
 test("whole shares show how much of the amount they use", async () => {
   const etf = { symbol: "NIFTYBEES.NS", name: "Nippon Nifty BeES" };
-  const items = [{ ...planned(0, "2021-01-05"), nav: "14" }, { ...planned(1, "2021-01-19"), nav: "14.25" }];
+  const items = [
+    { ...planned(0, "2021-01-05"), nav: "14" },
+    { ...planned(1, "2021-01-19"), nav: "14.25" },
+  ];
   fakeApi({ "POST /sips/preview": { ...PREVIEW, total: 2, items } });
   show(<SipForm start={{ stock: etf, amount: "150", date: "2021-01-05", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
   await choose(screen.getByLabelText("Each purchase is for"), "Fixed amount");
@@ -554,4 +569,41 @@ test("what was invested after stamp duty is shown for each date and can be corre
       changed: [{ sequence: 0, date: "2021-01-05", invested: "999.5" }],
     }),
   );
+});
+
+test("the last step says what is invested after stamp duty, and follows what is typed", async () => {
+  await reachDates({ "POST /sips/preview": { ...PREVIEW, past_invested: "2999.85" } });
+  expect(await screen.findByText("₹999.95 of it is invested each time")).toBeInTheDocument();
+  expect(screen.getByText(/add ₹2,999\.85 to your portfolio now, out of the ₹3,000\.00 you paid/)).toBeInTheDocument();
+  const invested = screen.getByLabelText("Invested in purchase 1");
+  await userEvent.clear(invested);
+  await userEvent.type(invested, "999{Enter}");
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(99.9);
+  expect(screen.getByText(/add ₹2,998\.90 to your portfolio now, out of the ₹3,000\.00 you paid/)).toBeInTheDocument();
+});
+
+test("a fund's SIP from before August 2009 has an entry load, which makes its units dearer", async () => {
+  const first = planned(0, "2009-06-10");
+  const old = {
+    ...PREVIEW,
+    total: 1,
+    items: [first],
+    first,
+    selected: 1,
+    selected_past: 1,
+    last_date: first.date,
+    last_past_date: first.date,
+  };
+  const sent = fakeApi({ "POST /sips/preview": { ...old, past_amount: "1000", past_invested: "1000" }, "POST /sips": { id: "7" } });
+  const fund = { ...FUND, category: "Equity Scheme - Mid Cap Fund" };
+  show(<SipForm start={{ fund, amount: "1000", date: "2009-06-10", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
+  expect(screen.getByLabelText("Entry load (%)")).toHaveValue(2.25);
+  fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2009-08-01" } });
+  expect(screen.queryByLabelText("Entry load (%)")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2009-06-10" } });
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByLabelText("Units of purchase 1")).toHaveValue(97.8); // 1,000 / 10.225
+  expect(screen.queryByText(/stamp duty/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({ entry_load: "2.25" }));
 });

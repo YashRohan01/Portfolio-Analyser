@@ -106,7 +106,11 @@ def test_a_sip_invests_what_is_left_and_the_account_pays_all(api, add_account):
 
 def test_the_dates_to_check_show_the_units_that_are_bought(api):
     found = preview(api, amount="3000")
-    assert (found["items"][0]["units"], found["past_amount"]) == ("299.985000", "9000.00")
+    assert (found["items"][0]["units"], found["past_amount"], found["past_invested"]) == (
+        "299.985000",
+        "9000.00",
+        "8999.55",
+    )
 
 
 def test_the_invested_amount_of_a_date_can_be_typed_before_creating(api):
