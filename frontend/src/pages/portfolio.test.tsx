@@ -24,8 +24,10 @@ afterEach(() => {
 });
 
 const ANALYSIS = fundAnalysisOutline.make({ ...fundAnalysisOutline.first, funds: 0, overlaps: 0 });
+const SUMMARY = summaryOutline(MUTUAL_FUND).make({ holdings: 2, known: 0 });
 const ANSWERS = {
-  "GET /portfolio/summary": summaryOutline(MUTUAL_FUND).make({ holdings: 2, known: 0 }),
+  "GET /portfolio/summary": SUMMARY,
+  "GET /investments/kinds": [],
   "GET /portfolio/holdings": holdingsOutline.make({ ...holdingsOutline.first, total: 2 }),
   "GET /portfolio/upcoming": { ...upcomingOutline.make({ total: 2, soon: 1, overdue: 0 }), soon: 1 },
   "GET /portfolio/insights": insightsOutline.make(insightsOutline.first),
@@ -40,12 +42,13 @@ const ANSWERS = {
 };
 
 function go(address: string, page: React.ReactNode, answers: Record<string, unknown> = {}) {
-  fakeApi({ ...ANSWERS, ...answers });
+  const sent = fakeApi({ ...ANSWERS, ...answers });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[address]}>{page}</MemoryRouter>
     </QueryClientProvider>,
   );
+  return sent;
 }
 
 test("SIPs are a tab of the portfolio, with an address of their own", async () => {
@@ -69,16 +72,49 @@ test("the warning stays beside the tabs, whichever is open", async () => {
   expect(within(warning).queryByRole("button")).not.toBeInTheDocument(); // it is open already
 });
 
-const check = { value: "5000", is_new: false, yearly_return: null, benchmark: null, benchmark_return: null };
+test("all holdings are on the main page, with a part for each kind that is owned", async () => {
+  const sent = go("/portfolio?tab=holdings", <PortfolioPage />, {
+    "GET /portfolio/summary": { ...SUMMARY, by_asset_type: { STOCK: SUMMARY.total, MUTUAL_FUND: SUMMARY.total } },
+    "GET /investments/kinds": [
+      { key: "BANK_FD", name: "Fixed deposits", count: 1 },
+      { key: "BANK_RD", name: "Recurring deposits", count: 1 },
+    ],
+  });
+  const parts = within(await screen.findByRole("tablist", { name: "Kinds of holdings" }));
+  await parts.findByRole("tab", { name: "Recurring deposits" });
+  expect(parts.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "All",
+    "Mutual funds",
+    "Stocks and ETFs",
+    "Fixed deposits",
+    "Recurring deposits",
+  ]);
+  expect(within(screen.getByRole("tablist", { name: "Investments" })).queryByRole("tab", { name: "Holdings" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "All holdings" })).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText("Filter by name"), "alpha");
+  await userEvent.click(parts.getByRole("tab", { name: "Fixed deposits" }));
+  expect(screen.getByRole("heading", { name: "Fixed deposits" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Filter by name")).toHaveValue(""); // each part has a filter of its own
+  await vi.waitFor(() =>
+    expect(sent.some(({ url }) => /asset_type=INVESTMENT.*sort=value&ascending=false.*kind=BANK_FD/.test(url))).toBe(true),
+  );
+});
 
-test("the analysis puts each fund next to its index and says what it costs", async () => {
+test("the list of funds says how each one is doing and what it costs", async () => {
   go("/funds", <FundsPage />, {
     "GET /portfolio/fund-analysis": {
       ...ANALYSIS,
       funds: [
-        { ...check, ref: "1", name: "Alpha Fund", yearly_return: 0.12, benchmark: "Nifty 50", benchmark_return: 0.1 },
-        { ...check, ref: "2", name: "Beta Fund", is_new: true },
-        { ...check, ref: "3", name: "Gold Fund" },
+        {
+          ref: "1",
+          name: "Alpha Fund",
+          invested: "4000",
+          value: "5000",
+          day_change: "-50",
+          day_change_ratio: "-0.01",
+          yearly_return: 0.12,
+        },
+        { ref: "2", name: "Beta Fund", invested: "4000", value: "3000", day_change: null, day_change_ratio: null, yearly_return: null },
       ],
       overlaps: [{ first: "Alpha", second: "Beta", share: 0.42 }],
     },
@@ -90,12 +126,16 @@ test("the analysis puts each fund next to its index and says what it costs", asy
     },
   });
   const table = within((await screen.findByRole("link", { name: "Alpha Fund" })).closest("table")!);
-  const [, alpha, beta, gold] = table.getAllByRole("row");
-  expect(alpha).toHaveTextContent("Against the Nifty 50");
-  expect(alpha).toHaveTextContent("+2.0%");
+  expect(table.getAllByRole("columnheader").map((head) => head.textContent)).toEqual(
+    expect.arrayContaining(["Fund", "Invested", "Current value", "1 day change", "XIRR", "Expense ratio"]),
+  );
+  const [, alpha, beta] = table.getAllByRole("row");
+  expect(within(alpha).getByText("₹4,000")).toBeInTheDocument();
+  expect(within(alpha).getByText("₹5,000").closest("td")).toHaveClass("up");
+  expect(within(alpha).getByText("−1.0%")).toHaveClass("down");
+  expect(alpha).toHaveTextContent("+12.0%");
   expect(await within(alpha).findByText("0.75%")).toBeInTheDocument();
-  expect(beta).toHaveTextContent("Held for less than a year");
-  expect(gold).toHaveTextContent("No index to compare with");
+  expect(within(beta).getByText("₹3,000").closest("td")).toHaveClass("down");
   expect(screen.getByText("Alpha and Beta").closest("li")).toHaveTextContent("42%");
   expect(screen.getByText("0.75% on average, known for 1 of 3")).toBeInTheDocument();
 });

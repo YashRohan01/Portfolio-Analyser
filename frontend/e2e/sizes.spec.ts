@@ -192,7 +192,7 @@ test("the tabs of the portfolio stay where they are when another one is opened",
   const tabs = page.getByRole("tablist", { name: "Investments" });
   const card = page.locator(".tab-line");
   const before = [await tabs.boundingBox(), await card.boundingBox()];
-  for (const name of ["Holdings", "SIPs", /Upcoming/, "Overview"]) {
+  for (const name of ["SIPs", /Upcoming/, "Overview"]) {
     await page.getByRole("tab", { name }).click();
     expect([await tabs.boundingBox(), await card.boundingBox()]).toEqual(before);
   }

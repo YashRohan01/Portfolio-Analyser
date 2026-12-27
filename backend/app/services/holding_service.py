@@ -1,7 +1,7 @@
 """Mutual fund holdings: worked out from transactions."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -109,6 +109,7 @@ def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Posi
         units=ledger.units,
         price=price,
         price_date=price_date,
+        price_before=holding.prices.on_or_before(price_date - timedelta(days=1)) if price_date else None,
         flows=[CashFlow(_effective_date(t), t.invested if t.txn_type == "BUY" else -t.invested) for t in transactions],
         snapshot_on=lambda day: Snapshot(*history.on(day)),
         groups={
