@@ -22,16 +22,10 @@ export function AccountName({ id, name }: { id: Id; name: string }) {
   );
 }
 
-/** The account of a purchase or sale, under what it is about. */
+/** The account of a purchase or sale, under what it is about. The line is there before its name is known. */
 export function AccountLine({ id }: { id: Id | null }) {
   const account = useAccounts().data?.find((item) => item.id === id);
-  return (
-    account && (
-      <span className="sub">
-        <AccountName id={account.id} name={account.name} />
-      </span>
-    )
-  );
+  return id && <span className="sub">{account ? <AccountName id={account.id} name={account.name} /> : "Bank account"}</span>;
 }
 
 const SHORT: Partial<Record<Account["type"], string>> = { SAVINGS: "Savings", SALARY: "Salary", CURRENT: "Current", WALLET: "Wallet" };

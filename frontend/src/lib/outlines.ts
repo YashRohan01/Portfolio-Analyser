@@ -984,9 +984,9 @@ export const transactionsOutline = listOf<Transaction>(
     nav: "123.4567",
     nav_is_custom: false,
     units: "123.456",
-    account_id: null,
+    account_id: look.account ? `${index}` : null,
   }),
-  (row) => ({ name: long(row.scheme_name) }),
+  (row) => ({ name: long(row.scheme_name), account: flag(row.account_id) }),
 );
 
 export const tradesOutline = listOf<StockTransaction>(
@@ -1002,10 +1002,10 @@ export const tradesOutline = listOf<StockTransaction>(
     price: "1234.56",
     charges: "0",
     amount: SOME,
-    account_id: null,
+    account_id: look.account ? `${index}` : null,
     sip_id: null,
   }),
-  byName,
+  (row) => ({ ...byName(row), account: flag(row.account_id) }),
 );
 
 /* ---------- One fund or stock ---------- */
