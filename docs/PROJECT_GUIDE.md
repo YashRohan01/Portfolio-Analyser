@@ -197,7 +197,7 @@ schemas/transaction.py       → Pydantic validates it (amount > 0? date not in 
 services/holding_service.py  → business logic:
    │                            1. find NAV for txn_date (services/nav_service.py reads
    │                               data/nav/{scheme_code}.csv; downloads it from mfapi if missing)
-   │                            2. units = amount / nav
+   │                            2. units = (amount − stamp duty) / nav
    │                            3. insert into transactions
    │                            4. update holdings (units, invested_amount, avg_nav)
    ▼
@@ -290,7 +290,7 @@ Even if the API has a bug, the database refuses bad data:
 | NAV is correct | Compare the NAV saved on a transaction with mfapi.in or the AMC website for the same date |
 | Holiday dates | Add a transaction dated on a Saturday or a market holiday → it should use the next working day's NAV |
 | CSV is the right shape | Open one file in `data/nav/`: dates in `yyyy-mm-dd`, oldest first, no duplicate dates, no blank NAVs |
-| Units are correct | `units = amount / nav`. Check one or two by hand. |
+| Units are correct | `units = (amount − stamp duty) / nav`. The duty is 0.005% since 1 July 2020. Check one or two by hand. |
 | Holdings match transactions | For one user + fund: sum of BUY units − SELL units should equal `holdings.total_units` |
 | Invested amount is correct | After a SELL, invested should drop by `units_sold × avg_nav` (not by the sale amount) |
 | SIP installments | A monthly SIP started 3 months ago should have about 3 linked transactions |
@@ -375,7 +375,7 @@ erDiagram
 **How it works**
 
 - **One file per fund:** `backend/data/nav/{scheme_code}.csv` with two columns, `date,nav`, sorted oldest first. One small file per fund keeps lookups quick. A single CSV for every fund would be very large and slow to search.
-- **Adding a transaction:** read that fund's CSV, find the NAV for `txn_date`, work out `units = amount / nav`, and save both `nav` and `units` **on the transaction row**. After that, the transaction never needs the CSV again. Past records stay correct even if the CSV is deleted or re-downloaded.
+- **Adding a transaction:** read that fund's CSV, find the NAV for `txn_date`, take the stamp duty out of what was paid (0.005% since 1 July 2020, in `calculations/stamp_duty.py`), work out `units = (amount − stamp duty) / nav`, and save both `nav` and `units` **on the transaction row**. After that, the transaction never needs the CSV again. Past records stay correct even if the CSV is deleted or re-downloaded.
 - **Missing CSV:** download the fund's full history from mfapi (`https://api.mfapi.in/mf/{scheme_code}`) and save it. That makes the `nav/` folder a **cache** you can delete and rebuild at any time.
 - **Current value:** comes from `mutual_funds.latest_nav` in the database (one number per fund), which the daily refresh job updates. Portfolio reads never touch the CSVs, which keeps the read-heavy part fast.
 - **Daily refresh:** for each fund someone holds, add the newest NAV to its CSV and update `latest_nav`.

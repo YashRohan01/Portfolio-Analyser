@@ -105,7 +105,7 @@ def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
 def _past_cost(plan: SipPlan, asset: Asset, item: PlannedDate) -> Decimal:
     """The price decides what a quantity costs, and what whole shares do."""
     if item.nav is not None and (plan.quantity is not None or asset.symbol is not None):
-        return sip_assets.cost(item.units, item.nav)
+        return asset.cost(item.units, item.nav, item.nav_date)
     return plan.amount or Decimal(0)
 
 
@@ -146,7 +146,7 @@ def _planned_date(plan: SipPlan, asset: Asset, prices: PriceSeries, index: int, 
         else:
             result.nav_date, result.nav = found
             result.note = result.note or asset.note(result.nav_date)
-            result.units = plan.quantity or asset.units(plan.amount, result.nav)
+            result.units = plan.quantity or asset.units(plan.amount, result.nav, result.nav_date)
             if not result.units:
                 result.selected, result.note = False, f"Not enough for {asset.one}"
     return result
@@ -175,6 +175,7 @@ def _installment_from(details: SipCreate, sequence: int, item: PlannedDate | Add
     )
     if isinstance(item, AddedDate):
         row.amount = item.amount if item.amount != details.amount else None
+        row.custom_invested = item.invested
         row.custom_nav = item.nav
         row.custom_units = item.units if item.units != details.quantity or item.amount else None
     return row
@@ -187,6 +188,7 @@ def _check_dates(asset: Asset, items: list[SipInstallments], end: date | None) -
             raise InvalidRequest(f"{item.purchase_date:%d %b %Y} is in the list twice")
         seen.add(item.purchase_date)
         item.custom_units = asset.closest(item.custom_units)
+        asset.check_invested(item.custom_invested)
     chosen = [item for item in items if item.status == "SCHEDULED"]
     if not chosen:
         raise InvalidRequest("Select at least one date")
@@ -315,7 +317,7 @@ def _post(
             continue
         price_date, price = found or (item.purchase_date, item.custom_nav)
         price = item.custom_nav or price
-        if (is_asked or refuses_overspending) and (problem := asset.overspent(sip, item, price)):
+        if (is_asked or refuses_overspending) and (problem := asset.overspent(sip, item, price, price_date)):
             raise InvalidRequest(problem)
         if txn := asset.buy(sip, item, price_date, price, (paid_from or {}).get(item.id, sip.account_id)):
             bought.append((item, txn))
@@ -452,7 +454,7 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
         "scheme_code": asset.scheme_code,
         "symbol": asset.symbol,
         "quantity": sip.quantity,
-        "amount": sip.amount if sip.quantity is None else sip_assets.cost(sip.quantity, price),
+        "amount": sip.amount if sip.quantity is None else asset.cost(sip.quantity, price),
         "warning": sip_assets.too_little(asset, sip.amount, price) if is_short else None,
         "price_at": sip.price_at,
         "price_time": sip.price_time,
@@ -493,8 +495,8 @@ def detail(db: Session, user_id: int, sip_id: int) -> SipDetail:
         average_price=holding.ledger.average_cost or None,
         price=price or None,
         price_date=price_date,
-        next_purchase=next_purchase and _installment(sip, next_purchase, None, latest_price),
-        skipped_before=[_installment(sip, item, None, latest_price) for item in skipped],
+        next_purchase=next_purchase and _installment(asset, sip, next_purchase, None, latest_price),
+        skipped_before=[_installment(asset, sip, item, None, latest_price) for item in skipped],
     )
 
 
@@ -530,7 +532,7 @@ def installments(db: Session, user_id: int, sip_id: int, upcoming: bool, paging:
     ledger = asset.holding(user_id).ledger if bought else None
     return InstallmentPage(
         total=db.scalar(select(func.count(SipInstallments.id)).where(*wanted)),
-        items=[_installment(sip, item, bought.get(item.id), latest_price, ledger) for item in rows],
+        items=[_installment(asset, sip, item, bought.get(item.id), latest_price, ledger) for item in rows],
         before=db.scalar(select(func.max(day)).where(mine, day < min(shown))) if shown else None,
         after=db.scalar(select(func.min(day)).where(mine, day > max(shown))) if shown else None,
         first=first,
@@ -543,27 +545,40 @@ def _is_estimate(sip: SIPS, item: SipInstallments) -> bool:
     return sip.quantity is not None and item.amount is None
 
 
-def _expected(sip: SIPS, item: SipInstallments, latest_price: Decimal | None) -> Decimal:
+def _expected(asset: Asset, sip: SIPS, item: SipInstallments, latest_price: Decimal | None) -> Decimal:
     """What a purchase that wasn't made yet will cost."""
     if not _is_estimate(sip, item):
         return item.amount or sip.amount
-    return sip_assets.cost(item.custom_units or sip.quantity, item.custom_nav or latest_price)
+    return asset.cost(item.custom_units or sip.quantity, item.custom_nav or latest_price, item.purchase_date)
+
+
+def _invested(asset: Asset, sip: SIPS, item: SipInstallments, bought: Bought | None, amount: Decimal) -> Decimal | None:
+    """What is left of the amount for a fund. None for a share, or while the amount is only an estimate."""
+    if not asset.has_duty or (bought is None and _is_estimate(sip, item)):
+        return None
+    if bought is not None:
+        return bought.amount - bought.charges
+    return item.custom_invested or amount - asset.charges(amount, item.purchase_date)
 
 
 def _installment(
+    asset: Asset,
     sip: SIPS,
     item: SipInstallments,
     bought: Bought | None,
     latest_price: Decimal | None,
     ledger: Ledger | None = None,
 ) -> InstallmentOut:
+    amount = bought.amount if bought else _expected(asset, sip, item, latest_price)
     waiting = item.status == "SCHEDULED" and item.purchase_date <= today()
     trades = Transactions if sip.stock_id is None else StockTransactions
     return InstallmentOut(
         id=item.id,
         sequence=item.sequence,
         date=bought.on if bought else item.purchase_date,
-        amount=bought.amount if bought else _expected(sip, item, latest_price),
+        amount=amount,
+        invested=_invested(asset, sip, item, bought, amount),
+        invested_is_custom=item.custom_invested is not None,
         status="WAITING" if waiting else "FAILED" if item.is_failed else item.status,
         transaction_id=bought and RowId.of(trades.__tablename__, bought.id),
         nav=bought.price if bought else item.custom_nav,
@@ -591,17 +606,19 @@ def due_until(db: Session, user_id: int, until: date, since: date | None = None)
         )
         .order_by(SipInstallments.purchase_date, SIPS.id)
     )
-    latest: dict[int, Decimal | None] = {}  # by SIP, so its price is looked up once
+    assets: dict[int, Asset] = {}  # by SIP, so its price is looked up once
+    latest: dict[int, Decimal | None] = {}
     result = []
     for sip, item, fund, stock in rows:
-        if sip.quantity is not None and sip.id not in latest:
-            latest[sip.id] = sip_assets.of_sip(db, sip).latest_price
+        if sip.id not in assets:
+            assets[sip.id] = sip_assets.of_sip(db, sip)
+            latest[sip.id] = assets[sip.id].latest_price if sip.quantity is not None else None
         result.append(
             DuePayment(
                 sip.public_id,
                 fund.full_name if fund else stock.name,
                 item.purchase_date,
-                _expected(sip, item, latest.get(sip.id)),
+                _expected(assets[sip.id], sip, item, latest[sip.id]),
                 sip.account_id,
                 _is_estimate(sip, item),
                 fund.fund_house if fund else stock.name,
@@ -795,6 +812,7 @@ def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) 
         _refuse_after_end(sip.end_date, details.date)
     asset = sip_assets.of_sip(db, sip)
     units = asset.closest(details.units)
+    asset.check_invested(details.invested)
     if details.nav is None:
         _refuse_dates_before_first_price(asset, [details.date])
     _refuse_taken(db, sip_id, details.date)
@@ -804,6 +822,7 @@ def add_installment(db: Session, user_id: int, sip_id: int, details: AddedDate) 
         sequence=min(lowest or 0, 0) - 1,
         purchase_date=details.date,
         amount=details.amount if details.amount != sip.amount else None,
+        custom_invested=details.invested,
         custom_nav=details.nav,
         custom_units=units if units != sip.quantity or details.amount else None,
         status="SCHEDULED",
@@ -858,6 +877,7 @@ def _repost(
     given = details.model_fields_set
     asset = sip_assets.of_sip(db, sip)
     units = asset.closest(details.units)
+    asset.check_invested(details.invested)
     bought = asset.bought(items)
     for item in items:
         _refuse_if_stopped(sip, item, details)
@@ -865,13 +885,19 @@ def _repost(
             item.amount = details.amount
         elif item.amount is None and sip.quantity is None and item.id in bought:
             item.amount = bought[item.id].amount
+        if "invested" in given:
+            item.custom_invested = details.invested
+            if details.invested is not None and sip.quantity is None:
+                item.amount = item.amount or sip.amount  # it belongs to this amount, also if the SIP's changes
+        elif details.amount is not None:
+            item.custom_invested = None  # it no longer fits
         if "nav" in given:
             item.custom_nav = details.nav
         if "units" in given:
             item.custom_units = units
             if sip.quantity is not None and details.amount is None:
                 item.amount = None  # the units decide what it costs
-        elif details.amount is not None or ("nav" in given and not _is_estimate(sip, item)):
+        elif details.amount is not None or "invested" in given or ("nav" in given and not _is_estimate(sip, item)):
             item.custom_units = None  # they no longer fit
         if item.bought_id is not None:
             item.transaction_id = item.stock_transaction_id = None

@@ -160,6 +160,13 @@ const word = (index: number) => pick(WORDS, index);
 const company = (index: number) => pick(COMPANIES, index);
 
 type Looks<Row> = (row: Row) => Shape;
+
+/** Whether a purchase has a line below its amount, with what was invested after stamp duty. */
+const dutyOf = (row: { amount: string; invested: string | null }): Shape => ({
+  duty: flag(row.invested !== null && Number(row.invested) !== Number(row.amount)),
+});
+const investedOf5000 = (look: Shape) => (look.duty === 0 ? "5000" : "4999.75");
+
 const byName = (row: { name: string | null }): Shape => ({ name: long(row.name) });
 
 /** `look` says what of a row is remembered, and `make` gets it back. Without it all rows are alike. */
@@ -979,14 +986,15 @@ export const transactionsOutline = listOf<Transaction>(
     sip_id: null,
     txn_type: "BUY",
     txn_date: today(),
-    nav_date: today(),
+    nav_date: look.late ? FAR : today(),
     amount: "5000",
+    invested: investedOf5000(look),
     nav: "123.4567",
     nav_is_custom: false,
     units: "123.456",
     account_id: look.account ? `${index}` : null,
   }),
-  (row) => ({ name: long(row.scheme_name), account: flag(row.account_id) }),
+  (row) => ({ name: long(row.scheme_name), account: flag(row.account_id), ...dutyOf(row), late: flag(row.nav_date !== row.txn_date) }),
 );
 
 export const tradesOutline = listOf<StockTransaction>(
@@ -1257,11 +1265,13 @@ export const sipsOutline: Outline<Paged<Sip> & { any_bought: boolean }> = {
   }),
 };
 
-const purchase = (index: number): Installment => ({
+const purchase = (index: number, look: Shape = {}): Installment => ({
   id: `${index}`,
   sequence: index,
   date: `${2025 - index}-01-01`, // apart, so that another one fits between two of them
   amount: "5000",
+  invested: investedOf5000(look),
+  invested_is_custom: false,
   status: "POSTED",
   transaction_id: null,
   nav: "123.4567",
@@ -1304,7 +1314,7 @@ export const sipOutline = (id: string): Outline<SipDetail> => ({
 
 /** Those up to today. */
 export const purchasesOutline: Outline<InstallmentPage> = (() => {
-  const list = listOf("purchases", 5, purchase);
+  const list = listOf("purchases", 5, purchase, dutyOf);
   return { ...list, make: (shape) => ({ ...list.make(shape), before: null, after: null, first: null, last: null }) };
 })();
 

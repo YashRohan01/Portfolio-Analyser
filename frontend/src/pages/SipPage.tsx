@@ -23,6 +23,7 @@ import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { Facts } from "../components/MarketFigures";
 import { Menu } from "../components/Menu";
+import { PaidAmount } from "../components/PaidAmount";
 import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
 import { Handoff, useKnown } from "../components/Skeleton";
@@ -33,6 +34,7 @@ import { lowerFirst, longDate, percent, price, rupees, rupeesExact, signedRupees
 import { counted } from "../lib/parts";
 import { priceTimeText } from "../lib/priceTime";
 import { ownedText, roughly, sizeText } from "../lib/sipSize";
+import { investedOf } from "../lib/stampDuty";
 import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
 import { SIP_CHIP, SIP_STATUS } from "./SipsPage";
@@ -329,7 +331,7 @@ function Purchases({ sip }: { sip: Sip }) {
           bare: true,
         },
         { label: "Status", brief: "under", cell: (item) => <span className={`chip ${CHIP[item.status]}`}>{STATUS[item.status]}</span> },
-        { label: "Amount", brief: "value", cell: (item) => (item.is_estimate ? roughly(item) : rupeesExact(item.amount)), kind: "number" },
+        { label: "Amount", brief: "value", cell: (item) => (item.is_estimate ? roughly(item) : <PaidAmount {...item} />), kind: "number" },
         {
           label: "Price",
           cell: (item) => (
@@ -403,19 +405,25 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
     date: item.date,
     amount: item.is_estimate ? "" : item.amount,
     nav: item.nav_is_custom ? String(Number(item.nav)) : "",
+    invested: item.invested_is_custom ? String(Number(item.invested)) : "",
     units: item.units_are_custom ? String(Number(item.units)) : "",
   };
   const [values, setValues] = useState(given);
   const set = (key: keyof typeof given) => (event: { target: { value: string } }) => {
     const next = { ...values, [key]: event.target.value };
     if ((sip.quantity ? key === "amount" : key !== "units") && values.units === given.units) next.units = ""; // they no longer fit
+    if (key === "amount" && values.invested === given.invested) next.invested = "";
     setValues(next);
   };
+  // For a new amount or date the server decides on the day of the price, which is this one or just after
+  const isAsSaved = values.amount === given.amount && values.date === given.date && !item.invested_is_custom;
+  const workedOut = isAsSaved ? item.invested : values.amount && String(investedOf(Number(values.amount), values.date));
   const save = useSave(
     () => {
       const body: InstallmentChange = {};
       if (values.date !== given.date) body.date = values.date;
       if (values.amount !== given.amount && values.amount) body.amount = values.amount;
+      if (values.invested !== given.invested) body.invested = values.invested || null;
       if (values.nav !== given.nav) body.nav = values.nav || null;
       if (values.units !== given.units) body.units = values.units || null;
       if (isOff(item)) body.skipped = false;
@@ -452,6 +460,22 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
             )}
           </Field>
         </div>
+        {sip.kind === "FUND" && (
+          <Field label="Invested after stamp duty (₹)" hint="Leave empty to work it out, or type what your statement shows">
+            {(field) => (
+              <input
+                {...field}
+                {...number}
+                min="0.01"
+                max={values.amount || undefined}
+                step="0.01"
+                placeholder={workedOut ? String(Number(workedOut)) : "Worked out"}
+                value={values.invested}
+                onChange={set("invested")}
+              />
+            )}
+          </Field>
+        )}
         <div className="field-row">
           <Field label="Price per unit (₹)" hint="Leave empty to use the price of that day">
             {(field) => (

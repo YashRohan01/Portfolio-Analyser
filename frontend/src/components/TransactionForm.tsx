@@ -2,7 +2,8 @@ import { Form } from "./Form";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type Transaction, transactionsApi } from "../api/transactions";
-import { longDate, price, today, units } from "../lib/format";
+import { longDate, price, rupeesExact, today, units } from "../lib/format";
+import { investedOf } from "../lib/stampDuty";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
@@ -33,10 +34,15 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
   const [date, setDate] = useState(existing?.txn_date ?? draft?.date ?? "");
   const [amount, setAmount] = useState(existing?.amount ?? draft?.amount ?? "");
   const [unitCount, setUnitCount] = useState(existing ? String(Number(existing.units)) : (draft?.units ?? ""));
+  const [invested, setInvested] = useState(existing?.txn_type === "BUY" ? String(Number(existing.invested)) : (draft?.invested ?? ""));
   const [ownNav, setOwnNav] = useState(existing?.nav_is_custom ? String(Number(existing.nav)) : (draft?.nav ?? ""));
   const account = useAccountChoice({ saved: existing?.account_id, start: draft?.account_id ?? undefined });
   // Figures that came with the entry are dropped when what they were worked out from changes.
-  const [typed, setTyped] = useState({ amount: !existing, units: !existing });
+  const [typed, setTyped] = useState({
+    amount: !existing,
+    units: !existing,
+    invested: !existing,
+  });
 
   const quote = useQuery({
     queryKey: ["nav", fund?.scheme_code, date],
@@ -51,6 +57,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
         txn_type: type,
         txn_date: date,
         amount: amount || null,
+        invested: (type === "BUY" && invested) || null,
         units: unitCount || null,
         nav: ownNav || null,
         account_id: account.id,
@@ -64,9 +71,30 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
     if (type === "SELL" && unitCount && !typed.amount) setAmount("");
     else if (!typed.units) setUnitCount("");
   };
+  /** The day also decides whether there is stamp duty. */
+  const dayChanged = () => {
+    if (!typed.invested) setInvested("");
+    priceChanged();
+  };
   const nav = Number(ownNav) || Number(quote.data?.nav) || 0;
-  const estimate = nav && amount && !unitCount ? Number(amount) / nav : null;
-  const toSip = () => onRecurring!({ fund, amount, date, nav: ownNav || null, units: unitCount || null, account_id: account.id });
+  const workedOut = type === "BUY" && amount && date ? investedOf(Number(amount), quote.data?.nav_date ?? date) : Number(amount);
+  const buying = (type === "BUY" && Number(invested)) || workedOut;
+  const estimate = nav && amount && !unitCount ? buying / nav : null;
+  const duty = amount ? Number(amount) - buying : 0;
+  const amountHint = [
+    duty >= 0.005 && `${rupeesExact(buying)} invested after ${rupeesExact(duty)} stamp duty`,
+    estimate && `${duty >= 0.005 ? "about" : "About"} ${units(estimate)} units`,
+  ].filter(Boolean);
+  const toSip = () =>
+    onRecurring!({
+      fund,
+      amount,
+      date,
+      nav: ownNav || null,
+      invested: invested || undefined,
+      units: unitCount || null,
+      account_id: account.id,
+    });
 
   // A sale needs one of the two, so both have a star until one is there
   const needsEither = type === "SELL" && !amount && !unitCount;
@@ -134,12 +162,12 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
                 value={date}
                 onChange={(e) => {
                   setDate(e.target.value);
-                  priceChanged();
+                  dayChanged();
                 }}
               />
             )}
           </Field>
-          <Field label="Amount (₹)" hint={estimate ? `About ${units(estimate)} units` : undefined}>
+          <Field label="Amount (₹)" hint={amountHint.join(", ") || undefined}>
             {(field) => (
               <input
                 {...field}
@@ -155,6 +183,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
                   setAmount(e.target.value);
                   setTyped({ ...typed, amount: true });
                   if (!typed.units) setUnitCount("");
+                  if (!typed.invested) setInvested("");
                 }}
               />
             )}
@@ -164,6 +193,27 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
         {!ownNav && <ErrorNote error={quote.error} />}
         {type === "SELL" && unitsField}
         <Fold title={type === "SELL" ? "Use your own price" : "Match your statement exactly"} open={!!ownNav} summary="Optional">
+          {type === "BUY" && (
+            <Field label="Invested after stamp duty (₹), optional" hint="Leave it empty to take out 0.005%">
+              {(field) => (
+                <input
+                  {...field}
+                  type="number"
+                  inputMode="decimal"
+                  min="0.01"
+                  max={amount || undefined}
+                  step="0.01"
+                  placeholder={workedOut ? String(workedOut) : "Worked out"}
+                  value={invested}
+                  onChange={(e) => {
+                    setInvested(e.target.value);
+                    setTyped({ ...typed, invested: true });
+                    if (!typed.units) setUnitCount("");
+                  }}
+                />
+              )}
+            </Field>
+          )}
           <div className="field-row">
             <Field
               label="Price per unit (₹), optional"

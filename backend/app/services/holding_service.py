@@ -37,7 +37,7 @@ def _effective_date(txn: Transactions) -> date:
 
 
 def _trades(transactions: list[Transactions]) -> list[Trade]:
-    return [Trade(t.id, t.txn_type, _effective_date(t), t.units, t.amount) for t in transactions]
+    return [Trade(t.id, t.txn_type, _effective_date(t), t.units, t.invested) for t in transactions]
 
 
 def _transactions(db: Session, user_id: int, scheme_code: int) -> list[Transactions]:
@@ -104,7 +104,7 @@ def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Posi
         units=ledger.units,
         price=price,
         price_date=price_date,
-        flows=[CashFlow(_effective_date(t), t.amount if t.txn_type == "BUY" else -t.amount) for t in transactions],
+        flows=[CashFlow(_effective_date(t), t.invested if t.txn_type == "BUY" else -t.invested) for t in transactions],
         snapshot_on=lambda day: Snapshot(*history.on(day)),
         groups={
             "category": fund.category or "Not classified",

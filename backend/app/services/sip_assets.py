@@ -6,13 +6,14 @@ prices come from, how much an amount buys, and which table the purchases go into
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from app.calculations import stamp_duty
 from app.calculations.price_series import PriceSeries
 from app.core.errors import InvalidRequest
 from app.models import SIPS, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
@@ -42,10 +43,18 @@ class Bought:
     on: date
     price_date: date
     amount: Decimal
+    charges: Decimal  # the part of the amount that bought nothing
     price: Decimal
     is_own_price: bool
     units: Decimal
     account_id: int | None
+
+
+@dataclass(frozen=True)
+class Order:
+    amount: Decimal
+    charges: Decimal
+    units: Decimal
 
 
 class Asset(ABC):
@@ -56,6 +65,7 @@ class Asset(ABC):
     price_noun: str  # "NAV", in a sentence
     price_title: str  # "NAV", at the start of one
     one: str = "one unit"
+    has_duty = False  # stamp duty is taken out of what is paid
     scheme_code: int | None = None
     symbol: str | None = None
 
@@ -72,8 +82,20 @@ class Asset(ABC):
         """Prices as they were on each day. Newer ones are fetched if there are none from `until` on."""
 
     @abstractmethod
-    def units(self, amount: Decimal, price: Decimal) -> Decimal:
-        """What an amount buys. Zero if it isn't enough for anything."""
+    def _count(self, invested: Decimal, price: Decimal) -> Decimal:
+        """How many units this much money buys. Zero if it isn't enough for anything."""
+
+    def charges(self, amount: Decimal, on: date) -> Decimal:
+        """The part of a payment that buys nothing."""
+        return Decimal(0)
+
+    def units(self, amount: Decimal, price: Decimal, on: date | None = None) -> Decimal:
+        """What paying this amount buys, today unless told otherwise. Zero if it isn't enough for anything."""
+        return self._count(amount - self.charges(amount, on or today()), price)
+
+    def cost(self, units: Decimal, price: Decimal | None, on: date | None = None) -> Decimal:
+        """What has to be paid for these units. Zero while no price is known."""
+        return cost(units, price)
 
     @abstractmethod
     def buy(
@@ -109,15 +131,23 @@ class Asset(ABC):
         """The nearest number of units that can be bought. Refuses one that rounds to nothing."""
         return units
 
-    def order(self, sip: SIPS, item: SipInstallments, price: Decimal) -> tuple[Decimal, Decimal]:
-        """The amount and units of one purchase. What the user typed for it wins over the plan."""
+    def order(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> Order:
+        """What one purchase comes to. What the user typed for it wins over the plan."""
         units = item.custom_units or (sip.quantity if item.amount is None else None)
-        amount = item.amount or (sip.amount if sip.quantity is None else cost(units, price))
-        return amount, units or self.units(amount, price)
+        amount = item.amount or (sip.amount if sip.quantity is None else self.cost(units, price, on))
+        charges = self.charges(amount, on)
+        if item.custom_invested is not None and item.custom_invested <= amount:
+            charges = amount - item.custom_invested
+        return Order(amount, charges, units or self._count(amount - charges, price))
 
-    def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal) -> str | None:
-        """Why the units typed for a purchase can't be bought, if they cost more than its amount."""
+    def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> str | None:
+        """Why a purchase can't be made as typed, if it takes more than its amount."""
         return None
+
+    def check_invested(self, invested: Decimal | None) -> None:
+        """Refuses an amount after stamp duty where there is none to take out."""
+        if invested is not None and not self.has_duty:
+            raise InvalidRequest("Only a mutual fund has an amount after stamp duty. Leave it empty.")
 
     def take_back(self, ids: list[int]) -> None:
         if ids:
@@ -140,6 +170,7 @@ def _set(table, *conditions, **values):
 class Fund(Asset):
     trades = Transactions
     kind, noun, price_noun, price_title = "FUND", "fund", "NAV", "NAV"
+    has_duty = True
 
     def __init__(self, db: Session, fund: Mutual_Funds):
         super().__init__(db)
@@ -152,13 +183,29 @@ class Fund(Asset):
     def prices(self, until: date | None = None) -> PriceSeries:
         return nav_service.history(self.scheme_code, until)
 
-    def units(self, amount: Decimal, price: Decimal) -> Decimal:
-        return (amount / price).quantize(UNIT)
+    def _count(self, invested: Decimal, price: Decimal) -> Decimal:
+        return (invested / price).quantize(UNIT)
+
+    def charges(self, amount: Decimal, on: date) -> Decimal:
+        return stamp_duty.within(amount, on)
+
+    def cost(self, units: Decimal, price: Decimal | None, on: date | None = None) -> Decimal:
+        invested = cost(units, price)
+        return invested + stamp_duty.on_top(invested, on or today())
+
+    def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> str | None:
+        amount = self.order(sip, item, price, on).amount
+        if item.custom_invested is None or item.custom_invested <= amount:
+            return None
+        return (
+            f"{rupees(item.custom_invested)} invested on {item.purchase_date:%d %b %Y} is more than the "
+            f"{rupees(amount)} paid. Enter a smaller figure, or a larger amount."
+        )
 
     def buy(
         self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None
     ) -> Transactions:
-        amount, units = self.order(sip, item, price)
+        order = self.order(sip, item, price, price_date)
         return Transactions(
             user_id=sip.user_id,
             scheme_code=self.scheme_code,
@@ -166,10 +213,11 @@ class Fund(Asset):
             txn_type="BUY",
             txn_date=item.purchase_date,
             nav_date=price_date,
-            amount=amount,
+            amount=order.amount,
+            charges=order.charges,
             nav=price,
             nav_is_custom=item.custom_nav is not None,
-            units=units,
+            units=order.units,
             account_id=account_id,
         )
 
@@ -189,6 +237,7 @@ class Fund(Asset):
                 on=txn.txn_date,
                 price_date=txn.nav_date,
                 amount=txn.amount,
+                charges=txn.charges,
                 price=txn.nav,
                 is_own_price=txn.nav_is_custom,
                 units=txn.units,
@@ -237,8 +286,8 @@ class Share(Asset):
         wanted = "opening price" if self.when.at == "OPEN" else f"{self.when.time:%H:%M} price"
         return f"No {wanted} for this day, so it is the {'opening' if used == 'OPEN' else 'closing'} price"
 
-    def units(self, amount: Decimal, price: Decimal) -> Decimal:
-        return (amount / price).quantize(Decimal(1), rounding=ROUND_FLOOR)
+    def _count(self, invested: Decimal, price: Decimal) -> Decimal:
+        return (invested / price).quantize(Decimal(1), rounding=ROUND_FLOOR)
 
     def closest(self, units: Decimal | None) -> Decimal | None:
         if units is None:
@@ -251,11 +300,13 @@ class Share(Asset):
         """What a purchase may cost. A fixed quantity costs what it costs."""
         return item.amount or (sip.amount if sip.quantity is None else None)
 
-    def order(self, sip: SIPS, item: SipInstallments, price: Decimal) -> tuple[Decimal, Decimal]:
-        amount, count = super().order(sip, item, price)
-        return amount, self.units(amount, price) if self.overspent(sip, item, price) else count
+    def order(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> Order:
+        order = super().order(sip, item, price, on)
+        if self.overspent(sip, item, price, on):
+            return replace(order, units=self._count(order.amount, price))
+        return order
 
-    def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal) -> str | None:
+    def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> str | None:
         limit = self._limit(sip, item)
         if limit is None or item.custom_units is None or cost(item.custom_units, price) <= limit:
             return None
@@ -271,7 +322,7 @@ class Share(Asset):
     def buy(
         self, sip: SIPS, item: SipInstallments, price_date: date, price: Decimal, account_id: int | None
     ) -> StockTransactions | None:
-        _, count = self.order(sip, item, price)
+        count = self.order(sip, item, price, price_date).units
         if not count:
             return None
         return StockTransactions(
@@ -300,6 +351,7 @@ class Share(Asset):
                 on=places[txn.id].purchase_date,
                 price_date=txn.trade_date,
                 amount=stock_service.amount_of(txn),
+                charges=txn.charges,
                 price=txn.price,
                 is_own_price=places[txn.id].custom_nav is not None,
                 units=Decimal(txn.quantity),

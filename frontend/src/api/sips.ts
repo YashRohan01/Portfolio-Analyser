@@ -34,12 +34,14 @@ export type PlannedDate = {
   units: string | null;
   /** What the user typed instead of the plan's amount, the published NAV and the units. */
   own_amount?: string | null;
+  /** What is left of the amount after stamp duty, for a fund. */
+  own_invested?: string | null;
   own_nav?: string | null;
   own_units?: string | null;
 };
 
 /** A purchase outside the schedule. */
-export type AddedDate = { date: string; amount?: string; nav?: string; units?: string };
+export type AddedDate = { date: string; amount?: string; invested?: string; nav?: string; units?: string };
 export type ChangedDate = AddedDate & { sequence: number; selected: boolean };
 
 /** One page of the purchases up to today, oldest first. `selected` also counts the later ones. */
@@ -102,6 +104,9 @@ export type Installment = {
   date: string;
   amount: string;
   status: "POSTED" | "SCHEDULED" | "WAITING" | "SKIPPED" | "FAILED";
+  /** Without the stamp duty. Null for a stock or ETF, or while it isn't known. */
+  invested: string | null;
+  invested_is_custom: boolean;
   transaction_id: Id | null;
   nav: string | null;
   nav_is_custom: boolean;
@@ -148,9 +153,10 @@ export type SipChange = {
   price_at?: PriceAt;
   price_time?: string | null;
 };
-/** A null NAV or units goes back to the published figures. */
+/** A null NAV, units or invested amount is worked out again. */
 export type InstallmentValues = {
   amount?: string;
+  invested?: string | null;
   nav?: string | null;
   units?: string | null;
   skipped?: boolean;
