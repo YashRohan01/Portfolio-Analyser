@@ -12,6 +12,7 @@ credentials/
 !frontend/e2e/replies.json
 !deploy/*.json
 !backend/tests/voice_sentences.json
+!backend/tests/investment_sentences.json
 .coverage
 .pytest_cache
 .ruff_cache
