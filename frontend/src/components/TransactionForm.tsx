@@ -8,9 +8,11 @@ import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { MakeSip } from "./MakeSip";
+import { OwnedPicker } from "./OwnedPicker";
 import { Segments } from "./Segments";
 import type { SipStart } from "./SipForm";
 import { Dialog, ErrorNote, Field, Fold } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 export const TRADES = [
   { value: "BUY", label: "Bought" },
@@ -71,6 +73,10 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
     if (type === "SELL" && unitCount && !typed.amount) setAmount("");
     else if (!typed.units) setUnitCount("");
   };
+  const pickFund = (next: PickedFund | null) => {
+    setFund(next);
+    priceChanged();
+  };
   /** The day also decides whether there is stamp duty. */
   const dayChanged = () => {
     if (!typed.invested) setInvested("");
@@ -105,11 +111,9 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
       hint={type === "BUY" ? "As your statement shows them" : "Enter the amount, the units or both"}
     >
       {(field) => (
-        <input
+        <NumberInput
           {...field}
           placeholder="e.g. 42.318"
-          type="number"
-          inputMode="decimal"
           min="0.000001"
           step="0.000001"
           aria-required={needsEither || undefined}
@@ -137,13 +141,16 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
         {top}
         <Segments label="Type" options={TRADES} value={type} onChange={setType} />
         {onRecurring && !existing && type === "BUY" && <MakeSip checked={false} onChange={toSip} />}
-        <FundPicker
-          value={fund}
-          onChange={(next) => {
-            setFund(next);
-            priceChanged();
-          }}
-        />
+        {type === "BUY" ? (
+          <FundPicker value={fund} onChange={pickFund} />
+        ) : (
+          <OwnedPicker
+            kind="fund"
+            value={fund && { ref: String(fund.scheme_code), name: fund.scheme_name ?? "" }}
+            onChange={(owned) => pickFund(owned && { scheme_code: Number(owned.ref), scheme_name: owned.name })}
+            saved={existing?.txn_type === "SELL" ? String(existing.scheme_code) : undefined}
+          />
+        )}
         <div className="field-row">
           <Field
             label="Date"
@@ -169,11 +176,10 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
           </Field>
           <Field label="Amount (₹)" hint={amountHint.join(", ") || undefined}>
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
+                money
                 placeholder="e.g. 5000"
-                type="number"
-                inputMode="decimal"
                 min="0.01"
                 step="0.01"
                 required={type === "BUY"}
@@ -196,10 +202,9 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
           {type === "BUY" && (
             <Field label="Invested after stamp duty (₹), optional" hint="Leave it empty to take out 0.005%">
               {(field) => (
-                <input
+                <NumberInput
                   {...field}
-                  type="number"
-                  inputMode="decimal"
+                  money
                   min="0.01"
                   max={amount || undefined}
                   step="0.01"
@@ -220,10 +225,9 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
               hint={ownNav ? "Your own price. Empty it to use the NAV" : "Type a price to use your own"}
             >
               {(field) => (
-                <input
+                <NumberInput
                   {...field}
-                  type="number"
-                  inputMode="decimal"
+                  money
                   min="0.000001"
                   step="0.000001"
                   placeholder={quote.data ? String(Number(quote.data.nav)) : "NAV of that day"}

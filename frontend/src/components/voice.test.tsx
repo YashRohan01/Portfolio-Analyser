@@ -71,7 +71,7 @@ test("a spoken expense fills the form and is saved with one tap", async () => {
   const sent = fakeApi(answers());
   show(<AddMoney />);
   await speak();
-  expect(await screen.findByLabelText("Amount (₹)")).toHaveValue(450);
+  expect(await screen.findByLabelText("Amount (₹)")).toHaveValue("450.00");
   expect(screen.getByText("“Paid 450 to Swiggy from HDFC yesterday”", { exact: false })).toBeInTheDocument();
   expect(screen.getByLabelText("Paid from")).toHaveValue("1");
   expect(screen.getByLabelText("Date")).toHaveValue("2024-01-30");
@@ -162,7 +162,7 @@ test("says what went wrong, and typing still works", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Speech is not available right now");
   expect(screen.getByRole("button", { name: /Ready in/ })).toBeDisabled();
   await userEvent.click(screen.getByRole("button", { name: "Type instead" }));
-  expect(await screen.findByLabelText("Amount (₹)")).toHaveValue(null);
+  expect(await screen.findByLabelText("Amount (₹)")).toHaveValue("");
 });
 
 test("explains a microphone that the browser blocks", async () => {

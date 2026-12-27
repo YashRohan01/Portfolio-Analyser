@@ -3,6 +3,7 @@ import { type AssetKind, assetsApi, type Estimate, type Values } from "../api/as
 import { longDate, rupeesExact, today } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
 import { Button, Dialog, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 /** These are asked by `ReceiptFields` and not with the other questions. */
 export const RECEIPT = ["current_amount", "current_on", "maturity_amount"];
@@ -50,11 +51,10 @@ export function ReceiptFields({ kind, values, onChange }: Props) {
       }
     >
       {(field) => (
-        <input
+        <NumberInput
           {...field}
+          money
           placeholder="e.g. 52500"
-          type="number"
-          inputMode="decimal"
           min="0.01"
           step="0.01"
           value={own(name) ? values[name]! : (data?.[name] ?? "")}

@@ -5,6 +5,7 @@ import { RETURN_KINDS } from "../lib/goals";
 import { useSave } from "../lib/useSave";
 import { Form } from "./Form";
 import { Button, Dialog, ErrorNote, Field, Loading } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 export const useReturns = () => useQuery({ queryKey: ["goals", "returns"], queryFn: goalsApi.returns });
 
@@ -45,10 +46,8 @@ function Fields({ rates, onClose }: { rates: Rates; onClose: () => void }) {
       {RETURN_KINDS.map(({ key, value, label }) => (
         <Field key={key} label={`${label} (% a year)`} hint={`The range goes ${rates.spread[value]} points lower and higher`}>
           {(field) => (
-            <input
+            <NumberInput
               {...field}
-              type="number"
-              inputMode="decimal"
               placeholder={`e.g. ${rates.usual[value]}`}
               min="0"
               max="30"

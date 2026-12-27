@@ -7,6 +7,7 @@ import { type Gap, gapText, hasRoom, placeOf } from "../lib/purchasePlace";
 import { dismiss, toast } from "../lib/toasts";
 import { Form } from "./Form";
 import { Dialog, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 /** The "+" between two purchases. Left out where no date would fit. */
 export function InsertButton({ gap, onClick }: { gap: Gap; onClick: () => void }) {
@@ -59,7 +60,6 @@ export function AddPurchase({ gap, amount, quantity, error, busy, onAdd, onClose
       },
       where,
     );
-  const number = { type: "number", inputMode: "decimal" as const };
   // Outside the page, because the dates may sit in a form and a form can't hold another one
   return createPortal(
     <Dialog title="Add a purchase" onClose={onClose} narrow>
@@ -88,10 +88,10 @@ export function AddPurchase({ gap, amount, quantity, error, busy, onAdd, onClose
         )}
         <Field label={quantity ? "Amount (₹), optional" : "Amount (₹)"} hint={quantity && "Leave it empty to pay what the units cost"}>
           {(field) => (
-            <input
+            <NumberInput
               {...field}
+              money
               placeholder={quantity ? "Worked out" : "e.g. 5000"}
-              {...number}
               min="1"
               step="0.01"
               required={!quantity}
@@ -108,9 +108,9 @@ export function AddPurchase({ gap, amount, quantity, error, busy, onAdd, onClose
         <div className="field-row">
           <Field label="Price per unit (₹)">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
-                {...number}
+                money
                 min="0.000001"
                 step="0.000001"
                 placeholder="Price that day"
@@ -121,9 +121,8 @@ export function AddPurchase({ gap, amount, quantity, error, busy, onAdd, onClose
           </Field>
           <Field label="Units">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
-                {...number}
                 min="0.000001"
                 step="0.000001"
                 placeholder="Worked out"

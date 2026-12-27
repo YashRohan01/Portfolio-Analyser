@@ -157,7 +157,7 @@ test("a loan fills in its EMI, and an investment is no spending", async () => {
   await openForm();
   expect((await offered(screen.getByLabelText("Goes into")))[0]).toMatch(/^Nothing/);
   await choose(screen.getByLabelText("Goes into"), "Home loan");
-  expect(screen.getByLabelText("Amount (₹)")).toHaveValue(21000);
+  expect(screen.getByLabelText("Amount (₹)")).toHaveValue("21,000");
   await choose(screen.getByLabelText("Goes into"), "My PPF");
   expect(screen.getByLabelText("Name")).toHaveValue("My PPF");
   expect(screen.queryByLabelText("Category")).not.toBeInTheDocument();

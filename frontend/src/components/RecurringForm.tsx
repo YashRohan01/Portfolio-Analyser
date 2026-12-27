@@ -21,6 +21,7 @@ import { NoteField } from "./NoteField";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { useRemoveLater } from "./RemoveLater";
 import { Dialog, ErrorNote, Field, Loading } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 type Props = { existing?: Recurring; onClose: () => void };
 
@@ -221,11 +222,10 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
                 </Field>
                 <Field label="Amount (₹)">
                   {(field) => (
-                    <input
+                    <NumberInput
                       {...field}
-                      type="number"
+                      money
                       placeholder="e.g. 18000"
-                      inputMode="decimal"
                       min="0.01"
                       step="0.01"
                       required

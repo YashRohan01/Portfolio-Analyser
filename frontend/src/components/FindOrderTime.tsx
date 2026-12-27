@@ -6,6 +6,7 @@ import { longDate, price as money, today } from "../lib/format";
 import { clockText } from "../lib/priceTime";
 import { Form } from "./Form";
 import { Button, Dialog, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 const FEWEST = 3;
 const MOST = 5;
@@ -70,11 +71,10 @@ export function FindOrderTime({ stock, onFound, onManual, onClose }: Props) {
             </Field>
             <Field label={`Price paid on day ${index + 1} (₹)`}>
               {(field) => (
-                <input
+                <NumberInput
                   {...field}
+                  money
                   placeholder="e.g. 289.65"
-                  type="number"
-                  inputMode="decimal"
                   required
                   min="0.0001"
                   step="0.0001"

@@ -78,9 +78,9 @@ test("narrows the types, fills in the official rate and saves the answers", asyn
 
   await userEvent.type(screen.getByLabelText("Amount deposited (₹)"), "10000");
   fireEvent.change(screen.getByLabelText("Bought on"), { target: { value: "2022-06-01" } });
-  expect(screen.getByLabelText("Interest rate")).toHaveValue(6.8);
+  expect(screen.getByLabelText("Interest rate")).toHaveValue("6.8");
   fireEvent.change(screen.getByLabelText("Bought on"), { target: { value: "2023-06-01" } });
-  expect(screen.getByLabelText("Interest rate")).toHaveValue(7.7);
+  expect(screen.getByLabelText("Interest rate")).toHaveValue("7.7");
   await userEvent.click(screen.getByRole("button", { name: "Save asset" }));
 
   await waitFor(() => expect(closed).toHaveBeenCalled());
@@ -97,7 +97,7 @@ test("never replaces a rate that was typed", async () => {
   await userEvent.click(await screen.findByRole("button", { name: /National Savings/ }));
   await userEvent.type(screen.getByLabelText("Interest rate"), "9");
   fireEvent.change(screen.getByLabelText("Bought on"), { target: { value: "2023-06-01" } });
-  expect(screen.getByLabelText("Interest rate")).toHaveValue(9);
+  expect(screen.getByLabelText("Interest rate")).toHaveValue("9");
 });
 
 const posted = (sent: ReturnType<typeof fakeApi>) => sent.filter((item) => item.call.startsWith("POST")).map((item) => item.body);
@@ -135,7 +135,7 @@ test("a monthly contribution keeps its share, and a new rate drops both", async 
 test("closing something that matured suggests the maturity date and amount", () => {
   show(<ClosingForm asset={{ ...ASSET, maturity_date: "2023-06-01", maturity_value: "107185.90" }} onClose={vi.fn()} />);
   expect(screen.getByLabelText("Closed on")).toHaveValue("2023-06-01");
-  expect(screen.getByLabelText("Money received (₹)")).toHaveValue(107185.9);
+  expect(screen.getByLabelText("Money received (₹)")).toHaveValue("1,07,185.90");
 });
 
 // ---------- Figures from the receipt ----------
@@ -180,14 +180,14 @@ async function openDeposit() {
   await userEvent.type(screen.getByLabelText("Amount deposited (₹)"), "100000");
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   const maturity = await screen.findByLabelText("Maturity amount (₹)");
-  await waitFor(() => expect(maturity).toHaveValue(107186));
+  await waitFor(() => expect(maturity).toHaveValue("1,07,186.00"));
   const saved = () => sent.find((item) => item.call === "POST /investments")?.body.values;
   return { saved, closed, maturity };
 }
 
 test("the amounts are filled in, and stay calculated when nobody changes them", async () => {
   const { saved, closed } = await openDeposit();
-  expect(screen.getByLabelText("Amount so far (₹)")).toHaveValue(101000);
+  expect(screen.getByLabelText("Amount so far (₹)")).toHaveValue("1,01,000.00");
   expect(screen.getByText(/added every quarter/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save asset" }));
   await waitFor(() => expect(closed).toHaveBeenCalled());
@@ -221,4 +221,50 @@ test("a deposit that pays its interest out has no such figures", async () => {
   await openDeposit();
   await choose(screen.getByLabelText("Interest is paid"), "Every quarter");
   expect(screen.queryByLabelText("Maturity amount (₹)")).not.toBeInTheDocument();
+});
+
+// ---------- Selling ----------
+
+const holding = (ref: string, name: string) => ({
+  ref,
+  name,
+  asset_type: "INVESTMENT",
+  category: "Kind",
+  issuer: null,
+  units: null,
+  value: "50000",
+});
+const METAL = kind({ key: "GOLD", name: "Gold", method: "UNITS", unit: "gram", entry_kinds: ["BUY", "SELL", "VALUE", "INCOME"] });
+
+test("other assets are sold from a list of what is owned, or closed when they can't be sold in parts", async () => {
+  const sent = fakeApi({
+    "GET /investments/types": [METAL, FD],
+    "GET /portfolio/holdings": { total: 2, items: [holding("7", "Gold coins"), holding("8", "My deposit")], held: 2, categories: [] },
+    "GET /investments/7": {
+      ...ASSET,
+      id: "7",
+      type: "GOLD",
+      name: "Gold coins",
+      method: "UNITS",
+      unit: "gram",
+      units: "20",
+      value: "50000",
+    },
+    "GET /investments/8": { ...ASSET, id: "8", type: "BANK_FD", name: "My deposit", method: "DEPOSIT", units: null, value: "50000" },
+    "POST /investments/7/entries": null,
+  });
+  show(<AssetForm onClose={vi.fn()} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Sold" }));
+  expect(screen.getByRole("button", { name: "Save transaction" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(screen.getByLabelText("Asset"));
+  await userEvent.click(await screen.findByText("My deposit"));
+  expect(await screen.findByLabelText("Money received (₹)")).toBeInTheDocument();
+
+  await userEvent.click(screen.getByLabelText("Asset"));
+  await userEvent.click(await screen.findByText("Gold coins"));
+  await userEvent.type(await screen.findByLabelText("Quantity (grams)"), "5");
+  await userEvent.type(screen.getByLabelText("Price per gram (₹)"), "12500");
+  expect(screen.getByLabelText("Price per gram (₹)")).toHaveValue("12,500");
+  await userEvent.click(screen.getByRole("button", { name: "Save entry" }));
+  await waitFor(() => expect(posted(sent)[0]).toMatchObject({ kind: "SELL", quantity: "5", price: "12500" }));
 });

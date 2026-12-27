@@ -39,6 +39,7 @@ import type { Gap } from "../lib/purchasePlace";
 import { useSave } from "../lib/useSave";
 import { SIP_CHIP, SIP_STATUS } from "../components/SipList";
 import { accountsOutline, of, purchasesOutline, sipOutline } from "../lib/outlines";
+import { NumberInput } from "../components/NumberInput";
 
 const STATUS: Record<Installment["status"], string> = {
   POSTED: "Bought",
@@ -435,7 +436,6 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
     "Purchase changed",
   );
   const changed = isOff(item) || Object.entries(given).some(([key, value]) => values[key as keyof typeof given] !== value);
-  const number = { type: "number", inputMode: "decimal" as const };
   return (
     <Dialog title="Edit purchase" onClose={onClose}>
       <Form
@@ -449,10 +449,10 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
           <Field label="Date">{(field) => <input {...field} type="date" required value={values.date} onChange={set("date")} />}</Field>
           <Field label="Amount (₹)">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
+                money
                 placeholder={sip.quantity ? "Worked out" : "e.g. 5000"}
-                {...number}
                 min="1"
                 step="0.01"
                 required={!sip.quantity}
@@ -465,9 +465,9 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
         {sip.kind === "FUND" && (
           <Field label="Invested after stamp duty (₹)" hint="Leave empty to work it out, or type what your statement shows">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
-                {...number}
+                money
                 min="0.01"
                 max={values.amount || undefined}
                 step="0.01"
@@ -481,9 +481,9 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
         <div className="field-row">
           <Field label="Price per unit (₹)" hint="Leave empty to use the price of that day">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
-                {...number}
+                money
                 min="0.000001"
                 step="0.000001"
                 placeholder={item.nav && !item.nav_is_custom ? String(Number(item.nav)) : "Price of that day"}
@@ -494,9 +494,8 @@ function EditInstallment({ sip, item, onClose }: { sip: Sip; item: Installment; 
           </Field>
           <Field label="Units" hint="Leave empty to work them out">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
-                {...number}
                 min="0.000001"
                 step="0.000001"
                 placeholder={item.units && !item.units_are_custom ? String(Number(item.units)) : "Worked out"}
