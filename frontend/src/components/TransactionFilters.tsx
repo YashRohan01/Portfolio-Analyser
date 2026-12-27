@@ -42,9 +42,9 @@ function asked({ text, accounts, period, since, until, lowest, highest }: Filled
   return Object.fromEntries(Object.entries(all).filter(([, value]) => value?.length));
 }
 
-/** The filters that every tab of the transactions page shares. `extra` are those of one tab. */
-export function useTransactionFilters() {
-  const [filled, setFilled] = useKept<Filled>("filters", NOTHING);
+/** The filters that every tab of the transactions page shares. `extra` are those of one tab. `day` is filled in at first. */
+export function useTransactionFilters(day?: string | null) {
+  const [filled, setFilled] = useKept<Filled>("filters", day ? { ...NOTHING, period: "CUSTOM", since: day, until: day } : NOTHING);
   const [open, setOpen] = useState(false); // only matters on a phone, where the rest is folded away
   const id = useId();
   const accounts = useKnown(useAccounts().data, accountsOutline);

@@ -13,6 +13,8 @@ from app.calculations.ledger import Ledger, NotEnoughUnits, Trade, replay
 from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import Accounts, SipInstallments, Stocks, StockTransactions
+from app.schemas.ids import RowId
+from app.schemas.in_the_way import InTheWay
 from app.schemas.narrowing import Narrowing
 from app.schemas.pages import PageRequest
 from app.schemas.price_time import AT_CLOSE, PriceTime
@@ -233,9 +235,11 @@ def check_sales(db: Session, user_id: int, stock_id: int) -> None:
     try:
         _replay(_of_stock(db, user_id, stock_id), splits)
     except NotEnoughUnits as exc:
+        kind = "etfs" if db.get(Stocks, stock_id).kind == "ETF" else "stocks"
         raise Conflict(
             f"This would leave the sale on {exc.on:%d %b %Y} short: it sells {_count(exc.wanted)} shares, "
-            f"but only {_count(exc.held)} are held by then."
+            f"but only {_count(exc.held)} are held by then.",
+            InTheWay(id=RowId.of(StockTransactions.__tablename__, exc.trade_id), kind=kind, on=exc.on),
         ) from exc
 
 

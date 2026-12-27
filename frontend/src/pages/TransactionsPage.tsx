@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, ChartCandlestick, ChartLine, Gem, Landmark, type LucideIcon, PiggyBank } from "lucide-react";
 import type { ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { assetsApi } from "../api/assets";
 import type { Id, Paged, PageFilter } from "../api/client";
 import { entriesApi } from "../api/entries";
@@ -33,7 +34,8 @@ type Kind<Row> = {
   types: { value: string; label: string }[];
   load: (asked: Asked, type: string | undefined, categories: Id[]) => Promise<Paged<Row>>;
   outline: Outline<Paged<Row>>;
-  table: (items: Row[]) => ReactNode;
+  /** `marked` is the one somebody was led to. */
+  table: (items: Row[], marked?: Id) => ReactNode;
   add: ReactNode;
   empty: { title: string; steps: string[] };
 };
@@ -87,7 +89,7 @@ const KINDS: Record<Tab, Kind<any>> = {
     types: TRADES,
     load: (asked, type) => transactionsApi.list({ ...asked, txn_type: type }),
     outline: transactionsOutline,
-    table: (items) => <TransactionsTable items={items} />,
+    table: (items, marked) => <TransactionsTable items={items} marked={marked} />,
     add: <AddTransaction start="fund" />,
     empty: {
       title: "Every fund you buy or sell is listed here",
@@ -104,7 +106,7 @@ const KINDS: Record<Tab, Kind<any>> = {
     types: TRADES,
     load: (asked, type) => stocksApi.transactions({ ...asked, kind: "STOCK", txn_type: type }),
     outline: of(tradesOutline, "stocks"),
-    table: (items) => <TradesTable showStock items={items} />,
+    table: (items, marked) => <TradesTable showStock items={items} marked={marked} />,
     add: <AddTransaction start="stock" />,
     empty: { title: "Every share you buy or sell is listed here", steps: FROM_BROKER },
   }),
@@ -114,7 +116,7 @@ const KINDS: Record<Tab, Kind<any>> = {
     types: TRADES,
     load: (asked, type) => stocksApi.transactions({ ...asked, kind: "ETF", txn_type: type }),
     outline: of(tradesOutline, "etfs"),
-    table: (items) => <TradesTable showStock items={items} />,
+    table: (items, marked) => <TradesTable showStock items={items} marked={marked} />,
     add: <AddTransaction start="stock" />,
     empty: { title: "Every ETF you buy or sell is listed here", steps: FROM_BROKER },
   }),
@@ -124,7 +126,7 @@ const KINDS: Record<Tab, Kind<any>> = {
     types: FLOWS,
     load: (asked, type) => assetsApi.transactions({ ...asked, fixed_deposits: true, direction: type }),
     outline: of(assetTransactionsOutline, "fixed"),
-    table: (items) => <AssetTransactions items={items} />,
+    table: (items, marked) => <AssetTransactions items={items} marked={marked} />,
     add: <AddTransaction start="asset" />,
     empty: {
       title: "What you put into fixed deposits, and what comes back, is listed here",
@@ -141,7 +143,7 @@ const KINDS: Record<Tab, Kind<any>> = {
     types: FLOWS,
     load: (asked, type) => assetsApi.transactions({ ...asked, fixed_deposits: false, direction: type }),
     outline: of(assetTransactionsOutline, "other"),
-    table: (items) => <AssetTransactions items={items} />,
+    table: (items, marked) => <AssetTransactions items={items} marked={marked} />,
     add: <AddTransaction start="asset" />,
     empty: {
       title: "Recurring deposits, PPF, gold, bonds and everything else are listed here",
@@ -155,11 +157,18 @@ const KINDS: Record<Tab, Kind<any>> = {
 };
 const TABS = Object.keys(KINDS) as Tab[];
 
+/** A link can lead to one transaction, also from this page. Then everything starts again with what it asks for. */
 export function TransactionsPage() {
-  const [tab, setTab] = useKept<Tab>("tab", "bank");
+  return <Transactions key={useLocation().key} />;
+}
+
+function Transactions() {
+  const [asked] = useSearchParams();
+  const kindAsked = TABS.find((item) => item === asked.get("kind"));
+  const [tab, setTab] = useKept<Tab>("tab", kindAsked ?? "bank");
   const [type, setType] = useKept("types", {} as Partial<Record<Tab, string>>);
   const [categories, setCategories] = useKept<Id[]>("categories", []);
-  const { narrowing, isNarrowed, fields, clear } = useTransactionFilters();
+  const { narrowing, isNarrowed, fields, clear } = useTransactionFilters(asked.get("on"));
   const counts = useQuery({
     queryKey: ["transactions", "counts", narrowing],
     queryFn: () => transactionsApi.counts(narrowing),
@@ -207,6 +216,7 @@ export function TransactionsPage() {
       <List
         key={tab}
         tab={tab}
+        marked={asked.get("show") ?? undefined}
         narrowing={narrowing}
         type={chosen}
         categories={wanted}
@@ -232,6 +242,7 @@ function useCategoryChoices(type: string | null) {
 
 type ListProps = {
   tab: Tab;
+  marked?: Id;
   narrowing: Narrowing;
   type: string;
   categories: Id[];
@@ -239,7 +250,7 @@ type ListProps = {
   onClear: () => void;
 };
 
-function List({ tab, narrowing, type, categories, isNarrowed, onClear }: ListProps) {
+function List({ tab, marked, narrowing, type, categories, isNarrowed, onClear }: ListProps) {
   const { label, icon, load, outline, table, empty } = KINDS[tab];
   const page = usePages([`${tab} transactions`, narrowing, type, categories], (paging) =>
     load({ ...narrowing, ...paging }, type === ALL ? undefined : type, categories),
@@ -264,7 +275,7 @@ function List({ tab, narrowing, type, categories, isNarrowed, onClear }: ListPro
             {total === 0 ? (
               <p className="hint">Nothing here fits all the filters. Try fewer words, or look at the numbers beside the other tabs.</p>
             ) : (
-              table(items)
+              table(items, marked)
             )}
             {page.pager}
           </section>

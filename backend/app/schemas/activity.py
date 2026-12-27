@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.ids import ActivityId
+from app.schemas.in_the_way import InTheWay
 from app.schemas.pages import Page
 
 About = Literal[
@@ -49,6 +50,7 @@ class UndoPlan(BaseModel):
     later_count: int
     later: list[ActivityOut]
     problem: str | None  # why it can't be undone, in words
+    in_the_way: InTheWay | None = None  # the transaction behind the problem
 
 
 class UndoConfirmed(UndoIn):

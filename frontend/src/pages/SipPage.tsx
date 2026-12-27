@@ -172,7 +172,7 @@ export function SipPage() {
               </Fold>
             )}
             {data.status === "STOPPED" && (
-              <Fold card title="Delete this SIP">
+              <Fold card danger title="Delete this SIP">
                 <DeleteSip sip={data} onDeleted={() => navigate("/sips")} />
               </Fold>
             )}

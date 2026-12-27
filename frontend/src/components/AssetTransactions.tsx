@@ -1,5 +1,6 @@
 import { Eye } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import type { Id } from "../api/client";
 import { type AssetTransaction, assetsApi } from "../api/assets";
 import { longDate, rupeesExact } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -34,9 +35,10 @@ const remove = ({ removes, investment_id, entry_id }: AssetTransaction) => {
 };
 
 /** Money into and out of deposits, metals and the other assets. */
-export function AssetTransactions({ items }: { items: AssetTransaction[] }) {
+export function AssetTransactions({ items, marked }: { items: AssetTransaction[]; marked?: Id }) {
   const navigate = useNavigate();
   const removal = useSave(remove, undefined, (item) => (item.removes === "CLOSING" ? `${item.name} is open again` : "Transaction deleted"));
+  const markedAt = marked ? items.findIndex((item) => item.entry_id === marked) : -1;
   return (
     <>
       <ErrorNote reveal error={removal.error} />
@@ -44,6 +46,7 @@ export function AssetTransactions({ items }: { items: AssetTransaction[] }) {
         size="medium"
         rows={items.map((item, index) => ({ ...item, index }))}
         rowKey={(item) => item.index} // one entry can stand for many months
+        marked={markedAt < 0 ? undefined : markedAt}
         columns={[
           {
             label: "Name",

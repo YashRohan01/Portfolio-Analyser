@@ -1,6 +1,7 @@
 import { ArrowLeftRight, ChartCandlestick } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import type { Id } from "../api/client";
 import { type StockTransaction, stocksApi } from "../api/stocks";
 import { holdingLink, STOCK } from "../lib/assets";
 import { longDate, price, rupeesExact, units } from "../lib/format";
@@ -49,7 +50,7 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
   );
 }
 
-export function TradesTable({ items, showStock }: { items: StockTransaction[]; showStock?: boolean }) {
+export function TradesTable({ items, showStock, marked }: { items: StockTransaction[]; showStock?: boolean; marked?: Id }) {
   const [editing, setEditing] = useState<StockTransaction | null>(null);
   const remove = useSave(stocksApi.remove, undefined, "Transaction deleted");
   return (
@@ -58,6 +59,7 @@ export function TradesTable({ items, showStock }: { items: StockTransaction[]; s
       <Table
         size={showStock ? "large" : "medium"}
         rows={items}
+        marked={marked}
         rowKey={(item) => item.id}
         columns={[
           showStock && {

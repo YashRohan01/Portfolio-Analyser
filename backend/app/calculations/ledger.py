@@ -98,9 +98,9 @@ class Ledger:
 
 
 class NotEnoughUnits(Exception):
-    def __init__(self, on: date, held: Decimal, wanted: Decimal):
+    def __init__(self, on: date, held: Decimal, wanted: Decimal, trade_id: int = 0):
         super().__init__(f"{wanted} units sold on {on} but only {held} held")
-        self.on, self.held, self.wanted = on, held, wanted
+        self.on, self.held, self.wanted, self.trade_id = on, held, wanted, trade_id
 
 
 def replay(trades: Iterable[Trade]) -> Ledger:
@@ -123,7 +123,7 @@ def _buy(ledger: Ledger, trade: Trade) -> None:
 
 def _sell(ledger: Ledger, trade: Trade) -> None:
     if trade.units - ledger.units > DUST:
-        raise NotEnoughUnits(trade.on, ledger.units, trade.units)
+        raise NotEnoughUnits(trade.on, ledger.units, trade.units, trade.id)
     sells_all = abs(trade.units - ledger.units) <= DUST
     price = trade.amount / trade.units
     cost = ledger.cost if sells_all else ledger.average_cost * trade.units

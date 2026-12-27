@@ -9,7 +9,7 @@ from app.core.errors import AppError, Conflict, NotFound
 from app.models import Activities, ActivityChanges, SipInstallments
 from app.schemas.activity import ActivityOut, ActivityPage, Area, UndoneOut, UndoPlan
 from app.schemas.pages import PageRequest
-from app.services import activity_recorder, activity_undo, activity_words
+from app.services import activity_recorder, activity_undo, activity_words, public_id_service
 from app.services.activity_recorder import APP, PUT_BACK, UNDO, USER
 from app.services.transaction_service import lock_user
 
@@ -83,16 +83,16 @@ def plan(db: Session, user_id: int, ids: Sequence[int]) -> UndoPlan:
     lock_user(db, user_id)
     chosen, later = _to_undo(db, user_id, ids)
     activity_recorder.stop(db)
-    problem = None
+    problem = in_the_way = None
     try:
         with db.begin_nested() as attempt:
             activity_undo.replay_backwards(db, user_id, chosen + later)
             attempt.rollback()
     except AppError as exc:
-        problem = exc.message
+        problem, in_the_way = exc.message, getattr(exc, "in_the_way", None)
     rows = sorted(_find(db, user_id, later[:SHOWN]), key=lambda item: -item.id)
     result = UndoPlan(later_count=len(later), later=_describe(db, user_id, rows), problem=problem)
-    db.rollback()
+    result.in_the_way = public_id_service.still_there(db, in_the_way)  # also takes back what was tried
     return result
 
 
