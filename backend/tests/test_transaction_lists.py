@@ -146,6 +146,29 @@ def test_every_kind_has_its_own_tab_and_a_search_says_where_it_was_found(api, tw
     assert rows(api, "/stocks/transactions", kind="STOCK", txn_type="SELL") == []
 
 
+def test_the_history_of_one_fund_is_the_latest_first_and_tells_sip_purchases_apart(api, fund, make_fund, buy, two):
+    make_fund(200, "Another Fund - Direct Plan - Growth", nav="10")
+    write_navs(200, {"2024-01-01": "10", "2024-01-31": "10"})
+    plan = {"amount": "700", "interval_count": 1, "interval_unit": "WEEK"}
+    plan |= {"start_date": "2024-01-03", "end_date": "2024-01-12"}
+    for scheme_code in (100, 200):
+        assert api.post("/sips", json={**plan, "scheme_code": scheme_code}).status_code == 201
+    buy(two[0], on="2024-01-02")
+    buy(two[1], on="2024-01-15")
+    buy(two[0], amount="300", txn_type="SELL", on="2024-01-08")
+
+    def history(**asked):
+        return [(item["txn_date"], item["txn_type"]) for item in rows(api, "/transactions", scheme_code=100, **asked)]
+
+    sip = [("2024-01-10", "BUY"), ("2024-01-03", "BUY")]
+    sale = ("2024-01-08", "SELL")
+    assert history() == [("2024-01-15", "BUY"), sip[0], sale, sip[1], ("2024-01-02", "BUY")]
+    assert history(by_sip=True) == sip
+    assert history(by_sip=False, txn_type="BUY") == [("2024-01-15", "BUY"), ("2024-01-02", "BUY")]
+    assert history(txn_type="SELL") == [sale]
+    assert history(account_id=two[0]["id"], since="2024-01-05") == [sale]
+
+
 def test_what_comes_out_of_a_deposit_is_listed_with_what_went_in(api, two):
     hdfc, icici = two
     old = {**FD, "name": "Old deposit", "start_date": "2023-01-10", "maturity_date": "2024-01-10", "payout": "4"}
