@@ -9,16 +9,20 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from functools import cached_property
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.calculations import entry_load, stamp_duty
+from app.calculations.corporate_actions import split_factor
+from app.calculations.ledger import Trade
 from app.calculations.price_series import PriceSeries
 from app.core.errors import InvalidRequest
 from app.models import SIPS, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
 from app.schemas.price_time import AT_CLOSE, PriceAt, PriceTime
 from app.schemas.sips import SipPlan
+from app.schemas.trades import SaleIn, TradesIn
 from app.services import (
     fund_service,
     holding_service,
@@ -129,6 +133,20 @@ class Asset(ABC):
     def holding(self, user_id: int) -> holding_service.Holding | stock_service.Holding:
         """All the user has of it, also what no SIP bought and less what was sold."""
 
+    @abstractmethod
+    def sell(
+        self, user_id: int, sale: SaleIn, held: Decimal, price_date: date, price: Decimal, account_id: int | None
+    ) -> Transactions | StockTransactions:
+        """The sale, not saved yet. `held` is what there is on that day, in the units of the ledger."""
+
+    @abstractmethod
+    def owned(self, user_id: int) -> list[Trade]:
+        """Every saved purchase and sale of it, for a ledger."""
+
+    @abstractmethod
+    def as_trade(self, txn: Transactions | StockTransactions, number: int) -> Trade:
+        """One that isn't saved yet, for a ledger. The number stands in for its id."""
+
     @property
     @abstractmethod
     def latest_price(self) -> Decimal | None: ...
@@ -238,6 +256,30 @@ class Fund(Asset):
             units=order.units,
             account_id=account_id,
         )
+
+    def sell(
+        self, user_id: int, sale: SaleIn, held: Decimal, price_date: date, price: Decimal, account_id: int | None
+    ) -> Transactions:
+        units = held if sale.everything else sale.units or (sale.amount / price).quantize(UNIT)
+        return Transactions(
+            user_id=user_id,
+            scheme_code=self.scheme_code,
+            txn_type="SELL",
+            txn_date=sale.date,
+            nav_date=price_date,
+            amount=sale.amount or cost(units, price),
+            charges=Decimal(0),
+            nav=price,
+            nav_is_custom=sale.nav is not None,
+            units=units,
+            account_id=account_id,
+        )
+
+    def owned(self, user_id: int) -> list[Trade]:
+        return holding_service.trades_of(holding_service.transactions_in(self.db, user_id, self.scheme_code))
+
+    def as_trade(self, txn: Transactions, number: int) -> Trade:
+        return replace(holding_service.trades_of([txn])[0], id=number)
 
     def tie(self, sip: SIPS, item: SipInstallments, txn: Transactions) -> None:
         item.transaction_id = txn.id
@@ -355,6 +397,33 @@ class Share(Asset):
             account_id=account_id,
         )
 
+    @cached_property
+    def _splits(self) -> dict[date, Decimal]:
+        return stock_price_service.load(self.db, [self.stock.id])[self.stock.id].splits
+
+    def sell(
+        self, user_id: int, sale: SaleIn, held: Decimal, price_date: date, price: Decimal, account_id: int | None
+    ) -> StockTransactions:
+        """Only whole ones are sold: as many as come closest to the amount."""
+        shares = held / split_factor(self._splits, price_date) if sale.everything else sale.units
+        count = (shares or sale.amount / price).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        return StockTransactions(
+            user_id=user_id,
+            stock_id=self.stock.id,
+            txn_type="SELL",
+            trade_date=price_date,
+            quantity=max(int(count), 0 if sale.everything else 1),
+            price=price,
+            charges=Decimal(0),
+            account_id=account_id,
+        )
+
+    def owned(self, user_id: int) -> list[Trade]:
+        return stock_service.trades_of(stock_service.transactions_in(self.db, user_id, self.stock.id), self._splits)
+
+    def as_trade(self, txn: StockTransactions, number: int) -> Trade:
+        return replace(stock_service.trades_of([txn], self._splits)[0], id=number)
+
     def tie(self, sip: SIPS, item: SipInstallments, txn: StockTransactions) -> None:
         item.stock_transaction_id = txn.id
         if sip.quantity is None:
@@ -385,7 +454,7 @@ class Share(Asset):
         return stock_service.of_stock(self.db, user_id, self.stock.id)
 
 
-def of_plan(db: Session, plan: SipPlan) -> Asset:
+def of_plan(db: Session, plan: SipPlan | TradesIn) -> Asset:
     """The first time somebody picks a stock, its whole price history is fetched and stored."""
     if plan.scheme_code is not None:
         return Fund(db, fund_service.get(db, plan.scheme_code), plan.entry_load)

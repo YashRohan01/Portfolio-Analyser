@@ -144,6 +144,7 @@ class _Change:
     count: int
     old: dict
     new: dict
+    sales: int = 0  # how many of them were sales, where rows are trades
 
     @property
     def row(self) -> dict:
@@ -264,8 +265,16 @@ def _trade(about: str, names: _Names, change: _Change, date_column: str, size: s
         title = f"{'Bought' if is_buy else 'Sold'} {name}"
     else:
         title = f"{change.verb} a {'purchase' if is_buy else 'sale'} of {name}"
+    if change.op == INSERT and change.count > 1:
+        return Words(about, f"Added {_counted(change.count, 'transaction')} of {name}", _bought_and_sold(change))
     changed = _what_changed(change) if change.op == UPDATE else None
     return Words(about, title, _join(size, _day(row[date_column]), changed))
+
+
+def _bought_and_sold(change: _Change) -> str:
+    bought = change.count - change.sales
+    parts = [_counted(bought, "purchase") if bought else None, _counted(change.sales, "sale") if change.sales else None]
+    return " and ".join(part for part in parts if part)
 
 
 def _fund_trade(names: _Names, change: _Change, _: Changes) -> Words:
@@ -293,8 +302,10 @@ def _sip(names: _Names, change: _Change, changes: Changes) -> Words:
     name = names.asset(row)
     size = _money(row["amount"]) if row.get("amount") else f"{_number(row.get('quantity') or 0)} units"
     if change.op == INSERT:
-        bought = _purchases(changes, INSERT)
-        detail = _join(f"{size}, {(row.get('frequency') or 'again and again').lower()}", _recorded(bought))
+        tables = ("transactions", "stock_transactions")
+        trades = next((changes[table, INSERT] for table in tables if (table, INSERT) in changes), None)
+        recorded = trades and f"{_bought_and_sold(trades)} recorded"
+        detail = _join(f"{size}, {(row.get('frequency') or 'again and again').lower()}", recorded)
         return Words("SIP", f"Set up a SIP in {name}", detail)
     if change.op == DELETE:
         gone = _purchases(changes, DELETE)
@@ -533,15 +544,17 @@ WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
 
 def _changes(db: Session, activity_ids: Sequence[int]) -> dict[int, Changes]:
     one_kind = (ActivityChanges.activity_id, ActivityChanges.table_name, ActivityChanges.op)
+    values = func.coalesce(ActivityChanges.new, ActivityChanges.old)
+    sales = func.count().filter(values["txn_type"].astext == "SELL").over(partition_by=one_kind)
     rows = db.execute(
-        select(*one_kind, func.count().over(partition_by=one_kind), ActivityChanges.old, ActivityChanges.new)
+        select(*one_kind, func.count().over(partition_by=one_kind), sales, ActivityChanges.old, ActivityChanges.new)
         .where(ActivityChanges.activity_id.in_(activity_ids))
         .ext(distinct_on(*one_kind))
         .order_by(*one_kind, ActivityChanges.id)
     )
     result: dict[int, Changes] = defaultdict(dict)
-    for activity_id, table, op, count, old, new in rows:
-        result[activity_id][table, op] = _Change(op, count, old or {}, new or {})
+    for activity_id, table, op, count, sold, old, new in rows:
+        result[activity_id][table, op] = _Change(op, count, old or {}, new or {}, sold)
     return result
 
 

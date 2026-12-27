@@ -1568,6 +1568,9 @@ tbody tr.between:hover td {
     & td:not([data-label]) {
       text-align: left;
     }
+    & td[data-label]:has(> div:empty) {
+      display: none;
+    }
     & td[data-label]::before {
       content: attr(data-label);
       flex: none;
@@ -1685,6 +1688,9 @@ tbody tr.between:hover td {
     & td:not([data-label]) {
       text-align: left;
     }
+    & td[data-label]:has(> div:empty) {
+      display: none;
+    }
     & td[data-label]::before {
       content: attr(data-label);
       flex: none;
@@ -1801,6 +1807,9 @@ tbody tr.between:hover td {
     }
     & td:not([data-label]) {
       text-align: left;
+    }
+    & td[data-label]:has(> div:empty) {
+      display: none;
     }
     & td[data-label]::before {
       content: attr(data-label);
@@ -2032,6 +2041,11 @@ tbody tr.between:hover td {
   font-size: 1.125rem;
   font-weight: 600;
 }
+.speak-examples {
+  display: grid;
+  gap: 0.35rem;
+  text-align: start;
+}
 .speak > .hint {
   min-height: 2lh; /* the buttons stay where they are when the words change */
 }
@@ -2040,6 +2054,14 @@ tbody tr.between:hover td {
   display: grid;
   gap: 0.75rem;
   overflow-wrap: anywhere;
+}
+.heard-notes {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  color: var(--warn-ink);
+  font-weight: 500;
 }
 .stack {
   display: grid;
@@ -3227,6 +3249,11 @@ td.down > div::before {
   color: var(--warn-ink);
 }
 
+/* In a form, above what they are worked out from */
+.holding-after > div {
+  padding: 1rem 1.25rem;
+}
+
 /* Two beside each other on a phone, unless a figure needs the whole width */
 @media (max-width: 30rem) {
   .stats {
@@ -4396,6 +4423,10 @@ summary > svg {
   width: 11rem;
   min-height: 2.1rem;
 }
+/* A sale has no checkbox, so its date starts where the others do */
+.date-cell.of-sale {
+  padding-inline-start: 1.7rem;
+}
 /* The date in words lies over the field, which shows its own figures only while it is changed */
 .written-date {
   display: inline-grid;
@@ -4702,7 +4733,7 @@ input[type="file"]::file-selector-button {
     width: 100%;
   }
   .topbar .actions:empty,
-  .topbar .button-pair:not(.of-account) {
+  .topbar .button-pair:not(.of-page) {
     display: none; /* the Add button in the bar has them */
   }
   .topbar .button-pair {

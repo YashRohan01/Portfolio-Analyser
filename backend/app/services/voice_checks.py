@@ -87,7 +87,7 @@ def matching(said: set[str], accounts: Sequence[SpokenAccount]) -> list[SpokenAc
     return [item for item in accounts if best and scores[item.id] == best]
 
 
-def _account(said: str | None, transcript: str, accounts: Sequence[SpokenAccount]) -> tuple[int | None, str | None]:
+def account_said(said: str | None, transcript: str, accounts: Sequence[SpokenAccount]) -> tuple[int | None, str | None]:
     """The account that was named, and what to point out about it. (None, None) means none was named."""
     named = set(plain(said).split()) - FILLER
     if not named:
@@ -196,8 +196,8 @@ def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
     payee, payee_text = _payee(heard, words)
     # An ATM gives cash, also when nobody says so
     about_accounts = f"{words} cash" if WITHDRAWAL.search(words) else words
-    account_id, account_text = _account(heard.account, about_accounts, now.accounts)
-    to_account_id, to_text = _account(heard.to_account, about_accounts, now.accounts)
+    account_id, account_text = account_said(heard.account, about_accounts, now.accounts)
+    to_account_id, to_text = account_said(heard.to_account, about_accounts, now.accounts)
     kind_said = _kind_said(heard, words, now, account_id, to_account_id)
     if (kind_said or now.kind) == "TRANSFER" and account_id is not None and to_account_id is None and to_text is None:
         to_account_id = _other_account(about_accounts, account_id, now.accounts)

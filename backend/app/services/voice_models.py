@@ -1,4 +1,5 @@
-"""Which hosted model answers: Groq's first for the speech, NVIDIA's first for the details, and the other as backup.
+"""Which hosted model answers: Groq's first for the speech, NVIDIA's first for the details, and the others as backup.
+Google's Gemini comes last in both.
 
 A request that fails is tried again after 0.5 and then 1 second. When that doesn't help, the next company gets it, and
 the one that failed is left alone for 30 seconds, then a minute, then two, up to 15 minutes, until it answers again.
@@ -12,9 +13,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import ModuleType
 
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 
-from app.clients import groq_client, nvidia_client
+from app.clients import gemini_client, groq_client, nvidia_client
 from app.clients.model_errors import UNAVAILABLE, UNCLEAR
 from app.core.config import settings
 from app.core.errors import SourceUnavailable, TooManyAttempts
@@ -76,8 +77,9 @@ class Company:
 
 NVIDIA = Company(nvidia_client, "NVIDIA")
 GROQ = Company(groq_client, "GROQ")
-COMPANIES = [NVIDIA, GROQ]
-ORDER = {"transcribe": [GROQ, NVIDIA], "extract": [NVIDIA, GROQ]}
+GEMINI = Company(gemini_client, "GEMINI")
+COMPANIES = [NVIDIA, GROQ, GEMINI]
+ORDER = {"transcribe": [GROQ, NVIDIA, GEMINI], "extract": [NVIDIA, GROQ, GEMINI]}
 
 
 def reset() -> None:
@@ -119,7 +121,7 @@ def _try(company: Company, call: Callable, seconds: float):
         time.sleep(wait)
 
 
-def _ask(step: str, *details):
+def _ask(step: str, *details, **options):
     usable = [company for company in ORDER[step] if company.has_key]
     # Someone who is resting is asked only when nobody else is left
     ready = [company for company in usable if not company.rests[step].is_on] or usable
@@ -129,7 +131,7 @@ def _ask(step: str, *details):
         try:
             answer = _try(
                 company,
-                lambda timeout, client=company.client: getattr(client, step)(*details, timeout=timeout),
+                lambda timeout, client=company.client: getattr(client, step)(*details, timeout=timeout, **options),
                 LAST_SECONDS if is_last else SECONDS,
             )
         except TooManyAttempts as error:
@@ -150,5 +152,5 @@ def transcribe(audio: bytes) -> str:
     return _ask("transcribe", audio)
 
 
-def extract(instructions: str, words: str) -> Heard:
-    return _ask("extract", instructions, words)
+def extract[Form: BaseModel](instructions: str, words: str, form: type[Form] = Heard) -> Form:
+    return _ask("extract", instructions, words, form=form)

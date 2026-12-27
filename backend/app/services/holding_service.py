@@ -38,11 +38,11 @@ def _effective_date(txn: Transactions) -> date:
     return txn.nav_date or txn.txn_date
 
 
-def _trades(transactions: list[Transactions]) -> list[Trade]:
+def trades_of(transactions: list[Transactions]) -> list[Trade]:
     return [Trade(t.id, t.txn_type, _effective_date(t), t.units, t.invested) for t in transactions]
 
 
-def _transactions(db: Session, user_id: int, scheme_code: int) -> list[Transactions]:
+def transactions_in(db: Session, user_id: int, scheme_code: int) -> list[Transactions]:
     return list(
         db.scalars(select(Transactions).where(Transactions.user_id == user_id, Transactions.scheme_code == scheme_code))
     )
@@ -54,9 +54,9 @@ def rebuild(db: Session, user_id: int, scheme_code: int) -> Ledger:
     Raises Conflict if a sale would exceed what was held on its date, whatever change caused it.
     """
     db.flush()
-    transactions = _transactions(db, user_id, scheme_code)
+    transactions = transactions_in(db, user_id, scheme_code)
     try:
-        ledger = replay(_trades(transactions))
+        ledger = replay(trades_of(transactions))
     except NotEnoughUnits as exc:
         sale = next(txn for txn in transactions if txn.id == exc.trade_id)
         raise Conflict(
@@ -121,17 +121,17 @@ def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Posi
 
 
 def _holding(fund: Mutual_Funds, transactions: list[Transactions]) -> Holding:
-    return Holding(replay(_trades(transactions)), _prices(fund, transactions))
+    return Holding(replay(trades_of(transactions)), _prices(fund, transactions))
 
 
 def of_fund(db: Session, user_id: int, fund: Mutual_Funds) -> Holding:
     """Everything the user has in one fund, whichever way it was bought. Empty if they have nothing."""
-    return _holding(fund, _transactions(db, user_id, fund.scheme_code))
+    return _holding(fund, transactions_in(db, user_id, fund.scheme_code))
 
 
 def detail(db: Session, user_id: int, scheme_code: int) -> FundHoldingOut:
     """One fund with every open lot and every sale matched to the purchases it came from."""
-    transactions = _transactions(db, user_id, scheme_code)
+    transactions = transactions_in(db, user_id, scheme_code)
     if not transactions:
         raise NotFound("You don't hold this fund")
     fund = db.get(Mutual_Funds, scheme_code)

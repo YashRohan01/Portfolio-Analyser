@@ -36,7 +36,8 @@ from app.schemas.sips import (
     SipPlan,
     SipPreview,
 )
-from app.services import account_service, activity_recorder, sip_assets
+from app.schemas.trades import TradeTotals
+from app.services import account_service, activity_recorder, sip_assets, trade_service, voice_request_service
 from app.services.contracts import DuePayment, Position
 from app.services.sip_assets import Asset, Bought
 from app.services.transaction_service import lock_user
@@ -77,12 +78,13 @@ def _is_skipped_by_default(day: date, unit: str) -> bool:
 
 
 def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
-    """The purchases up to today, oldest first, for the user to pick from and change."""
+    """The purchases up to today, newest first, for the user to pick from and change."""
     asset = sip_assets.of_plan(db, plan)
     plan.quantity = asset.closest(plan.quantity)
-    dates, prices, warning = _plan_dates(plan, asset)
+    dates, prices, warning = plan_dates(plan, asset)
     past = [item for item in dates if item.is_past]
-    page = cut(past, paging)
+    newest_first = past[::-1]
+    page = cut(newest_first, paging)
     chosen = [item for item in dates if item.selected]
     costs = [(item, _past_cost(plan, asset, item)) for item in chosen if item.is_past]
     return SipPreview(
@@ -98,8 +100,8 @@ def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
         next_date=dates[len(past)].date if len(past) < len(dates) else None,
         last_past_date=past[-1].date if past else None,
         last_date=dates[-1].date,
-        before=past[paging.offset - 1].date if 0 < paging.offset <= len(past) else None,
-        after=past[end].date if (end := paging.offset + paging.limit) < len(past) else None,
+        before=newest_first[end].date if (end := paging.offset + paging.limit) < len(past) else None,
+        after=newest_first[paging.offset - 1].date if 0 < paging.offset <= len(past) else None,
         first_nav_date=prices.first_date,
         warning=warning,
     )
@@ -112,7 +114,7 @@ def _past_cost(plan: SipPlan, asset: Asset, item: PlannedDate) -> Decimal:
     return plan.amount or Decimal(0)
 
 
-def _plan_dates(plan: SipPlan, asset: Asset) -> tuple[list[PlannedDate], PriceSeries, str | None]:
+def plan_dates(plan: SipPlan, asset: Asset) -> tuple[list[PlannedDate], PriceSeries, str | None]:
     """The whole schedule, the prices and what the user should know about them."""
     last = _last_date(plan)
     shortest = plan.interval_count * {"DAY": 1, "WEEK": 7, "MONTH": 28, "YEAR": 365}[plan.interval_unit]
@@ -160,7 +162,7 @@ def _planned_date(plan: SipPlan, asset: Asset, prices: PriceSeries, index: int, 
 
 def _installments_of(details: SipCreate, asset: Asset) -> list[SipInstallments]:
     """The schedule with the user's changes, and the purchases they put in between."""
-    planned, _, _ = _plan_dates(details, asset)
+    planned, _, _ = plan_dates(details, asset)
     changes = {item.sequence: item for item in details.changed}
     if changes.keys() - {item.sequence for item in planned}:
         raise InvalidRequest("The plan has changed since the dates were shown. Go back and look at them again.")
@@ -199,15 +201,40 @@ def _check_dates(asset: Asset, items: list[SipInstallments], end: date | None) -
     _refuse_dates_before_first_price(asset, [item.purchase_date for item in chosen if item.custom_nav is None])
 
 
-def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
-    account_service.check_link(db, user_id, details.account_id)
-    asset = sip_assets.of_plan(db, details)
+def _checked(details: SipCreate, asset: Asset) -> tuple[list[SipInstallments], list[SipInstallments], date | None]:
+    """The whole schedule as the user left it, the purchases that are due by now, and its end."""
     details.quantity = asset.closest(details.quantity)
     items = _installments_of(details, asset)
     open_ended = details.end_date is None and details.installment_count is None
     end = None if open_ended else _last_date(details)
     _check_dates(asset, items, end)
-    due = sorted((item for item in items if _is_due(item)), key=lambda item: item.purchase_date)
+    return items, sorted((item for item in items if _is_due(item)), key=lambda item: item.purchase_date), end
+
+
+def totals(db: Session, user_id: int, details: SipCreate) -> TradeTotals:
+    """What the user will have once this SIP is created. Nothing is saved."""
+    asset = sip_assets.of_plan(db, details)
+    try:
+        _, due, _ = _checked(details, asset)
+    except InvalidRequest as problem:
+        return trade_service.refused(problem.message)
+    prices = _prices_for(asset, due)
+    sip = SIPS(user_id=user_id, amount=details.amount, quantity=details.quantity)
+    bought = []
+    for item in due:
+        if (found := _price_of(prices, item)) is None:
+            continue
+        if problem := asset.overspent(sip, item, found[1], found[0]):
+            return trade_service.refused(problem)
+        if txn := asset.buy(sip, item, *found, None):
+            bought.append(txn)
+    return trade_service.totals(asset, user_id, bought, details.sales)
+
+
+def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
+    account_service.check_link(db, user_id, details.account_id)
+    asset = sip_assets.of_plan(db, details)
+    items, due, end = _checked(details, asset)
     _prices_for(asset, due)  # fetching newer ones can commit, so that comes before anything is added
     sip = SIPS(
         user_id=user_id,
@@ -234,6 +261,10 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
     lock_user(db, user_id)
     _post(db, sip, due, refuses_overspending=True, asset=asset)
     db.add_all(items)  # only now, so that each is written once, with what it became
+    if details.sales:
+        trade_service.sell(db, asset, user_id, details.sales, details.account_id)
+    if details.voice_request_id is not None:
+        voice_request_service.mark_saved(db, user_id, details.voice_request_id)
     return _saved(db, sip)
 
 
@@ -316,11 +347,9 @@ def _post(
 
     bought = []
     for item in due:
-        found = prices.on_or_after(item.purchase_date) if _has_started(prices, item.purchase_date) else None
-        if found is None and item.custom_nav is None:
+        if (found := _price_of(prices, item)) is None:
             continue
-        price_date, price = found or (item.purchase_date, item.custom_nav)
-        price = item.custom_nav or price
+        price_date, price = found
         if (is_asked or refuses_overspending) and (problem := asset.overspent(sip, item, price, price_date)):
             raise InvalidRequest(problem)
         if txn := asset.buy(sip, item, price_date, price, (paid_from or {}).get(item.id, sip.account_id)):
@@ -338,6 +367,14 @@ def _post(
             asset.tie(sip, item, txn)
         asset.settle(sip.user_id)
     return len(bought)
+
+
+def _price_of(prices: PriceSeries, item: SipInstallments) -> tuple[date, Decimal] | None:
+    """The day and the price of a purchase, or None while there is neither a published nor a typed one."""
+    found = prices.on_or_after(item.purchase_date) if _has_started(prices, item.purchase_date) else None
+    if item.custom_nav is not None:
+        return found[0] if found else item.purchase_date, item.custom_nav
+    return found
 
 
 def _has_started(prices: PriceSeries, day: date) -> bool:

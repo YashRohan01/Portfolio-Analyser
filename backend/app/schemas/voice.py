@@ -25,7 +25,18 @@ class Heard(BaseModel):
 class Highlight(BaseModel):
     """Something to look at before saving."""
 
-    field: Literal["kind", "amount", "account_id", "to_account_id", "entry_date", "payee"]
+    field: Literal[
+        "kind",
+        "amount",
+        "account_id",
+        "to_account_id",
+        "entry_date",
+        "payee",
+        "name",
+        "start_date",
+        "changes",
+        "trades",
+    ]
     text: str
 
 
@@ -51,4 +62,5 @@ class VoiceDraftOut(VoiceDraft):
 class VoiceSettings(BaseModel):
     enabled: bool
     max_seconds: int
+    investment_seconds: int  # for a SIP or trades, which take longer to tell
     sent_to: list[str]  # the companies that may get the recording

@@ -7,6 +7,7 @@ from app.dependencies import CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.entries import EntryKind
 from app.schemas.ids import AccountId
+from app.schemas.spoken_investments import InvestmentDraftOut
 from app.schemas.voice import VoiceDraftOut, VoiceSettings
 from app.services import voice_service
 from app.utils.audio import largest
@@ -32,3 +33,14 @@ def fill_from_speech(
     """Fills in the form from what was said, once every 5 seconds. Saves no transaction."""
     audio = file.file.read(largest(settings.VOICE_MAX_SECONDS) + 1)  # one more, so that too long is noticed
     return voice_service.draft(db, user.id, audio, kind, account_id)
+
+
+@router.post("/investments", response_model=InvestmentDraftOut)
+def tell_investment(
+    user: CurrentUser,
+    db: DbSession,
+    file: Annotated[UploadFile, File(description="16-bit mono WAV at 16 kHz")],
+):
+    """A SIP, or purchases and sales, from what was said. Shares the limits of the other one, and saves nothing."""
+    audio = file.file.read(largest(settings.VOICE_INVESTMENT_SECONDS) + 1)
+    return voice_service.investment_draft(db, user.id, audio)

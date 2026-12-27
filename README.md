@@ -33,13 +33,19 @@ from mfapi.in the first time they are needed.
 has a SIP in, then for 150 other schemes each time it runs, every six hours (`FUND_DATA_PER_RUN`). The data comes from
 [Capital Friends](https://capitalfriends.in) under CC BY 4.0, so keep the credit wherever the app shows it.
 
-**Voice:** set `NVIDIA_API_KEY`, `GROQ_API_KEY` or both in `backend/.env` to show the microphone buttons. The recording, its
-words and the names of the user's accounts go to hosted models: Groq's for the speech, NVIDIA's for filling in the form, and
-the other one when the first doesn't answer. Balances and other transactions don't. Read the terms of both on what they keep before you use a free key for private things. Without a
-key everything can still be typed. Browsers allow the microphone on `localhost` or over HTTPS only.
+**Voice:** set one or more of `NVIDIA_API_KEY`, `GROQ_API_KEY` and `GEMINI_API_KEY` in `backend/.env` to show the microphone
+buttons. The recording, its words and the names of the user's accounts go to hosted models: Groq's for the speech, NVIDIA's for filling
+in the form, each for the other when it doesn't answer, and Google's Gemini when neither does. Balances and other transactions don't. Read
+their terms on what they keep before you use a free key for private things: on Gemini's free tier Google may use it to improve its
+products. Without a key everything can still be typed. Browsers allow the microphone on `localhost` or over HTTPS only.
+
+**Telling investments:** one recording of up to 90 seconds can tell a whole SIP: the fund, stock or ETF, its first and last date,
+what was skipped, moved or bought for another amount, and what was sold. A model only fills in a fixed form of what was said.
+`spoken_investments.py` checks it against the words, and `told_dates_service.py` puts it on the dates of the SIP. The user sees the whole
+list, the latest first, and nothing is saved before they press the button.
 
 **When a model doesn't answer:** a failed request is tried again after 0.5 and then 1 second, within 10 seconds in all. Then
-the other company gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
+the next company gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
 again, so nobody waits for it each time. `voice_models.py` holds these numbers.
 
 **Recurring payments:** rent, subscriptions and other bills are taken from an account on their days, on their own or into a PPF account,
@@ -69,7 +75,7 @@ kept. The columns are found by their headings, so most banks work without a sett
 payee, add an example to `test_statements.py` and adjust `narrations.py`.
 
 **One transaction every 5 seconds** for each user, typed or spoken (lines of a statement don't count), and 50 spoken ones a day (`VOICE_PER_DAY`). All users
-together stay under `NVIDIA_REQUESTS_PER_MINUTE` and `GROQ_REQUESTS_PER_MINUTE`.
+together stay under `NVIDIA_REQUESTS_PER_MINUTE`, `GROQ_REQUESTS_PER_MINUTE` and `GEMINI_REQUESTS_PER_MINUTE`.
 
 **Usernames and addresses:** everybody picks a username at their first login, and their pages are under it, such as
 `/asha/spending`. It is only for reading: what is shown always belongs to whoever is signed in. A Bloom filter answers most
@@ -118,14 +124,15 @@ wide monitor, with answers saved in `e2e/replies.json`, so no backend is needed.
 A page that asks the API for something new needs that answer added to the file.
 
 **Voice against the real models:** the tests use saved answers and cost nothing. `python -m scripts.try_voice` in `backend`
-sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--company groq` asks Groq instead.
+sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--company groq` or
+`--company gemini` asks another one, and `--investments` tries SIPs, purchases and sales.
 
 ## How the code is split
 
 | Folder | What is in it |
 | --- | --- |
 | `backend/app/calculations` | The maths: cost, returns, SIP dates, splits, interest. No database or network. |
-| `backend/app/clients` | One file per outside source: mfapi.in, AMFI, Capital Friends, Yahoo Finance, Google, NVIDIA, Groq. |
+| `backend/app/clients` | One file per outside source: mfapi.in, AMFI, Capital Friends, Yahoo Finance, Google and its Gemini, NVIDIA, Groq. |
 | `backend/app/services` | One file per kind of investment. Each reports its holdings in the same shape. |
 | `backend/app/services/portfolio_service.py` | The only file that merges them into one portfolio. |
 | `backend/app/services/family_service.py` | Who is in a family, and leaving it. Every view of a family starts here. |

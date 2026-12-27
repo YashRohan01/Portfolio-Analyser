@@ -34,9 +34,10 @@ def odd_answer() -> SourceUnavailable:
     return SourceUnavailable(UNCLEAR)
 
 
-def send(url: str, key: str, timeout: float, **content) -> requests.Response:
+def send(url: str, key: str, timeout: float, key_header: str | None = None, **content) -> requests.Response:
+    headers = {key_header: key} if key_header else {"Authorization": f"Bearer {key}"}
     try:
-        response = requests.post(url, headers={"Authorization": f"Bearer {key}"}, timeout=timeout, **content)
+        response = requests.post(url, headers=headers, timeout=timeout, **content)
     except requests.RequestException as exc:
         raise no_answer(exc) from exc
     if not response.ok:

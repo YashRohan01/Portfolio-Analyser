@@ -48,7 +48,7 @@ export function AddPurchase({ gap, amount, quantity, error, busy, onAdd, onClose
     place === "future"
       ? "A purchase after the last one can't be in the future. Pick today or earlier."
       : place === "elsewhere"
-        ? `This date belongs further along the list. Pick one ${lowerFirst(gapText(gap))}.`
+        ? `This date belongs elsewhere in the list. Pick one ${lowerFirst(gapText(gap))}.`
         : undefined;
   const add = (where: "here" | "first" | "last") =>
     onAdd(
@@ -67,10 +67,10 @@ export function AddPurchase({ gap, amount, quantity, error, busy, onAdd, onClose
         submit={place === "first" ? "Add as the first purchase" : "Add purchase"}
         onSubmit={() => {
           if (place === "last" && gap.before) {
-            // It was opened further up, so moving it to the end is the user's choice
+            // It was opened between two others, so moving it past the others is the user's choice
             unask();
-            question.current = toast("This is later than every other purchase. Put it at the end?", {
-              label: "Add at the end",
+            question.current = toast("This is later than every other purchase. Add it as the latest one?", {
+              label: "Add as the latest",
               run: () => add("last"),
             });
           } else add(place as "here" | "first" | "last");
