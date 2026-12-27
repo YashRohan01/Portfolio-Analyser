@@ -175,3 +175,28 @@ test("the menu marks the type that is open, and stays the way it was left", asyn
   await menu.getByRole("link", { name: "Other assets" }).click();
   await expect(menu.getByRole("link", { name: "EPF" })).toBeVisible();
 });
+
+test("the tabs of the portfolio stay where they are when another one is opened", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "/portfolio");
+  const tabs = page.getByRole("tablist", { name: "Investments" });
+  const card = page.locator(".tab-line");
+  const before = [await tabs.boundingBox(), await card.boundingBox()];
+  for (const name of ["Holdings", "SIPs", /Upcoming/, "Overview"]) {
+    await page.getByRole("tab", { name }).click();
+    expect([await tabs.boundingBox(), await card.boundingBox()]).toEqual(before);
+  }
+});
+
+test("a price graph leaves no empty space below it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const path of ["/funds/122639", "/stocks/INFY.NS"]) {
+    await open(page, path);
+    const empty = () =>
+      page.locator(".fills").evaluate((card) => {
+        const plot = card.querySelector(".plot svg")!.getBoundingClientRect();
+        return card.getBoundingClientRect().bottom - plot.bottom;
+      });
+    await expect.poll(empty, path).toBeLessThan(32); // only the padding of the card
+  }
+});
