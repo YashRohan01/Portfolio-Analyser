@@ -7,6 +7,7 @@ from app.dependencies import AccountIds, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.entries import EntryDraft, EntryIn, EntryOut, EntryPage, NoteOut, PayeeOut, SpendingOut, Warning
 from app.schemas.ids import CategoryId, EntryId
+from app.schemas.narrowing import Narrowed
 from app.services import entry_check_service, entry_service, note_service, spending_service
 from app.services.rate_limiter import entry_throttle
 
@@ -17,26 +18,20 @@ router = APIRouter(prefix="/entries", tags=["Expenses, income and transfers"], r
 def list_entries(
     user: CurrentUser,
     db: DbSession,
+    asked: Narrowed,
     kind: Literal["EXPENSE", "INCOME", "TRANSFER", "CORRECTION"] | None = None,
-    account_id: AccountIds = None,
-    category_id: CategoryId | None = None,
+    category_id: Annotated[list[CategoryId] | None, Query(max_length=100)] = None,
     uncategorised: bool = False,
-    q: Annotated[str | None, Query(max_length=100)] = None,
-    since: date | None = None,
-    until: date | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     return entry_service.list_page(
         db,
         user.id,
+        asked,
         kind=kind,
-        account_ids=account_id,
-        category_id=category_id,
+        category_ids=category_id,
         uncategorised=uncategorised,
-        q=q,
-        since=since,
-        until=until,
         limit=limit,
         offset=offset,
     )

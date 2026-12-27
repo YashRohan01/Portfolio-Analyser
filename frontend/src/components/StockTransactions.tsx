@@ -6,6 +6,7 @@ import { holdingLink, STOCK } from "../lib/assets";
 import { longDate, price, rupeesExact, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { of, tradesOutline } from "../lib/outlines";
+import { AccountLine } from "./AccountCards";
 import { usePages } from "./Pager";
 import { RowActions } from "./RowActions";
 import { Handoff } from "./Skeleton";
@@ -15,8 +16,6 @@ import { Empty, ErrorNote, Title } from "./ui";
 
 /** Trades exactly as they were entered, of one stock or of all. */
 export function StockTransactions({ symbol }: { symbol?: string }) {
-  const [editing, setEditing] = useState<StockTransaction | null>(null);
-  const remove = useSave(stocksApi.remove, undefined, "Transaction deleted");
   const page = usePages(["stock-transactions", symbol], (filter) => stocksApi.transactions({ symbol, ...filter }));
   if (page.error) return <ErrorNote error={page.error} />;
   return (
@@ -39,55 +38,68 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
                 <Title icon={ArrowLeftRight}>{symbol ? "Transactions" : "Stocks and ETFs"}</Title>
                 <span className="hint">{total} in total</span>
               </div>
-              <ErrorNote error={remove.error} />
-              <Table
-                size={symbol ? "medium" : "large"}
-                rows={items}
-                rowKey={(item) => item.id}
-                columns={[
-                  !symbol && {
-                    label: "Stock",
-                    cell: (item) => (
-                      <>
-                        <Link to={holdingLink(STOCK, item.symbol)!}>{item.name}</Link>
-                        <span className="sub">{item.symbol}</span>
-                      </>
-                    ),
-                    bare: true,
-                  },
-                  { label: "Date", brief: "under", cell: (item) => longDate(item.trade_date) },
-                  {
-                    label: "Type",
-                    brief: "under",
-                    cell: (item) => (
-                      <span className={`chip ${item.txn_type === "BUY" ? "chip-good" : "chip-bad"}`}>
-                        {item.txn_type === "BUY" ? "Bought" : "Sold"}
-                      </span>
-                    ),
-                  },
-                  { label: "Shares", cell: (item) => units(item.quantity), kind: "code" },
-                  { label: "Price", cell: (item) => price(item.price), kind: "code" },
-                  { label: "Charges", cell: (item) => rupeesExact(item.charges), kind: "number" },
-                  { label: "Amount", brief: "value", cell: (item) => rupeesExact(item.amount), kind: "number" },
-                  {
-                    label: "Actions",
-                    kind: "actions",
-                    cell: (item) => (
-                      <RowActions
-                        of={`the trade of ${longDate(item.trade_date)}`}
-                        onEdit={() => setEditing(item)}
-                        onDelete={() => remove.mutate(item.id)}
-                        busy={remove.isPending}
-                      />
-                    ),
-                  },
-                ]}
-              />
+              <TradesTable items={items} showStock={!symbol} />
               {page.pager}
             </section>
           )
         }
       </Handoff>
+    </>
+  );
+}
+
+export function TradesTable({ items, showStock }: { items: StockTransaction[]; showStock?: boolean }) {
+  const [editing, setEditing] = useState<StockTransaction | null>(null);
+  const remove = useSave(stocksApi.remove, undefined, "Transaction deleted");
+  return (
+    <>
+      <ErrorNote reveal error={remove.error} />
+      <Table
+        size={showStock ? "large" : "medium"}
+        rows={items}
+        rowKey={(item) => item.id}
+        columns={[
+          showStock && {
+            label: "Stock",
+            cell: (item) => (
+              <>
+                <Link to={holdingLink(STOCK, item.symbol)!}>{item.name}</Link>
+                <span className="sub">{item.symbol}</span>
+              </>
+            ),
+            bare: true,
+          },
+          { label: "Date", brief: "under", cell: (item) => longDate(item.trade_date) },
+          {
+            label: "Type",
+            brief: "under",
+            cell: (item) => (
+              <>
+                <span className={`chip ${item.txn_type === "BUY" ? "chip-good" : "chip-bad"}`}>
+                  {item.txn_type === "SELL" ? "Sold" : item.sip_id ? "SIP purchase" : "Bought"}
+                </span>
+                {showStock && <AccountLine id={item.account_id} />}
+              </>
+            ),
+          },
+          { label: "Shares", cell: (item) => units(item.quantity), kind: "code" },
+          { label: "Price", cell: (item) => price(item.price), kind: "code" },
+          { label: "Charges", cell: (item) => rupeesExact(item.charges), kind: "number" },
+          { label: "Amount", brief: "value", cell: (item) => rupeesExact(item.amount), kind: "number" },
+          {
+            label: "Actions",
+            kind: "actions",
+            cell: (item) => (
+              <RowActions
+                of={`the trade of ${longDate(item.trade_date)}`}
+                onEdit={() => setEditing(item)}
+                onDelete={() => remove.mutate(item.id)}
+                busy={remove.isPending}
+              />
+            ),
+          },
+        ]}
+      />
       {editing && <StockForm existing={editing} onClose={() => setEditing(null)} />}
     </>
   );

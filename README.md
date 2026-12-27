@@ -83,6 +83,10 @@ The history starts with the upgrade that added it. For a new table with rows of 
 2. In `activity_words.py`: its words, and whether it belongs to `INVESTMENTS` or `MONEY`. A test fails until both are done.
 3. A job that changes rows on its own does it inside `activity_recorder.by_app(db, user_id, "name.of_the_job")`.
 
+**Finding transactions:** the tabs of the transactions page share one set of filters, `Narrowed` in `narrowing.py`. Every word typed has to
+be in the row's names, note, category or account, and a number can also be its amount. Nothing is guessed. A new list of transactions takes
+the same filters through `narrowing_service.py` and adds its number to `transaction_count_service.py`.
+
 **Limits:** 5 wrong passwords in 15 minutes for an account from one address, 300 requests a minute for a user and 60 for an
 address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`). They are counted in memory, so each server
 process counts for itself.

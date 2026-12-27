@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter
 
 from app.dependencies import CurrentUser, DbSession
@@ -15,11 +17,13 @@ from app.schemas.investments import (
     InvestmentCreated,
     InvestmentIn,
     InvestmentTotals,
+    InvestmentTransactionPage,
     PayoutOut,
     TypeOut,
 )
+from app.schemas.narrowing import Narrowed
 from app.schemas.pages import Page, Paging, cut
-from app.services import investment_service
+from app.services import investment_service, investment_transaction_service
 from app.services.lots import sales_page
 
 router = APIRouter(prefix="/investments", tags=["Deposits, bonds, metals and accounts"], route_class=PublicIdRoute)
@@ -40,6 +44,19 @@ def add_investment(details: InvestmentIn, user: CurrentUser, db: DbSession):
 def estimate_deposit(details: InvestmentIn, user: CurrentUser, db: DbSession):
     """The current and maturity amounts of a deposit that is still being filled in."""
     return investment_service.estimate(details.type, details.values)
+
+
+@router.get("/transactions", response_model=InvestmentTransactionPage)
+def list_transactions(
+    user: CurrentUser,
+    db: DbSession,
+    paging: Paging,
+    asked: Narrowed,
+    fixed_deposits: bool | None = None,
+    direction: Literal["IN", "OUT"] | None = None,
+):
+    """Money that went into investments or came out of them, of all of them together."""
+    return investment_transaction_service.list_page(db, user.id, paging, asked, fixed_deposits, direction)
 
 
 @router.get("/{investment_id}", response_model=InvestmentTotals)

@@ -1,4 +1,5 @@
 import { type Id, request, toQuery } from "./client";
+import type { Narrowing } from "./transactions";
 
 export type EntryKind = "EXPENSE" | "INCOME" | "TRANSFER";
 /** What to do the next time the same payee turns up. */
@@ -43,14 +44,11 @@ export type EntryInput = {
   remember?: Remember;
 };
 
-export type EntryFilter = {
+export type EntryFilter = Narrowing & {
   kind?: string;
-  account_id?: Id[];
-  category_id?: Id;
+  /** A main category stands for its subcategories too. */
+  category_id?: Id | Id[];
   uncategorised?: boolean;
-  q?: string;
-  since?: string;
-  until?: string;
   limit?: number;
   offset?: number;
 };

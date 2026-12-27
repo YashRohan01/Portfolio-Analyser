@@ -5,7 +5,7 @@
  */
 import type { Account, AccountType, Planned, StatementLine, Trend } from "../api/accounts";
 import type { Activity } from "../api/activity";
-import type { Asset, AssetKind, Entry as AssetEntry, InterestStep, Payment } from "../api/assets";
+import type { Asset, AssetKind, AssetTransaction, Entry as AssetEntry, InterestStep, Payment } from "../api/assets";
 import type { Category, Rule } from "../api/categories";
 import type { Paged } from "../api/client";
 import type { Entry, Spending, SpendingPart } from "../api/entries";
@@ -991,6 +991,7 @@ export const tradesOutline = listOf<StockTransaction>(
     charges: "0",
     amount: SOME,
     account_id: null,
+    sip_id: null,
   }),
   byName,
 );
@@ -1391,6 +1392,26 @@ export const assetEntriesOutline = listOf<AssetEntry>("asset-entries", 0, (index
   until: null,
   account_id: null,
 }));
+export const assetTransactionsOutline = listOf<AssetTransaction>(
+  "asset-transactions",
+  4,
+  (index, look) => ({
+    investment_id: `${index}`,
+    name: named(look, index, word(index)),
+    type_name: "Fixed deposit (FD)",
+    what: "OPENING",
+    label: null,
+    on: today(),
+    amount: SOME,
+    direction: "IN",
+    account_id: null,
+    account_name: look.account ? words(look.account) : null,
+    entry_id: null,
+    monthly: false,
+    removes: "ENTRY",
+  }),
+  (row) => ({ ...byName(row), account: long(row.account_name) }),
+);
 export const paymentsOutline = listOf<Payment>("payments", 0, () => ({ on: today(), amount: "2500" }));
 const steps = listOf<InterestStep>("interest", 0, (index) => ({
   begin: `${2000 + index}-01-01`,

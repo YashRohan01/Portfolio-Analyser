@@ -22,6 +22,18 @@ export function AccountName({ id, name }: { id: Id; name: string }) {
   );
 }
 
+/** The account of a purchase or sale, under what it is about. */
+export function AccountLine({ id }: { id: Id | null }) {
+  const account = useAccounts().data?.find((item) => item.id === id);
+  return (
+    account && (
+      <span className="sub">
+        <AccountName id={account.id} name={account.name} />
+      </span>
+    )
+  );
+}
+
 const SHORT: Partial<Record<Account["type"], string>> = { SAVINGS: "Savings", SALARY: "Salary", CURRENT: "Current", WALLET: "Wallet" };
 
 type CardData = Pick<Account, "name" | "bank" | "last4" | "type" | "balance"> & Partial<Account>;

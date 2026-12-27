@@ -2,14 +2,15 @@
 
 from decimal import Decimal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, InvalidRequest, NotFound
-from app.models import Mutual_Funds, SipInstallments, Transactions, Users
+from app.models import Accounts, Mutual_Funds, SipInstallments, Transactions, Users
+from app.schemas.narrowing import Narrowing
 from app.schemas.pages import PageRequest
 from app.schemas.transactions import TransactionIn, TransactionOut, TransactionPage
-from app.services import account_service, fund_service, holding_service, nav_service
+from app.services import account_service, fund_service, holding_service, narrowing_service, nav_service
 from app.services.contracts import AccountMovement
 
 CENT = Decimal("0.01")
@@ -111,26 +112,56 @@ def delete(db: Session, user_id: int, transaction_id: int) -> None:
     db.commit()
 
 
+def _found(user_id: int, asked: Narrowing) -> Select:
+    """The user's transactions that fit what every tab of the transactions page is narrowed down to."""
+    is_buy = Transactions.txn_type == "BUY"
+    return (
+        select(Transactions, Mutual_Funds)
+        .join(Mutual_Funds, Mutual_Funds.scheme_code == Transactions.scheme_code)
+        .outerjoin(Accounts, Accounts.id == Transactions.account_id)
+        .where(
+            Transactions.user_id == user_id,
+            *narrowing_service.conditions(
+                asked,
+                texts=[
+                    Mutual_Funds.scheme_name,
+                    Mutual_Funds.variant,
+                    Mutual_Funds.fund_house,
+                    Mutual_Funds.category,
+                    Accounts.name,
+                    case((is_buy & Transactions.sip_id.is_not(None), "SIP purchase"), (is_buy, "Bought"), else_="Sold"),
+                ],
+                amount=Transactions.amount,
+                on=Transactions.txn_date,
+                accounts=[Transactions.account_id],
+            ),
+        )
+    )
+
+
+def count(user_id: int, asked: Narrowing) -> Select:
+    return select(func.count()).select_from(_found(user_id, asked).with_only_columns(Transactions.id).subquery())
+
+
 def list_page(
     db: Session,
     user_id: int,
     paging: PageRequest,
+    asked: Narrowing,
     scheme_code: int | None = None,
     sip_id: int | None = None,
+    txn_type: str | None = None,
 ) -> TransactionPage:
-    conditions = [Transactions.user_id == user_id]
+    found = _found(user_id, asked)
     if scheme_code is not None:
-        conditions.append(Transactions.scheme_code == scheme_code)
+        found = found.where(Transactions.scheme_code == scheme_code)
     if sip_id is not None:
-        conditions.append(Transactions.sip_id == sip_id)
-    total = db.scalar(select(func.count(Transactions.id)).where(*conditions))
+        found = found.where(Transactions.sip_id == sip_id)
+    if txn_type is not None:
+        found = found.where(Transactions.txn_type == txn_type)
+    total = db.scalar(select(func.count()).select_from(found.with_only_columns(Transactions.id).subquery()))
     rows = db.execute(
-        select(Transactions, Mutual_Funds)
-        .join(Mutual_Funds, Mutual_Funds.scheme_code == Transactions.scheme_code)
-        .where(*conditions)
-        .order_by(Transactions.txn_date.desc(), Transactions.id.desc())
-        .limit(paging.limit)
-        .offset(paging.offset)
+        found.order_by(Transactions.txn_date.desc(), Transactions.id.desc()).limit(paging.limit).offset(paging.offset)
     )
     return TransactionPage(total=total, items=[_out(txn, fund.full_name) for txn, fund in rows])
 

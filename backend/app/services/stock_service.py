@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.calculations.corporate_actions import Dividend, dividends_received, split_factor
@@ -12,7 +12,8 @@ from app.calculations.holding_history import HoldingHistory
 from app.calculations.ledger import Ledger, NotEnoughUnits, Trade, replay
 from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, InvalidRequest, NotFound
-from app.models import SipInstallments, Stocks, StockTransactions
+from app.models import Accounts, SipInstallments, Stocks, StockTransactions
+from app.schemas.narrowing import Narrowing
 from app.schemas.pages import PageRequest
 from app.schemas.price_time import AT_CLOSE, PriceTime
 from app.schemas.stocks import (
@@ -23,7 +24,7 @@ from app.schemas.stocks import (
     StockTransactionOut,
     StockTransactionPage,
 )
-from app.services import account_service, stock_price_service, trading_price_service
+from app.services import account_service, narrowing_service, stock_price_service, trading_price_service
 from app.services.contracts import AccountMovement, CashFlow, Position, Snapshot
 from app.services.lots import open_lots, sales
 from app.services.stock_price_service import MarketData
@@ -323,14 +324,64 @@ def delete(db: Session, user_id: int, transaction_id: int) -> None:
     db.commit()
 
 
-def list_page(db: Session, user_id: int, paging: PageRequest, symbol: str | None = None) -> StockTransactionPage:
-    conditions = [StockTransactions.user_id == user_id]
+def _found(user_id: int, asked: Narrowing) -> Select:
+    """The user's trades that fit what every tab of the transactions page is narrowed down to."""
+    is_buy = StockTransactions.txn_type == "BUY"
+    traded = StockTransactions.quantity * StockTransactions.price
+    return (
+        select(StockTransactions, Stocks)
+        .join(Stocks, Stocks.id == StockTransactions.stock_id)
+        .outerjoin(Accounts, Accounts.id == StockTransactions.account_id)
+        .where(
+            StockTransactions.user_id == user_id,
+            *narrowing_service.conditions(
+                asked,
+                texts=[
+                    Stocks.name,
+                    Stocks.symbol,
+                    Stocks.sector,
+                    Accounts.name,
+                    case(
+                        (is_buy & StockTransactions.sip_id.is_not(None), "SIP purchase"),
+                        (is_buy, "Bought"),
+                        else_="Sold",
+                    ),
+                ],
+                # As in amount_of, rounded to what the page shows
+                amount=func.round(
+                    case((is_buy, traded + StockTransactions.charges), else_=traded - StockTransactions.charges), 2
+                ),
+                on=StockTransactions.trade_date,
+                accounts=[StockTransactions.account_id],
+            ),
+        )
+    )
+
+
+def count(user_id: int, asked: Narrowing, kind: str) -> Select:
+    found = _found(user_id, asked).where(Stocks.kind == kind)
+    return select(func.count()).select_from(found.with_only_columns(StockTransactions.id).subquery())
+
+
+def list_page(
+    db: Session,
+    user_id: int,
+    paging: PageRequest,
+    asked: Narrowing,
+    symbol: str | None = None,
+    kind: str | None = None,
+    txn_type: str | None = None,
+) -> StockTransactionPage:
+    found = _found(user_id, asked)
     if symbol is not None:
-        conditions.append(Stocks.symbol == symbol)
-    joined = select(StockTransactions, Stocks).join(Stocks, Stocks.id == StockTransactions.stock_id).where(*conditions)
-    total = db.scalar(select(func.count()).select_from(joined.subquery()))
+        found = found.where(Stocks.symbol == symbol)
+    if kind is not None:
+        found = found.where(Stocks.kind == kind)
+    if txn_type is not None:
+        found = found.where(StockTransactions.txn_type == txn_type)
+    total = db.scalar(select(func.count()).select_from(found.with_only_columns(StockTransactions.id).subquery()))
     rows = db.execute(
-        joined.order_by(StockTransactions.trade_date.desc(), StockTransactions.id.desc())
+        found.order_by(StockTransactions.trade_date.desc(), StockTransactions.id.desc())
         .limit(paging.limit)
         .offset(paging.offset)
     )

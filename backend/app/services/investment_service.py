@@ -552,7 +552,7 @@ def delete_entry(db: Session, user_id: int, investment_id: int, entry_id: int) -
 # ---------- Reading ----------
 
 
-def _all(db: Session, user_id: int) -> list[tuple[Investments, Valuation, list[InvestmentEntries]]]:
+def all_of(db: Session, user_id: int) -> list[tuple[Investments, Valuation, list[InvestmentEntries]]]:
     investments = list(
         db.scalars(select(Investments).where(Investments.user_id == user_id).order_by(Investments.name, Investments.id))
     )
@@ -570,7 +570,7 @@ def _world(db: Session, investments: list[Investments]):
 
 def positions(db: Session, user_id: int) -> list[Position]:
     # An account without any money in it yet has nothing to add to the portfolio
-    return [_position(investment, valued) for investment, valued, _ in _all(db, user_id) if valued.flows]
+    return [_position(investment, valued) for investment, valued, _ in all_of(db, user_id) if valued.flows]
 
 
 def _position(investment: Investments, valued: Valuation) -> Position:
@@ -666,7 +666,7 @@ def detail(db: Session, user_id: int, investment_id: int) -> InvestmentOut:
 def upcoming(db: Session, user_id: int) -> list[UpcomingOut]:
     """Maturities, instalments and interest in the next 60 days, and what has matured but is still open."""
     result = []
-    for investment, valued, _ in _all(db, user_id):
+    for investment, valued, _ in all_of(db, user_id):
         if investment.closed_on or not valued.value:
             continue
         found = [
@@ -695,6 +695,15 @@ def _is_from_outside(entry: InvestmentEntries, kind: InvestmentType) -> bool:
     return entry.label == BALANCE_SO_FAR or entry.label in kind.labels[1:]
 
 
+def account_of(flow: CashFlow, entry: InvestmentEntries | None, investment: Investments) -> int | None:
+    """The account the money came from or went to. None when it never was in one."""
+    if flow.is_closing:
+        return None if investment.moved_to_id else investment.closed_account_id or investment.account_id
+    if entry is None:
+        return investment.account_id
+    return None if _is_from_outside(entry, TYPES[investment.type]) else entry.account_id or investment.account_id
+
+
 def _repeats(flow: CashFlow, entry: InvestmentEntries | None, kind: InvestmentType) -> bool:
     if flow.amount <= 0 or flow.is_closing:
         return False
@@ -704,14 +713,11 @@ def _repeats(flow: CashFlow, entry: InvestmentEntries | None, kind: InvestmentTy
 def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """What was paid in from the user's accounts, and the interest, sales and maturities that came back."""
     result = []
-    for investment, valued, known in _all(db, user_id):
+    for investment, valued, known in all_of(db, user_id):
         kind, entries = TYPES[investment.type], {item.id: item for item in known}
         for flow in valued.flows:
-            account_id, entry = investment.account_id, entries.get(flow.entry_id)
-            if flow.is_closing:
-                account_id = None if investment.moved_to_id else investment.closed_account_id or account_id
-            elif entry is not None:
-                account_id = None if _is_from_outside(entry, kind) else entry.account_id or account_id
+            entry = entries.get(flow.entry_id)
+            account_id = account_of(flow, entry, investment)
             if account_id is None or not flow.amount:
                 continue
             label = f"{'Into' if flow.amount > 0 else 'From'} {investment.name}"
@@ -742,7 +748,7 @@ def _next_monthly(entry: InvestmentEntries) -> date | None:
 def instalments_until(db: Session, user_id: int, until: date) -> list[DuePayment]:
     """The next instalment of each recurring deposit, and of each deposit that repeats every month."""
     result = []
-    for item, valued, entries in _all(db, user_id):
+    for item, valued, entries in all_of(db, user_id):
         if valued.next_instalment:
             result.append(
                 DuePayment(
@@ -767,7 +773,7 @@ def instalments_until(db: Session, user_id: int, until: date) -> list[DuePayment
 def recurring_links(db: Session, user_id: int) -> list[LinkOut]:
     """Recurring deposits, whose account can be chosen, and what a recurring payment can go into."""
     result = []
-    for item, valued, entries in _all(db, user_id):
+    for item, valued, entries in all_of(db, user_id):
         kind = TYPES[item.type]
         if valued.next_instalment:
             result.append(
