@@ -1,4 +1,4 @@
-import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type InTheWay, type Paged, type PageFilter, request, toQuery } from "./client";
 
 export type About =
   | "FUND"
@@ -35,6 +35,8 @@ export type UndoPlan = {
   later: Activity[];
   /** Why it can't be undone, in words. */
   problem: string | null;
+  /** The transaction behind the problem. */
+  in_the_way: InTheWay | null;
 };
 
 /** The server takes this many at once. */

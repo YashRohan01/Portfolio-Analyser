@@ -1,4 +1,4 @@
-import { ChevronDown, CircleAlert, type LucideIcon } from "lucide-react";
+import { ChevronDown, CircleAlert, type LucideIcon, Trash2 } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   createContext,
@@ -14,6 +14,7 @@ import {
 import { ApiError } from "../api/client";
 import { afterPress, type Control, CONTROLS, isTyped, plainName, problemOf } from "../lib/problems";
 import { hostToasts } from "../lib/toasts";
+import { ShowInTheWay } from "./ShowInTheWay";
 import { useGhost } from "./Skeleton";
 
 /** Set once someone tried to send a form too early. From then on every field in it shows what is wrong. */
@@ -85,16 +86,18 @@ export function Button({
 
 /** `reveal` brings it into view, for a problem with something further down the page. */
 export function ErrorNote({ error, reveal }: { error: unknown; reveal?: boolean }) {
-  const note = useRef<HTMLParagraphElement>(null);
+  const note = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error && reveal) note.current?.scrollIntoView?.({ block: "center" });
   }, [error, reveal]);
   if (!error) return null;
   const message = error instanceof ApiError ? error.message : "This page ran into a problem. Reload it and try again.";
+  const inTheWay = error instanceof ApiError && error.inTheWay;
   return (
-    <p ref={note} className="error-note" role="alert">
-      {message}
-    </p>
+    <div ref={note} className="error-note" role="alert">
+      <p>{message}</p>
+      {inTheWay && <ShowInTheWay transaction={inTheWay} />}
+    </div>
   );
 }
 
@@ -153,10 +156,12 @@ type FoldProps = {
   /** Remembers under this name whether it was open. */
   remember?: string;
   card?: boolean;
+  /** For deleting something: a red frame, so nobody opens it by mistake. */
+  danger?: boolean;
 };
 
 /** Less important things behind one line. What is inside is only drawn once it is opened. */
-export function Fold({ title, summary, children, open = false, remember, card }: FoldProps) {
+export function Fold({ title, summary, children, open = false, remember, card, danger }: FoldProps) {
   const key = `fold-${remember}`;
   const [isOpen, setOpen] = useState(() => {
     const last = remember && localStorage.getItem(key);
@@ -165,7 +170,7 @@ export function Fold({ title, summary, children, open = false, remember, card }:
   const [drawn, setDrawn] = useState(isOpen || !remember);
   return (
     <details
-      className={card ? "fold card" : "fold"}
+      className={["fold", card && "card", danger && "danger-zone"].filter(Boolean).join(" ")}
       open={isOpen}
       onToggle={(event) => {
         const next = event.currentTarget.open;
@@ -177,7 +182,10 @@ export function Fold({ title, summary, children, open = false, remember, card }:
     >
       <summary>
         <span>
-          <span className="fold-title">{title}</span>
+          <span className="fold-title">
+            {danger && <Trash2 size={16} aria-hidden />}
+            {title}
+          </span>
           {summary && <span className="sub">{summary}</span>}
         </span>
         <ChevronDown size={18} aria-hidden />

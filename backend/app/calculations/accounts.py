@@ -31,6 +31,7 @@ class Movement:
     on: date
     kind: str  # DEPOSIT, WITHDRAW, or VALUE for "it is worth this much now"
     amount: Decimal
+    entry_id: int = 0  # where it is saved
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ def _apply(account: Account, move: Movement) -> None:
     else:
         before = account.value
         if move.amount - before > CENT:
-            raise NotEnoughUnits(move.on, before, move.amount)
+            raise NotEnoughUnits(move.on, before, move.amount, move.entry_id)
         cost = account.invested * move.amount / before if before else ZERO
         account.invested -= cost
         account.realised += move.amount - cost

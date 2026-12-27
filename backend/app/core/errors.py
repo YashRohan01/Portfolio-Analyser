@@ -3,6 +3,11 @@
 Services stay free of FastAPI, so they can also be used from scripts and jobs.
 """
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.schemas.in_the_way import InTheWay
+
 
 class AppError(Exception):
     status_code = 400
@@ -30,6 +35,10 @@ class NotFound(AppError):
 
 class Conflict(AppError):
     status_code = 409
+
+    def __init__(self, message: str, in_the_way: "InTheWay | None" = None):
+        super().__init__(message)
+        self.in_the_way = in_the_way  # the transaction that has to change first
 
 
 class PasswordNeeded(AppError):

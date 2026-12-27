@@ -13,6 +13,8 @@ from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, NotFound
 from app.models import Holdings, Mutual_Funds, Transactions
 from app.schemas.holdings import FundHoldingOut
+from app.schemas.ids import RowId
+from app.schemas.in_the_way import InTheWay
 from app.services import nav_service
 from app.services.contracts import CashFlow, Position, Snapshot
 from app.services.lots import open_lots, sales
@@ -52,12 +54,15 @@ def rebuild(db: Session, user_id: int, scheme_code: int) -> Ledger:
     Raises Conflict if a sale would exceed what was held on its date, whatever change caused it.
     """
     db.flush()
+    transactions = _transactions(db, user_id, scheme_code)
     try:
-        ledger = replay(_trades(_transactions(db, user_id, scheme_code)))
+        ledger = replay(_trades(transactions))
     except NotEnoughUnits as exc:
+        sale = next(txn for txn in transactions if txn.id == exc.trade_id)
         raise Conflict(
             f"This would leave the sale on {exc.on:%d %b %Y} short: it sells {exc.wanted:f} units, "
-            f"but only {exc.held:f} are held by then."
+            f"but only {exc.held:f} are held by then.",
+            InTheWay(id=RowId.of(Transactions.__tablename__, sale.id), kind="funds", on=sale.txn_date),
         ) from exc
     holding = db.scalar(select(Holdings).where(Holdings.user_id == user_id, Holdings.scheme_code == scheme_code))
     if holding is None:

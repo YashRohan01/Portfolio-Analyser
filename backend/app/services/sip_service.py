@@ -675,7 +675,7 @@ def _end_in_the_past(db: Session, sip: SIPS, end: date, remove_later: bool) -> N
     try:
         asset.settle(sip.user_id)
     except Conflict as exc:
-        raise Conflict(f"{exc.message} Delete that sale first, or keep the purchases.") from exc
+        raise Conflict(f"{exc.message} Delete that sale first, or keep the purchases.", exc.in_the_way) from exc
 
 
 def later(db: Session, user_id: int, sip_id: int, day: date) -> LaterOut:
@@ -898,5 +898,5 @@ def remove(db: Session, user_id: int, sip_id: int, with_transactions: bool) -> N
     try:
         asset.settle(user_id)
     except Conflict as exc:
-        raise Conflict(f"{exc.message} Delete that sale first, or keep the purchases.") from exc
+        raise Conflict(f"{exc.message} Delete that sale first, or keep the purchases.", exc.in_the_way) from exc
     db.commit()

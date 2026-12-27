@@ -3,6 +3,7 @@ import { WithLogo } from "./Logo";
 import { CalendarSync, ChartLine } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import type { Id } from "../api/client";
 import { type Transaction, transactionsApi } from "../api/transactions";
 import { longDate, price, rupeesExact, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -11,7 +12,7 @@ import { Table } from "./Table";
 import { TransactionForm } from "./TransactionForm";
 import { ErrorNote } from "./ui";
 
-export function TransactionsTable({ items, showFund = true }: { items: Transaction[]; showFund?: boolean }) {
+export function TransactionsTable({ items, showFund = true, marked }: { items: Transaction[]; showFund?: boolean; marked?: Id }) {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const navigate = useNavigate();
   const remove = useSave(transactionsApi.remove, undefined, "Transaction deleted");
@@ -21,6 +22,7 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
       <Table
         size={showFund ? "medium" : "small"}
         rows={items}
+        marked={marked}
         rowKey={(item) => item.id}
         columns={[
           showFund && {

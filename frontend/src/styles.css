@@ -1208,6 +1208,9 @@ input:disabled {
   background: var(--down-wash);
   color: var(--down-ink);
 }
+.error-note > .button {
+  margin-top: 0.75rem;
+}
 .loading {
   color: var(--ink-soft);
 }
@@ -1905,15 +1908,16 @@ tbody tr.between:hover td {
   overscroll-behavior: contain;
 }
 .dialog {
+  --edge: 1.5rem;
   width: min(34rem, calc(100% - 2rem));
   max-height: calc(100svh - 2rem);
-  padding: 1.5rem;
+  padding: var(--edge);
   border: 0;
   border-radius: 16px;
   background: var(--light) 50% -15rem / 44rem 26rem no-repeat var(--card);
   color: var(--ink);
   overflow: hidden auto;
-  scroll-padding-bottom: 5.5rem; /* the buttons that stay at the bottom */
+  scroll-padding: 5.5rem 0; /* the title at the top and the buttons at the bottom stay in view */
 }
 .dialog[open] {
   display: flex;
@@ -1944,12 +1948,28 @@ tbody tr.between:hover td {
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.75);
 }
+/* Stays in view with its Close button, however long the form is */
 .dialog-head {
+  position: sticky;
+  top: calc(-1 * var(--edge));
+  z-index: 5;
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  margin-bottom: 1.25rem;
+  margin: calc(-1 * var(--edge)) calc(-1 * var(--edge)) 0.25rem;
+  padding: 1.25rem var(--edge) 1rem;
+}
+/* The same light as behind it, so no edge shows. What scrolls under it fades out */
+.dialog-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -0.75rem;
+  z-index: -1;
+  background: var(--light) 50% -15rem / 44rem 26rem no-repeat var(--card);
+  mask-image: linear-gradient(#000 calc(100% - 1.25rem), rgb(0 0 0 / 0.74) calc(100% - 0.85rem), rgb(0 0 0 / 0.26) calc(100% - 0.4rem), transparent);
+  pointer-events: none;
 }
 .dialog-foot {
   margin-top: 1rem;
@@ -3584,6 +3604,9 @@ button.record:hover:not(:disabled) {
   border-radius: 16px 0 0 16px;
   box-shadow: inset 1px 0 0 var(--line);
 }
+.dialog-side .dialog-head::before {
+  left: 1px; /* beside its line */
+}
 .dialog-side .stack {
   margin-top: 1rem;
 }
@@ -4021,6 +4044,27 @@ summary > svg {
 .fold.card > summary .fold-title {
   font-size: 1rem;
 }
+/* Where something is deleted: framed in red, and set apart from the fields above it */
+.danger-zone {
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--down) 5%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--down) 55%, var(--card));
+}
+.danger-zone:not(.card) {
+  padding: 0.4rem 1rem;
+}
+.danger-zone > summary:hover {
+  background: var(--down-wash);
+}
+.danger-zone .fold-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--down-ink);
+}
+.danger-zone .button-danger {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--down) 55%, var(--card));
+}
 .fold-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -4376,7 +4420,7 @@ summary > svg {
 
 @media (max-width: 30rem) {
   .dialog {
-    padding: 1rem;
+    --edge: 1rem;
   }
   .dialog .form-foot {
     bottom: -1rem;

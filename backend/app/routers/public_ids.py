@@ -14,6 +14,7 @@ from typing import Any
 
 from fastapi.routing import APIRoute
 
+from app.core.errors import Conflict
 from app.services import activity_recorder, public_id_service
 
 
@@ -30,7 +31,12 @@ def _with_public_ids(endpoint: Callable, changes_things: bool) -> Callable:
             given |= public_id_service.to_numbers(db, user.id, asked)
             if changes_things:
                 activity_recorder.start(db, user.id, action)
-        answer = endpoint(**given)
+        try:
+            answer = endpoint(**given)
+        except Conflict as exc:
+            if db is not None:
+                exc.in_the_way = public_id_service.still_there(db, exc.in_the_way)
+            raise
         if db is not None:
             public_id_service.fill_public(db, answer)
         return answer
