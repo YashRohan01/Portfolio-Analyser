@@ -29,6 +29,8 @@ export type SipStart = {
   amount: string;
   date: string;
   nav: string | null;
+  /** Of a fund, after stamp duty. */
+  invested?: string;
   units: string | null;
   account_id: Id | null;
   charges?: string;
@@ -107,9 +109,11 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
       const row = own && {
         ...planned,
         own_nav: own.nav,
-        own_units: size.by === "amount" && Number(own.amount) === Number(size.amount) ? own.units : null,
+        ...(size.by === "amount" && Number(own.amount) === Number(size.amount)
+          ? { own_units: own.units, own_invested: own.invested }
+          : { own_units: null }),
       };
-      setEdits(row && (row.own_nav || row.own_units) ? { ...NO_EDITS, changed: { 0: { planned, row } } } : NO_EDITS);
+      setEdits(row && (row.own_nav || row.own_units || row.own_invested) ? { ...NO_EDITS, changed: { 0: { planned, row } } } : NO_EDITS);
     },
   });
   const save = useSave(

@@ -40,6 +40,7 @@ test("adds a purchase: find a fund, see its NAV, save", async () => {
     txn_type: "BUY",
     txn_date: "2020-01-04",
     amount: "1000",
+    invested: null,
     units: null,
     nav: null,
     account_id: null,
@@ -79,6 +80,7 @@ const EXISTING = {
   txn_type: "BUY" as const,
   txn_date: "2020-01-06",
   amount: "1000.00",
+  invested: "1000.00",
   nav: "25.000000",
   nav_is_custom: false,
   nav_date: "2020-01-06",
@@ -125,4 +127,34 @@ test("a sale needs the amount or the units, and says so as one thing", async () 
   await userEvent.type(screen.getByLabelText("Units"), "4");
   expect(save).not.toHaveAttribute("aria-disabled");
   expect(screen.getByLabelText("Amount (₹)")).not.toBeRequired();
+});
+
+test("stamp duty is taken out of a purchase, and what was invested can be typed", async () => {
+  const sent = fakeApi({
+    "GET /transactions/nav": { nav: "10", nav_date: "2024-01-10" },
+    "POST /transactions": { id: "1" },
+  });
+  show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Date"), {
+    target: { value: "2024-01-10" },
+  });
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "3000");
+  expect(await screen.findByText("₹2,999.85 invested after ₹0.15 stamp duty, about 299.985 units")).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText("Invested after stamp duty (₹), optional"), "2999.50");
+  expect(screen.getByText("₹2,999.50 invested after ₹0.50 stamp duty, about 299.95 units")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /transactions")?.body).toMatchObject({ amount: "3000", invested: "2999.50" }),
+  );
+});
+
+test("a saved purchase keeps what was invested until its amount changes", async () => {
+  fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" } });
+  show(<TransactionForm existing={EXISTING} onClose={vi.fn()} />);
+  const invested = screen.getByLabelText("Invested after stamp duty (₹), optional");
+  expect(invested).toHaveValue(1000);
+  await userEvent.type(screen.getByLabelText("Price per unit (₹), optional"), "20");
+  expect(invested).toHaveValue(1000);
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "1");
+  expect(invested).toHaveValue(null);
 });

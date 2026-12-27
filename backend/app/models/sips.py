@@ -64,6 +64,7 @@ class SipInstallments(HasPublicId, Base):
         CheckConstraint("status IN ('SCHEDULED', 'POSTED', 'SKIPPED')", name="ck_sip_installments_status"),
         CheckConstraint("amount > 0", name="ck_sip_installments_amount"),
         CheckConstraint("custom_nav > 0 AND custom_units > 0", name="ck_sip_installments_custom"),
+        CheckConstraint("custom_invested > 0", name="ck_sip_installments_invested"),
         Index("ix_sip_installments_due", "status", "purchase_date"),
     )
 
@@ -72,6 +73,7 @@ class SipInstallments(HasPublicId, Base):
     sequence = Column(Integer, nullable=False)  # its place in the schedule, below zero if it isn't part of it
     purchase_date = Column(Date, nullable=False)
     amount = Column(MONEY)  # only when it differs from the SIP's amount
+    custom_invested = Column(MONEY)  # typed by the user: what is left of the amount after stamp duty
     custom_nav = Column(PRICE)  # a price typed by the user, used instead of the published NAV
     custom_units = Column(UNITS)  # units typed by the user, to match a statement
     status = Column(String, nullable=False)

@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
+from app.calculations import stamp_duty
 from app.core.errors import AppError, InvalidRequest, NotFound
 from app.models import Accounts, Mutual_Funds, SipInstallments, Transactions, Users
 from app.schemas.narrowing import Narrowing
@@ -31,7 +32,10 @@ def _fill(txn: Transactions, details: TransactionIn) -> None:
         nav_date, nav = details.txn_date, details.nav  # a price of your own needs no published NAV
     nav = details.nav or nav
     amount = details.amount or (details.units * nav).quantize(CENT)
-    units = details.units or (amount / nav).quantize(UNIT)
+    charges = Decimal(0)
+    if details.txn_type == "BUY":
+        charges = amount - details.invested if details.invested else stamp_duty.within(amount, nav_date)
+    units = details.units or ((amount - charges) / nav).quantize(UNIT)
     if amount <= 0 or units <= 0:
         raise InvalidRequest("The amount is too small to buy or sell any units")
     txn.scheme_code = details.scheme_code
@@ -41,6 +45,7 @@ def _fill(txn: Transactions, details: TransactionIn) -> None:
     txn.nav = nav
     txn.nav_is_custom = details.nav is not None
     txn.amount = amount
+    txn.charges = charges
     txn.units = units
     if "account_id" in details.model_fields_set:
         txn.account_id = details.account_id
@@ -92,7 +97,8 @@ def _tell_sip(db: Session, txn: Transactions, details: TransactionIn) -> None:
     item = db.scalar(select(SipInstallments).where(SipInstallments.transaction_id == txn.id))
     if item is None:
         return
-    item.amount, item.custom_nav, item.custom_units = txn.amount, details.nav, details.units
+    item.amount, item.custom_invested = txn.amount, details.invested
+    item.custom_nav, item.custom_units = details.nav, details.units
     taken = select(SipInstallments.id).where(
         SipInstallments.sip_id == item.sip_id,
         SipInstallments.purchase_date == txn.txn_date,
