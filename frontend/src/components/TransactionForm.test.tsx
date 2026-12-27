@@ -13,6 +13,9 @@ const FUND = {
   latest_nav_date: "2024-01-31",
 };
 
+const HELD = { units: "120.5", value: "350000" };
+const OWNED = { asset_type: "MUTUAL_FUND", ref: "100", name: "Alpha Fund", category: "C", issuer: "A", ...HELD };
+
 afterEach(() => vi.unstubAllGlobals());
 
 test("adds a purchase: find a fund, see its NAV, save", async () => {
@@ -49,6 +52,7 @@ test("adds a purchase: find a fund, see its NAV, save", async () => {
 
 test("shows why a sale was refused and keeps the form open", async () => {
   fakeApi({
+    "GET /portfolio/mutual-funds/100": HELD,
     "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" },
     "POST /transactions": () => new Response(JSON.stringify({ detail: "Only 5 are held" }), { status: 409 }),
   });
@@ -92,10 +96,10 @@ const EXISTING = {
 test("changing the amount of a saved purchase drops its old units", async () => {
   const sent = fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" }, "PUT /transactions/5": { id: "5" } });
   show(<TransactionForm existing={EXISTING} onClose={vi.fn()} />);
-  expect(screen.getByLabelText("Units, optional")).toHaveValue(40);
+  expect(screen.getByLabelText("Units, optional")).toHaveValue("40");
   await userEvent.clear(screen.getByLabelText("Amount (₹)"));
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "2000");
-  expect(screen.getByLabelText("Units, optional")).toHaveValue(null);
+  expect(screen.getByLabelText("Units, optional")).toHaveValue("");
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PUT /transactions/5")?.body).toMatchObject({ amount: "2000", units: null }),
@@ -116,7 +120,7 @@ test("ticking the SIP box goes on at once, however little is filled in", async (
 });
 
 test("a sale needs the amount or the units, and says so as one thing", async () => {
-  fakeApi({});
+  fakeApi({ "GET /portfolio/mutual-funds/100": HELD });
   show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "Sold" }));
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
@@ -152,9 +156,56 @@ test("a saved purchase keeps what was invested until its amount changes", async 
   fakeApi({ "GET /transactions/nav": { nav: "25", nav_date: "2020-01-06" } });
   show(<TransactionForm existing={EXISTING} onClose={vi.fn()} />);
   const invested = screen.getByLabelText("Invested after stamp duty (₹), optional");
-  expect(invested).toHaveValue(1000);
+  expect(invested).toHaveValue("1,000");
   await userEvent.type(screen.getByLabelText("Price per unit (₹), optional"), "20");
-  expect(invested).toHaveValue(1000);
+  expect(invested).toHaveValue("1,000");
   await userEvent.type(screen.getByLabelText("Amount (₹)"), "1");
-  expect(invested).toHaveValue(null);
+  expect(invested).toHaveValue("");
+});
+
+test("a sale offers only the funds that are owned", async () => {
+  const sent = fakeApi({
+    "GET /portfolio/holdings": (_: unknown, url: URL) => {
+      const items = "alpha fund".includes(url.searchParams.get("q") ?? "") ? [OWNED] : [];
+      return { total: items.length, items, held: 1, categories: [] };
+    },
+    "GET /portfolio/mutual-funds/100": HELD,
+    "POST /transactions": { id: "1" },
+  });
+  show(<TransactionForm onClose={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Sold" }));
+  await userEvent.click(screen.getByRole("combobox", { name: "Fund" }));
+  expect(await screen.findByText("120.5 units, worth ₹3,50,000")).toBeInTheDocument(); // without typing anything
+  expect(new URL(sent.find((item) => item.call === "GET /portfolio/holdings")!.url, "http://test").search).toBe(
+    "?asset_type=MUTUAL_FUND&state=open",
+  );
+  await userEvent.type(screen.getByRole("combobox", { name: "Fund" }), "beta");
+  expect(await screen.findByText("None of the mutual funds you own match those words.")).toBeInTheDocument();
+  await userEvent.clear(screen.getByRole("combobox", { name: "Fund" }));
+  await userEvent.click(await screen.findByText("Alpha Fund"));
+  expect(await screen.findByText("You own 120.5 units, worth ₹3,50,000")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2020-01-06" } });
+  await userEvent.type(screen.getByLabelText("Units"), "9");
+  await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /transactions")?.body).toMatchObject({ scheme_code: 100, txn_type: "SELL", units: "9" }),
+  );
+  expect(sent.some((item) => item.call === "GET /mf/search")).toBe(false);
+});
+
+test("without any fund the list says that there is nothing to sell", async () => {
+  fakeApi({ "GET /portfolio/holdings": { total: 0, items: [], held: 0, categories: [] } });
+  show(<TransactionForm onClose={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Sold" }));
+  await userEvent.click(screen.getByRole("combobox", { name: "Fund" }));
+  const warning = "You don't own any mutual funds, so there is nothing to sell. Add a purchase first.";
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(warning));
+});
+
+test("a fund that was chosen as a purchase can't be sold when it isn't owned", async () => {
+  fakeApi({ "GET /portfolio/holdings": { total: 1, items: [{ ...OWNED, ref: "7", name: "Other" }], held: 1, categories: [] } });
+  show(<TransactionForm fund={FUND} onClose={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Sold" }));
+  expect(await screen.findByText(/You don't own this, so you can't sell it/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save transaction" })).toHaveAttribute("aria-disabled", "true");
 });

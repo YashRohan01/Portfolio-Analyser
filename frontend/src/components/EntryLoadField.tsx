@@ -1,3 +1,4 @@
+import { NumberInput } from "./NumberInput";
 import { Field } from "./ui";
 
 type Props = { value: string; onChange: (value: string) => void; hint?: string };
@@ -10,10 +11,8 @@ export function EntryLoadField({ value, onChange, hint = "" }: Props) {
       hint={`A fee funds took from SIPs begun before August 2009, on every purchase until April 2019. Mostly 2.25%, or 0 for none.${hint}`}
     >
       {(field) => (
-        <input
+        <NumberInput
           {...field}
-          type="number"
-          inputMode="decimal"
           min="0"
           max="9.99"
           step="0.0001"

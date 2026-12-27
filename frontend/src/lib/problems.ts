@@ -1,5 +1,6 @@
 /** What is wrong with an answer, always with how to put it right. The rules are the ones on the input itself. */
 import { longDate, lowerFirst, today } from "./format";
+import { grouped, ungrouped } from "./numberText";
 
 export type Control = HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement;
 export const CONTROLS = "input, textarea, button[data-choice]"; // the button of a list to choose from
@@ -26,6 +27,21 @@ function nameOf(input: Control): string {
 
 const decimals = (step: string) => step.split(".")[1]?.length ?? 0;
 
+const tooLow = (min: string) => (Number(min) < 1 && Number(min) > 0 ? "Enter more than 0." : `Enter ${grouped(min)} or more.`);
+const tooHigh = (max: string) => `Enter ${grouped(max)} or less.`;
+const tooExact = (step: string) => (decimals(step) ? `Use at most ${decimals(step)} decimals.` : "Use a whole number.");
+
+/** The rules of a NumberInput, which a browser doesn't check because of the commas in it. */
+function numberProblem({ value, min, max, step }: HTMLInputElement): string | null {
+  const plain = ungrouped(value);
+  const number = Number(plain ?? value); // very small ones can come as 1e-7
+  if (!plain ? Number.isNaN(number) : /^-?\.?$/.test(plain)) return "Invalid number. Use digits only.";
+  if (min && number < Number(min)) return tooLow(min);
+  if (max && number > Number(max)) return tooHigh(max);
+  const places = plain?.split(".")[1]?.replace(/0+$/, "").length ?? 0;
+  return step !== "any" && places > decimals(step) ? tooExact(step) : null;
+}
+
 /**
  * Whether an input event is the whole change. A list or a checkbox sends "input" before its "change", and drawing
  * the form again in between would put the old answer back.
@@ -49,18 +65,19 @@ export function problemOf(input: Control, name = nameOf(input)): string | null {
     return `Enter the ${name}.`;
   }
   if (!value) return null;
+  if (input.dataset.number !== undefined) return numberProblem(input as HTMLInputElement);
   if (type === "email" && !EMAIL.test(value)) return "Invalid email. Write it like name@example.com.";
   if (minLength > 0 && value.length < minLength) return `Too short. Add ${minLength - value.length} more, to make ${minLength} characters.`;
   if (validity.rangeUnderflow) {
     if (isDate) return `Too early. Pick ${longDate(min)} or later.`;
-    return Number(min) < 1 && Number(min) > 0 ? "Enter more than 0." : `Enter ${min} or more.`;
+    return tooLow(min);
   }
   if (validity.rangeOverflow) {
     if (type === "time") return "This time hasn't come yet. Pick an earlier one.";
-    if (!isDate) return `Enter ${max} or less.`;
+    if (!isDate) return tooHigh(max);
     return max === today() ? "This date is in the future. Pick today or earlier." : `Too late. Pick ${longDate(max)} or earlier.`;
   }
-  if (validity.stepMismatch) return decimals(step) ? `Use at most ${decimals(step)} decimals.` : "Use a whole number.";
+  if (validity.stepMismatch) return tooExact(step);
   if (validity.patternMismatch && input.title) return input.title;
   return validity.valid ? null : input.validationMessage;
 }

@@ -7,12 +7,14 @@ import { clockText, type PriceTime } from "../lib/priceTime";
 import { useSave } from "../lib/useSave";
 import type { SipStart } from "./SipForm";
 import { useAccountChoice } from "./AccountField";
+import { OwnedPicker } from "./OwnedPicker";
 import { Segments } from "./Segments";
 import { type PickedStock, StockPicker } from "./StockPicker";
 import { PriceTimeFields } from "./PriceTimeFields";
 import { MakeSip } from "./MakeSip";
 import { TRADES } from "./TransactionForm";
 import { Button, Dialog, ErrorNote, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 type Props = {
   existing?: StockTransaction;
@@ -98,7 +100,16 @@ export function StockForm({ existing, stock: startStock, onClose, top, draft, on
         {top}
         <Segments label="Type" options={TRADES} value={type} onChange={setType} />
         {onRecurring && !existing && type === "BUY" && <MakeSip checked={false} onChange={toSip} />}
-        <StockPicker value={stock} onChange={setStock} />
+        {type === "BUY" ? (
+          <StockPicker value={stock} onChange={setStock} />
+        ) : (
+          <OwnedPicker
+            kind="stock"
+            value={stock && { ref: stock.symbol, name: stock.name }}
+            onChange={(owned) => setStock(owned && { symbol: owned.ref, name: owned.name })}
+            saved={existing?.txn_type === "SELL" ? existing.symbol : undefined}
+          />
+        )}
         <div className="field-row">
           <Field label="Date">
             {(field) => (
@@ -107,11 +118,9 @@ export function StockForm({ existing, stock: startStock, onClose, top, draft, on
           </Field>
           <Field label="Shares" hint="As on that day, before any later split">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
                 placeholder="e.g. 10"
-                type="number"
-                inputMode="numeric"
                 min="1"
                 step="1"
                 required
@@ -125,11 +134,10 @@ export function StockForm({ existing, stock: startStock, onClose, top, draft, on
         <div className="field-row">
           <Field label="Price per share (₹)" hint={quote.data && quoteText(quote.data, time, date)}>
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
+                money
                 placeholder="e.g. 1450.50"
-                type="number"
-                inputMode="decimal"
                 min="0.0001"
                 step="0.0001"
                 required
@@ -138,13 +146,12 @@ export function StockForm({ existing, stock: startStock, onClose, top, draft, on
               />
             )}
           </Field>
-          <Field label="Charges (₹, optional)" hint="Brokerage, taxes and fees">
+          <Field label="Charges (₹), optional" hint="Brokerage, taxes and fees">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
+                money
                 placeholder="e.g. 20"
-                type="number"
-                inputMode="decimal"
                 min="0"
                 step="0.01"
                 value={charges}

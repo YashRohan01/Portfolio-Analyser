@@ -8,7 +8,11 @@ import { AssetTypePicker } from "./AssetTypePicker";
 import { Form, type Step } from "./Form";
 import { ConfirmFigures, hasReceipt, RECEIPT, ReceiptFields } from "./ReceiptFields";
 import { Choose } from "./Choose";
+import { Segments } from "./Segments";
+import { SellAsset } from "./SellAsset";
+import { TRADES } from "./TransactionForm";
 import { Button, Dialog, ErrorNote, Field, Fold, Loading } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 export const useAssetTypes = () => useQuery({ queryKey: ["asset-types"], queryFn: assetsApi.types, staleTime: Infinity });
 
@@ -30,15 +34,22 @@ type Props = { existing?: Asset; /** Chosen already, by its key. */ type?: strin
 export function AssetForm({ existing, type, onClose, top }: Props) {
   const types = useAssetTypes();
   const [key, setKey] = useState(existing?.type ?? type ?? "");
+  const [trade, setTrade] = useState<"BUY" | "SELL">("BUY");
   const kind = types.data?.find((item) => item.key === key);
+  const questions = (
+    <>
+      <ErrorNote error={types.error} />
+      {types.isPending && <Loading what="the list" />}
+      {types.data && !kind && <AssetTypePicker types={types.data.filter((item) => !item.retired)} onPick={setKey} />}
+      {kind && <Questions key={key} kind={kind} existing={existing} onClose={onClose} onBack={() => setKey("")} />}
+    </>
+  );
   return (
     <Dialog title={existing ? `Edit ${existing.name}` : "Add transaction"} onClose={onClose} steady>
       <div className="stack">
         {top}
-        <ErrorNote error={types.error} />
-        {types.isPending && <Loading what="the list" />}
-        {types.data && !kind && <AssetTypePicker types={types.data.filter((item) => !item.retired)} onPick={setKey} />}
-        {kind && <Questions key={key} kind={kind} existing={existing} onClose={onClose} onBack={() => setKey("")} />}
+        {!existing && <Segments label="Type" options={TRADES} value={trade} onChange={setTrade} />}
+        {trade === "SELL" ? <SellAsset onClose={onClose} /> : questions}
       </div>
     </Dialog>
   );
@@ -216,11 +227,10 @@ function Question({ field, value, after, onChange }: QuestionProps) {
         }
         if (step) {
           return (
-            <input
+            <NumberInput
               {...shared}
-              type="number"
+              money={field.kind === "money" || field.kind === "price"}
               placeholder={placeholder}
-              inputMode="decimal"
               min={field.required && field.kind !== "percent" ? step : "0"}
               max={field.kind === "percent" ? "100" : undefined}
               step={step}

@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, CircleAlert } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Logo, type LogoProps } from "./Logo";
 import { ErrorNote, Field } from "./ui";
@@ -19,6 +19,10 @@ type Props = {
   onPick: (key: Option["key"]) => void;
   /** Shown in the list instead of options. Left out where any text will do: the list then opens only when it has some. */
   empty?: string;
+  /** `empty` is a warning, not a hint. */
+  warn?: boolean;
+  /** There is a list before anything is typed, so a click on the box opens it. */
+  browse?: boolean;
   error?: unknown;
   /** The one that is picked now. */
   chosen?: Option["key"];
@@ -33,7 +37,24 @@ type Props = {
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing, required, chosen, sentence }: Props) {
+export function Combobox({
+  label,
+  hint,
+  check,
+  example,
+  text,
+  onText,
+  options,
+  onPick,
+  empty,
+  warn,
+  browse,
+  error,
+  missing,
+  required,
+  chosen,
+  sentence,
+}: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -101,6 +122,7 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
             maxLength={sentence}
             value={text}
             onFocus={(event) => !sentence && event.target.select()}
+            onClick={() => browse && setOpen(true)}
             onChange={(event) => {
               onText(event.target.value);
               setOpen(true);
@@ -125,8 +147,9 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
             <div className="combobox-list">
               {!!error && <ErrorNote error={error} />}
               {!error && !items.length && (
-                <p className="hint" role="status">
-                  {empty}
+                <p className={warn ? "combobox-warning" : "hint"} role="status">
+                  {warn && <CircleAlert size={16} aria-hidden />}
+                  <span>{empty}</span>
                 </p>
               )}
               <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label}>

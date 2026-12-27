@@ -299,6 +299,17 @@ def test_dividends_go_to_shares_held_before_the_ex_date(api):
     assert holding["dividend_total"] == "175.00"
 
 
+def test_what_can_be_sold_is_found_by_symbol_or_name(api):
+    trade(api)
+    name = detail(api)["name"]
+
+    def owned(q):
+        return [item["ref"] for item in rows(api, "/portfolio/holdings", asset_type="STOCK", state="open", q=q)]
+
+    assert owned("") == owned(ACME[:4]) == owned(name.lower()) == [ACME]
+    assert owned("nothing like it") == []
+
+
 def test_selling_more_than_held_is_refused(api):
     trade(api)
     error = trade(api, 409, txn_type="SELL", trade_date="2023-04-03", quantity=11)

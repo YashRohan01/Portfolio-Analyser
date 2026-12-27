@@ -80,11 +80,11 @@ test("switching turns the amount round, and a new limit doesn't change what is o
   const sent = fakeApi({ "GET /accounts": [CARD], "PUT /accounts/2": CARD });
   show(<AccountForm existing={CARD} onClose={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "Limit and balance" }));
-  expect(screen.getByLabelText("Amount owed (₹)")).toHaveValue(8000);
+  expect(screen.getByLabelText("Amount owed (₹)")).toHaveValue("8,000");
   await userEvent.click(screen.getByRole("button", { name: "Credit I have left" }));
-  expect(screen.getByLabelText("Credit left (₹)")).toHaveValue(142000);
+  expect(screen.getByLabelText("Credit left (₹)")).toHaveValue("1,42,000");
   await type("Credit limit (₹)", "300000");
-  expect(screen.getByLabelText("Credit left (₹)")).toHaveValue(292000);
+  expect(screen.getByLabelText("Credit left (₹)")).toHaveValue("2,92,000");
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PUT /accounts/2")?.body).toMatchObject({
@@ -101,7 +101,7 @@ test("the balance of a card can be corrected from either side", async () => {
   await type("Credit left today (₹)", "140000");
   expect(screen.getByText("−₹10,000")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "What I owe" }));
-  expect(screen.getByLabelText("Amount owed today (₹)")).toHaveValue(10000);
+  expect(screen.getByLabelText("Amount owed today (₹)")).toHaveValue("10,000");
   await userEvent.click(screen.getByRole("button", { name: "Correct balance" }));
   await waitFor(() => expect(sent.find((item) => item.call === "POST /accounts/2/correction")?.body).toEqual({ balance: "10000" }));
 });

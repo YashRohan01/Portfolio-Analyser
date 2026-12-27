@@ -20,6 +20,7 @@ import { NoteField } from "./NoteField";
 import { Segments } from "./Segments";
 import { Choose } from "./Choose";
 import { Dialog, ErrorNote, Field, Loading } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 export const ENTRY_KINDS = [
   { value: "EXPENSE", label: "Expense" },
@@ -207,11 +208,10 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
       <Segments label="Type" options={ENTRY_KINDS} value={kind} onChange={pickKind} />
       <Field label="Amount (₹)" check={check("amount")}>
         {(field) => (
-          <input
+          <NumberInput
             {...field}
-            type="number"
+            money
             placeholder="e.g. 450"
-            inputMode="decimal"
             min="0.01"
             step="0.01"
             required

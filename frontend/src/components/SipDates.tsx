@@ -19,6 +19,7 @@ import { OwnPriceTime } from "./OwnPriceTime";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
 import { Button, ErrorNote } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 /** What the user did to the schedule. The rows nobody touched stay on the server. */
 export type SipEdits = {
@@ -371,6 +372,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                       <>
                         <NumberCell
                           label={`Amount of purchase ${numberOf(item)}`}
+                          money
                           value={amountOf(item, size)}
                           placeholder="Not yet"
                           min={1}
@@ -390,6 +392,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                   cell: (item) => (
                     <NumberCell
                       label={`Invested in purchase ${numberOf(item)}`}
+                      money
                       value={investedIn(item, size)}
                       placeholder="Not yet"
                       min={0.01}
@@ -402,6 +405,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                   cell: (item) => (
                     <NumberCell
                       label={`Price of purchase ${numberOf(item)}`}
+                      money
                       value={navOf(item) ?? ""}
                       placeholder="Not yet"
                       onCommit={(value) => setNav([item.sequence], value)}
@@ -469,13 +473,14 @@ type NumberCellProps = {
   label: string;
   value: string;
   placeholder?: string;
+  money?: boolean;
   min?: number;
   /** Called when the field is left or Enter is pressed. Null when it was emptied. */
   onCommit: (value: string | null) => void;
 };
 
 /** A number that is only taken over once it is finished, so half-typed figures don't change the other fields. */
-export function NumberCell({ label, value, placeholder, min = 0.000001, onCommit }: NumberCellProps) {
+export function NumberCell({ label, value, placeholder, money, min = 0.000001, onCommit }: NumberCellProps) {
   const shown = value === "" ? "" : String(Number(value));
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
@@ -487,10 +492,9 @@ export function NumberCell({ label, value, placeholder, min = 0.000001, onCommit
     } else onCommit(text);
   };
   return (
-    <input
+    <NumberInput
       className="code number-cell"
-      type="number"
-      inputMode="decimal"
+      money={money}
       step="any"
       aria-label={label}
       placeholder={placeholder}

@@ -142,9 +142,9 @@ test("amount, price and units of one purchase can be typed", async () => {
     await userEvent.type(box, `${value}{Enter}`);
   };
   await type("Amount of purchase 1", "2000");
-  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(199.99);
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue("199.99");
   await type("Price of purchase 1", "8");
-  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(249.988);
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue("249.988");
   expect(screen.getByText("Your own price")).toBeInTheDocument();
   await type("Units of purchase 2", "99.5");
   expect(sent.some((item) => item.call === "POST /sips")).toBe(false); // Enter in a box doesn't send the form
@@ -266,10 +266,10 @@ test("a stock can be bought regularly too, in whole shares", async () => {
   await userEvent.type(screen.getByLabelText("Amount each time (₹)"), "1000");
   fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2021-01-05" } });
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(await screen.findByLabelText("Units of purchase 1")).toHaveValue(3);
+  expect(await screen.findByLabelText("Units of purchase 1")).toHaveValue("3");
   expect(screen.getByText(/Only whole units are bought/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Date of purchase 1"), { target: { value: "2021-01-08" } });
-  await waitFor(() => expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(2));
+  await waitFor(() => expect(screen.getByLabelText("Units of purchase 1")).toHaveValue("2"));
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   const saved = () => sent.find((item) => item.call === "POST /sips");
   await waitFor(() => expect(saved()).toBeDefined());
@@ -294,13 +294,13 @@ test("a SIP can buy the same quantity each time", async () => {
   await choose(screen.getByLabelText("Each purchase is for"), "Fixed quantity");
   await userEvent.type(screen.getByLabelText("Units each time"), "50");
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(await screen.findByLabelText("Amount of purchase 1")).toHaveValue(500.03); // with stamp duty
+  expect(await screen.findByLabelText("Amount of purchase 1")).toHaveValue("500.03"); // with stamp duty
   expect(screen.getByText(/add ₹1,500.00 to your portfolio now/)).toBeInTheDocument();
   const price = screen.getByLabelText("Price of purchase 1");
   await userEvent.clear(price);
   await userEvent.type(price, "12{Enter}");
-  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(50); // the quantity stays, the cost follows
-  expect(screen.getByLabelText("Amount of purchase 1")).toHaveValue(600.03);
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue("50"); // the quantity stays, the cost follows
+  expect(screen.getByLabelText("Amount of purchase 1")).toHaveValue("600.03");
   expect(screen.getByText(/add ₹1,600.00 to your portfolio now/)).toBeInTheDocument();
   await userEvent.click(screen.getByLabelText("Select 19 Jan 2021"));
   await userEvent.type(screen.getByLabelText("New quantity"), "60{Enter}");
@@ -318,16 +318,16 @@ test("the SIP box moves between a transaction and a SIP, and nothing typed is lo
   show(<AddTransaction stock={{ symbol: "TATSILV.NS", name: "Tata Silver ETF" }} />);
   await userEvent.click(screen.getByRole("button", { name: "Add transaction" }));
   await userEvent.type(screen.getByLabelText("Shares"), "2.5");
-  await userEvent.type(screen.getByLabelText("Charges (₹, optional)"), "20");
+  await userEvent.type(screen.getByLabelText("Charges (₹), optional"), "20");
   await userEvent.click(screen.getByRole("checkbox", { name: /Make this a recurring SIP/ }));
   expect(screen.getByRole("dialog", { name: "Set up a SIP" })).toBeInTheDocument();
   expect(screen.getByLabelText("Each purchase is for")).toHaveTextContent("Fixed quantity");
-  expect(screen.getByLabelText("Units each time")).toHaveValue(2.5);
+  expect(screen.getByLabelText("Units each time")).toHaveValue("2.5");
   expect(screen.getByText("Buys 3, because only whole units can be bought")).toBeInTheDocument();
   expect(screen.getByLabelText("Stock or ETF")).toHaveValue("Tata Silver ETF");
   await userEvent.click(screen.getByRole("checkbox", { name: /Make this a recurring SIP/ }));
-  expect(screen.getByLabelText("Shares")).toHaveValue(2.5);
-  expect(screen.getByLabelText("Charges (₹, optional)")).toHaveValue(20);
+  expect(screen.getByLabelText("Shares")).toHaveValue("2.5");
+  expect(screen.getByLabelText("Charges (₹), optional")).toHaveValue("20");
 });
 
 test("a weekly SIP can buy on Mondays, whatever day was picked first", async () => {
@@ -420,7 +420,7 @@ test("an amount is never overspent, and typed units that would are refused", asy
   await choose(screen.getByLabelText("Each purchase is for"), "Fixed amount");
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   const units = await screen.findByLabelText("Units of purchase 1");
-  expect(units).toHaveValue(2); // three would cost 250.1001
+  expect(units).toHaveValue("2"); // three would cost 250.1001
   await userEvent.clear(units);
   await userEvent.type(units, "4{Enter}");
   expect(screen.getByText(/^Costs more than/)).toBeInTheDocument();
@@ -502,8 +502,8 @@ test("three typed prices suggest their time, which prices the other purchases", 
   });
   await userEvent.click(screen.getByRole("button", { name: "Use 10:20 am" }));
   expect(await screen.findByText("Your 3 prices match 10:20 am, the time you set.")).toBeInTheDocument();
-  expect(screen.getByLabelText("Price of purchase 4")).toHaveValue(20);
-  expect(screen.getByLabelText("Price of purchase 1")).toHaveValue(11); // typed, so it stays
+  expect(screen.getByLabelText("Price of purchase 4")).toHaveValue("20");
+  expect(screen.getByLabelText("Price of purchase 1")).toHaveValue("11"); // typed, so it stays
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({
@@ -554,15 +554,15 @@ test("whole shares show how much of the amount they use", async () => {
 test("what was invested after stamp duty is shown for each date and can be corrected", async () => {
   const { sent } = await reachDates();
   const invested = await screen.findByLabelText("Invested in purchase 1");
-  expect(invested).toHaveValue(999.95);
-  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(99.995);
+  expect(invested).toHaveValue("999.95");
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue("99.995");
   fireEvent.change(invested, { target: { value: "1001" } });
   fireEvent.blur(invested);
   expect(screen.getByText("More than you paid")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Create SIP" })).toHaveAttribute("aria-disabled", "true");
   fireEvent.change(invested, { target: { value: "999.5" } });
   fireEvent.blur(invested);
-  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(99.95);
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue("99.95");
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({
@@ -578,7 +578,7 @@ test("the last step says what is invested after stamp duty, and follows what is 
   const invested = screen.getByLabelText("Invested in purchase 1");
   await userEvent.clear(invested);
   await userEvent.type(invested, "999{Enter}");
-  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue(99.9);
+  expect(screen.getByLabelText("Units of purchase 1")).toHaveValue("99.9");
   expect(screen.getByText(/add ₹2,998\.90 to your portfolio now, out of the ₹3,000\.00 you paid/)).toBeInTheDocument();
 });
 
@@ -597,12 +597,12 @@ test("a fund's SIP from before August 2009 has an entry load, which makes its un
   const sent = fakeApi({ "POST /sips/preview": { ...old, past_amount: "1000", past_invested: "1000" }, "POST /sips": { id: "7" } });
   const fund = { ...FUND, category: "Equity Scheme - Mid Cap Fund" };
   show(<SipForm start={{ fund, amount: "1000", date: "2009-06-10", nav: null, units: null, account_id: null }} onClose={vi.fn()} />);
-  expect(screen.getByLabelText("Entry load (%)")).toHaveValue(2.25);
+  expect(screen.getByLabelText("Entry load (%)")).toHaveValue("2.25");
   fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2009-08-01" } });
   expect(screen.queryByLabelText("Entry load (%)")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("First purchase"), { target: { value: "2009-06-10" } });
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(await screen.findByLabelText("Units of purchase 1")).toHaveValue(97.8); // 1,000 / 10.225
+  expect(await screen.findByLabelText("Units of purchase 1")).toHaveValue("97.8"); // 1,000 / 10.225
   expect(screen.queryByText(/stamp duty/)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
   await waitFor(() => expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({ entry_load: "2.25" }));

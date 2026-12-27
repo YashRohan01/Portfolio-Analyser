@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type SizeBy, wholeOf } from "../lib/sipSize";
 import { Choose } from "./Choose";
 import { Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 const WAYS = [
   { value: "amount", label: "Fixed amount", sub: "The same money each time" },
@@ -29,11 +30,10 @@ export function useSipSize(start: Start, by: SizeBy) {
         {chosen === "amount" ? (
           <Field label="Amount each time (₹)" hint={hint ?? (whole && "Buys as many whole units as it covers, never more")}>
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
+                money
                 placeholder="e.g. 5000"
-                type="number"
-                inputMode="decimal"
                 min="1"
                 step="0.01"
                 required
@@ -52,11 +52,9 @@ export function useSipSize(start: Start, by: SizeBy) {
             }
           >
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
                 placeholder="e.g. 50"
-                type="number"
-                inputMode="decimal"
                 min={whole ? "0.5" : "0.000001"}
                 step="0.000001"
                 required

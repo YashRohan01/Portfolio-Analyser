@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useState } from "react";
 import type { SizeBy } from "../lib/sipSize";
 import { Button, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 type Props = {
   /** What each purchase of this SIP is for. */
@@ -42,11 +43,10 @@ export function BulkBar({ by, count, onSize, onPrice, onSkip, onInclude, busy }:
       <span className="bulk-part">
         <Field label={isAmount ? "New amount (₹)" : "New quantity"}>
           {(field) => (
-            <input
+            <NumberInput
               {...field}
+              money={isAmount}
               placeholder={isAmount ? "e.g. 5000" : "e.g. 50"}
-              type="number"
-              inputMode="decimal"
               min={isAmount ? "1" : "0.000001"}
               step={isAmount ? "0.01" : "0.000001"}
               disabled={off}
@@ -63,11 +63,10 @@ export function BulkBar({ by, count, onSize, onPrice, onSkip, onInclude, busy }:
       <span className="bulk-part">
         <Field label="New price (₹)">
           {(field) => (
-            <input
+            <NumberInput
               {...field}
+              money
               placeholder="e.g. 84.52"
-              type="number"
-              inputMode="decimal"
               min="0.000001"
               step="0.000001"
               disabled={off}

@@ -153,7 +153,7 @@ def page_of(
     found = [
         item
         for item in everything
-        if (not category or item.category == category) and all(word in item.name.lower() for word in words)
+        if (not category or item.category == category) and all(word in _searched(item) for word in words)
     ]
     found.sort(key=SORT_KEYS[sort], reverse=not ascending)
     found.sort(key=lambda item: not item.is_open)
@@ -167,6 +167,11 @@ def page_of(
         held=len(everything),
         categories=sorted({item.category for item in everything}),
     )
+
+
+def _searched(item: HoldingOut) -> str:
+    """A share is also found by its symbol. The other refs are ids that nobody types."""
+    return (f"{item.name} {item.ref}" if item.asset_type == stock_service.ASSET_TYPE else item.name).lower()
 
 
 def _trend(item: Position) -> list[float]:

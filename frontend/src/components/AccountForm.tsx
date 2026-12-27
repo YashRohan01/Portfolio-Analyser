@@ -8,6 +8,7 @@ import { Form, type Step } from "./Form";
 import { Choose } from "./Choose";
 import { Segments } from "./Segments";
 import { Dialog, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 type Values = Record<"name" | "bank" | "last4" | "upi" | "balance" | "opened" | "low" | "limit" | "statement" | "due", string>;
 
@@ -30,7 +31,11 @@ function CardSum({ owed, limit }: { owed: string; limit: string }) {
   const sum = Number(owed);
   return (
     <p className="hint" role="status">
-      {sum > 0 ? "You owe this, so it counts as " : sum < 0 ? "You paid more than you owed, so it counts as " : "You owe nothing, so it counts as "}
+      {sum > 0
+        ? "You owe this, so it counts as "
+        : sum < 0
+          ? "You paid more than you owed, so it counts as "
+          : "You owe nothing, so it counts as "}
       <b>{rupees(sum && -sum)}</b>
       {Number(limit) > 0 && (
         <>
@@ -46,8 +51,7 @@ const startValues = (account?: Account): Values => ({
   bank: account?.bank ?? "",
   last4: account?.last4 ?? "",
   upi: account?.upi_ids.join(", ") ?? "",
-  balance:
-    account?.card_shows === "LEFT" ? otherSide(account.opening_balance, account.credit_limit ?? 0) : plain(account?.opening_balance),
+  balance: account?.card_shows === "LEFT" ? otherSide(account.opening_balance, account.credit_limit ?? 0) : plain(account?.opening_balance),
   opened: account?.opened_on ?? today(),
   low: plain(account?.low_balance),
   limit: plain(account?.credit_limit),
@@ -88,27 +92,29 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
   );
   const types = ACCOUNT_TYPES.filter((item) => !existing || (existing.type === "CREDIT_CARD") === (item.value === "CREDIT_CARD"));
 
-  const input = (name: keyof Values, label: string, hint?: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <Field label={label} hint={hint}>
-      {(field) => (
-        <input
-          {...field}
-          type="text"
-          placeholder="Optional"
-          maxLength={60}
-          {...props}
-          value={values[name]}
-          onChange={(event) => {
-            const next = { ...values, [name]: event.target.value };
-            // A new limit on a card that is there already leaves more to spend. It doesn't change what is owed.
-            if (name === "limit" && isLeft && existing) next.balance = otherSide(opening, next.limit);
-            setValues(next);
-          }}
-        />
-      )}
-    </Field>
-  );
-  const money = { type: "number", inputMode: "decimal", step: "0.01" } as const;
+  type InputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & { money?: boolean };
+  const input = (name: keyof Values, label: string, hint?: string, { money, ...props }: InputProps = {}) => {
+    const answer = {
+      value: values[name],
+      onChange: (event: { target: { value: string } }) => {
+        const next = { ...values, [name]: event.target.value };
+        // A new limit on a card that is there already leaves more to spend. It doesn't change what is owed.
+        if (name === "limit" && isLeft && existing) next.balance = otherSide(opening, next.limit);
+        setValues(next);
+      },
+    };
+    return (
+      <Field label={label} hint={hint}>
+        {(field) =>
+          money ? (
+            <NumberInput {...field} money step="0.01" {...props} {...answer} />
+          ) : (
+            <input {...field} type="text" placeholder="Optional" maxLength={60} {...props} {...answer} />
+          )
+        }
+      </Field>
+    );
+  };
   const day = { type: "number", inputMode: "numeric", min: 1, max: 31 } as const;
 
   const names = (
@@ -138,7 +144,7 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
     isLeft ? "Credit left (₹)" : isCard ? "Amount owed (₹)" : "Balance (₹)",
     isCard ? `On the starting date${isLeft ? "" : ". 0 if nothing"}` : "At the start of the starting date",
     {
-      ...money,
+      money: true,
       required: true,
       // More than the card allows can only be left after paying too much, and that is said below
       min: isCard && !isLeft && !(Number(existing?.opening_balance) < 0) ? "0" : undefined,
@@ -166,7 +172,7 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
       </div>
       <div className="field-row">
         {input("limit", isLeft ? "Credit limit (₹)" : "Credit limit (₹), optional", "You are warned before you go over it", {
-          ...money,
+          money: true,
           min: "0.01",
           required: isLeft,
           placeholder: "e.g. 150000",
@@ -183,7 +189,7 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
         {opened}
       </div>
       {input("low", "Warn below (₹), optional", "You see a note when the balance is under this", {
-        ...money,
+        money: true,
         min: "0",
         placeholder: "e.g. 5000",
       })}
@@ -298,11 +304,10 @@ export function BalanceForm({ account, onClose }: { account: Account; onClose: (
           hint="As your bank shows it. The difference is added as a correction that you can see and delete"
         >
           {(field) => (
-            <input
+            <NumberInput
               {...field}
-              type="number"
+              money
               placeholder="e.g. 25000"
-              inputMode="decimal"
               step="0.01"
               required
               value={balance}
