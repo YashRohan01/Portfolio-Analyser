@@ -679,7 +679,7 @@ form {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.1rem;
 }
-/* The reason on the left and the main button on the right, in every form */
+/* The main button on the right, in every form */
 .form-foot {
   display: flex;
   flex-wrap: wrap;
@@ -687,26 +687,45 @@ form {
   justify-content: flex-end;
   gap: 0.5rem 1rem;
 }
-.form-foot > .hint {
-  flex: 1 1 10rem;
-  min-height: 1.2em;
-}
 .form-aside {
   display: flex;
   margin-right: auto;
   gap: 0.25rem;
 }
-/* With other buttons at the left, the reason gets a line of its own above them */
-.form-aside + .hint {
-  order: -1;
-  flex-basis: 100%;
-}
-.form-aside + .hint:empty {
-  display: none;
-}
 .form-foot > .actions {
   margin-left: auto;
   justify-content: flex-end;
+}
+.submit {
+  display: inline-flex;
+}
+/* Why the main button is off, over everything else */
+.reason {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(20rem, calc(100% - 1rem));
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--raised-2);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 8px 24px rgb(0 0 0 / 0.6);
+  color: var(--ink);
+  font-size: var(--small);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: appear 160ms var(--ease);
+}
+.reason ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+.reason ul + p {
+  margin-top: 0.5rem;
 }
 .dialog > .form,
 .dialog > .stack {
@@ -841,6 +860,12 @@ button.progress-step:hover {
 legend {
   font-size: var(--small);
   font-weight: 500;
+}
+/* What has to be filled in. A screen reader already hears "required" from the field itself, so it skips the star. */
+form .field:has(:required, [aria-required="true"]) > label::after {
+  content: " *";
+  content: " *" / "";
+  color: var(--down-ink);
 }
 .field-row {
   display: grid;
@@ -1061,12 +1086,14 @@ fieldset {
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* Not ready yet. It can still be pressed, to be shown what is missing. */
+/* Not ready yet. Pressing it only says what is missing. */
 .button[aria-disabled="true"],
 .button[aria-disabled="true"]:hover {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink-soft);
+  opacity: 0.75;
+  cursor: not-allowed;
 }
 .button-primary {
   --sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05) 45%, transparent);
@@ -2718,6 +2745,7 @@ tbody tr.between:hover td {
   min-height: 2.75rem;
   font-size: 1rem;
 }
+.auth-panel .submit,
 .auth-panel .form-foot > .actions {
   flex: 1 1 100%;
 }

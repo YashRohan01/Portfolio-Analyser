@@ -92,7 +92,7 @@ test("cash is asked about in one step, and the colour in the next", async () => 
   show(<AccountForm onClose={vi.fn()} />);
   await choose(screen.getByLabelText("Type"), "Cash");
   expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Continue" })).toHaveAccessibleDescription("Still needed: name and balance");
+  expect(screen.getByRole("button", { name: "Continue" })).toHaveAccessibleDescription("Fill in to continue: Name Balance");
 });
 
 test("closing and deleting an account are folded away, below its statement", async () => {

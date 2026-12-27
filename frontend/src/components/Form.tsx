@@ -1,6 +1,7 @@
 import { CircleCheck } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { afterPress, isTyped, problemsIn, whyNot } from "../lib/problems";
+import { afterPress, isTyped, type Problem, problemsIn } from "../lib/problems";
+import { SubmitButton } from "./SubmitButton";
 import { Button, ErrorNote, Tried } from "./ui";
 
 /** Where someone is in a longer form: a bar with one section for each step, filled up to this one. Steps can be opened directly when everything was filled in before. */
@@ -36,6 +37,12 @@ export function Progress({ titles, at, onPick }: { titles: string[]; at: number;
 
 export type Step = { title: string; content: ReactNode };
 
+const isSame = (one: Problem[], other: Problem[]) =>
+  one.length === other.length &&
+  one.every((item, index) => (["input", "title", "text", "missing"] as const).every((key) => item[key] === other[index][key]));
+
+const isField = (element: Element | null) => !!element?.matches(".form-body *");
+
 type Props = {
   /** The words on the main button, which always sits at the bottom right. */
   submit: string;
@@ -58,20 +65,23 @@ type Props = {
 };
 
 /**
- * Every form in the app. Fields are checked when they are left. The main button says what is missing,
- * and pressing it too early marks those fields and goes to the first one.
+ * Every form in the app. Fields are checked when they are left. The main button is off until all is filled in and
+ * says what is missing. Pressing it too early marks those fields, and Enter in a field also goes to the first one.
  */
 export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack, children, steps, saved, className = "", aside }: Props) {
   const form = useRef<HTMLFormElement>(null);
   const [tried, setTried] = useState(0); // how often the main button was pressed too early
-  const [reason, setReason] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Problem[]>([]);
   const [step, setStep] = useState(0);
   const [, look] = useReducer((count: number) => count + 1, 0);
   const at = steps ? Math.min(step, steps.length - 1) : 0;
   const isLast = !steps || at === steps.length - 1;
 
   // After every change, because the answers live in the inputs
-  useLayoutEffect(() => setReason((form.current && whyNot(problemsIn(form.current))) || (isLast && blocked) || null));
+  useLayoutEffect(() => {
+    const found = problemsIn(form.current!);
+    setProblems((last) => (isSame(last, found) ? last : found));
+  });
 
   const moved = useRef(false);
   const go = (to: number) => {
@@ -85,11 +95,11 @@ export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack,
   }, [at]);
 
   const send = () => {
-    const [first] = problemsIn(form.current!);
-    if (first) {
+    const found = problemsIn(form.current!);
+    if (found.length) {
       setTried(tried + 1);
-      first.input.closest("details")?.setAttribute("open", "");
-      first.input.focus();
+      for (const { input } of found) input.closest("details")?.setAttribute("open", "");
+      if (isField(document.activeElement)) found[0].input.focus(); // sent with Enter, so the button's reason isn't seen
       return;
     }
     if (busy) return;
@@ -119,15 +129,12 @@ export function Form({ submit, onSubmit, busy, busyText, blocked, error, onBack,
         <ErrorNote error={error} />
         <footer className="form-foot">
           {aside && <div className="form-aside">{aside}</div>}
-          <p className="hint" id="why-not" role="status">
-            {!busy && reason}
-          </p>
           <div className="actions">
             {back && <Button onClick={back}>Back</Button>}
             {saved && !isLast && <Button onClick={() => go(at + 1)}>Next</Button>}
-            <Button type="submit" kind="primary" disabled={busy} aria-disabled={!!reason || undefined} aria-describedby="why-not">
+            <SubmitButton busy={busy} problems={problems} blocked={isLast && blocked}>
               {busy && busyText ? busyText : isLast || saved ? submit : "Continue"}
-            </Button>
+            </SubmitButton>
           </div>
         </footer>
       </form>

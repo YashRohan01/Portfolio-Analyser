@@ -224,7 +224,7 @@ test("a date outside the gap is refused, unless it is older or newer than all", 
   await reachDates();
   const dialog = await openGap("Add a purchase after 5 Jan 2021", "2021-01-25");
   fireEvent.blur(within(dialog).getByLabelText("Date"));
-  expect(within(dialog).getByText(/belongs further along the list/)).toBeInTheDocument();
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(/belongs further along the list/);
   expect(within(dialog).getByRole("button", { name: "Add purchase" })).toHaveAttribute("aria-disabled", "true");
 
   fireEvent.change(within(dialog).getByLabelText("Date"), { target: { value: "2020-12-01" } });
