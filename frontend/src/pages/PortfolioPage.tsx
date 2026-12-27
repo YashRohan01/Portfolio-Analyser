@@ -9,6 +9,7 @@ import { Allocation } from "../components/Allocation";
 import { ChooseMany } from "../components/Choose";
 import { ComparedHoldings, MOST_COMPARED } from "../components/ComparedHoldings";
 import { Health } from "../components/Health";
+import { WithoutGoal } from "../components/GoalStatus";
 import { HoldingLines } from "../components/HoldingLines";
 import { HoldingsTable, holdingKey } from "../components/HoldingsTable";
 import { HoldingsPie } from "../components/HoldingsPie";
@@ -220,6 +221,7 @@ function Overview({ summary, holdings, insights, upcoming, onUpcoming }: Overvie
   return (
     <>
       <Totals totals={summary.total} note={`Across ${counted(summary.holding_count, "holding")}`} />
+      <WithoutGoal />
       <div className="split">
         <Performance
           title={several ? "Holdings compared" : (chosen?.name ?? "Worth against invested")}

@@ -191,17 +191,30 @@ def _debt_of(asset: str, text: str) -> str:
     return GOVERNMENT if STATE_PAPER.search(text) else COMPANIES
 
 
+def fund_kind(category: str, name: str) -> str:
+    """What a fund or ETF mostly holds, going by how it is called."""
+    text = f"{category} {name}".lower()
+    if "gold" in text or "silver" in text:
+        return METALS
+    if re.search(r"debt|liquid|gilt|bond|overnight|money market|income|\bdeposit", text):
+        return DEBT
+    if re.search(r"equity|index|etf|elss|nifty|sensex", text):
+        return EQUITY
+    return OTHER
+
+
+def kind_of(item: Position) -> str:
+    """What an investment counts as when it isn't looked into."""
+    if item.asset_type == investment_service.ASSET_TYPE:
+        return KIND_OF_TYPE.get(item.groups["type"]) or KIND_OF_GROUP.get(item.groups["asset_type"], OTHER)
+    if item.asset_type == stock_service.ASSET_TYPE and not _is_etf(item):
+        return EQUITY
+    return fund_kind(item.groups.get("category", ""), item.name)
+
+
 def _add_unknown_fund(inside: _Inside, item: Position) -> None:
     """The holdings aren't stored yet, so the kind of fund has to do."""
-    text = f"{item.groups.get('category', '')} {item.name}".lower()
-    if "gold" in text or "silver" in text:
-        kind = METALS
-    elif re.search(r"debt|liquid|gilt|bond|overnight|money market|income|\bdeposit", text):
-        kind = DEBT
-    elif re.search(r"equity|index|etf|elss|nifty|sensex", text):
-        kind = EQUITY
-    else:
-        kind = OTHER
+    kind = kind_of(item)
     inside.add(
         f"{item.asset_type}:{item.ref}",
         item.value,
@@ -216,7 +229,7 @@ def _add_unknown_fund(inside: _Inside, item: Position) -> None:
 
 def _add_investment(inside: _Inside, item: Position) -> None:
     group, key = item.groups["asset_type"], item.groups["type"]
-    kind = KIND_OF_TYPE.get(key) or KIND_OF_GROUP.get(group, OTHER)
+    kind = kind_of(item)
     holding = inside.add(
         f"{investment_service.ASSET_TYPE}:{item.ref}",
         item.value,

@@ -18,6 +18,7 @@ from app.schemas.in_the_way import InTheWay
 
 # Tables without a user_id: the column that leads to the row they belong to, and its table
 BELONGS_TO = {
+    "goal_links": ("goal_id", "goals"),
     "investment_entries": ("investment_id", "investments"),
     "sip_installments": ("sip_id", "sips"),
     "statement_lines": ("import_id", "statement_imports"),

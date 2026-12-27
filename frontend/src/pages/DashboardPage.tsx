@@ -10,6 +10,7 @@ import { AccountPickCards } from "../components/AccountCards";
 import { AddMoney } from "../components/AddMoney";
 import { Choose } from "../components/Choose";
 import { LastRecords } from "../components/LastRecords";
+import { TopGoals } from "../components/GoalStatus";
 import { Page } from "../components/Layout";
 import { LineChart } from "../components/LineChart";
 import { PlannedPayments } from "../components/PlannedPayments";
@@ -96,6 +97,7 @@ function Everyday({ accounts }: { accounts: Account[] }) {
         <LastRecords accounts={chosen} />
         <PlannedPayments accounts={chosen} />
       </div>
+      <TopGoals />
     </>
   );
 }

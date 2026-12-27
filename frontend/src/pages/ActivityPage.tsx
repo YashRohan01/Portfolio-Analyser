@@ -12,6 +12,7 @@ import {
   ReceiptIndianRupee,
   Repeat,
   Tags,
+  Target,
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
@@ -44,6 +45,7 @@ const ICONS: Record<About, LucideIcon> = {
   ACCOUNT: CreditCard,
   PAYMENT: ReceiptIndianRupee,
   RECURRING: Repeat,
+  GOAL: Target,
   CATEGORY: Tags,
   STATEMENT: FileText,
   UNDO: Undo2,

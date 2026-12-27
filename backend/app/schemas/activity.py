@@ -16,6 +16,7 @@ About = Literal[
     "ACCOUNT",
     "PAYMENT",
     "RECURRING",
+    "GOAL",
     "CATEGORY",
     "STATEMENT",
     "UNDO",
