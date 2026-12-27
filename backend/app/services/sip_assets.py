@@ -13,7 +13,7 @@ from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.calculations import stamp_duty
+from app.calculations import entry_load, stamp_duty
 from app.calculations.price_series import PriceSeries
 from app.core.errors import InvalidRequest
 from app.models import SIPS, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
@@ -89,13 +89,23 @@ class Asset(ABC):
         """The part of a payment that buys nothing."""
         return Decimal(0)
 
+    def paid_per_unit(self, price: Decimal, on: date) -> Decimal:
+        """What a unit costs at the published price of a day."""
+        return price
+
     def units(self, amount: Decimal, price: Decimal, on: date | None = None) -> Decimal:
         """What paying this amount buys, today unless told otherwise. Zero if it isn't enough for anything."""
-        return self._count(amount - self.charges(amount, on or today()), price)
+        on = on or today()
+        return self._count(amount - self.charges(amount, on), self.paid_per_unit(price, on))
 
     def cost(self, units: Decimal, price: Decimal | None, on: date | None = None) -> Decimal:
-        """What has to be paid for these units. Zero while no price is known."""
-        return cost(units, price)
+        """What has to be paid for these units at a published price. Zero while no price is known."""
+        on = on or today()
+        return self.total(units, price and self.paid_per_unit(price, on), on)
+
+    def total(self, units: Decimal, paid_per_unit: Decimal | None, on: date) -> Decimal:
+        """The same, once it is known what each unit costs."""
+        return cost(units, paid_per_unit)
 
     @abstractmethod
     def buy(
@@ -132,13 +142,17 @@ class Asset(ABC):
         return units
 
     def order(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> Order:
-        """What one purchase comes to. What the user typed for it wins over the plan."""
+        """What one purchase comes to. What the user typed for it wins over the plan.
+
+        A typed price is what a unit really cost, so nothing comes on top of it.
+        """
         units = item.custom_units or (sip.quantity if item.amount is None else None)
-        amount = item.amount or (sip.amount if sip.quantity is None else self.cost(units, price, on))
+        paid = price if item.custom_nav is not None else self.paid_per_unit(price, on)
+        amount = item.amount or (sip.amount if sip.quantity is None else self.total(units, paid, on))
         charges = self.charges(amount, on)
         if item.custom_invested is not None and item.custom_invested <= amount:
             charges = amount - item.custom_invested
-        return Order(amount, charges, units or self._count(amount - charges, price))
+        return Order(amount, charges, units or self._count(amount - charges, paid))
 
     def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> str | None:
         """Why a purchase can't be made as typed, if it takes more than its amount."""
@@ -172,8 +186,9 @@ class Fund(Asset):
     kind, noun, price_noun, price_title = "FUND", "fund", "NAV", "NAV"
     has_duty = True
 
-    def __init__(self, db: Session, fund: Mutual_Funds):
+    def __init__(self, db: Session, fund: Mutual_Funds, load: Decimal | None = None):
         super().__init__(db)
+        self.load = load
         self.fund, self.scheme_code, self.name = fund, fund.scheme_code, fund.full_name
 
     @property
@@ -189,9 +204,12 @@ class Fund(Asset):
     def charges(self, amount: Decimal, on: date) -> Decimal:
         return stamp_duty.within(amount, on)
 
-    def cost(self, units: Decimal, price: Decimal | None, on: date | None = None) -> Decimal:
-        invested = cost(units, price)
-        return invested + stamp_duty.on_top(invested, on or today())
+    def paid_per_unit(self, price: Decimal, on: date) -> Decimal:
+        return entry_load.price_with(self.load, price, on)
+
+    def total(self, units: Decimal, paid_per_unit: Decimal | None, on: date) -> Decimal:
+        invested = cost(units, paid_per_unit)
+        return invested + stamp_duty.on_top(invested, on)
 
     def overspent(self, sip: SIPS, item: SipInstallments, price: Decimal, on: date) -> str | None:
         amount = self.order(sip, item, price, on).amount
@@ -370,13 +388,13 @@ class Share(Asset):
 def of_plan(db: Session, plan: SipPlan) -> Asset:
     """The first time somebody picks a stock, its whole price history is fetched and stored."""
     if plan.scheme_code is not None:
-        return Fund(db, fund_service.get(db, plan.scheme_code))
+        return Fund(db, fund_service.get(db, plan.scheme_code), plan.entry_load)
     return Share(db, stock_price_service.get_or_add(db, plan.symbol), PriceTime(plan.price_at, plan.price_time))
 
 
 def of_sip(db: Session, sip: SIPS) -> Asset:
     if sip.scheme_code is not None:
-        return Fund(db, db.get(Mutual_Funds, sip.scheme_code))
+        return Fund(db, db.get(Mutual_Funds, sip.scheme_code), sip.entry_load)
     return Share(db, db.get(Stocks, sip.stock_id), PriceTime(sip.price_at, sip.price_time))
 
 

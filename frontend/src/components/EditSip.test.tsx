@@ -18,6 +18,7 @@ const SIP: Sip = {
   warning: null,
   price_at: "CLOSE",
   price_time: null,
+  entry_load: null,
   frequency: "Every month",
   interval_count: 1,
   interval_unit: "MONTH",
@@ -160,4 +161,19 @@ test("a sale that needs the purchases can be opened from the message", async () 
   await new Promise((done) => setTimeout(done, HOLD_TIME + 50));
   const link = await screen.findByRole("link", { name: "Show that sale" });
   expect(link).toHaveAttribute("href", "/transactions?kind=funds&on=2025-11-14&show=t7");
+});
+
+test("the entry load can be set on a SIP that began before August 2009, and only there", async () => {
+  const { patched, closed } = edit({ start_date: "2007-07-05" });
+  const load = screen.getByLabelText("Entry load (%)");
+  await userEvent.clear(load);
+  await userEvent.type(load, "2.25");
+  await saveChanges();
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(patched()).toEqual({ amount: "5000", entry_load: "2.25" });
+});
+
+test("a newer SIP has no entry load to set", () => {
+  edit();
+  expect(screen.queryByLabelText("Entry load (%)")).not.toBeInTheDocument();
 });

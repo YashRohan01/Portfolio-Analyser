@@ -1,8 +1,7 @@
 """Replays buys and sells into what is held, what it cost and what each sale earned.
 
-Two views of the same trades:
-- Average cost gives the headline numbers. Selling reduces the cost by units x average cost.
-- Lots show which purchase each sold unit came from, oldest first, and how long it was held.
+The oldest units are sold first, as fund houses and brokers count them. So the cost of what is held is what was paid for
+the units that are left, and lots show which purchase each sold unit came from and how long it was held.
 """
 
 from bisect import bisect_right
@@ -61,7 +60,7 @@ class Sale:
     sold_on: date
     units: Decimal
     amount: Decimal
-    average_cost_gain: Decimal
+    gain: Decimal
     parts: list[LotSale]
 
 
@@ -85,6 +84,7 @@ class Ledger:
 
     @property
     def average_cost(self) -> Decimal:
+        """Paid for each unit that is still held."""
         return self.cost / self.units if self.units else ZERO
 
     def units_on(self, day: date) -> Decimal:
@@ -126,7 +126,6 @@ def _sell(ledger: Ledger, trade: Trade) -> None:
         raise NotEnoughUnits(trade.on, ledger.units, trade.units, trade.id)
     sells_all = abs(trade.units - ledger.units) <= DUST
     price = trade.amount / trade.units
-    cost = ledger.cost if sells_all else ledger.average_cost * trade.units
     parts, wanted = [], trade.units
     for lot in ledger.open_lots:
         taken = min(lot.units_left, wanted)
@@ -137,6 +136,7 @@ def _sell(ledger: Ledger, trade: Trade) -> None:
             lot.units_left = ZERO
         if wanted <= DUST:
             break
+    cost = ledger.cost if sells_all else sum((part.units * part.buy_price for part in parts), ZERO)
     ledger.units = ZERO if sells_all else ledger.units - trade.units
     ledger.cost -= cost
     ledger.realised += trade.amount - cost

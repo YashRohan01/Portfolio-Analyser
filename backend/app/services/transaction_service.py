@@ -5,9 +5,9 @@ from decimal import Decimal
 from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
-from app.calculations import stamp_duty
+from app.calculations import entry_load, stamp_duty
 from app.core.errors import AppError, InvalidRequest, NotFound
-from app.models import Accounts, Mutual_Funds, SipInstallments, Transactions, Users
+from app.models import SIPS, Accounts, Mutual_Funds, SipInstallments, Transactions, Users
 from app.schemas.narrowing import Narrowing
 from app.schemas.pages import PageRequest
 from app.schemas.transactions import TransactionIn, TransactionOut, TransactionPage
@@ -23,7 +23,8 @@ def lock_user(db: Session, user_id: int) -> None:
     db.execute(select(Users.id).where(Users.id == user_id).with_for_update())
 
 
-def _fill(txn: Transactions, details: TransactionIn) -> None:
+def _fill(txn: Transactions, details: TransactionIn, load: Decimal | None = None) -> None:
+    """`load` is the entry load of the SIP that the purchase belongs to."""
     try:
         nav_date, nav = nav_service.nav_for_purchase(details.scheme_code, details.txn_date)
     except AppError:
@@ -31,11 +32,12 @@ def _fill(txn: Transactions, details: TransactionIn) -> None:
             raise
         nav_date, nav = details.txn_date, details.nav  # a price of your own needs no published NAV
     nav = details.nav or nav
-    amount = details.amount or (details.units * nav).quantize(CENT)
+    paid = details.nav or entry_load.price_with(load, nav, nav_date)
+    amount = details.amount or (details.units * paid).quantize(CENT)
     charges = Decimal(0)
     if details.txn_type == "BUY":
         charges = amount - details.invested if details.invested else stamp_duty.within(amount, nav_date)
-    units = details.units or ((amount - charges) / nav).quantize(UNIT)
+    units = details.units or ((amount - charges) / paid).quantize(UNIT)
     if amount <= 0 or units <= 0:
         raise InvalidRequest("The amount is too small to buy or sell any units")
     txn.scheme_code = details.scheme_code
@@ -82,7 +84,7 @@ def change(db: Session, user_id: int, transaction_id: int, details: TransactionI
     account_service.check_link(db, user_id, details.account_id, txn.account_id)
     fund = fund_service.get(db, details.scheme_code)
     old_scheme = txn.scheme_code
-    _fill(txn, details)
+    _fill(txn, details, load=db.get(SIPS, txn.sip_id).entry_load if txn.sip_id is not None else None)
     lock_user(db, user_id)
     if txn.sip_id is not None:
         _tell_sip(db, txn, details)

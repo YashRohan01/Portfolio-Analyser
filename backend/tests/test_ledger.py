@@ -1,4 +1,4 @@
-"""Average cost and lot matching, checked against numbers worked out by hand."""
+"""What is held and sold, oldest units first, checked against numbers worked out by hand."""
 
 from datetime import date
 
@@ -30,12 +30,12 @@ def test_buys_are_averaged():
     assert (ledger.units, ledger.cost, ledger.average_cost) == (20, 300, 15)
 
 
-def test_a_sale_lowers_the_cost_by_average_cost_not_by_the_sale_amount():
+def test_a_sale_takes_out_what_the_oldest_units_cost_not_the_sale_amount():
     ledger = replay([*TWO_BUYS, sell(3, "2024-01-01", 4, 120)])  # 4 units at 30
     assert ledger.units == 16
-    assert ledger.cost == 240  # 300 - 4 x 15
-    assert ledger.realised == 60  # 120 - 4 x 15
-    assert ledger.average_cost == 15
+    assert ledger.cost == 260  # 300 - 4 x 10
+    assert ledger.realised == ledger.sales[0].gain == 80  # 120 - 4 x 10
+    assert ledger.average_cost == D("16.25")  # 6 units at 10 and 10 at 20
 
 
 def test_sale_shows_how_long_each_unit_was_held_and_what_it_earned():
@@ -61,7 +61,7 @@ def test_selling_everything_leaves_no_cost_behind():
     assert ledger.open_lots == []
 
 
-def test_both_views_agree_once_everything_is_sold():
+def test_the_parts_of_all_sales_add_up_to_what_was_realised():
     ledger = replay([*TWO_BUYS, sell(3, "2022-01-01", 5, 100), sell(4, "2023-01-01", 15, 600)])
     lots = sum(part.gain for sale in ledger.sales for part in sale.parts)
     assert float(lots) == pytest.approx(float(ledger.realised)) == pytest.approx(400)

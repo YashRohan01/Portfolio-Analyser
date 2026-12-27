@@ -3,12 +3,14 @@ import { useMutation } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useState } from "react";
 import { type Sip, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
+import { mayHaveLoad, usualLoad } from "../lib/entryLoad";
 import { longDate, today, weekday } from "../lib/format";
 import type { PriceTime } from "../lib/priceTime";
 import { firstPurchase, MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { repriced } from "../lib/repriced";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
+import { EntryLoadField } from "./EntryLoadField";
 import { FindOrderTime } from "./FindOrderTime";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { PriceTimeFields } from "./PriceTimeFields";
@@ -69,6 +71,9 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
   const [time, setTime] = useState<PriceTime>(
     given?.time && (given.time.price_at !== "CUSTOM" || given.time.price_time) ? given.time : { price_at: "OPEN", price_time: null },
   );
+  const [typedLoad, setTypedLoad] = useState<string | null>(null);
+  const hasLoad = kind === "fund" && mayHaveLoad(first);
+  const load = typedLoad ?? usualLoad(fund?.category);
   const account = useAccountChoice({ start: given?.account_id ?? undefined });
   const [choosing, setChoosing] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -78,7 +83,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
   const plan = (): SipPlan => ({
     ...(kind === "stock"
       ? { symbol: stock!.symbol, price_at: time.price_at, price_time: time.price_at === "CUSTOM" ? time.price_time : null }
-      : { scheme_code: fund!.scheme_code }),
+      : { scheme_code: fund!.scheme_code, ...(hasLoad && Number(load) ? { entry_load: load } : {}) }),
     amount: size.amount,
     quantity: size.quantity,
     interval_count: recurrence.count,
@@ -99,7 +104,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
     setEdits(priced);
   };
 
-  const load = useMutation({
+  const look = useMutation({
     mutationFn: () => sipsApi.preview(plan()),
     onSuccess: (result) => {
       const isSame = kind === "stock" ? given?.stock?.symbol === stock?.symbol : given?.fund?.scheme_code === fund?.scheme_code;
@@ -162,7 +167,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
 
   return (
     <Dialog title="Set up a SIP" onClose={onClose} steady>
-      <Form submit="Continue" busyText="Working out the dates…" onSubmit={() => load.mutate()} busy={load.isPending} error={load.error}>
+      <Form submit="Continue" busyText="Working out the dates…" onSubmit={() => look.mutate()} busy={look.isPending} error={look.error}>
         <Progress titles={STEPS} at={0} />
         {onUndo && <MakeSip checked onChange={onUndo} />}
         <Segments label="Investment" options={KINDS} value={kind} onChange={setKind} />
@@ -181,6 +186,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
             )}
           </Field>
         </div>
+        {hasLoad && <EntryLoadField value={load} onChange={setTypedLoad} />}
         {kind === "stock" && <PriceTimeFields value={time} onChange={setTime} onFind={stock ? () => setFinding(true) : undefined} />}
         {account.field("Paid from", { hint: "Each purchase takes its amount out of this account" })}
       </Form>

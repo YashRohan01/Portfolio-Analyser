@@ -1,12 +1,14 @@
 import { Repeat } from "lucide-react";
 import { useState } from "react";
 import { type Sip, type SipChange, sipsApi } from "../api/sips";
+import { mayHaveLoad } from "../lib/entryLoad";
 import { dayAfter, longDate, rupees, today, weekday } from "../lib/format";
 import { counted } from "../lib/parts";
 import type { PriceTime } from "../lib/priceTime";
 import { firstPurchase, MONTHLY, type Recurrence, repeatOnFor, rhythmText, weekdayOf } from "../lib/recurrence";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
+import { EntryLoadField } from "./EntryLoadField";
 import { FindOrderTime } from "./FindOrderTime";
 import { Form } from "./Form";
 import { HoldButton } from "./HoldButton";
@@ -43,6 +45,8 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
   const [time, setTime] = useState(savedTime);
   const [finding, setFinding] = useState(false);
   const isNewTime = time.price_at !== savedTime.price_at || (time.price_at === "CUSTOM" && time.price_time !== savedTime.price_time);
+  const hasLoad = sip.kind === "FUND" && mayHaveLoad(sip.start_date);
+  const [load, setLoad] = useState(String(Number(sip.entry_load ?? 0)));
   const account = useAccountChoice({ saved: sip.account_id });
   const save = useSave(
     () => {
@@ -56,6 +60,7 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
         };
       if (isNewEnd) Object.assign(body, { end_date: end || null }, later.body);
       if (isNewTime) Object.assign(body, time);
+      if (hasLoad && Number(load) !== Number(sip.entry_load ?? 0)) body.entry_load = load;
       if (account.id !== sip.account_id) body.account_id = account.id;
       return sipsApi.change(sip.id, body);
     },
@@ -101,6 +106,9 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
             hint="Also changes past purchases, except prices you typed"
           />
         )}
+        {hasLoad && (
+          <EntryLoadField value={load} onChange={setLoad} hint=" Also changes past purchases, except prices and units you typed." />
+        )}
         <Field label="End date" hint="Leave empty to run until you stop it">
           {(field) => <input {...field} type="date" min={sip.start_date} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
@@ -145,7 +153,9 @@ export function DeleteSip({ sip, onDeleted }: { sip: Sip; onDeleted: () => void 
             <input type="radio" name="purchases" checked={withPurchases} onChange={() => setWithPurchases(true)} />
             <span>
               Delete them too
-              <span className="sub">They leave your portfolio, and their money goes back to your accounts. Anything you bought outside this SIP stays.</span>
+              <span className="sub">
+                They leave your portfolio, and their money goes back to your accounts. Anything you bought outside this SIP stays.
+              </span>
             </span>
           </label>
           <label className="choice">

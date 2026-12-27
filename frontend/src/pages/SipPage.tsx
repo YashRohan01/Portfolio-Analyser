@@ -126,6 +126,8 @@ export function SipPage() {
                 {data.kind !== "FUND" && ` at ${priceTimeText(data)}`}
                 {data.quantity && ` (${roughly({ ...data, is_estimate: true })} each time)`} from {longDate(data.start_date)}
                 {data.end_date ? ` to ${longDate(data.end_date)}` : " until you stop it"}.
+                {data.entry_load &&
+                  ` Each unit cost ${Number(data.entry_load)}% more than its NAV until April 2019, the entry load of old SIPs.`}
                 {data.account_id !== null && (
                   <>
                     {" "}

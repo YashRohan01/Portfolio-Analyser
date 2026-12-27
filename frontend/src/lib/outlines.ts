@@ -1099,7 +1099,7 @@ export const salesOutline = listOf<Sale>("sales", 0, (index) => ({
   sold_on: today(),
   units: "123.456",
   amount: SOME,
-  average_cost_gain: "2500",
+  gain: "2500",
   parts: [
     {
       bought_on: today(),
@@ -1373,6 +1373,7 @@ const sip = (index: number, look: Shape = {}): Sip => ({
   warning: null,
   price_at: "CLOSE",
   price_time: null,
+  entry_load: null,
   frequency: "Every month",
   interval_count: 1,
   interval_unit: "MONTH",

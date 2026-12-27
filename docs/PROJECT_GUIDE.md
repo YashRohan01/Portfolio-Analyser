@@ -375,6 +375,7 @@ erDiagram
 **How it works**
 
 - **One file per fund:** `backend/data/nav/{scheme_code}.csv` with two columns, `date,nav`, sorted oldest first. One small file per fund keeps lookups quick. A single CSV for every fund would be very large and slow to search.
+- **Selling:** the oldest units count as sold first, as fund houses and brokers count them (`calculations/ledger.py`). What is invested is then what was paid for the units that are left.
 - **Adding a transaction:** read that fund's CSV, find the NAV for `txn_date`, take the stamp duty out of what was paid (0.005% since 1 July 2020, in `calculations/stamp_duty.py`), work out `units = (amount − stamp duty) / nav`, and save both `nav` and `units` **on the transaction row**. After that, the transaction never needs the CSV again. Past records stay correct even if the CSV is deleted or re-downloaded.
 - **Missing CSV:** download the fund's full history from mfapi (`https://api.mfapi.in/mf/{scheme_code}`) and save it. That makes the `nav/` folder a **cache** you can delete and rebuild at any time.
 - **Current value:** comes from `mutual_funds.latest_nav` in the database (one number per fund), which the daily refresh job updates. Portfolio reads never touch the CSVs, which keeps the read-heavy part fast.
@@ -388,7 +389,7 @@ erDiagram
 | No later NAV exists yet (for example, today's NAV isn't published) | Reject the transaction for now, or save it as "pending" and fill in NAV/units later. |
 | `txn_date` is before the fund's first NAV | Reject it. |
 | mfapi date format | mfapi sends dates as `dd-mm-yyyy`, newest first. Convert to `yyyy-mm-dd` and sort oldest first when saving, so lookups are simple. |
-| Units on your statement differ slightly from `amount / nav` | Normal: stamp duty (0.005% on purchases) and the cut-off time (money received after the cut-off gets the next day's NAV) change the real units. Let the user optionally enter the units from their statement, and use the CSV calculation only when they don't. |
+| Units on your statement differ slightly from `amount / nav` | Normal: stamp duty (0.005% on purchases) and the cut-off time (money received after the cut-off gets the next day's NAV) change the real units. A SIP that began before August 2009 also paid an entry load, usually 2.25% on top of the NAV, on every purchase until 15 April 2019 (`calculations/entry_load.py`, set on the SIP). Let the user optionally enter the units from their statement, and use the CSV calculation only when they don't. |
 
 **Things to watch out for**
 

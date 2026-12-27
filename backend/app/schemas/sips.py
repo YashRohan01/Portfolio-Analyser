@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.calculations.entry_load import BEGUN_BEFORE
 from app.schemas.ids import AccountId, InstallmentId, Ref, SipId
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.pages import Page
@@ -18,6 +19,8 @@ OwnAmount = Annotated[Decimal, Field(ge=1, max_digits=15, decimal_places=2)]
 OwnInvested = Annotated[Decimal, Field(gt=0, max_digits=15, decimal_places=2)]
 OwnNav = Annotated[Decimal, Field(gt=0, max_digits=16, decimal_places=6)]
 OwnUnits = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=6)]
+# In percent, on top of the NAV. Zero is the same as none.
+EntryLoad = Annotated[Decimal, Field(ge=0, lt=10, max_digits=6, decimal_places=4)]
 
 
 def _invested_fits(self):
@@ -46,6 +49,14 @@ class SipPlan(Schedule):
     # The price of the day a stock or ETF is bought at. A fund has only its NAV.
     price_at: PriceAt = "CLOSE"
     price_time: TradingTime | None = None  # for CUSTOM
+    # Only for a fund, and only if the first purchase was before August 2009
+    entry_load: EntryLoad | None = None
+
+    @model_validator(mode="after")
+    def load_fits(self):
+        if self.symbol is not None or self.start_date >= BEGUN_BEFORE:
+            self.entry_load = None
+        return self
 
     @model_validator(mode="after")
     def buys_one_thing(self):
@@ -87,7 +98,8 @@ class SipPreview(Page[PlannedDate]):
     quantity: Units | None  # a whole number for a stock or ETF, also when the user typed a fraction
     selected: int  # of the whole plan
     selected_past: int
-    past_amount: Rupees  # what the selected past ones cost
+    past_amount: Rupees  # paid for the selected past ones
+    past_invested: Rupees  # what is left of that after stamp duty
     last_past_date: date | None
     last_date: date
     before: date | None  # the planned dates next to this page
@@ -155,6 +167,7 @@ class SipChange(BaseModel):
     # Past purchases get the price of that time too, except where the user typed one
     price_at: PriceAt | None = None
     price_time: TradingTime | None = None
+    entry_load: EntryLoad | None = None  # also for past purchases, except where the user typed a price or units
 
     @model_validator(mode="after")
     def time_fits(self):
@@ -227,6 +240,7 @@ class SipOut(BaseModel):
     warning: str | None  # the amount no longer buys a whole share
     price_at: PriceAt
     price_time: time | None
+    entry_load: Decimal | None  # in percent
     frequency: str
     interval_count: int
     interval_unit: IntervalUnit

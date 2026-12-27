@@ -44,7 +44,7 @@ def sales(ledger: Ledger, table: str) -> list[SaleOut]:
             sold_on=sale.sold_on,
             units=sale.units,
             amount=sale.amount,
-            average_cost_gain=sale.average_cost_gain,
+            gain=sale.gain,
             parts=[
                 SalePartOut(
                     bought_on=part.bought_on,
