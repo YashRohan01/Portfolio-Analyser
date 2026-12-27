@@ -163,8 +163,8 @@ test("a loan is added with what is owed", async () => {
   await userEvent.type(form.getByLabelText("Amount owed (₹)"), "500000");
   await userEvent.click(form.getByRole("button", { name: "Continue" }));
   await userEvent.type(form.getByLabelText("EMI day, optional"), "3");
-  expect(form.getByRole("button", { name: "Save loan" })).toHaveAccessibleDescription("Still needed: EMI");
-  await userEvent.type(form.getByLabelText("EMI (₹), optional"), "8000");
+  expect(form.getByRole("button", { name: "Save loan" })).toHaveAccessibleDescription("Fill in to continue: EMI");
+  await userEvent.type(form.getByLabelText("EMI (₹)"), "8000");
   await userEvent.click(form.getByRole("button", { name: "Save loan" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /loans")?.body).toMatchObject({

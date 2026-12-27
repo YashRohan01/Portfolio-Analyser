@@ -27,3 +27,6 @@ globalThis.ResizeObserver ??= class {
 HTMLElement.prototype.showPopover = function () {
   this.style.display = "block";
 };
+HTMLElement.prototype.hidePopover = function () {
+  this.style.display = "";
+};
