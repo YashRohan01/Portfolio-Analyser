@@ -65,6 +65,15 @@ class TransactionPage(BaseModel):
     items: list[TransactionOut]
 
 
+class TransactionCounts(BaseModel):
+    bank: int
+    funds: int
+    stocks: int
+    etfs: int
+    fixed_deposits: int
+    other_assets: int
+
+
 class NavQuote(BaseModel):
     nav: Price
     nav_date: date

@@ -5,7 +5,17 @@
  */
 import type { Account, AccountType, Planned, StatementLine, Trend } from "../api/accounts";
 import type { Activity } from "../api/activity";
-import type { Asset, AssetKind, AssetOverview, AssetRow, Entry as AssetEntry, InterestStep, OwnedKind, Payment } from "../api/assets";
+import type {
+  Asset,
+  AssetKind,
+  AssetOverview,
+  AssetRow,
+  AssetTransaction,
+  Entry as AssetEntry,
+  InterestStep,
+  OwnedKind,
+  Payment,
+} from "../api/assets";
 import type { Category, Rule } from "../api/categories";
 import type { Paged } from "../api/client";
 import type { Entry, Spending, SpendingPart } from "../api/entries";
@@ -974,9 +984,9 @@ export const transactionsOutline = listOf<Transaction>(
     nav: "123.4567",
     nav_is_custom: false,
     units: "123.456",
-    account_id: null,
+    account_id: look.account ? `${index}` : null,
   }),
-  (row) => ({ name: long(row.scheme_name) }),
+  (row) => ({ name: long(row.scheme_name), account: flag(row.account_id) }),
 );
 
 export const tradesOutline = listOf<StockTransaction>(
@@ -992,9 +1002,10 @@ export const tradesOutline = listOf<StockTransaction>(
     price: "1234.56",
     charges: "0",
     amount: SOME,
-    account_id: null,
+    account_id: look.account ? `${index}` : null,
+    sip_id: null,
   }),
-  byName,
+  (row) => ({ ...byName(row), account: flag(row.account_id) }),
 );
 
 /* ---------- One fund or stock ---------- */
@@ -1532,6 +1543,26 @@ export const assetEntriesOutline = listOf<AssetEntry>("asset-entries", 0, (index
   until: null,
   account_id: null,
 }));
+export const assetTransactionsOutline = listOf<AssetTransaction>(
+  "asset-transactions",
+  4,
+  (index, look) => ({
+    investment_id: `${index}`,
+    name: named(look, index, word(index)),
+    type_name: "Fixed deposit (FD)",
+    what: "OPENING",
+    label: null,
+    on: today(),
+    amount: SOME,
+    direction: "IN",
+    account_id: null,
+    account_name: look.account ? words(look.account) : null,
+    entry_id: null,
+    monthly: false,
+    removes: "ENTRY",
+  }),
+  (row) => ({ ...byName(row), account: long(row.account_name) }),
+);
 export const paymentsOutline = listOf<Payment>("payments", 0, () => ({ on: today(), amount: "2500" }));
 const steps = listOf<InterestStep>("interest", 0, (index) => ({
   begin: `${2000 + index}-01-01`,

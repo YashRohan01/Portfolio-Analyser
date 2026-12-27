@@ -1,3 +1,4 @@
+import { AccountLine } from "./AccountCards";
 import { WithLogo } from "./Logo";
 import { CalendarSync, ChartLine } from "lucide-react";
 import { useState } from "react";
@@ -16,7 +17,7 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
   const remove = useSave(transactionsApi.remove, undefined, "Transaction deleted");
   return (
     <>
-      <ErrorNote error={remove.error} />
+      <ErrorNote reveal error={remove.error} />
       <Table
         size={showFund ? "medium" : "small"}
         rows={items}
@@ -44,9 +45,12 @@ export function TransactionsTable({ items, showFund = true }: { items: Transacti
           {
             label: "Type",
             cell: (item) => (
-              <span className={`chip ${item.txn_type === "BUY" ? "chip-good" : "chip-bad"}`}>
-                {item.txn_type === "SELL" ? "Sold" : item.sip_id ? "SIP purchase" : "Bought"}
-              </span>
+              <>
+                <span className={`chip ${item.txn_type === "BUY" ? "chip-good" : "chip-bad"}`}>
+                  {item.txn_type === "SELL" ? "Sold" : item.sip_id ? "SIP purchase" : "Bought"}
+                </span>
+                {showFund && <AccountLine id={item.account_id} />}
+              </>
             ),
           },
           { label: "Amount", brief: "value", cell: (item) => rupeesExact(item.amount), kind: "number" },

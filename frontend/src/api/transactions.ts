@@ -15,6 +15,26 @@ export type Transaction = {
   account_id: Id | null;
 };
 
+/** What every tab of the transactions page is narrowed down to. */
+export type Narrowing = {
+  /** Words, each found somewhere in the row, or an amount. */
+  q?: string;
+  account_id?: Id[];
+  since?: string;
+  until?: string;
+  lowest?: string;
+  highest?: string;
+};
+
+export type TransactionCounts = {
+  bank: number;
+  funds: number;
+  stocks: number;
+  etfs: number;
+  fixed_deposits: number;
+  other_assets: number;
+};
+
 export type TransactionInput = {
   scheme_code: number;
   txn_type: "BUY" | "SELL";
@@ -28,7 +48,9 @@ export type TransactionInput = {
 };
 
 export const transactionsApi = {
-  list: (filter: PageFilter & { scheme_code?: string; sip_id?: Id }) => request<Paged<Transaction>>(`/transactions${toQuery(filter)}`),
+  list: (filter: PageFilter & Narrowing & { scheme_code?: string; sip_id?: Id; txn_type?: string }) =>
+    request<Paged<Transaction>>(`/transactions${toQuery(filter)}`),
+  counts: (filter: Narrowing) => request<TransactionCounts>(`/transactions/counts${toQuery(filter)}`),
   save: (id: Id | null, body: TransactionInput) =>
     id === null
       ? request<Transaction>("/transactions", { method: "POST", body })

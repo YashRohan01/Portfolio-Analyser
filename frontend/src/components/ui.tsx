@@ -83,11 +83,16 @@ export function Button({
   return <button type="button" {...props} className={`button button-${kind} ${props.className ?? ""}`} />;
 }
 
-export function ErrorNote({ error }: { error: unknown }) {
+/** `reveal` brings it into view, for a problem with something further down the page. */
+export function ErrorNote({ error, reveal }: { error: unknown; reveal?: boolean }) {
+  const note = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error && reveal) note.current?.scrollIntoView?.({ block: "center" });
+  }, [error, reveal]);
   if (!error) return null;
   const message = error instanceof ApiError ? error.message : "This page ran into a problem. Reload it and try again.";
   return (
-    <p className="error-note" role="alert">
+    <p ref={note} className="error-note" role="alert">
       {message}
     </p>
   );

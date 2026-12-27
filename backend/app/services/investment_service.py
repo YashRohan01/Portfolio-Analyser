@@ -717,6 +717,15 @@ def _is_from_outside(entry: InvestmentEntries, kind: InvestmentType) -> bool:
     return entry.label == BALANCE_SO_FAR or entry.label in kind.labels[1:]
 
 
+def account_of(flow: CashFlow, entry: InvestmentEntries | None, investment: Investments) -> int | None:
+    """The account the money came from or went to. None when it never was in one."""
+    if flow.is_closing:
+        return None if investment.moved_to_id else investment.closed_account_id or investment.account_id
+    if entry is None:
+        return investment.account_id
+    return None if _is_from_outside(entry, TYPES[investment.type]) else entry.account_id or investment.account_id
+
+
 def _repeats(flow: CashFlow, entry: InvestmentEntries | None, kind: InvestmentType) -> bool:
     if flow.amount <= 0 or flow.is_closing:
         return False
@@ -729,11 +738,8 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
     for investment, valued, known in all_of(db, user_id):
         kind, entries = TYPES[investment.type], {item.id: item for item in known}
         for flow in valued.flows:
-            account_id, entry = investment.account_id, entries.get(flow.entry_id)
-            if flow.is_closing:
-                account_id = None if investment.moved_to_id else investment.closed_account_id or account_id
-            elif entry is not None:
-                account_id = None if _is_from_outside(entry, kind) else entry.account_id or account_id
+            entry = entries.get(flow.entry_id)
+            account_id = account_of(flow, entry, investment)
             if account_id is None or not flow.amount:
                 continue
             label = f"{'Into' if flow.amount > 0 else 'From'} {investment.name}"

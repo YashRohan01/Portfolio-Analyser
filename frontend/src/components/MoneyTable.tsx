@@ -42,7 +42,7 @@ export function useEntryActions() {
     ),
     form: (
       <>
-        <ErrorNote error={remove.error} />
+        <ErrorNote reveal error={remove.error} />
         {editing && <MoneyForm existing={editing} onClose={() => setEditing(null)} />}
       </>
     ),

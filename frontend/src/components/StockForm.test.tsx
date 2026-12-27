@@ -100,6 +100,7 @@ test("a saved price is not replaced when the transaction is opened again", async
     charges: "0",
     amount: "197",
     account_id: null,
+    sip_id: null,
   };
   show(<StockForm existing={existing} onClose={vi.fn()} />);
   expect(screen.getByLabelText("Price per share (₹)")).toHaveValue(98.5);

@@ -274,3 +274,28 @@ class OverviewOut(BaseModel):
     next_payout: PayoutOut | None
     units: Units | None  # only of one type that is counted in units
     contributions: list[ContributionOut]
+
+
+class InvestmentTransactionOut(BaseModel):
+    """Money that went into an investment, or came out of it, on one day."""
+
+    investment_id: InvestmentId
+    name: str
+    type_name: str
+    # OPENING, INSTALMENT, INTEREST or CLOSING of a deposit, or the kind of the entry that caused it
+    what: str
+    label: str | None
+    on: date
+    amount: Rupees
+    direction: Literal["IN", "OUT"]  # seen from the investment
+    account_id: AccountId | None
+    account_name: str | None
+    entry_id: InvestmentEntryId | None
+    monthly: bool  # one entry stands for all months, so they can only be deleted together
+    # What has to be deleted to take it away. Empty for interest, which is worked out
+    removes: Literal["ENTRY", "CLOSING", "INVESTMENT"] | None
+
+
+class InvestmentTransactionPage(BaseModel):
+    total: int
+    items: list[InvestmentTransactionOut]

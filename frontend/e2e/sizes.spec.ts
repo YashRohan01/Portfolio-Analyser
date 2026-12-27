@@ -84,6 +84,7 @@ test.describe("on a phone", () => {
 
   test("a row opens to show the rest of it", async ({ page }) => {
     await open(page, "/transactions");
+    await page.getByRole("tab", { name: "Mutual funds" }).tap();
     const units = page.locator("tbody tr").first().getByText("42.425");
     await expect(units).toBeHidden();
     await page
@@ -92,6 +93,21 @@ test.describe("on a phone", () => {
       .tap();
     await expect(units).toBeVisible();
     expect(await problems(page)).toEqual([]);
+  });
+
+  test("the filters of the transactions fold out, and every kind fits", async ({ page }) => {
+    await open(page, "/transactions");
+    const dates = page.getByRole("combobox", { name: "Dates" });
+    await expect(dates).toBeHidden();
+    await expect(page.locator("tbody tr").first()).toBeInViewport();
+    await page.getByRole("button", { name: "More filters" }).tap();
+    await expect(dates).toBeVisible();
+    expect(await problems(page)).toEqual([]);
+    for (const kind of ["Stocks", "Fixed deposits"]) {
+      await page.getByRole("tab", { name: kind }).tap();
+      await expect(page.getByRole("heading", { level: 2, name: kind })).toBeVisible();
+      expect(await problems(page)).toEqual([]);
+    }
   });
 
   test("everything to press is large enough for a finger", async ({ page, browserName }) => {

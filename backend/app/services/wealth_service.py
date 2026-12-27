@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.calculations.sampling import sample_dates
 from app.core.errors import InvalidRequest
+from app.schemas.narrowing import Narrowing
 from app.schemas.wealth import AttentionOut, MonthOut, WealthOut, WealthPart, WealthPoint
 from app.services import (
     balance_service,
@@ -211,7 +212,7 @@ def _low_balances(everything: Everything) -> list[AttentionOut]:
 
 
 def _unsorted(db: Session, user_id: int) -> list[AttentionOut]:
-    count = entry_service.list_page(db, user_id, uncategorised=True, limit=1).total
+    count = entry_service.list_page(db, user_id, Narrowing(), uncategorised=True, limit=1).total
     if not count:
         return []
     text = "1 transaction has no category." if count == 1 else f"{count} transactions have no category."

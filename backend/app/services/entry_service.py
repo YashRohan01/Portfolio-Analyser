@@ -4,14 +4,15 @@ from collections.abc import Iterable
 from datetime import date, time
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.calculations.payees import plain
 from app.core.errors import InvalidRequest, NotFound
 from app.models import AccountEntries, Accounts, Categories
 from app.schemas.entries import EntryIn, EntryOut, EntryPage, PayeeOut
-from app.services import account_service, category_service, voice_request_service
+from app.schemas.narrowing import Narrowing
+from app.services import account_service, category_service, narrowing_service, voice_request_service
 from app.services.contracts import AccountMovement
 from app.utils.dates import now
 
@@ -136,46 +137,51 @@ def delete(db: Session, user_id: int, entry_id: int) -> None:
 # ---------- Reading ----------
 
 
+def _found(user_id: int, asked: Narrowing) -> Select:
+    """The user's transactions that fit what every tab of the transactions page is narrowed down to."""
+    kind = AccountEntries.kind
+    return ROWS.where(
+        AccountEntries.user_id == user_id,
+        *narrowing_service.conditions(
+            asked,
+            texts=[
+                AccountEntries.payee,
+                AccountEntries.note,
+                Categories.name,
+                Mains.name,
+                Accounts.name,
+                ToAccounts.name,
+                case((kind == "CORRECTION", CORRECTED), else_=kind),
+            ],
+            amount=AccountEntries.amount,
+            on=AccountEntries.entry_date,
+            accounts=[AccountEntries.account_id, AccountEntries.to_account_id],
+        ),
+    )
+
+
+def count(user_id: int, asked: Narrowing) -> Select:
+    return select(func.count()).select_from(_found(user_id, asked).with_only_columns(AccountEntries.id).subquery())
+
+
 def list_page(
     db: Session,
     user_id: int,
+    asked: Narrowing,
     *,
     kind: str | None = None,
-    account_ids: list[int] | None = None,
-    category_id: int | None = None,
+    category_ids: list[int] | None = None,
     uncategorised: bool = False,
-    q: str | None = None,
-    since: date | None = None,
-    until: date | None = None,
     limit: int = 30,
     offset: int = 0,
 ) -> EntryPage:
-    conditions = [AccountEntries.user_id == user_id]
+    found = _found(user_id, asked)
     if kind is not None:
-        conditions.append(AccountEntries.kind == kind)
-    if account_ids:
-        conditions.append(
-            or_(AccountEntries.account_id.in_(account_ids), AccountEntries.to_account_id.in_(account_ids))
-        )
-    if category_id is not None:
-        conditions.append(AccountEntries.category_id.in_(category_service.with_parts(db, category_id)))
+        found = found.where(AccountEntries.kind == kind)
+    if category_ids:
+        found = found.where(or_(Categories.id.in_(category_ids), Categories.parent_id.in_(category_ids)))
     if uncategorised:
-        conditions += [AccountEntries.category_id.is_(None), AccountEntries.kind.in_(["EXPENSE", "INCOME"])]
-    if q and q.strip():
-        text = q.strip()
-        conditions.append(
-            or_(
-                AccountEntries.payee.icontains(text, autoescape=True),
-                AccountEntries.note.icontains(text, autoescape=True),
-                Categories.name.icontains(text, autoescape=True),
-                Mains.name.icontains(text, autoescape=True),
-            )
-        )
-    if since is not None:
-        conditions.append(AccountEntries.entry_date >= since)
-    if until is not None:
-        conditions.append(AccountEntries.entry_date <= until)
-    found = ROWS.where(*conditions)
+        found = found.where(AccountEntries.category_id.is_(None), AccountEntries.kind.in_(["EXPENSE", "INCOME"]))
     total = db.scalar(select(func.count()).select_from(found.with_only_columns(AccountEntries.id).subquery()))
     rows = db.execute(
         found.order_by(

@@ -1,6 +1,6 @@
 from dataclasses import asdict
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 
@@ -18,6 +18,7 @@ from app.schemas.market import (
     WhatIfOut,
     WhatIfYears,
 )
+from app.schemas.narrowing import Narrowed
 from app.schemas.pages import Paging
 from app.schemas.price_time import PriceAt, PriceTime, TradingTime
 from app.schemas.stocks import (
@@ -69,9 +70,12 @@ def list_transactions(
     user: CurrentUser,
     db: DbSession,
     paging: Paging,
+    asked: Narrowed,
     symbol: Annotated[Symbol | None, Query()] = None,
+    kind: Literal["STOCK", "ETF"] | None = None,
+    txn_type: Literal["BUY", "SELL"] | None = None,
 ):
-    return stock_service.list_page(db, user.id, paging, symbol)
+    return stock_service.list_page(db, user.id, paging, asked, symbol, kind, txn_type)
 
 
 @router.post("/transactions", response_model=StockTransactionOut, status_code=201)

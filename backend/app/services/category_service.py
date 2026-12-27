@@ -178,11 +178,6 @@ def find(db: Session, user_id: int, category_id: int, kind: str | None = None) -
     return category
 
 
-def with_parts(db: Session, category_id: int) -> list[int]:
-    """The category and its subcategories."""
-    return [category_id, *db.scalars(select(Categories.id).where(Categories.parent_id == category_id))]
-
-
 def _refuse_same_name(
     db: Session, user_id: int, kind: str, name: str, parent_id: int | None, category_id: int | None = None
 ) -> None:

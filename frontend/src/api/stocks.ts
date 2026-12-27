@@ -1,6 +1,7 @@
 import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { MarketDetail, PriceHistory, PricePoint, WhatIf, WhatIfInput } from "./market";
 import type { OpenLot, Sale } from "./portfolio";
+import type { Narrowing } from "./transactions";
 
 export type Stock = { symbol: string; name: string; exchange: string; kind: "STOCK" | "ETF"; sector: string | null; isin?: string | null };
 
@@ -28,6 +29,7 @@ export type StockTransaction = {
   charges: string;
   amount: string;
   account_id: Id | null;
+  sip_id: Id | null;
 };
 
 export type StockTransactionInput = {
@@ -90,7 +92,8 @@ export const stocksApi = {
     request<StockQuote>(`/stocks/quote${toQuery({ symbol, on, price_at: when.price_at, price_time: when.price_time ?? undefined })}`),
   orderTime: (symbol: string, orders: { on: string; price: string }[], skip_unknown = false) =>
     request<OrderTime>("/stocks/order-time", { method: "POST", body: { symbol, orders, skip_unknown } }),
-  transactions: (filter: PageFilter & { symbol?: string }) => request<Paged<StockTransaction>>(`/stocks/transactions${toQuery(filter)}`),
+  transactions: (filter: PageFilter & Narrowing & { symbol?: string; kind?: Stock["kind"]; txn_type?: string }) =>
+    request<Paged<StockTransaction>>(`/stocks/transactions${toQuery(filter)}`),
   save: (id: Id | null, body: StockTransactionInput) =>
     id === null
       ? request<StockTransaction>("/stocks/transactions", { method: "POST", body })

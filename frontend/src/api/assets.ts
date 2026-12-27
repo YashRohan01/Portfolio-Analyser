@@ -1,5 +1,6 @@
 import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { Chosen, OpenLot, Sale, Totals, UpcomingEvent } from "./portfolio";
+import type { Narrowing } from "./transactions";
 
 /** Everything that is not a fund, stock or ETF: deposits, bonds, metals, accounts, property and more. */
 
@@ -146,6 +147,26 @@ export type AssetOverview = {
   contributions: { name: string; amount: string }[];
 };
 
+/** Money that went into an asset, or came out of it, on one day. */
+export type AssetTransaction = {
+  investment_id: Id;
+  name: string;
+  type_name: string;
+  what: "OPENING" | "INSTALMENT" | "INTEREST" | "CLOSING" | "DEPOSIT" | "WITHDRAW" | "BUY" | "SELL" | "INCOME";
+  label: string | null;
+  on: string;
+  amount: string;
+  /** Seen from the asset. */
+  direction: "IN" | "OUT";
+  account_id: Id | null;
+  account_name: string | null;
+  entry_id: Id | null;
+  /** One entry stands for all months, so they can only be deleted together. */
+  monthly: boolean;
+  /** What has to be deleted to take it away. Null for interest, which is worked out. */
+  removes: "ENTRY" | "CLOSING" | "INVESTMENT" | null;
+};
+
 export type Payment = { on: string; amount: string };
 
 /** What a deposit comes to, by the general rule and beside the user's own figures. */
@@ -169,6 +190,8 @@ export const assetsApi = {
   kinds: () => request<OwnedKind[]>("/investments/kinds"),
   overview: (chosen: Chosen) => request<AssetOverview>(`/investments/overview${toQuery(chosen)}`),
   list: (filter: Chosen & PageFilter) => request<Paged<AssetRow>>(`/investments${toQuery(filter)}`),
+  transactions: (filter: PageFilter & Narrowing & { fixed_deposits?: boolean; direction?: string }) =>
+    request<Paged<AssetTransaction>>(`/investments/transactions${toQuery(filter)}`),
   get: (id: Id) => request<Asset>(at(id)),
   entries: (id: Id, page: PageFilter) => request<Paged<Entry>>(`${at(id)}/entries${toQuery(page)}`),
   payouts: (id: Id, page: PageFilter) => request<Paged<Payment>>(`${at(id)}/payouts${toQuery(page)}`),
