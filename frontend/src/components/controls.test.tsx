@@ -175,9 +175,10 @@ test("the fund list waits for a pause in typing, tells plans apart and opens wit
   }
   show(<Holder />);
   await userEvent.type(screen.getByLabelText("Fund", { selector: "input" }), "motilal");
-  expect(sent).toHaveLength(0);
+  const searches = () => sent.filter((item) => item.call === "GET /mf/search");
+  expect(searches()).toHaveLength(0);
   expect(await screen.findAllByRole("option")).toHaveLength(2);
-  expect(sent).toHaveLength(1);
+  expect(searches()).toHaveLength(1);
   expect(screen.getByText(/plan worked out from its NAV, code 1/)).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("button", { name: "Close the list" }));

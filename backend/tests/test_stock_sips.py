@@ -295,16 +295,18 @@ def test_a_new_price_keeps_the_quantity_and_a_typed_amount_replaces_it(api):
     assert (item["units"], item["amount"]) == ("8.000000", "400.00")
 
 
-def test_search_and_planned_payments_know_the_isin_of_a_company(api, db, add_account):
+def test_the_isin_of_a_company_is_known_wherever_it_needs_a_logo(api, db, add_account):
     def known():
         [acme, *others] = api.get("/stocks/search", params={"q": "acme"}).json()
         planned = api.get("/accounts/planned").json()["items"][0]
         assert planned["issuer"] == planned["name"] == acme["name"]
         assert {item["isin"] for item in others if item["kind"] == "ETF"} == {None}
-        return acme["isin"], planned["isin"]
+        recurring = api.get("/recurring").json()["items"][0]
+        page = api.get(f"/stocks/{ACME}/details").json()
+        return {acme["isin"], planned["isin"], recurring["isin"], page["stock"]["isin"]}
 
     create(api, account_id=add_account()["id"])
-    assert known() == (None, None)
+    assert known() == {None}
     portfolio = FundPortfolios(source_id="a", name="Alpha", month="2023-12", mark="1", assets={}, market_cap={})
     db.add(portfolio)
     db.flush()
@@ -312,4 +314,4 @@ def test_search_and_planned_payments_know_the_isin_of_a_company(api, db, add_acc
     for position, (asset, isin) in enumerate([("Debt", "BOND"), ("Equity", "INE1"), ("Equity", None)]):
         db.add(FundHoldings(portfolio_id=portfolio.id, position=position, name=name, isin=isin, asset=asset, weight=1))
     db.commit()
-    assert known() == ("INE1", "INE1")
+    assert known() == {"INE1"}
