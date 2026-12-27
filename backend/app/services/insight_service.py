@@ -1,6 +1,7 @@
 """What the dashboard says about the portfolio as a whole: how it is spread, how risky it is, what lags behind."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 
@@ -21,17 +22,39 @@ LONG_ENOUGH = timedelta(days=365)  # a fund is only compared with its index afte
 MIN_PARTS = 3  # a score from fewer parts would say little
 
 
+@dataclass(frozen=True)
+class Compared:
+    """A fund held for a year or more, next to the same money in an index of similar companies. Returns are yearly."""
+
+    fund: Position
+    own: float
+    benchmark: str
+    index: float
+
+
+@dataclass(frozen=True)
+class Found:
+    insights: InsightsOut
+    overlaps: list[OverlapOut]  # every two funds, the most alike first
+    compared: list[Compared]
+
+
 def get(db: Session, user_id: int) -> InsightsOut:
-    positions = [item for item in portfolio_service.positions(db, user_id) if item.value > 0]
+    return look_at(db, [item for item in portfolio_service.positions(db, user_id) if item.value > 0]).insights
+
+
+def look_at(db: Session, positions: list[Position]) -> Found:
+    """The same for a part of the portfolio. Everything in it has to be worth something."""
     funds = [item for item in positions if item.asset_type == holding_service.ASSET_TYPE]
     known = fund_portfolio_service.stored(db, [int(item.ref) for item in funds])
     held = [(item, known[int(item.ref)]) for item in funds if int(item.ref) in known]
 
     companies, sectors = _look_inside(held)
     market_cap = _market_cap(held)
-    shared = _overlap(held)
+    overlaps = _overlaps(held)
     risk = _risk(positions)
-    compared, lagging, keeping_up = _against_index(funds)
+    compared = _against_index(funds)
+    lagging = sorted((item for item in compared if item.own < item.index), key=lambda item: item.own - item.index)
     effective = insights.effective_count(companies.values()) if companies else None
     result = InsightsOut(
         funds=len(funds),
@@ -42,14 +65,23 @@ def get(db: Session, user_id: int) -> InsightsOut:
         companies=_slices(companies, SHOWN),
         sectors=_slices(sectors, SHOWN),
         market_cap=market_cap,
-        overlap=shared,
+        overlap=overlaps[0] if overlaps else None,
         risk=risk,
-        compared_funds=compared,
-        lagging=lagging,
+        compared_funds=len(compared),
+        lagging=[
+            LaggingFund(
+                ref=item.fund.ref,
+                name=item.fund.name,
+                yearly_return=item.own,
+                benchmark=item.benchmark,
+                benchmark_return=item.index,
+            )
+            for item in lagging
+        ],
         health=None,
     )
-    result.health = _health(positions, result, keeping_up)
-    return result
+    result.health = _health(positions, result, _keeping_up(compared, lagging))
+    return Found(result, overlaps, compared)
 
 
 def _shares_in(stored: StoredPortfolio) -> dict[str, float]:
@@ -94,7 +126,7 @@ def _market_cap(held: list[tuple[Position, StoredPortfolio]]) -> MarketCapOut | 
     return MarketCapOut(**{size: totals[size] / whole for size in ("large", "mid", "small", "other")})
 
 
-def _overlap(held: list[tuple[Position, StoredPortfolio]]) -> OverlapOut | None:
+def _overlaps(held: list[tuple[Position, StoredPortfolio]]) -> list[OverlapOut]:
     by_scheme = {}
     names = {}
     for _, stored in held:
@@ -102,8 +134,10 @@ def _overlap(held: list[tuple[Position, StoredPortfolio]]) -> OverlapOut | None:
         if shares:  # two plans of one scheme are the same fund
             by_scheme.setdefault(stored.details.source_id, shares)
             names.setdefault(stored.details.source_id, stored.details.name)
-    found = insights.highest_overlap(by_scheme)
-    return OverlapOut(first=names[found[0]], second=names[found[1]], share=found[2]) if found else None
+    return [
+        OverlapOut(first=names[first], second=names[second], share=share)
+        for first, second, share in insights.overlaps(by_scheme)
+    ]
 
 
 def _risk(positions: list[Position]) -> RiskOut | None:
@@ -125,14 +159,15 @@ def _risk(positions: list[Position]) -> RiskOut | None:
     return RiskOut(volatility=volatility, deepest_fall=fall, level=insights.risk_level(volatility))
 
 
-def _against_index(funds: list[Position]) -> tuple[int, list[LaggingFund], float | None]:
-    """Funds held for a year or more, next to the same money in an index of similar companies.
+def _keeping_up(compared: list[Compared], lagging: list[Compared]) -> float | None:
+    """The share of the money that earned at least as much as its index."""
+    money = sum((item.fund.value for item in compared), Decimal(0))
+    return float(1 - sum((item.fund.value for item in lagging), Decimal(0)) / money) if money else None
 
-    Returns how many were compared, those that earned less, and the share of money that kept up.
-    """
-    compared = 0
-    lagging: list[LaggingFund] = []
-    money = behind = Decimal(0)
+
+def _against_index(funds: list[Position]) -> list[Compared]:
+    """The funds that can be compared fairly."""
+    compared = []
     for item in funds:
         key = index_for(item.groups["category"])
         if key is None or min(flow.on for flow in item.flows) > today() - LONG_ENOUGH:
@@ -146,17 +181,8 @@ def _against_index(funds: list[Position]) -> tuple[int, list[LaggingFund], float
         index = xirr([*spent, (today(), copy.value_on(today()))])
         if own is None or index is None:
             continue
-        compared += 1
-        money += item.value
-        if own < index:
-            behind += item.value
-            lagging.append(
-                LaggingFund(
-                    ref=item.ref, name=item.name, yearly_return=own, benchmark=benchmark.name, benchmark_return=index
-                )
-            )
-    lagging.sort(key=lambda fund: fund.yearly_return - fund.benchmark_return)
-    return compared, lagging, float(1 - behind / money) if money else None
+        compared.append(Compared(item, own, benchmark.name, index))
+    return compared
 
 
 def _health(positions: list[Position], found: InsightsOut, keeping_up: float | None) -> HealthOut | None:

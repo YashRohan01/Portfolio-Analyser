@@ -24,6 +24,8 @@ type Props = {
   rows: Row[];
   series: Series[];
   height?: number;
+  /** Grows with the card it is in, and is never lower than `height`. */
+  fill?: boolean;
   /** Colour the "value" line by whether it is above or below the "invested" line, and shade the gap. */
   againstInvested?: boolean;
   /** For prices: paise matter, and the axis starts near the lowest one. */
@@ -100,7 +102,7 @@ function ChartTooltip({
   );
 }
 
-export function LineChart({ label, rows, series, height = 320, againstInvested, prices, percents, area, waiting }: Props) {
+export function LineChart({ label, rows, series, height = 320, fill, againstInvested, prices, percents, area, waiting }: Props) {
   const gradient = useId();
   const isGhost = useGhost();
   const [asTable, setAsTable] = useState(false);
@@ -126,7 +128,7 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
   const tick = (time: number) => (spanDays > 300 ? monthYear(toIso(time)) : longDate(toIso(time)).replace(/ \d{4}$/, ""));
 
   return (
-    <figure className="chart" aria-label={label}>
+    <figure className={fill ? "chart fill" : "chart"} aria-label={label}>
       <figcaption>
         {series.length > 1 && (
           <ul className="legend">
@@ -143,12 +145,12 @@ export function LineChart({ label, rows, series, height = 320, againstInvested, 
         </Button>
       </figcaption>
       {isGhost ? (
-        <ChartOutline height={height} />
+        <ChartOutline height={height} fill={fill} />
       ) : asTable ? (
         <DataTable rows={rows} series={series} prices={prices} percents={percents} />
       ) : (
-        <div className={waiting ? "plot waiting" : "plot"}>
-          <ResponsiveContainer width="100%" height={height}>
+        <div className={`plot${waiting ? " waiting" : ""}${fill ? " fill" : ""}`} style={fill ? { minHeight: height } : undefined}>
+          <ResponsiveContainer width="100%" height={fill ? "100%" : height}>
             <Chart key={drawing} data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
               {!oneColor && !area && (
                 <defs>

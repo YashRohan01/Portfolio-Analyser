@@ -7,6 +7,7 @@ from pydantic import Field
 from app.dependencies import Choice, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.analysis import AnalysisOut, Group, InsidePage, OwnerFunds, Size
+from app.schemas.fund_analysis import FundAnalysisOut, FundCostsOut
 from app.schemas.holdings import FundHoldingTotals, OpenLotOut, SaleOut
 from app.schemas.ids import SipId
 from app.schemas.insights import InsightsOut
@@ -22,7 +23,14 @@ from app.schemas.portfolio import (
     UpcomingPage,
 )
 from app.schemas.stocks import DividendOut, StockHoldingTotals, Symbol
-from app.services import analysis_service, holding_service, insight_service, portfolio_service, stock_service
+from app.services import (
+    analysis_service,
+    fund_analysis_service,
+    holding_service,
+    insight_service,
+    portfolio_service,
+    stock_service,
+)
 from app.services.benchmark_service import BENCHMARKS
 from app.services.lots import sales_page
 
@@ -122,6 +130,18 @@ def list_inside(
 def list_owners(isin: Annotated[str, Path(max_length=20)], user: CurrentUser, db: DbSession, paging: Paging):
     """The mutual funds that hold it, highest percentage first."""
     return analysis_service.owners(db, user.id, isin, paging)
+
+
+@router.get("/fund-analysis", response_model=FundAnalysisOut)
+def get_fund_analysis(user: CurrentUser, db: DbSession):
+    """The user's mutual funds together: what is inside, how alike they are and how they do against an index."""
+    return fund_analysis_service.get(db, user.id)
+
+
+@router.get("/fund-analysis/costs", response_model=FundCostsOut)
+def get_fund_costs(user: CurrentUser, db: DbSession):
+    """What the funds cost in a year, from their expense ratios."""
+    return fund_analysis_service.costs(db, user.id)
 
 
 @router.get("/insights", response_model=InsightsOut)

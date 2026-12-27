@@ -1,19 +1,17 @@
-import { WithLogo } from "../components/Logo";
+import { WithLogo } from "./Logo";
 import { CalendarSync, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { type Sip, sipsApi } from "../api/sips";
-import { DueDate } from "../components/DueDate";
-import { EditSip } from "../components/EditSip";
-import { HoldingLines } from "../components/HoldingLines";
-import { Page } from "../components/Layout";
-import { Menu } from "../components/Menu";
-import { usePages } from "../components/Pager";
-import { SipPerformance } from "../components/SipPerformance";
-import { AddSip } from "../components/AddSip";
-import { Handoff } from "../components/Skeleton";
-import { Table } from "../components/Table";
-import { Empty, ErrorNote, Title } from "../components/ui";
+import { DueDate } from "./DueDate";
+import { EditSip } from "./EditSip";
+import { HoldingLines } from "./HoldingLines";
+import { Menu } from "./Menu";
+import { usePages } from "./Pager";
+import { SipPerformance } from "./SipPerformance";
+import { Handoff } from "./Skeleton";
+import { Table } from "./Table";
+import { Empty, ErrorNote, Title } from "./ui";
 import { lowerFirst, rupees, signedRupees, tone } from "../lib/format";
 import { sizeText } from "../lib/sipSize";
 import { sipsOutline } from "../lib/outlines";
@@ -34,11 +32,12 @@ export const SIP_CHIP: Record<Sip["status"], string> = {
 
 const gainOf = (sip: Sip) => Number(sip.value) - Number(sip.invested);
 
-export function SipsPage() {
+/** What is invested regularly, with past and upcoming purchases. */
+export function SipList() {
   const sips = usePages(["sips"], sipsApi.list);
   const [editing, setEditing] = useState<Sip | null>(null);
   return (
-    <Page title="SIPs" lead="What you invest regularly, with past and upcoming purchases." actions={<AddSip />}>
+    <>
       <ErrorNote error={sips.error} />
       <Handoff data={sips.data} outline={sipsOutline} error={sips.error} what="your SIPs">
         {({ items, total, any_bought: started }) => (
@@ -111,6 +110,6 @@ export function SipsPage() {
         )}
       </Handoff>
       {editing && <EditSip sip={editing} onClose={() => setEditing(null)} onDeleted={() => setEditing(null)} />}
-    </Page>
+    </>
   );
 }
