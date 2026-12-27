@@ -16,6 +16,7 @@ export type NavItem = {
   /** The heading it is listed under. Without one it sits at the bottom. */ group?: string;
   /** Its place in the bar at the bottom of a phone, which has room for three pages. */ bar?: number;
   /** A shorter name for that bar. */ short?: string;
+  /** Where pages live that belong to this one, but have another address. */ also?: string;
   /** Pages below this one, which open from it. Those that are `waiting` are on their way. */
   inside?: { to: string; label: string; waiting?: boolean }[];
 };
@@ -139,6 +140,7 @@ function Nest({ item: { to, label, icon: Icon, inside = [] }, folded, leave }: N
 export function Layout({ items }: { items: NavItem[] }) {
   const { folded, toggle, leave } = useFolded();
   const { user, logout } = useAuth();
+  const { pathname } = useLocation();
   const names = [user?.first_name, user?.last_name].filter(Boolean) as string[];
   const initials = (names.length ? names.map((name) => name[0]).join("") : (user?.email[0] ?? "")).toUpperCase();
   const groups = [...new Set(items.flatMap((item) => item.group ?? []))];
@@ -146,10 +148,17 @@ export function Layout({ items }: { items: NavItem[] }) {
     items
       .filter((item) => item.group === group)
       .map((item) => {
-        const { to, label, icon: Icon, inside } = item;
+        const { to, label, icon: Icon, inside, also } = item;
         if (inside) return <Nest key={to} item={item} folded={folded} leave={leave} />;
         return (
-          <NavLink key={to} to={to} end={to === "/"} className="side-link" title={folded ? label : undefined} onClick={leave}>
+          <NavLink
+            key={to}
+            to={to}
+            end={to === "/"}
+            className={also && pathname.startsWith(`${also}/`) ? "side-link active" : "side-link"}
+            title={folded ? label : undefined}
+            onClick={leave}
+          >
             <Icon size={18} aria-hidden />
             <span className="side-text">{label}</span>
             <Check size={16} className="side-check" aria-hidden />

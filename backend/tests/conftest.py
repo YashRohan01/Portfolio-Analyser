@@ -87,6 +87,7 @@ USES_TODAY = [
     "app.services.account_service",
     "app.services.balance_service",
     "app.services.entry_check_service",
+    "app.services.fund_analysis_service",
     "app.services.fund_detail_service",
     "app.services.goal_progress_service",
     "app.services.goal_service",

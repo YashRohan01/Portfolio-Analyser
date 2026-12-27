@@ -28,6 +28,8 @@ import type {
   AllocationGroup,
   Analysis,
   ComparedHolding,
+  FundAnalysis,
+  FundCosts,
   FundHolding,
   Holding,
   HoldingLine,
@@ -960,6 +962,13 @@ export const insightsOutline: Outline<Insights> = {
   }),
 };
 
+export const fundCostsOutline: Outline<FundCosts> = {
+  name: "fund costs",
+  first: { known: 1 },
+  measure: ({ yearly_cost }) => ({ known: flag(yearly_cost !== null) }),
+  make: ({ known }) => ({ funds: [], fund_count: 0, yearly_cost: known ? "2500" : null, expense_ratio: known ? 0.75 : null }),
+};
+
 const PARTS = ["kinds", "instruments", "sizes", "debt", "indexes"] as const;
 export const analysisOutline: Outline<Analysis> = {
   name: "analysis",
@@ -984,6 +993,37 @@ export const analysisOutline: Outline<Analysis> = {
       credit_url: "https://capitalfriends.in",
     };
   },
+};
+
+export const fundAnalysisOutline: Outline<FundAnalysis> = {
+  name: "fund analysis",
+  first: { funds: 3, overlaps: 2, "inside.kinds": 3, "insights.companies": 5, "insights.sectors": 5 },
+  measure: ({ funds, overlaps, inside: parts, insights }) => ({
+    funds: funds.length,
+    overlaps: overlaps.length,
+    ...inside("inside", analysisOutline.measure(parts)),
+    ...inside("insights", insightsOutline.measure(insights)),
+    ...looksOf(funds, byName),
+    ...looksOf(overlaps, ({ first, second }) => ({ first: long(first), second: long(second) }), "pair"),
+  }),
+  make: ({ funds, overlaps, ...shape }) => ({
+    inside: analysisOutline.make({ ...analysisOutline.first, ...only("inside", shape) }),
+    insights: insightsOutline.make({ ...insightsOutline.first, ...only("insights", shape) }),
+    funds: many(funds, (index) => ({
+      ref: `${index}`,
+      name: named(only(`${index}`, shape), index, fund(index)),
+      value: SOME,
+      is_new: false,
+      yearly_return: 0.12,
+      benchmark: "Nifty 500",
+      benchmark_return: 0.11,
+    })),
+    overlaps: many(overlaps, (index) => ({
+      first: words(shape[`pair${index}.first`] ?? 24) + " ".repeat(index), // told apart by name
+      second: words(shape[`pair${index}.second`] ?? 24),
+      share: 0.3,
+    })),
+  }),
 };
 
 export const insideOutline: Outline<Paged<Inside> & { held: number }> = {

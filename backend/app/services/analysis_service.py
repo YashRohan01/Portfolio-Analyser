@@ -289,7 +289,11 @@ def _index(item: Position) -> str | None:
 
 
 def get(db: Session, user_id: int) -> AnalysisOut:
-    positions = _positions(db, user_id)
+    return look_through(db, _positions(db, user_id))
+
+
+def look_through(db: Session, positions: list[Position]) -> AnalysisOut:
+    """What these investments are really in. They all have to be worth something."""
     holdings, portfolios = _look_inside(db, positions)
     return AnalysisOut(
         value=sum((item.value for item in positions), Decimal(0)),

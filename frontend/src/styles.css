@@ -1242,6 +1242,21 @@ p,
   max-width: 65ch;
 }
 
+/* What needs attention stands beside the tabs, so they are in the same place with and without it */
+.tab-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: center;
+}
+.tab-line > .handoff {
+  flex: 0 1 auto;
+}
+.tab-line .notice {
+  max-width: none;
+  font-size: var(--small);
+}
+
 .segments {
   position: relative;
   display: inline-flex;
@@ -3588,6 +3603,26 @@ button.record:hover:not(:disabled) {
 .chart {
   margin: 0;
   min-width: 0;
+}
+/* A graph beside a longer card takes all the room there is, so nothing is left empty below it */
+.fills {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.fills > .handoff > :is(.handoff-page, .ghost),
+.fills .ghost-content {
+  align-content: stretch;
+}
+.chart.fill {
+  display: flex;
+  flex-direction: column;
+}
+.fill:is(.plot, .chart-outline) {
+  position: relative;
+  flex: 1;
+}
+.plot.fill > .recharts-responsive-container {
+  position: absolute; /* its own height must not hold the card open */
+  inset: 0;
 }
 .chart figcaption {
   display: flex;
