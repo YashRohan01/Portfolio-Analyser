@@ -179,6 +179,32 @@ export type Analysis = {
   credit_url: string;
 };
 
+/** One fund beside the same money in an index of similar companies. */
+export type FundCheck = {
+  ref: string;
+  name: string;
+  value: string;
+  is_new: boolean;
+  yearly_return: number | null;
+  benchmark: string | null;
+  benchmark_return: number | null;
+};
+
+/** The mutual funds together, without anything else in the portfolio. */
+export type FundAnalysis = {
+  inside: Analysis;
+  insights: Insights;
+  funds: FundCheck[];
+  overlaps: { first: string; second: string; share: number }[];
+};
+
+export type FundCosts = {
+  funds: { ref: string; expense_ratio: number }[];
+  fund_count: number;
+  yearly_cost: string | null;
+  expense_ratio: number | null;
+};
+
 export type InsideGroup = "equity" | "debt" | "other";
 
 /** A share, bond or other thing the user owns, directly or through funds. */
@@ -209,6 +235,8 @@ export const portfolioApi = {
   allocation: (filter: Chosen & { asset_type?: AssetType } = {}) =>
     request<Record<AllocationGroup, Slice[]>>(`/portfolio/allocation${toQuery(filter)}`),
   analysis: () => request<Analysis>("/portfolio/analysis"),
+  fundAnalysis: () => request<FundAnalysis>("/portfolio/fund-analysis"),
+  fundCosts: () => request<FundCosts>("/portfolio/fund-analysis/costs"),
   inside: (filter: PageFilter & { group: InsideGroup; q?: string; size?: string }) =>
     request<Paged<Inside> & { held: number }>(`/portfolio/analysis/inside${toQuery(filter)}`),
   owners: (isin: string, page: PageFilter) => request<Owners>(`/portfolio/analysis/inside/${isin}/funds${toQuery(page)}`),
