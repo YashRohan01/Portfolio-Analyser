@@ -19,11 +19,12 @@ const KINDS = {
 
 const isLate = (item: UpcomingEvent) => item.what === "MATURITY" && daysUntil(item.on) < 0;
 
-export function EventName({ item }: { item: UpcomingEvent }) {
+/** `detail` takes the place of what will happen, where every row is about the same thing. */
+export function EventName({ item, detail }: { item: UpcomingEvent; detail?: string }) {
   return (
     <WithLogo name={item.name}>
       <Link to={`${KINDS[item.what].page}/${item.ref}`}>{item.name}</Link>
-      <span className="sub">{item.what === "SIP" ? `SIP, ${lowerFirst(item.detail)}` : KINDS[item.what].what}</span>
+      <span className="sub">{detail ?? (item.what === "SIP" ? `SIP, ${lowerFirst(item.detail)}` : KINDS[item.what].what)}</span>
     </WithLogo>
   );
 }

@@ -201,7 +201,7 @@ def test_only_own_holdings_can_be_compared(api, other_api, two_funds):
 @pytest.mark.parametrize(
     ("group", "names"),
     [
-        ("category", ["Equity Scheme - Flexi Cap Fund", "Debt Scheme"]),
+        ("category", ["Flexi Cap Fund", "Debt Scheme"]),
         ("issuer", ["Test Mutual Fund", "Beta House"]),
         ("holding", ["Alpha Fund", "Beta Fund"]),
         ("asset_type", ["MUTUAL_FUND"]),
