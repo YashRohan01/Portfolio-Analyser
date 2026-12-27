@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { Backdrop } from "./Backdrop";
 import { Ghost, Unknown } from "./Skeleton";
 import { useCameFrom, useScrollMemory } from "../lib/place";
+import { Logo, type LogoProps } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
 import { Search } from "./Search";
 import { useAuth } from "../auth/AuthContext";
@@ -227,6 +228,8 @@ export function Layout({ items }: { items: NavItem[] }) {
 
 type PageProps = {
   title: string;
+  /** Whose page it is, for the logo beside the title. */
+  logo?: LogoProps;
   /** One line on what the page is for. */
   lead?: ReactNode;
   /** The page this one belongs to. */
@@ -238,12 +241,19 @@ type PageProps = {
 };
 
 /** The title and main actions at the top, then the page itself. */
-export function Page({ title, lead, parent, actions, waiting, children }: PageProps) {
+export function Page({ title, logo, lead, parent, actions, waiting, children }: PageProps) {
   const navigate = useNavigate();
   const cameFrom = useCameFrom();
   const name = (
     <>
-      <h1>{title}</h1>
+      {logo ? (
+        <span className="title-with-logo">
+          <Logo {...logo} />
+          <h1>{title}</h1>
+        </span>
+      ) : (
+        <h1>{title}</h1>
+      )}
       {lead && <p className="hint">{lead}</p>}
     </>
   );

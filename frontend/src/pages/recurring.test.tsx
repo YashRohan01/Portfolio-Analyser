@@ -24,6 +24,8 @@ const RENT: Recurring = {
   status: "ACTIVE",
   account_id: "1",
   account_name: "HDFC",
+  issuer: null,
+  isin: null,
   plan: {
     id: "rent",
     category_id: null,
@@ -257,4 +259,32 @@ test("a new payment sends its end, and says when it is already over", async () =
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /recurring")?.body).toMatchObject({ start_date: "2024-01-05", end_date: "2024-02-10" }),
   );
+});
+
+test("every recurring payment has a logo, or a picture of what it is for", async () => {
+  const item = (kind: Recurring["kind"], name: string, more = {}): Recurring => ({ ...SIP, kind, ref: name, name, ...more });
+  const items = [
+    item("SIP", "Nippon India Small Cap Fund - Direct Plan"),
+    item("SIP", "ITC Limited", { isin: "INE154A01025" }),
+    item("INSTALMENT", "Holiday money", { issuer: "State Bank of India" }),
+    item("PAYMENT", "Netflix", { plan: RENT.plan }),
+    { ...RENT, plan: { ...RENT.plan!, category_id: "9" } },
+  ];
+  fakeApi({
+    "GET /recurring": { total: items.length, items, month: "0" },
+    "GET /accounts": [ACCOUNT],
+    "GET /categories": [{ id: "9", parent_id: null, key: "RENT", kind: "EXPENSE", name: "Rent", is_hidden: false }],
+    "GET /logos/source": { client_id: "id" },
+  });
+  show(<RecurringPage />);
+  const logo = async (name: string | RegExp) => (await screen.findByText(name)).closest("td, li")!.querySelector(".logo")!;
+  const picture = async (name: string | RegExp) => (await logo(name)).querySelector("img")?.getAttribute("src");
+  await waitFor(async () => expect(await picture(/^Nippon India/)).toContain("/domain/nipponindiaim.com/"));
+  // Where the first place has none, the next one is asked
+  (await logo(/^Nippon India/)).querySelector("img")!.dispatchEvent(new Event("error"));
+  await waitFor(async () => expect(await picture(/^Nippon India/)).toContain("/isin/INE298J01013/"));
+  expect(await picture("ITC Limited")).toContain("/isin/INE154A01025/");
+  expect(await picture("Holiday money")).toContain("/sbin/symbol.svg");
+  expect(await picture("Netflix")).toContain("/netflix/default.svg");
+  await waitFor(async () => expect((await logo("Rent")).querySelector(".lucide-key-round")).toBeInTheDocument());
 });

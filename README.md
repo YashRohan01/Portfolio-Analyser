@@ -148,8 +148,11 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 ## Logos
 
 Logos are linked to, never stored here. Banks, their fund houses and some companies work as they are. For all others, get a
-free client ID from https://developers.brandfetch.com and add it to `backend/.env` as `BRANDFETCH_CLIENT_ID`. Without a logo,
-the initials are shown.
+free client ID from https://developers.brandfetch.com and add it to `backend/.env` as `BRANDFETCH_CLIENT_ID`. It starts with
+a 1 and is not the longer API key. Then run `docker compose up -d`, because a restart doesn't read the file again. The backend's log
+says when the ID is missing or looks wrong. Without a logo, the initials are shown.
+
+Fund houses are listed in `frontend/src/lib/logos.ts`. For a new one, add its website there and its name to `logos.test.ts`.
 
 ## Put it on the internet
 

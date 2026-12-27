@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    logos.check_client_id()
     scheduler = Scheduler(daily_service.run, settings.SCHEDULER_HOURS * 3600)
     if settings.ENABLE_SCHEDULER:
         scheduler.start()

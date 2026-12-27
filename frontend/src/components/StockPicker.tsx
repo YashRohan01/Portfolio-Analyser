@@ -36,6 +36,7 @@ export function StockPicker({ value, onChange }: Props) {
         key: stock.symbol,
         title: stock.name,
         sub: [stock.symbol, stock.exchange, stock.kind === "ETF" ? "ETF" : stock.sector].filter(Boolean).join(", "),
+        logo: { name: stock.name, isin: stock.isin },
       }))}
       onPick={(key) => onChange(stocks.data!.find((stock) => stock.symbol === key)!)}
       empty={

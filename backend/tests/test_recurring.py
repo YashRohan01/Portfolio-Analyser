@@ -485,7 +485,7 @@ def test_an_undo_never_makes_two_plans_pay_one_loan(api, add_account, add):
     assert [item["name"] for item in found(api)] == ["Car EMI"]
 
 
-def test_planned_payments_say_whose_logo_they_get(api, add_account, add, add_sip):  # noqa: F811
+def test_planned_and_recurring_payments_say_whose_logo_they_get(api, add_account, add, add_sip):  # noqa: F811
     account = add_account(bank="HDFC Bank")
     card = add_account("Zen", "900", type="CREDIT_CARD", bank="Kotak Mahindra Bank", statement_day=5, due_day=25)
     category = next(item for item in api.get("/categories").json() if item["name"] == "Rent")
@@ -503,3 +503,6 @@ def test_planned_payments_say_whose_logo_they_get(api, add_account, add, add_sip
     }
     assert items["PAYMENT"]["category_id"] == category["id"]
     assert items["CARD_BILL"]["ref"] == card["id"]
+
+    listed_as = {item["kind"]: item["issuer"] for item in listed(api)["items"]}
+    assert listed_as == {"PAYMENT": None, "SIP": None, "INSTALMENT": "SBI", "EMI": "SBI"}

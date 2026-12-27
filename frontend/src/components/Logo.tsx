@@ -5,7 +5,7 @@ import { request } from "../api/client";
 import { useGhost } from "./Skeleton";
 import { initialsOf, logoAddresses } from "../lib/logos";
 
-type Props = {
+export type LogoProps = {
   /** The fund house, bank or company. */
   name: string;
   isin?: string | null;
@@ -22,7 +22,7 @@ const useClientId = () =>
   }).data?.client_id;
 
 /** Sits beside the name, so it is hidden from screen readers. Without a picture it shows the first letters. */
-export function Logo({ name, isin, icon }: Props) {
+export function Logo({ name, isin, icon }: LogoProps) {
   const client = useClientId();
   const addresses = useGhost() ? [] : logoAddresses(name, isin, client);
   const [failed, setFailed] = useState<string[]>([]);
@@ -55,7 +55,7 @@ export function Logo({ name, isin, icon }: Props) {
 }
 
 /** A name in a list, with whatever is below it, beside its logo. */
-export function WithLogo({ children, ...logo }: Props & { children: ReactNode }) {
+export function WithLogo({ children, ...logo }: LogoProps & { children: ReactNode }) {
   return (
     <span className="with-logo">
       <Logo {...logo} />

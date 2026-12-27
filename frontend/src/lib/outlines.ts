@@ -358,6 +358,8 @@ const recurring = listOf<Recurring>(
     status: look.resting ? "PAUSED" : "ACTIVE",
     account_id: "",
     account_name: look.account ? words(look.account) : "Bank account",
+    issuer: null,
+    isin: null,
     plan: look.other
       ? null
       : {

@@ -113,6 +113,7 @@ def detail(db: Session, symbol: str) -> StockDetail:
             exchange=listing.exchange,
             kind=listing.kind,
             sector=listing.sector or (_sectors.get(symbol) if listing.kind == "STOCK" else None),
+            isin=fund_portfolio_service.isins_of(db, [listing.name]).get(listing.name),
         ),
         dividend_yield=float(sum(last_year) / prices.prices[-1]) if last_year else None,
         dividends=[
