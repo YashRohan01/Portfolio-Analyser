@@ -83,15 +83,12 @@ export function Sales({ of, load, unit = "unit" }: Props<Sale>) {
         total > 0 && (
           <section className="card">
             <Title icon={HandCoins}>Sales, traced to their purchases</Title>
-            <p className="hint">
-              The oldest {unit}s are matched first. The gain in each heading uses average cost, so it can differ from the sum of the rows
-              below it.
-            </p>
+            <p className="hint">The oldest {unit}s count as sold first, as fund houses and brokers count them.</p>
             {items.map((sale) => (
               <div key={sale.transaction_id} className="sale">
                 <h3>
                   {units(sale.units)} {unit}s sold on {longDate(sale.sold_on)} for {rupees(sale.amount)}{" "}
-                  <span className={tone(sale.average_cost_gain)}>({signedRupees(sale.average_cost_gain)})</span>
+                  <span className={tone(sale.gain)}>({signedRupees(sale.gain)})</span>
                 </h3>
                 <Table
                   size="large"

@@ -15,6 +15,8 @@ export type SipPlan = ({ scheme_code: number } | { symbol: string }) & {
   /** Which price of the day, for a stock or ETF. */
   price_at?: PriceAt;
   price_time?: string | null;
+  /** In percent, for a fund bought by a SIP that began before August 2009. */
+  entry_load?: string | null;
   interval_count: number;
   interval_unit: IntervalUnit;
   repeat_on: RepeatOn;
@@ -55,8 +57,10 @@ export type SipPreview = Paged<PlannedDate> & {
   quantity: string | null;
   selected: number;
   selected_past: number;
-  /** What the selected past ones cost. */
+  /** Paid for the selected past ones. */
   past_amount: string;
+  /** What is left of that after stamp duty. */
+  past_invested: string;
   last_past_date: string | null;
   last_date: string;
   /** The past dates next to this page: `before` is older, `after` is newer. */
@@ -79,6 +83,8 @@ export type Sip = {
   warning: string | null;
   price_at: PriceAt;
   price_time: string | null;
+  /** In percent. Null for a SIP without one. */
+  entry_load: string | null;
   frequency: string;
   interval_count: number;
   interval_unit: IntervalUnit;
@@ -152,6 +158,8 @@ export type SipChange = {
   /** Past purchases without a typed price follow it too. */
   price_at?: PriceAt;
   price_time?: string | null;
+  /** Past purchases follow it too, except where a price or units were typed. */
+  entry_load?: string;
 };
 /** A null NAV, units or invested amount is worked out again. */
 export type InstallmentValues = {

@@ -42,7 +42,7 @@ class SaleOut(BaseModel):
     sold_on: date
     units: Units
     amount: Rupees
-    average_cost_gain: Rupees
+    gain: Rupees
     parts: list[SalePartOut]
 
 

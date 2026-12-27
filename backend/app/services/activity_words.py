@@ -122,6 +122,7 @@ COLUMNS = {
     "emi": "EMI",
     "emi_day": "EMI day",
     "price_at": "order time",
+    "entry_load": "entry load",
     "price_time": "order time",
     "parent_id": "main category",
     "is_hidden": "visibility",

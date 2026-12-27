@@ -7,6 +7,7 @@ import { stocksApi } from "../api/stocks";
 import { transactionsApi } from "../api/transactions";
 import { lowerFirst, longDate, rupees, rupeesExact, rupeesShort, today, units, weekday, writtenDate } from "../lib/format";
 import { coveredBy, isTooMuch, wholeOf } from "../lib/sipSize";
+import { priceWith } from "../lib/entryLoad";
 import { investedOf, paidFor } from "../lib/stampDuty";
 import { priceTimeText } from "../lib/priceTime";
 import { firstOf, type Gap, lastOf } from "../lib/purchasePlace";
@@ -42,22 +43,26 @@ type Props = {
 };
 
 /** What every purchase follows unless something else was typed for it. */
-type Size = { amount: string | null; quantity: string | null; isShares: boolean };
+type Size = { amount: string | null; quantity: string | null; isShares: boolean; load: string | null };
 
 const sizeOf = (plan: SipPlan, preview: SipPreview): Size => ({
   amount: plan.amount,
   quantity: preview.quantity,
   isShares: "symbol" in plan,
+  load: plan.entry_load ?? null,
 });
 /** The day the units are bought, which decides on the stamp duty. */
 const dayOf = (item: PlannedDate) => item.nav_date ?? item.date;
 const navOf = (item: PlannedDate) => item.own_nav ?? item.nav;
+/** What a unit really cost. A price that was typed already says so. */
+const paidPerUnit = (item: PlannedDate, { load }: Size) => Number(item.own_nav) || priceWith(load, Number(item.nav), dayOf(item));
 
 /** Empty while the amount depends on a price that isn't known yet. */
-function amountOf(item: PlannedDate, { amount, quantity, isShares }: Size): string {
+function amountOf(item: PlannedDate, size: Size): string {
+  const { amount, quantity, isShares } = size;
   if (item.own_amount) return item.own_amount;
   if (!quantity) return amount!;
-  const nav = Number(navOf(item));
+  const nav = paidPerUnit(item, size);
   const cost = Number(item.own_units ?? quantity) * nav;
   return nav ? (isShares ? cost : paidFor(cost, dayOf(item))).toFixed(2) : "";
 }
@@ -75,7 +80,7 @@ const isOverInvested = (item: PlannedDate, size: Size) =>
 function unitsOf(item: PlannedDate, size: Size): string {
   if (item.own_units) return item.own_units;
   if (size.quantity && !item.own_amount) return size.quantity;
-  const nav = Number(navOf(item));
+  const nav = paidPerUnit(item, size);
   if (!nav) return "";
   const amount = Number(investedIn(item, size));
   const count = size.isShares ? coveredBy(amount, nav) : Number((amount / nav).toFixed(3));
@@ -111,13 +116,16 @@ export function countSelected({ changed, added }: SipEdits, preview: SipPreview,
   // Whole shares cost what they cost, which is not quite the amount
   const cost = (item: PlannedDate) =>
     size.isShares && navOf(item) ? Number(unitsOf(item, size)) * Number(navOf(item)) : Number(amountOf(item, size));
-  const money = (items: PlannedDate[]) => items.filter(isPast).reduce((sum, item) => sum + cost(item), 0);
+  const sum = (items: PlannedDate[], of: (item: PlannedDate) => number) => items.filter(isPast).reduce((all, item) => all + of(item), 0);
+  const invested = (item: PlannedDate) => (size.isShares ? cost(item) : Number(investedIn(item, size)));
+  const planned = rows.map((change) => change.planned);
   const untouched = preview.selected_past - rows.filter(({ planned }) => planned.selected && planned.is_past).length;
   const now = [...rows.map(({ row }) => row), ...added];
   return {
     included: preview.selected - rows.filter(({ planned }) => planned.selected).length + now.filter((item) => item.selected).length,
     past: untouched + now.filter(isPast).length,
-    money: Number(preview.past_amount) - money(rows.map(({ planned }) => planned)) + money(now),
+    paid: Number(preview.past_amount) - sum(planned, cost) + sum(now, cost),
+    invested: Number(preview.past_invested) - sum(planned, invested) + sum(now, invested),
   };
 }
 
@@ -163,6 +171,8 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
   const selection = useSelection(rows.map((item) => item.sequence));
   const count = countSelected(edits, firstPage, plan);
   const all = firstPage.total + edits.added.length;
+  // Nothing is taken out if the last purchase was before there was stamp duty
+  const each = showsInvested && investedOf(Number(amount), firstPage.last_date);
 
   const known = [...Object.values(edits.changed).map(({ row }) => row.date), ...edits.added.map((item) => item.date)];
   const lastPlace = firstPage.total - 1;
@@ -290,12 +300,21 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
         {name}, {quantity ? `${units(quantity)} units` : rupees(amount)} {lowerFirst(firstPage.frequency)}
         {isShares && ` at ${priceTimeText({ price_at: plan.price_at ?? "CLOSE", price_time: plan.price_time ?? null })}`}.
         {isShares && !quantity && " Only whole units are bought, so a purchase can cost less than the amount, but never more."}
-        {showsInvested && " Stamp duty of 0.005% is taken out of each amount. If your statement says otherwise, change what was invested."}
+        {!!each && each < Number(amount) && (
+          <>
+            {" "}
+            <strong>{rupeesExact(each)} of it is invested each time</strong>, after 0.005% stamp duty, and units are worked out from that.
+          </>
+        )}
+        {Number(size.load) > 0 &&
+          ` Until April 2019 each unit cost ${Number(size.load)}% more than its NAV, because of the entry load. The units below include that.`}
+        {showsInvested && all > 0 && " If your statement says something else, change the figures below."}
       </p>
       {firstPage.warning && <p className="error-note">{firstPage.warning}</p>}
       <p aria-live="polite">
         <strong>{all ? `${count.past} of ${all} past purchases included.` : "Nothing to check yet, because no purchase is due."}</strong>{" "}
-        {count.past > 0 && `${count.past === 1 ? "It adds" : "They add"} ${rupees(count.money)} to your portfolio now.`}{" "}
+        {count.past > 0 && `${count.past === 1 ? "It adds" : "They add"} ${rupeesExact(count.invested)} to your portfolio now`}
+        {count.past > 0 && (count.paid - count.invested >= 0.005 ? `, out of the ${rupeesExact(count.paid)} you paid. ` : ". ")}
         {firstPage.next_date && `The next purchase is on ${writtenDate(firstPage.next_date)} and is added for you once its price is out.`}
         {!firstPage.next_date && plan.end_date && `The SIP ends on ${writtenDate(plan.end_date)}, so nothing is bought after that.`}
       </p>

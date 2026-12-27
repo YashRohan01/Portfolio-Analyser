@@ -93,7 +93,7 @@ export type Sale = {
   sold_on: string;
   units: string;
   amount: string;
-  average_cost_gain: string;
+  gain: string;
   parts: {
     bought_on: string;
     held_days: number;

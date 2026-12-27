@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.calculations import entry_load
 from app.calculations.ledger import Ledger
 from app.calculations.price_series import PriceSeries
 from app.calculations.schedule import describe, occurrence, occurrences
@@ -83,6 +84,7 @@ def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
     past = [item for item in dates if item.is_past]
     page = cut(past, paging)
     chosen = [item for item in dates if item.selected]
+    costs = [(item, _past_cost(plan, asset, item)) for item in chosen if item.is_past]
     return SipPreview(
         total=page.total,
         items=page.items,
@@ -90,7 +92,8 @@ def preview(db: Session, plan: SipPlan, paging: PageRequest) -> SipPreview:
         quantity=plan.quantity,
         selected=len(chosen),
         selected_past=sum(item.is_past for item in chosen),
-        past_amount=sum((_past_cost(plan, asset, item) for item in chosen if item.is_past), Decimal(0)),
+        past_amount=sum((cost for _, cost in costs), Decimal(0)),
+        past_invested=sum((cost - asset.charges(cost, item.nav_date or item.date) for item, cost in costs), Decimal(0)),
         first=dates[0],
         next_date=dates[len(past)].date if len(past) < len(dates) else None,
         last_past_date=past[-1].date if past else None,
@@ -213,6 +216,7 @@ def create(db: Session, user_id: int, details: SipCreate) -> SipOut:
         quantity=details.quantity,
         price_at=details.price_at,
         price_time=details.price_time,
+        entry_load=details.entry_load or None,
         frequency=describe(details.interval_count, details.interval_unit, details.start_date, details.repeat_on),
         interval_count=details.interval_count,
         interval_unit=details.interval_unit,
@@ -458,6 +462,7 @@ def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | N
         "warning": sip_assets.too_little(asset, sip.amount, price) if is_short else None,
         "price_at": sip.price_at,
         "price_time": sip.price_time,
+        "entry_load": sip.entry_load,
         "frequency": sip.frequency or describe(sip.interval_count, sip.interval_unit, sip.start_date, sip.repeat_on),
         "interval_count": sip.interval_count,
         "interval_unit": sip.interval_unit,
@@ -646,6 +651,7 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
         raise Conflict("This SIP was stopped. Create a new one instead.")
     _resize(db, sip, details)
     is_new_time = _change_time(db, sip, details)
+    is_new_load = _change_load(db, sip, details)
     if "account_id" in details.model_fields_set:
         _pay_from(db, sip, details.account_id)
     if details.schedule is not None:
@@ -670,6 +676,8 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
         _extend(db, sip)
     if is_new_time:
         _price_again(db, sip)
+    elif is_new_load:
+        _price_again(db, sip, until=entry_load.ENDED)
     _post_due(db, sip)
     return _saved(db, sip)
 
@@ -733,11 +741,25 @@ def _change_time(db: Session, sip: SIPS, details: SipChange) -> bool:
     return True
 
 
-def _price_again(db: Session, sip: SIPS) -> None:
-    """Past purchases follow the new time. Prices that the user typed stay."""
+def _change_load(db: Session, sip: SIPS, details: SipChange) -> bool:
+    load = details.entry_load or None  # zero is none
+    if "entry_load" not in details.model_fields_set or load == sip.entry_load:
+        return False
+    first = db.scalar(select(func.min(SipInstallments.purchase_date)).where(SipInstallments.sip_id == sip.id))
+    if load and (sip.scheme_code is None or first is None or first >= entry_load.BEGUN_BEFORE):
+        raise InvalidRequest("Only a fund's SIP that began before August 2009 paid an entry load")
+    sip.entry_load = load
+    return True
+
+
+def _price_again(db: Session, sip: SIPS, until: date = date.max) -> None:
+    """Past purchases before a day follow the new time or entry load. Prices that the user typed stay."""
     posted = db.scalars(
         select(SipInstallments).where(
-            SipInstallments.sip_id == sip.id, SipInstallments.status == "POSTED", SipInstallments.custom_nav.is_(None)
+            SipInstallments.sip_id == sip.id,
+            SipInstallments.status == "POSTED",
+            SipInstallments.custom_nav.is_(None),
+            SipInstallments.purchase_date < until,
         )
     ).all()
     _repost(db, sip, posted, InstallmentValues(), is_asked=False)
