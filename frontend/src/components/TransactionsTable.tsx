@@ -5,8 +5,9 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Id } from "../api/client";
 import { type Transaction, transactionsApi } from "../api/transactions";
-import { longDate, price, rupeesExact, units } from "../lib/format";
+import { longDate, price, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
+import { PaidAmount } from "./PaidAmount";
 import { RowActions } from "./RowActions";
 import { Table } from "./Table";
 import { TransactionForm } from "./TransactionForm";
@@ -55,7 +56,7 @@ export function TransactionsTable({ items, showFund = true, marked }: { items: T
               </>
             ),
           },
-          { label: "Amount", brief: "value", cell: (item) => rupeesExact(item.amount), kind: "number" },
+          { label: "Amount", brief: "value", cell: (item) => <PaidAmount {...item} />, kind: "number" },
           {
             label: "NAV",
             cell: (item) => (

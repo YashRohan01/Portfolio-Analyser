@@ -114,6 +114,18 @@ USES_TODAY = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def round_figures(request, monkeypatch):
+    """Most tests buy for round amounts at round NAVs, so they go without stamp duty. test_stamp_duty.py has it."""
+    if "with_stamp_duty" not in request.fixturenames:
+        monkeypatch.setattr("app.calculations.stamp_duty.SINCE", date.max)
+
+
+@pytest.fixture
+def with_stamp_duty():
+    """Takes the duty out of every purchase of a fund, as the app does."""
+
+
 @pytest.fixture
 def set_today(monkeypatch):
     def move(day: date) -> None:

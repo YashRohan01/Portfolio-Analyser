@@ -5,8 +5,9 @@ import { sipsApi } from "../api/sips";
 import { PAGE } from "../api/client";
 import { stocksApi } from "../api/stocks";
 import { transactionsApi } from "../api/transactions";
-import { lowerFirst, longDate, rupees, rupeesShort, today, units, weekday, writtenDate } from "../lib/format";
+import { lowerFirst, longDate, rupees, rupeesExact, rupeesShort, today, units, weekday, writtenDate } from "../lib/format";
 import { coveredBy, isTooMuch, wholeOf } from "../lib/sipSize";
+import { investedOf, paidFor } from "../lib/stampDuty";
 import { priceTimeText } from "../lib/priceTime";
 import { firstOf, type Gap, lastOf } from "../lib/purchasePlace";
 import { toast } from "../lib/toasts";
@@ -48,22 +49,35 @@ const sizeOf = (plan: SipPlan, preview: SipPreview): Size => ({
   quantity: preview.quantity,
   isShares: "symbol" in plan,
 });
+/** The day the units are bought, which decides on the stamp duty. */
+const dayOf = (item: PlannedDate) => item.nav_date ?? item.date;
 const navOf = (item: PlannedDate) => item.own_nav ?? item.nav;
 
 /** Empty while the amount depends on a price that isn't known yet. */
-function amountOf(item: PlannedDate, { amount, quantity }: Size): string {
+function amountOf(item: PlannedDate, { amount, quantity, isShares }: Size): string {
   if (item.own_amount) return item.own_amount;
   if (!quantity) return amount!;
   const nav = Number(navOf(item));
-  return nav ? (Number(item.own_units ?? quantity) * nav).toFixed(2) : "";
+  const cost = Number(item.own_units ?? quantity) * nav;
+  return nav ? (isShares ? cost : paidFor(cost, dayOf(item))).toFixed(2) : "";
 }
+
+/** What is left of the amount to buy units with. A stock or ETF has no stamp duty here. */
+function investedIn(item: PlannedDate, size: Size): string {
+  const amount = amountOf(item, size);
+  if (size.isShares || !amount) return amount;
+  return item.own_invested ?? investedOf(Number(amount), dayOf(item)).toFixed(2);
+}
+
+const isOverInvested = (item: PlannedDate, size: Size) =>
+  item.selected && !!item.own_invested && Number(item.own_invested) > Number(amountOf(item, size));
 
 function unitsOf(item: PlannedDate, size: Size): string {
   if (item.own_units) return item.own_units;
   if (size.quantity && !item.own_amount) return size.quantity;
   const nav = Number(navOf(item));
   if (!nav) return "";
-  const amount = Number(amountOf(item, size));
+  const amount = Number(investedIn(item, size));
   const count = size.isShares ? coveredBy(amount, nav) : Number((amount / nav).toFixed(3));
   return count ? String(count) : "";
 }
@@ -78,6 +92,7 @@ function isOver(item: PlannedDate, size: Size): boolean {
 const typed = (item: PlannedDate): AddedDate => ({
   date: item.date,
   ...(item.own_amount ? { amount: item.own_amount } : {}),
+  ...(item.own_invested ? { invested: item.own_invested } : {}),
   ...(item.own_nav ? { nav: item.own_nav } : {}),
   ...(item.own_units ? { units: item.own_units } : {}),
 });
@@ -114,10 +129,13 @@ function usedOf(item: PlannedDate, size: Size): { used: number; amount: number }
   return { used: Number(unitsOf(item, size)) * nav, amount };
 }
 
-/** Why the SIP can't be created yet, if some typed units cost more than their amount. */
+/** Why the SIP can't be created yet, if something typed takes more than the amount. */
 export function overspent({ changed, added }: SipEdits, preview: SipPreview, plan: SipPlan): string | false {
   const size = sizeOf(plan, preview);
-  const over = [...Object.values(changed).map(({ row }) => row), ...added].find((item) => isOver(item, size));
+  const rows = [...Object.values(changed).map(({ row }) => row), ...added];
+  const tooHigh = rows.find((item) => isOverInvested(item, size));
+  if (tooHigh) return `More is invested on ${longDate(tooHigh.date)} than the ${rupeesExact(amountOf(tooHigh, size))} paid. Lower it`;
+  const over = rows.find((item) => isOver(item, size));
   return !!over && `The units on ${longDate(over.date)} cost more than ${rupees(over.own_amount ?? size.amount)}. Lower them`;
 }
 
@@ -125,6 +143,7 @@ export function overspent({ changed, added }: SipEdits, preview: SipPreview, pla
 export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTime }: Props) {
   const size = sizeOf(plan, firstPage);
   const { amount, quantity, isShares } = size;
+  const showsInvested = !isShares && !quantity;
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState<{ gap: Gap; after: number } | null>(null);
   const page = useQuery({
@@ -170,7 +189,13 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
   };
   const update = (sequences: number[], change: Partial<PlannedDate>) => revise(sequences, (row) => ({ ...row, ...change }));
   // Units typed earlier no longer fit a new amount or price
-  const setAmount = (sequences: number[], value: string | null) => update(sequences, { own_amount: value, own_units: null });
+  const setAmount = (sequences: number[], value: string | null) =>
+    update(sequences, {
+      own_amount: value,
+      own_invested: null,
+      own_units: null,
+    });
+  const setInvested = (sequences: number[], value: string | null) => update(sequences, { own_invested: value, own_units: null });
   const setNav = (sequences: number[], value: string | null) =>
     revise(sequences, (row) => ({ ...row, own_nav: value, own_units: quantity && !row.own_amount ? row.own_units : null }));
   const setUnits = (sequences: number[], value: string | null) => {
@@ -203,6 +228,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
       nav: null,
       nav_date: null,
       units: null,
+      own_invested: null,
       ...(quantity ? {} : { own_units: null }),
     });
     lookUp(item.sequence, date);
@@ -250,6 +276,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
   const note = (item: PlannedDate) => {
     if (repeated.has(item.date)) return "Same date twice. Change one of them.";
     if (isOver(item, size)) return `Costs more than ${rupees(item.own_amount ?? size.amount)}`;
+    if (isOverInvested(item, size)) return "More than you paid";
     if (!item.selected) return item.note ? `Skipped: ${item.note}` : "Skipped";
     if (item.own_nav) return "Your own price";
     if (item.note) return item.note;
@@ -263,6 +290,7 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
         {name}, {quantity ? `${units(quantity)} units` : rupees(amount)} {lowerFirst(firstPage.frequency)}
         {isShares && ` at ${priceTimeText({ price_at: plan.price_at ?? "CLOSE", price_time: plan.price_time ?? null })}`}.
         {isShares && !quantity && " Only whole units are bought, so a purchase can cost less than the amount, but never more."}
+        {showsInvested && " Stamp duty of 0.005% is taken out of each amount. If your statement says otherwise, change what was invested."}
       </p>
       {firstPage.warning && <p className="error-note">{firstPage.warning}</p>}
       <p aria-live="polite">
@@ -299,17 +327,20 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                     </label>
                   ),
                   cell: (item) => (
-                    <span className="date-cell">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${longDate(item.date)}`}
-                        checked={selection.has(item.sequence)}
-                        onClick={(event) => selection.toggle(item.sequence, event)}
-                        readOnly
-                      />
-                      <WrittenDate label={`Date of purchase ${numberOf(item)}`} value={item.date} onChange={(date) => move(item, date)} />
-                      <span className="weekday">{weekday(item.date)}</span>
-                    </span>
+                    <>
+                      <span className="date-cell">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${longDate(item.date)}`}
+                          checked={selection.has(item.sequence)}
+                          onClick={(event) => selection.toggle(item.sequence, event)}
+                          readOnly
+                        />
+                        <WrittenDate label={`Date of purchase ${numberOf(item)}`} value={item.date} onChange={(date) => move(item, date)} />
+                        <span className="weekday">{weekday(item.date)}</span>
+                      </span>
+                      {note(item) && <span className="sub">{note(item)}</span>}
+                    </>
                   ),
                   bare: true,
                 },
@@ -335,6 +366,18 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                     );
                   },
                 },
+                showsInvested && {
+                  label: "Invested (₹)",
+                  cell: (item) => (
+                    <NumberCell
+                      label={`Invested in purchase ${numberOf(item)}`}
+                      value={investedIn(item, size)}
+                      placeholder="Not yet"
+                      min={0.01}
+                      onCommit={(value) => setInvested([item.sequence], value)}
+                    />
+                  ),
+                },
                 {
                   label: "Price (₹)",
                   cell: (item) => (
@@ -357,7 +400,6 @@ export function SipDates({ name, plan, preview: firstPage, edits, onChange, onTi
                     />
                   ),
                 },
-                { label: "Note", cell: (item) => <span className="note">{note(item)}</span> },
                 {
                   label: "Actions",
                   kind: "actions",
