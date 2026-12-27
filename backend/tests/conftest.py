@@ -23,6 +23,7 @@ os.environ.update(
     COOKIE_SAMESITE="lax",
     NVIDIA_API_KEY="test-nvidia-key",
     GROQ_API_KEY="",
+    GEMINI_API_KEY="",
     SMTP_HOST="",
     SMTP_USER="",
     SMTP_PASSWORD="",

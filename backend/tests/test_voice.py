@@ -530,7 +530,12 @@ def test_thirty_seconds_is_fine(api, add_account, nvidia):
 
 def test_without_a_key_voice_is_off(api, add_account, network, monkeypatch):
     add_account()
-    assert api.get("/voice").json() == {"enabled": True, "max_seconds": 30, "sent_to": ["NVIDIA"]}
+    assert api.get("/voice").json() == {
+        "enabled": True,
+        "max_seconds": 30,
+        "investment_seconds": 90,
+        "sent_to": ["NVIDIA"],
+    }
     monkeypatch.setattr(settings, "NVIDIA_API_KEY", type(settings.NVIDIA_API_KEY)(""))
     assert api.get("/voice").json()["enabled"] is False
     assert speak(api).status_code == 503

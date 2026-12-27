@@ -125,7 +125,12 @@ def test_groq_fills_in_the_form(api, network, answer, tries):
 
 def test_what_groq_is_sent(api, network, monkeypatch, db):
     monkeypatch.setattr(settings, "NVIDIA_API_KEY", SecretStr(""))  # Groq alone is enough
-    assert api.get("/voice").json() == {"enabled": True, "max_seconds": 30, "sent_to": ["Groq"]}
+    assert api.get("/voice").json() == {
+        "enabled": True,
+        "max_seconds": 30,
+        "investment_seconds": 90,
+        "sent_to": ["Groq"],
+    }
     words(network, GROQ_SPEECH)
     details(network, GROQ_CHAT)
     assert speak(api).status_code == 200
