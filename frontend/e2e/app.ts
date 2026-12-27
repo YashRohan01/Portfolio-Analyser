@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import recorded from "./replies.json" with { type: "json" };
 
 /** Answers recorded from the backend with made-up data, so these tests need no backend and see the same day every time. */
@@ -24,6 +24,7 @@ export async function open(page: Page, path: string) {
   await page.goto(`/demo${path}`);
   await page.locator(".page-body").waitFor();
   await page.waitForLoadState("networkidle"); // nothing left to load
+  await expect(page.locator(".ghost")).toHaveCount(0); // an outline fades out on top of the page, so a card is there twice
 }
 
 /** What reaches past the right edge, or is too small to read. */

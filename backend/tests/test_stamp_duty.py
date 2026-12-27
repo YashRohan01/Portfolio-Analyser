@@ -176,7 +176,7 @@ def test_older_purchases_stay_as_they_were_until_edited(api, db):
 
 
 def test_the_upgrade_changes_no_purchase(old_database):  # noqa: F811
-    command.upgrade(CONFIG, "c4d5e6f7a8b9")
+    command.upgrade(CONFIG, "f3a4b5c6d7e8")
     with engine.begin() as connection:
         connection.execute(text("INSERT INTO users (id, email) VALUES (1, 'a@example.com')"))
         connection.execute(text("INSERT INTO mutual_funds (scheme_code) VALUES (100)"))

@@ -7,6 +7,7 @@ import { type FundHolding, portfolioApi } from "../api/portfolio";
 import { transactionsApi } from "../api/transactions";
 import { AddTransaction } from "../components/AddTransaction";
 import { FundHoldings } from "../components/FundHoldings";
+import { GoalsOf } from "../components/GoalStatus";
 import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
 import { Facts, Returns, Risk } from "../components/MarketFigures";
@@ -74,6 +75,7 @@ function Fund({ scheme }: { scheme: string }) {
         {(position) => (
           <>
             {position && <Position data={position} />}
+            {position && <GoalsOf assetType={MUTUAL_FUND} refId={scheme} />}
             <Segments tabs label="Fund" options={tabs} value={tab} onChange={setTab} />
             {tab === "overview" && (
               <>

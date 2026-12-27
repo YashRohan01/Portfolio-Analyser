@@ -9,6 +9,7 @@ import { AssetForm, useAssetTypes } from "../components/AssetForm";
 import { ClosingForm } from "../components/ClosingForm";
 import { DueDate } from "../components/DueDate";
 import { EntryForm, entryName } from "../components/EntryForm";
+import { GoalsOf } from "../components/GoalStatus";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
@@ -97,6 +98,7 @@ function Details({ asset, kind, onClose }: { asset: Asset; kind: AssetKind; onCl
       )}
       {kind.retired && !asset.closed_on && <MoveToAccounts asset={asset} />}
       <Totals totals={asset} />
+      <GoalsOf assetType={INVESTMENT} refId={asset.id} />
       <section className="card">
         <Title icon={ClipboardList}>Details</Title>
         <dl className="facts">

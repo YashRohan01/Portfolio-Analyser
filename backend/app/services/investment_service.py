@@ -15,6 +15,8 @@ from app.calculations.returns import xirr
 from app.calculations.schedule import occurrence
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import InvestmentEntries, Investments, RecurringPayments
+from app.schemas.ids import RowId
+from app.schemas.in_the_way import InTheWay
 from app.schemas.investments import (
     ClosingIn,
     EntryIn,
@@ -297,7 +299,10 @@ def _check(db: Session, investment: Investments) -> None:
     except NotEnoughUnits as exc:
         unit = "₹" if TYPES[investment.type].method != UNITS else ""
         held, wanted = (f"{unit}{number.quantize(Decimal('0.01')):,}" for number in (exc.held, exc.wanted))
-        raise Conflict(f"On {exc.on:%d %b %Y} this takes out {wanted}, but only {held} is there by then.") from exc
+        raise Conflict(
+            f"On {exc.on:%d %b %Y} this takes out {wanted}, but only {held} is there by then.",
+            InTheWay(id=RowId.of(InvestmentEntries.__tablename__, exc.trade_id), kind="other_assets", on=exc.on),
+        ) from exc
 
 
 def check(db: Session, user_id: int, investment_id: int) -> None:

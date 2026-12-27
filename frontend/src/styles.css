@@ -508,6 +508,7 @@ button.record,
 }
 .nest-list .side-link {
   padding-left: calc(1.5rem + 18px); /* below the name, not the icon */
+  scroll-margin: 0.5rem; /* the list moves down a little while it opens, and all of the open page should be in view */
 }
 .nest-list .side-text {
   overflow: hidden;
@@ -1208,6 +1209,9 @@ input:disabled {
   background: var(--down-wash);
   color: var(--down-ink);
 }
+.error-note > .button {
+  margin-top: 0.75rem;
+}
 .loading {
   color: var(--ink-soft);
 }
@@ -1905,15 +1909,16 @@ tbody tr.between:hover td {
   overscroll-behavior: contain;
 }
 .dialog {
+  --edge: 1.5rem;
   width: min(34rem, calc(100% - 2rem));
   max-height: calc(100svh - 2rem);
-  padding: 1.5rem;
+  padding: var(--edge);
   border: 0;
   border-radius: 16px;
   background: var(--light) 50% -15rem / 44rem 26rem no-repeat var(--card);
   color: var(--ink);
   overflow: hidden auto;
-  scroll-padding-bottom: 5.5rem; /* the buttons that stay at the bottom */
+  scroll-padding: 5.5rem 0; /* the title at the top and the buttons at the bottom stay in view */
 }
 .dialog[open] {
   display: flex;
@@ -1944,12 +1949,28 @@ tbody tr.between:hover td {
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.75);
 }
+/* Stays in view with its Close button, however long the form is */
 .dialog-head {
+  position: sticky;
+  top: calc(-1 * var(--edge));
+  z-index: 5;
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  margin-bottom: 1.25rem;
+  margin: calc(-1 * var(--edge)) calc(-1 * var(--edge)) 0.25rem;
+  padding: 1.25rem var(--edge) 1rem;
+}
+/* The same light as behind it, so no edge shows. What scrolls under it fades out */
+.dialog-head::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -0.75rem;
+  z-index: -1;
+  background: var(--light) 50% -15rem / 44rem 26rem no-repeat var(--card);
+  mask-image: linear-gradient(#000 calc(100% - 1.25rem), rgb(0 0 0 / 0.74) calc(100% - 0.85rem), rgb(0 0 0 / 0.26) calc(100% - 0.4rem), transparent);
+  pointer-events: none;
 }
 .dialog-foot {
   margin-top: 1rem;
@@ -3584,6 +3605,9 @@ button.record:hover:not(:disabled) {
   border-radius: 16px 0 0 16px;
   box-shadow: inset 1px 0 0 var(--line);
 }
+.dialog-side .dialog-head::before {
+  left: 1px; /* beside its line */
+}
 .dialog-side .stack {
   margin-top: 1rem;
 }
@@ -4021,6 +4045,27 @@ summary > svg {
 .fold.card > summary .fold-title {
   font-size: 1rem;
 }
+/* Where something is deleted: framed in red, and set apart from the fields above it */
+.danger-zone {
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--down) 5%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--down) 55%, var(--card));
+}
+.danger-zone:not(.card) {
+  padding: 0.4rem 1rem;
+}
+.danger-zone > summary:hover {
+  background: var(--down-wash);
+}
+.danger-zone .fold-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--down-ink);
+}
+.danger-zone .button-danger {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--down) 55%, var(--card));
+}
 .fold-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -4372,7 +4417,7 @@ summary > svg {
 
 @media (max-width: 30rem) {
   .dialog {
-    padding: 1rem;
+    --edge: 1rem;
   }
   .dialog .form-foot {
     bottom: -1rem;
@@ -4855,4 +4900,70 @@ input[type="file"]::file-selector-button {
   .filter-rest:not(.is-open) {
     display: none;
   }
+}
+
+/* ---------- Goals ---------- */
+
+.goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.goals > .card {
+  align-content: start;
+}
+.goal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+}
+.goal-head > div:not(.menu) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.goal-progress,
+.goal-result {
+  display: grid;
+  gap: 0.5rem;
+}
+.goal-result {
+  padding: 1rem;
+  border-radius: 10px;
+  background: var(--raised);
+}
+.goal-result .bar-track {
+  background: var(--line);
+}
+.goals-of {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
+.goals-of > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-soft);
+}
+.goals-of > a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.goals-of > a:hover {
+  text-decoration: underline;
+}
+.goal-pick {
+  display: grid;
+  gap: 0.75rem;
+}
+.goal-pick > :not(.choice) {
+  margin-left: 2.4rem;
+}
+.goal-pick:not(:last-child) {
+  padding-bottom: 0.75rem;
 }

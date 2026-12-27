@@ -10,12 +10,16 @@ let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 let onLoggedOut: () => void = () => {};
 
+/** The transaction that stops a change. `kind` is the tab of the transactions page that lists it. */
+export type InTheWay = { id: Id; kind: "funds" | "stocks" | "etfs" | "other_assets"; on: string };
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
     /** Seconds until the server takes the request again. */
     public retryAfter?: number,
+    public inTheWay?: InTheWay,
   ) {
     super(message);
   }
@@ -69,15 +73,17 @@ type ValidationIssue = { loc: (string | number)[]; msg: string };
 
 async function readError(response: Response): Promise<ApiError> {
   let message = "The server could not finish this. Wait a moment and try again. If it happens again, look at the backend log.";
+  let inTheWay: InTheWay | undefined;
   try {
-    const { detail } = (await response.json()) as { detail: string | ValidationIssue[] };
+    const { detail, in_the_way } = (await response.json()) as { detail: string | ValidationIssue[]; in_the_way?: InTheWay };
+    inTheWay = in_the_way;
     if (typeof detail === "string") message = detail;
     else message = detail.map((issue) => describeIssue(issue)).join(" ");
   } catch {
     if (response.status === 413) message = "This file is too large. Choose one under 15 MB.";
     else if (response.status === 502 || response.status === 504) message = "The server is not running. Start it with docker compose up.";
   }
-  return new ApiError(response.status, message, Number(response.headers.get("Retry-After")) || undefined);
+  return new ApiError(response.status, message, Number(response.headers.get("Retry-After")) || undefined, inTheWay);
 }
 
 function describeIssue({ loc, msg }: ValidationIssue): string {

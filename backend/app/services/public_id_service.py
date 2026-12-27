@@ -14,9 +14,11 @@ from app.db.base import Base
 from app.db.session import SessionLocal
 from app.models.public_id import HasPublicId
 from app.schemas.ids import PublicId, RowId
+from app.schemas.in_the_way import InTheWay
 
 # Tables without a user_id: the column that leads to the row they belong to, and its table
 BELONGS_TO = {
+    "goal_links": ("goal_id", "goals"),
     "investment_entries": ("investment_id", "investments"),
     "sip_installments": ("sip_id", "sips"),
     "statement_lines": ("import_id", "statement_imports"),
@@ -99,6 +101,16 @@ def _swap(value: Any, change: Callable[[PublicId], int]) -> Any:
     if isinstance(value, list | tuple):
         return type(value)(_swap(item, change) for item in value)
     return value
+
+
+def still_there(db: Session, row: InTheWay | None) -> InTheWay | None:
+    """Takes the refused change back, and gives the transaction behind it its public id. None when that is what the
+    request itself tried to add or change, because then there is nothing else to look at."""
+    db.rollback()
+    if row is None or (row.id.table, int(row.id)) in db.info.get(SEEN, {}):
+        return None
+    fill_public(db, row)
+    return row if row.id.public else None
 
 
 def fill_public(db: Session, answer: Any) -> None:

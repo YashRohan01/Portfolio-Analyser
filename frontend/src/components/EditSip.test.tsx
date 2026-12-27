@@ -145,3 +145,19 @@ test("the purchases can be kept", async () => {
   await waitFor(() => expect(deleted).toHaveBeenCalled());
   expect(deletion(sent)?.url).toContain("with_transactions=false");
 });
+
+test("a sale that needs the purchases can be opened from the message", async () => {
+  const refused = {
+    detail: "This would leave the sale on 14 Nov 2025 short. Delete that sale first, or keep the purchases.",
+    in_the_way: { id: "t7", kind: "funds", on: "2025-11-14" },
+  };
+  fakeApi({ "GET /accounts": [], "DELETE /sips/9": () => new Response(JSON.stringify(refused), { status: 409 }) });
+  show(<EditSip sip={SIP} onClose={vi.fn()} onDeleted={vi.fn()} />);
+  await userEvent.click(screen.getByText("Delete this SIP"));
+  expect(screen.getByText("Delete this SIP").closest("details")).toHaveClass("danger-zone");
+  const button = screen.getByText("Hold to delete SIP").closest("button")!;
+  fireEvent.pointerDown(button, { button: 0 });
+  await new Promise((done) => setTimeout(done, HOLD_TIME + 50));
+  const link = await screen.findByRole("link", { name: "Show that sale" });
+  expect(link).toHaveAttribute("href", "/transactions?kind=funds&on=2025-11-14&show=t7");
+});

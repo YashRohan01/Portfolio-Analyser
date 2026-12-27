@@ -152,7 +152,7 @@ def _income(entries: Sequence[InvestmentEntries], last: date) -> list[Payout]:
 def _account(investment: Investments, kind: InvestmentType, entries: Sequence[InvestmentEntries]) -> Valuation:
     last = min(today(), investment.closed_on or today())
     movements = [
-        Movement(day, item.kind, item.amount)
+        Movement(day, item.kind, item.amount, item.id or 0)
         for item in entries
         if item.kind in ("DEPOSIT", "WITHDRAW", "VALUE")
         for day in _repeated(item, last)

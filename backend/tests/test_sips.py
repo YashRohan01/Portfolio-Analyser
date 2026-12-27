@@ -593,10 +593,12 @@ def test_a_deleted_sip_takes_its_holding_along_and_gives_the_money_back(api):
 def test_purchases_that_were_sold_since_cannot_be_deleted(api, db):
     sip = create(api)
     sale = {"scheme_code": 100, "txn_type": "SELL", "txn_date": "2024-01-15", "units": "300"}
-    assert api.post("/transactions", json=sale).status_code == 201
+    sold = api.post("/transactions", json=sale)
+    assert sold.status_code == 201
     response = api.delete(f"/sips/{sip['id']}", params={"with_transactions": True})
     assert response.status_code == 409
     assert "Delete that sale first, or keep the purchases" in response.json()["detail"]
+    assert response.json()["in_the_way"] == {"id": sold.json()["id"], "kind": "funds", "on": "2024-01-15"}
     assert show(api, sip["id"])["posted_count"] == 3  # nothing was deleted
     assert api.delete(f"/sips/{sip['id']}").status_code == 204
 

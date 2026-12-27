@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useState } from "react";
 
 export type Column<Row> = {
   /** Shown above the column, and beside each value when the row is stacked on a narrow screen. */
@@ -24,15 +24,18 @@ type Props<Row> = {
   rowClass?: (row: Row) => string;
   /** Room the table needs side by side. With less, each row becomes a small block, so nothing scrolls sideways. */
   size?: "small" | "medium" | "large";
+  /** The row somebody was led to. It is framed, open and in view. */
+  marked?: string | number;
   /** Something between two rows, before the first and after the last, such as a button to add one there. */
   between?: (above: Row | undefined, below: Row | undefined) => ReactNode;
 };
 
 const CELL = { number: "num", code: "num code", actions: "row-actions" };
 
-export function Table<Row>({ columns, rows, rowKey, rowClass, size = "medium", between }: Props<Row>) {
+export function Table<Row>({ columns, rows, rowKey, rowClass, size = "medium", marked, between }: Props<Row>) {
   const shown = columns.filter((column): column is Column<Row> => !!column);
-  const [open, setOpen] = useState<ReadonlySet<string | number>>(new Set());
+  const [open, setOpen] = useState<ReadonlySet<string | number>>(() => new Set(marked === undefined ? [] : [marked]));
+  const reveal = useCallback((row: HTMLElement | null) => row?.scrollIntoView?.({ block: "center" }), []);
   const name = shown.find((column) => column.bare) ?? shown[0];
   const isBrief = shown.some((column) => column.brief);
   const canOpen = isBrief && shown.some((column) => column !== name && !column.brief);
@@ -68,7 +71,11 @@ export function Table<Row>({ columns, rows, rowKey, rowClass, size = "medium", b
           {between && gap(undefined, rows[0])}
           {rows.map((row, index) => (
             <Fragment key={rowKey(row)}>
-              <tr className={[isBrief && "brief", open.has(rowKey(row)) && "is-open", rowClass?.(row)].filter(Boolean).join(" ")}>
+              <tr
+                ref={rowKey(row) === marked ? reveal : undefined}
+                aria-current={rowKey(row) === marked || undefined}
+                className={[isBrief && "brief", open.has(rowKey(row)) && "is-open", rowKey(row) === marked && "chosen", rowClass?.(row)].filter(Boolean).join(" ")}
+              >
                 {shown.map((column) => (
                   <td
                     key={column.label}

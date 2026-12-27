@@ -3,6 +3,7 @@ import { type Activity, activityApi } from "../api/activity";
 import type { Id } from "../api/client";
 import { counted } from "../lib/parts";
 import { useSave } from "../lib/useSave";
+import { ShowInTheWay } from "./ShowInTheWay";
 import { Button, Dialog, ErrorNote, Loading } from "./ui";
 
 type Props = { ids: Id[]; onClose: () => void; onUndone: () => void };
@@ -47,6 +48,7 @@ export function UndoDialog({ ids, onClose, onUndone }: Props) {
           <div className="error-note" role="alert">
             <p>This can't be undone yet. {problem}</p>
             <p>If you want that gone too, close this and tick it as well.</p>
+            {plan.data?.in_the_way && <ShowInTheWay transaction={plan.data.in_the_way} />}
           </div>
         )}
         <ErrorNote error={plan.error ?? undo.error} />

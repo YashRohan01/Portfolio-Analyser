@@ -1,6 +1,7 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +21,7 @@ from app.routers import (
     categories,
     entries,
     families,
+    goals,
     investments,
     loans,
     logos,
@@ -77,7 +79,10 @@ app.add_middleware(
 def handle_app_error(_: Request, error: AppError) -> JSONResponse:
     wait = getattr(error, "retry_after", None)
     headers = {"Retry-After": str(wait)} if wait else None
-    return JSONResponse(status_code=error.status_code, content={"detail": error.message}, headers=headers)
+    content: dict[str, Any] = {"detail": error.message}
+    if in_the_way := getattr(error, "in_the_way", None):
+        content["in_the_way"] = in_the_way.model_dump(mode="json")
+    return JSONResponse(status_code=error.status_code, content=content, headers=headers)
 
 
 @app.exception_handler(RequestValidationError)
@@ -120,6 +125,7 @@ for module in (
     investments,
     portfolio,
     families,
+    goals,
     logos,
     accounts,
     activity,

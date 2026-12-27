@@ -106,7 +106,7 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
         </Field>
         {later.field}
         {account.field("Paid from", { hint: sip.account_id === null ? PAST_TOO : "Applies from the next purchase" })}
-        <Fold title="Delete this SIP">
+        <Fold danger title="Delete this SIP">
           <DeleteSip sip={sip} onDeleted={onDeleted} />
         </Fold>
       </Form>

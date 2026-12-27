@@ -126,9 +126,10 @@ def test_skipping_and_bringing_back(api, db):
 
 def test_a_sale_keeps_its_shares(api):
     sip = create(api)
-    trade(api, txn_type="SELL", trade_date="2024-01-31", quantity=150, price="24")
+    sale = trade(api, txn_type="SELL", trade_date="2024-01-31", quantity=150, price="24")
     answer = change(api, sip, past(api, sip)["2023-11-10"], 409, skipped=True)
     assert "would leave the sale" in answer["detail"]
+    assert answer["in_the_way"] == {"id": sale["id"], "kind": "stocks", "on": "2024-01-31"}
 
 
 def test_deleting_or_changing_the_trade_tells_the_sip(api, db):

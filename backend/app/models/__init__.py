@@ -4,6 +4,7 @@ from app.models.accounts import AccountEntries, Accounts, Categories, PayeeRules
 from app.models.activities import Activities, ActivityChanges
 from app.models.families import Families, FamilyInvites, FamilyMembers
 from app.models.fund_portfolios import FundHoldings, FundPortfolioLinks, FundPortfolios
+from app.models.goals import GoalLinks, Goals, ReturnAssumptions
 from app.models.holdings import Holdings
 from app.models.investments import InvestmentEntries, Investments, WorldPrices
 from app.models.loans import LoanBalances, Loans
@@ -30,6 +31,8 @@ __all__ = [
     "FundHoldings",
     "FundPortfolioLinks",
     "FundPortfolios",
+    "GoalLinks",
+    "Goals",
     "Holdings",
     "InvestmentEntries",
     "Investments",
@@ -39,6 +42,7 @@ __all__ = [
     "PayeeRules",
     "RecurringPayments",
     "RefreshTokens",
+    "ReturnAssumptions",
     "SipInstallments",
     "StatementImports",
     "StatementLines",

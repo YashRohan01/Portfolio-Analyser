@@ -23,6 +23,7 @@ export const PAGES = [
   "account",
   "family",
   "recurring",
+  "goals",
 ];
 
 const firstWord = (path: string) => path.split(/[/?#]/)[1]?.toLowerCase() ?? "";

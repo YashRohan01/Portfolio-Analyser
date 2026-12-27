@@ -8,6 +8,7 @@ import { type StockDetail, type StockHolding, stocksApi } from "../api/stocks";
 import { AddTransaction } from "../components/AddTransaction";
 import { monthName } from "../components/FundHoldings";
 import { Credit } from "../components/Insights";
+import { GoalsOf } from "../components/GoalStatus";
 import { Page } from "../components/Layout";
 import { OpenLots, Sales } from "../components/Lots";
 import { Facts, Returns, Risk } from "../components/MarketFigures";
@@ -81,6 +82,7 @@ function Stock({ symbol }: { symbol: string }) {
         {(position) => (
           <>
             {position && <Position data={position} />}
+            {position && <GoalsOf assetType={STOCK} refId={symbol} />}
             {tabs.length > 1 && <Segments tabs label="Stock" options={tabs} value={tab} onChange={setTab} />}
             {tab === "overview" && (
               <>

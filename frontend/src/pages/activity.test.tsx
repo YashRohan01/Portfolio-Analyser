@@ -21,7 +21,7 @@ const SOLD = { ...BOUGHT, id: "b", title: "Sold Flexi Cap Fund" };
 const BY_SIP = { ...BOUGHT, id: "c", about: "SIP" as const, title: "Your SIP bought Flexi Cap Fund", by_app: true, can_undo: false };
 const GONE = { ...BOUGHT, id: "d", title: "Bought Small Cap Fund", undone_on: "2024-01-31T11:00:00Z", can_undo: false };
 const UNDID = { ...BOUGHT, id: "e", about: "UNDO" as const, title: "Undid 1 action", detail: GONE.title, can_undo: false, can_put_back: true };
-const PLAN: UndoPlan = { later_count: 0, later: [], problem: null };
+const PLAN: UndoPlan = { later_count: 0, later: [], problem: null, in_the_way: null };
 
 const open = (items: Activity[], plan: unknown = PLAN) => {
   const sent = fakeApi({

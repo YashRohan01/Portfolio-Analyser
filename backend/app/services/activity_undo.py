@@ -19,13 +19,15 @@ from app.db.base import Base
 from app.models import (
     Accounts,
     ActivityChanges,
+    GoalLinks,
+    Goals,
     InvestmentEntries,
     Investments,
     RecurringPayments,
     StockTransactions,
     Transactions,
 )
-from app.services import holding_service, investment_service, recurring_service, stock_service
+from app.services import goal_service, holding_service, investment_service, recurring_service, stock_service
 
 INSERT, UPDATE, DELETE = "INSERT", "UPDATE", "DELETE"
 FOREIGN_KEY, UNIQUE = "23503", "23505"  # what Postgres calls these problems
@@ -210,6 +212,8 @@ def _settle(db: Session, user_id: int, activity_ids: Sequence[int]) -> None:
             investment_service.check(db, user_id, investment_id)
     if any(_values(db, activity_ids, table.__tablename__, "id") for table in (RecurringPayments, InvestmentEntries)):
         recurring_service.check(db, user_id)
+    if any(_values(db, activity_ids, table.__tablename__, "id") for table in (Goals, GoalLinks)):
+        goal_service.check(db, user_id)
     if _values(db, activity_ids, Accounts.__tablename__, "id"):
         _refuse_twins(db, user_id)
 
