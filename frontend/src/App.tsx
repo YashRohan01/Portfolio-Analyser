@@ -14,6 +14,7 @@ import {
   Repeat,
   Settings,
   Tags,
+  Target,
   Users,
   Wallet,
 } from "lucide-react";
@@ -33,6 +34,8 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { AssetPage } from "./pages/AssetPage";
 import { AssetKindPage } from "./pages/AssetKindPage";
 import { AssetsPage } from "./pages/AssetsPage";
+import { GoalPage } from "./pages/GoalPage";
+import { GoalsPage } from "./pages/GoalsPage";
 import { InvitePage } from "./pages/InvitePage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
@@ -55,6 +58,7 @@ import { WealthPage } from "./pages/WealthPage";
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, group: "Overview", bar: 1, short: "Home" },
   { to: "/wealth", label: "Wealth", icon: Wallet, group: "Overview" },
+  { to: "/goals", label: "Goals", icon: Target, group: "Overview" },
   { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
   { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money", bar: 2 },
   { to: "/recurring", label: "Recurring payments", icon: Repeat, group: "Money" },
@@ -111,6 +115,8 @@ export function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/wealth" element={<WealthPage />} />
         <Route path="/investments" element={<Navigate to="/portfolio" replace />} />
+        <Route path="/goals" element={<GoalsPage />} />
+        <Route path="/goals/:id" element={<GoalPage />} />
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/accounts/:id" element={<MoneyAccountPage />} />
         <Route path="/spending" element={<SpendingPage />} />

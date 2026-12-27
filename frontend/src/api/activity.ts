@@ -9,6 +9,7 @@ export type About =
   | "ACCOUNT"
   | "PAYMENT"
   | "RECURRING"
+  | "GOAL"
   | "CATEGORY"
   | "STATEMENT"
   | "UNDO"

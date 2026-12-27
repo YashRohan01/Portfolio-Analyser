@@ -21,6 +21,7 @@ import type { Paged } from "../api/client";
 import type { Entry, Spending, SpendingPart } from "../api/entries";
 import type { FamilyState, FamilySummary, InviteView } from "../api/family";
 import type { Fund, FundDetail, FundFacts, FundHoldingRow, FundPortfolio, RelatedFund } from "../api/funds";
+import type { Goal, GoalDetail, GoalKind, GoalLink, GoalList, GoalOf, GoalStatus } from "../api/goals";
 import type { Loan } from "../api/loans";
 import type { MarketDetail, Period, PriceHistory, WhatIf } from "../api/market";
 import type {
@@ -421,6 +422,103 @@ export const statementOutline = listOf<StatementLine>(
     recurring: flag(row.is_recurring),
   }),
 );
+
+/* ---------- Goals ---------- */
+
+const GOAL_STATES: GoalStatus[] = ["ON_TRACK", "NEARLY", "BEHIND", "NOTHING_LINKED", "DONE"];
+const HOUSE: GoalKind = "HOUSE";
+
+const goal = (index: number, look: Shape): Goal & { id: string } => ({
+  id: `${index}`,
+  kind: HOUSE,
+  name: named(look, index, "The goal"),
+  target_amount: "1000000",
+  target_date: FAR,
+  inflation: "6",
+  monthly: look.monthly ? SOME : "0",
+  monthly_in: "DEBT",
+  priced_on: today(),
+  done_on: look.status === GOAL_STATES.indexOf("DONE") ? today() : null,
+  status: GOAL_STATES[look.status ?? 0],
+  is_due: !!look.due,
+  target: "1300000",
+  now: "250000",
+  each_month: SOME,
+  expected: "1200000",
+  low: "1100000",
+  high: "1400000",
+  reached: "0.9",
+  more_each_month: look.more ? SOME : null,
+  enough_on: look.later ? FAR : null,
+  sold: look.sold ?? 0,
+});
+const lookOfGoal = (data: Goal): Shape => ({
+  name: long(data.name),
+  status: GOAL_STATES.indexOf(data.status),
+  monthly: flag(Number(data.monthly)),
+  due: flag(data.is_due),
+  more: flag(data.more_each_month),
+  later: flag(data.enough_on),
+  sold: data.sold,
+});
+
+const goals = listOf<Goal & { id: string }>("goals", 0, goal, lookOfGoal);
+export const goalsOutline: Outline<GoalList> = {
+  ...goals,
+  measure: (data) => ({ ...goals.measure(data), running: data.running, missing: flag(Number(data.more_each_month)) }),
+  make: (shape) => ({
+    ...goals.make(shape),
+    running: shape.running ?? 1,
+    on_track: 1,
+    more_each_month: shape.missing ? SOME : "0",
+    invested: "250000",
+    without_goal: SOME,
+  }),
+};
+export const topGoalsOutline: Outline<GoalList> = { ...goalsOutline, name: "top goals" };
+
+const goalLink = (index: number, look: Shape): GoalLink => ({
+  id: `${index}`,
+  asset_type: "MUTUAL_FUND",
+  ref: `${index}`,
+  name: named(look, index, fund(index)),
+  detail: look.detail ? words(look.detail) : "Flexi Cap Fund",
+  share: "50",
+  amount: null,
+  counts_regular: true,
+  value: SOME,
+  each_month: SOME,
+  rate: "10",
+  rate_is_own: false,
+  matures_on: null,
+  is_gone: false,
+  sold: look.sold ? SOME : null,
+});
+export const goalOutline = (id: string): Outline<GoalDetail> => ({
+  name: `goal ${id}`,
+  first: { links: 1, graph: 1, past: 1 },
+  measure: (data) => ({
+    ...lookOfGoal(data),
+    links: data.links.length,
+    graph: flag(data.points.length > 1),
+    past: flag(data.past),
+    ...looksOf(data.links, (link) => ({ name: long(link.name), detail: long(link.detail), sold: flag(link.sold) }), "link"),
+  }),
+  make: (shape) => ({
+    ...goal(0, shape),
+    id,
+    links: many(shape.links, (index) => goalLink(index, only(`link${index}`, shape))),
+    points: many(shape.graph ? 2 : 0, () => ({ date: today(), low: 1, expected: 1, high: 1, target: 1 })),
+    past: shape.past ? { index: "Nifty 50", years: 5, low: 0.05, middle: 0.12, high: 0.18, since: today() } : null,
+  }),
+});
+
+export const goalsOfOutline = (ref: string): Outline<GoalOf[]> => ({
+  name: `goals of ${ref}`,
+  first: { count: 0 },
+  measure: (data) => ({ count: data.length }),
+  make: ({ count }) => many(count, (index) => ({ id: `${index}`, name: "The goal", kind: HOUSE, share: "50" })),
+});
 
 /* ---------- Categories, rules and statements ---------- */
 

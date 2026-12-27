@@ -46,6 +46,11 @@ again, so nobody waits for it each time. `voice_models.py` holds these numbers.
 another investment or a loan. The daily job records each one once. SIPs and recurring deposits are listed with them but take their
 own money, so choosing one there only sets the account that pays it.
 
+**Goals:** a goal has an amount in today's money, a date and what counts for it: shares of funds, stocks and deposits, or rupees in an
+account. SIPs count in the same share. Kosh works out what all of it becomes by the date, with the returns the user expects, and compares it with
+the target after price rises. It names the monthly amount or the later date that closes a gap, never what to buy. The usual returns and
+their ranges are at the top of `goal_progress_service.py`, and from where a goal is on track in `calculations/goals.py`.
+
 **Families:** under Family portfolio somebody starts a family and invites others by their full username or email. They get an email
 with a link and join only when they accept, logged in with the account that was invited. From then on everybody in the family sees each
 other's holdings, added up. Accounts, spending, statements and loans are never shared. A person is in one family at a time, a family has
@@ -130,6 +135,8 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
 | `backend/app/services/balance_service.py` | Balances: every payment in or out of an account, whichever service it comes from. |
 | `backend/app/services/recurring_service.py` | Payments that repeat: recording those that are due, and the list with SIPs, deposits and EMIs. |
+| `backend/app/services/goal_sources.py` | What can count for a goal, with its value and what goes in each month. |
+| `backend/app/services/goal_progress_service.py` | The only file that merges those into how far a goal is. |
 | `backend/app/services/wealth_service.py` | The only file that adds up accounts, investments and loans. |
 | `backend/app/services/voice_models.py` | Which company's model answers: the tries, the waits and the fallback. |
 | `backend/app/services/voice_workflow.py` | The fixed steps from a recording to a filled-in form, in LangGraph. |

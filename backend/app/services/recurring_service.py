@@ -384,6 +384,10 @@ def due_until(db: Session, user_id: int, until: date, since: date | None = None)
     return result
 
 
+def running(db: Session, user_id: int) -> list[RecurringPayments]:
+    return [plan for plan in _all(db, user_id) if _status(plan) == "ACTIVE"]
+
+
 def paid_loans(db: Session, user_id: int) -> set[int]:
     """Loans whose EMI a running plan pays, so it isn't listed a second time."""
     return {plan.loan_id for plan in _all(db, user_id) if plan.loan_id is not None and _status(plan) == "ACTIVE"}

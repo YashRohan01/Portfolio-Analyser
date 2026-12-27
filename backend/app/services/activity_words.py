@@ -29,6 +29,9 @@ INVESTMENTS = (
     "sip_installments",
     "investments",
     "investment_entries",
+    "goals",
+    "goal_links",
+    "return_assumptions",
 )
 MONEY = (
     "account_entries",
@@ -44,6 +47,7 @@ MONEY = (
 
 # The table an activity is about when it changed several, the first that was changed. An endpoint's own comes before.
 MOST_TELLING = (
+    "goals",
     "sips",
     "statement_imports",
     "investments",
@@ -58,6 +62,8 @@ MOST_TELLING = (
     "payee_rules",
     "categories",
     "loan_balances",
+    "goal_links",
+    "return_assumptions",
     "statement_lines",
 )
 OWN_TABLE = {
@@ -65,6 +71,7 @@ OWN_TABLE = {
     "stocks": "stock_transactions",
     "entries": "account_entries",
     "recurring": "recurring_payments",
+    "goals": "goals",
     "categories": "payee_rules",
 }
 
@@ -193,7 +200,12 @@ class _Names:
         rows = [change.row for item in changes for change in item.values()]
         self._rows = {
             table: self._recorded(table, {str(row[column]) for row in rows if row.get(column)})
-            for table, column in (("sips", "sip_id"), ("investments", "investment_id"), ("loans", "loan_id"))
+            for table, column in (
+                ("sips", "sip_id"),
+                ("investments", "investment_id"),
+                ("loans", "loan_id"),
+                ("goals", "goal_id"),
+            )
         }
         everything = rows + [row for table in self._rows.values() for row in table.values()]
         codes = {row["scheme_code"] for row in everything if row.get("scheme_code")}
@@ -460,6 +472,40 @@ def _statement(_: _Names, change: _Change, changes: Changes) -> Words:
     return Words("STATEMENT", f"Saved the statement {row['file_name']}", _join(period, count))
 
 
+GOAL_COLUMNS = {
+    "name": "name",
+    "kind": "type",
+    "target_amount": "amount",
+    "target_date": "date",
+    "inflation": "price rise",
+    "monthly": "monthly money",
+    "monthly_in": "monthly money",
+}
+
+
+def _goal(_: _Names, change: _Change, changes: Changes) -> Words:
+    row, new = change.row, change.new
+    size = _join(_money(row["target_amount"]), _day(row["target_date"]))
+    if change.op != UPDATE:
+        return Words("GOAL", f"{change.verb} the goal {row['name']}", size)
+    if "done_on" in new:
+        return Words("GOAL", f"{'Finished' if new['done_on'] else 'Reopened'} the goal {row['name']}", size)
+    if new.keys() == {"priority"}:
+        return Words("GOAL", "Changed the order of your goals")
+    linked = any(table == "goal_links" for table, _op in changes)
+    detail = _what_changed(change, GOAL_COLUMNS) or ("Changed: what counts for it" if linked else None)
+    return Words("GOAL", f"Changed the goal {row['name']}", detail)
+
+
+def _goal_link(names: _Names, change: _Change, _: Changes) -> Words:
+    name = names.name("goals", change.row["goal_id"], "a goal")
+    return Words("GOAL", f"Changed what counts for the goal {name}")
+
+
+def _expected_returns(_: _Names, __: _Change, ___: Changes) -> Words:
+    return Words("GOAL", "Changed the returns you expect")
+
+
 WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
     "transactions": _fund_trade,
     "stock_transactions": _stock_trade,
@@ -475,6 +521,9 @@ WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
     "payee_rules": _rule,
     "categories": _category,
     "statement_imports": _statement,
+    "goals": _goal,
+    "goal_links": _goal_link,
+    "return_assumptions": _expected_returns,
 }
 
 
