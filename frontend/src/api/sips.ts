@@ -1,6 +1,7 @@
 import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { PriceAt } from "./stocks";
 import type { HoldingLine, Timeline } from "./portfolio";
+import type { Later } from "./recurring";
 
 export type IntervalUnit = "DAY" | "WEEK" | "MONTH" | "YEAR";
 
@@ -137,7 +138,10 @@ export type SipChange = {
   quantity?: string;
   /** How often it buys from the next purchase on. */
   schedule?: { next_date: string; interval_count: number; interval_unit: IntervalUnit; repeat_on: RepeatOn };
+  /** It can be in the past. */
   end_date?: string | null;
+  /** Also delete the purchases made after the new end. */
+  remove_later?: boolean;
   status?: "ACTIVE" | "PAUSED" | "STOPPED";
   account_id?: Id | null;
   /** Past purchases without a typed price follow it too. */
@@ -164,6 +168,7 @@ export const sipsApi = {
   list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
   get: (id: string) => request<SipDetail>(`/sips/${id}`),
   change: (id: Id, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),
+  later: (id: Id, day: string) => request<Later>(`/sips/${id}/after${toQuery({ day })}`),
   /** Those up to today, newest first. */
   purchases: (id: Id, page: PageFilter) => request<InstallmentPage>(`/sips/${id}/installments${toQuery(page)}`),
   addInstallment: (id: Id, body: AddedDate) => request<Sip>(`/sips/${id}/installments`, { method: "POST", body }),

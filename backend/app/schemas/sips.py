@@ -137,7 +137,8 @@ class SipChange(BaseModel):
     amount: OwnAmount | None = None
     quantity: OwnUnits | None = None
     schedule: NewSchedule | None = None
-    end_date: date | None = Field(default=None, le=LATEST)
+    end_date: date | None = Field(default=None, le=LATEST)  # can be in the past
+    remove_later: bool = False  # also delete the purchases that were made after the new end
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
     account_id: AccountId | None = None  # also for past purchases that have none
     # Past purchases get the price of that time too, except where the user typed one

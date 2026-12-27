@@ -153,6 +153,57 @@ def test_an_end_date_or_a_number_of_payments_ends_it(api, add_account, add, run_
     }
 
 
+def test_an_end_in_the_past_is_followed_from_the_start(api, add_account, add, run_on):
+    account = add_account(opened_on="2023-01-01")
+    item = add(account, start_date="2023-09-05", end_date="2023-11-20")
+    assert [line[0] for line in statement(api, account)] == ["2023-11-05", "2023-10-05", "2023-09-05"]
+    assert (item["status"], item["next_date"], item["plan"]["end_date"]) == ("FINISHED", None, "2023-11-20")
+    assert run_on("2024-06-01") == 0
+    assert planned(api) == []
+
+
+def after(api, item, day):
+    return api.get(f"/recurring/{item['ref']}/after", params={"day": day}).json()
+
+
+@pytest.mark.parametrize("remove", [True, False])
+def test_an_edit_can_end_it_in_the_past(api, add_account, add, run_on, remove):
+    account = add_account(opened_on="2023-01-01")
+    item = add(account, start_date="2023-11-05")
+    assert after(api, item, "2023-11-30") == {"count": 2, "amount": "1000.00"}
+    edit(api, item, end_date="2023-11-30", remove_later=remove)
+    [ended] = found(api)
+    assert (ended["status"], ended["next_date"], ended["plan"]["paid_count"]) == ("FINISHED", None, 1 if remove else 3)
+    assert run_on("2024-06-01") == 0
+    assert balance(api, account) == (9500 if remove else 8500)
+    edit(api, ended, start_date="2024-06-01", name="Prime")  # still editable once it is over
+    assert found(api)[0]["name"] == "Prime"
+    edit(api, ended, start_date="2024-06-05", end_date=None)  # and it can go on, without paying for the gap
+    assert found(api)[0]["next_date"] == "2024-06-05"
+
+
+def test_an_end_that_cannot_be_right_is_refused(api, add_account, add):
+    item = add(add_account(opened_on="2023-01-01"), start_date="2023-11-05")
+    assert "first payment is on 05 Nov 2023" in edit(api, item, 422, end_date="2023-10-01")
+    assert "before the next payment" in edit(api, item, 422, end_date="2023-12-01", interval_unit="WEEK")
+
+
+def test_deposits_after_the_end_go_too(api, add_account, add):
+    ppf = add_investment(api, None, "PPF", PPF)
+    item = add(add_account(opened_on="2023-01-01"), start_date="2023-11-05", investment_id=ppf)
+    assert after(api, item, "2023-12-31") == {"count": 1, "amount": "500.00"}
+    edit(api, item, end_date="2023-12-31", remove_later=True)
+    assert found(api)[0]["plan"]["paid_count"] == 2
+
+
+def test_removed_payments_come_back_with_an_undo(api, add_account, add):
+    account = add_account(opened_on="2023-01-01")
+    edit(api, add(account, start_date="2023-11-05"), end_date="2023-11-30", remove_later=True)
+    undo(api, "Changed the recurring payment Netflix")
+    assert balance(api, account) == 8500
+    assert found(api)[0]["next_date"] == "2024-02-05"
+
+
 def test_pausing_skips_what_comes_up_meanwhile(api, add_account, add, run_on, set_today):
     account = add_account()
     item = add(account)
