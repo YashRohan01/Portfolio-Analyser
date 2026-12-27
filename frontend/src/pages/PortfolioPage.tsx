@@ -1,8 +1,8 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { CalendarClock, CalendarSync, LayoutDashboard, List, Wallet } from "lucide-react";
+import { CalendarClock, CalendarSync, LayoutDashboard, Wallet } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { type AssetType, type Holding, type Insights as InsightData, portfolioApi, type Summary } from "../api/portfolio";
+import { type Holding, type Insights as InsightData, portfolioApi, type Summary } from "../api/portfolio";
 import { AddSip } from "../components/AddSip";
 import { AddTransaction } from "../components/AddTransaction";
 import { Allocation } from "../components/Allocation";
@@ -10,10 +10,10 @@ import { ChooseMany } from "../components/Choose";
 import { ComparedHoldings, MOST_COMPARED } from "../components/ComparedHoldings";
 import { Health } from "../components/Health";
 import { WithoutGoal } from "../components/GoalStatus";
-import { HoldingLines } from "../components/HoldingLines";
-import { HoldingsTable, holdingKey } from "../components/HoldingsTable";
+import { HoldingsByKind } from "../components/HoldingsByKind";
+import { holdingKey } from "../components/HoldingsTable";
 import { HoldingsPie } from "../components/HoldingsPie";
-import { InsideFunds, Risk, riskSummary, Spread, spreadSummary } from "../components/Insights";
+import { Risk, riskSummary, Spread, spreadSummary } from "../components/Insights";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
 import { Performance } from "../components/Performance";
@@ -24,13 +24,12 @@ import { Handoff, Unknown, useKnown } from "../components/Skeleton";
 import { Totals } from "../components/Totals";
 import { EventDate, EventName, Upcoming } from "../components/Upcoming";
 import { Empty, ErrorNote, Field, Fold, Title } from "../components/ui";
-import { ASSET_NAMES } from "../lib/assets";
 import { notices } from "../lib/due";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { holdingsOutline, insightsOutline, of, summaryOutline, together, upcomingOutline } from "../lib/outlines";
 
-const TABS = ["overview", "holdings", "sips", "upcoming"] as const;
+const TABS = ["overview", "sips", "upcoming"] as const;
 type Tab = (typeof TABS)[number];
 
 const LARGEST = of(holdingsOutline, "largest");
@@ -78,15 +77,6 @@ export function PortfolioPage() {
                         <>
                           <LayoutDashboard size={16} aria-hidden />
                           Overview
-                        </>
-                      ),
-                    },
-                    {
-                      value: "holdings",
-                      label: (
-                        <>
-                          <List size={16} aria-hidden />
-                          Holdings
                         </>
                       ),
                     },
@@ -142,7 +132,7 @@ export function PortfolioPage() {
                   {({ items }) => <Upcoming events={items} pager={upcoming.pager} />}
                 </Handoff>
               )}
-              {(tab === "overview" || tab === "holdings") && !holdings.held && (
+              {tab === "overview" && !holdings.held && (
                 <Empty
                   icon={Wallet}
                   title="Start with one thing you own"
@@ -167,36 +157,11 @@ export function PortfolioPage() {
                   onUpcoming={() => open("upcoming")}
                 />
               )}
-              {tab === "holdings" && holdings.held > 0 && <Holdings summary={summary} insights={insights} />}
             </>
           )}
         </Handoff>
       )}
     </Page>
-  );
-}
-
-function Holdings({ summary, insights }: { summary: Summary; insights: UseQueryResult<InsightData> }) {
-  const [kind, setKind] = useKept<AssetType | "">("kind", "");
-  const held = Object.keys(summary.by_asset_type) as AssetType[];
-  const kinds: { value: AssetType | ""; label: string }[] = [
-    { value: "", label: "All" },
-    ...held.map((value) => ({ value, label: ASSET_NAMES[value] ?? value })),
-  ];
-  return (
-    <>
-      {kinds.length > 2 && <Segments label="Kind of investment" options={kinds} value={kind} onChange={setKind} />}
-      <section className="card">
-        <HoldingsTable key={kind} detailed assetType={kind || undefined} />
-      </section>
-      <div className="split">
-        <HoldingLines title="Value of each holding" />
-        <Allocation />
-      </div>
-      <Handoff data={insights.data} outline={insightsOutline} error={insights.error}>
-        {(insights) => insights.companies.length > 0 && <InsideFunds data={insights} />}
-      </Handoff>
-    </>
   );
 }
 
@@ -248,6 +213,7 @@ function Overview({ summary, holdings, insights, upcoming, onUpcoming }: Overvie
         </Performance>
         <HoldingsPie />
       </div>
+      <HoldingsByKind summary={summary} />
       <div className="halves">
         <SharePie />
         <Allocation title="Where it is" start={kinds > 1 ? "asset_type" : "category"} ring />

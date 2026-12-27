@@ -1,7 +1,7 @@
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Query
 
 from app.dependencies import CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
@@ -29,8 +29,9 @@ def list_transactions(
     scheme_code: int | None = None,
     sip_id: SipId | None = None,
     txn_type: Literal["BUY", "SELL"] | None = None,
+    by_sip: Annotated[bool | None, Query(description="Only what a SIP bought, or only what it did not")] = None,
 ):
-    return transaction_service.list_page(db, user.id, paging, asked, scheme_code, sip_id, txn_type)
+    return transaction_service.list_page(db, user.id, paging, asked, scheme_code, sip_id, txn_type, by_sip)
 
 
 @router.get("/counts", response_model=TransactionCounts)

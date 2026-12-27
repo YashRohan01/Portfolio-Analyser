@@ -110,6 +110,16 @@ test.describe("on a phone", () => {
     }
   });
 
+  test("the transaction history of a fund and its filters fit", async ({ page }) => {
+    await open(page, "/funds/122639");
+    await page.getByRole("tab", { name: "Transaction history" }).tap();
+    await expect(page.getByRole("heading", { level: 2, name: "Transactions" })).toBeVisible();
+    expect(await problems(page)).toEqual([]);
+    await page.getByRole("button", { name: "More filters" }).tap();
+    await expect(page.getByRole("combobox", { name: "Type" })).toBeVisible();
+    expect(await problems(page)).toEqual([]);
+  });
+
   test("everything to press is large enough for a finger", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Only Chromium pretends to have a coarse pointer");
     await open(page, "/spending");
@@ -182,7 +192,7 @@ test("the tabs of the portfolio stay where they are when another one is opened",
   const tabs = page.getByRole("tablist", { name: "Investments" });
   const card = page.locator(".tab-line");
   const before = [await tabs.boundingBox(), await card.boundingBox()];
-  for (const name of ["Holdings", "SIPs", /Upcoming/, "Overview"]) {
+  for (const name of ["SIPs", /Upcoming/, "Overview"]) {
     await page.getByRole("tab", { name }).click();
     expect([await tabs.boundingBox(), await card.boundingBox()]).toEqual(before);
   }

@@ -1019,11 +1019,11 @@ export const fundAnalysisOutline: Outline<FundAnalysis> = {
     funds: many(funds, (index) => ({
       ref: `${index}`,
       name: named(only(`${index}`, shape), index, fund(index)),
+      invested: SOME,
       value: SOME,
-      is_new: false,
+      day_change: "500",
+      day_change_ratio: RATIO,
       yearly_return: 0.12,
-      benchmark: "Nifty 500",
-      benchmark_return: 0.11,
     })),
     overlaps: many(overlaps, (index) => ({
       first: words(shape[`pair${index}.first`] ?? 24) + " ".repeat(index), // told apart by name

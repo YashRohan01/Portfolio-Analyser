@@ -3,19 +3,19 @@ from pydantic import BaseModel
 from app.schemas.analysis import AnalysisOut
 from app.schemas.ids import Ref
 from app.schemas.insights import InsightsOut, OverlapOut
-from app.schemas.numbers import Rupees
+from app.schemas.numbers import Ratio, Rupees
 
 
 class FundCheckOut(BaseModel):
-    """One fund beside the same money in an index of similar companies. Without a fair comparison the rest is null."""
+    """How one fund is doing."""
 
     ref: Ref
     name: str
+    invested: Rupees  # cost of what is still held
     value: Rupees
-    is_new: bool  # held for less than a year, which says too little
-    yearly_return: float | None
-    benchmark: str | None
-    benchmark_return: float | None
+    day_change: Rupees | None  # from the NAV before the latest one, on what was already held then
+    day_change_ratio: Ratio | None
+    yearly_return: float | None  # XIRR
 
 
 class FundAnalysisOut(BaseModel):
