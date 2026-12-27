@@ -201,7 +201,7 @@ def test_preview_comes_in_pages_with_the_neighbours_of_each(api):
 
 
 def test_purchases_can_be_added_between_the_planned_ones(api, db):
-    added = [{"date": "2023-12-20", "amount": "500"}, {"date": "2023-11-01"}, {"date": "2024-05-15"}]
+    added = [{"date": "2023-12-20", "amount": "500"}, {"date": "2023-11-01"}, {"date": "2024-04-20"}]
     sip = create(api, added=added)
     assert list(statuses(sip).items())[:4] == [
         ("2023-11-01", "POSTED"),
@@ -209,7 +209,7 @@ def test_purchases_can_be_added_between_the_planned_ones(api, db):
         ("2023-12-10", "POSTED"),
         ("2023-12-20", "POSTED"),
     ]
-    assert list(statuses(sip))[-1] == "2024-05-15"
+    assert list(statuses(sip))[-1] == "2024-04-20"
     assert sip["invested"] == "4500.00"  # the neighbours keep their own amounts
 
 
@@ -423,7 +423,76 @@ def test_end_date_can_move_both_ways(api):
     assert list(statuses(longer))[-1] == "2024-05-10"
     endless = patch(api, sip, end_date=None)
     assert (endless["end_date"], list(statuses(endless))[-1]) == (None, "2025-01-10")
-    patch(api, sip, 422, end_date="2024-01-01")
+    patch(api, sip, 422, end_date="2023-11-01")  # before its first purchase
+
+
+def test_a_plan_that_ended_in_the_past_buys_only_up_to_its_end(api, db, set_today):
+    sip = create(api, end_date="2023-12-31")
+    assert statuses(sip) == {"2023-11-10": "POSTED", "2023-12-10": "POSTED"}
+    assert (sip["status"], sip["end_date"], sip["next_date"]) == ("FINISHED", "2023-12-31", None)
+    set_today(date(2024, 6, 1))
+    write_navs(100, weekday_navs(date(2023, 1, 2), date(2024, 6, 1)))
+    assert sip_service.run_all(db) == 0
+    assert bought_on(db) == ["2023-11-10", "2023-12-10"]
+
+
+def test_the_daily_job_stops_at_the_end_date(api, db, set_today):
+    create(api, end_date="2024-03-10")
+    set_today(date(2024, 6, 1))
+    write_navs(100, weekday_navs(date(2023, 1, 2), date(2024, 6, 1)))
+    assert sip_service.run_all(db) == 2  # February, and the day of the end itself
+    assert sip_service.run_all(db) == 0
+
+
+def test_the_daily_job_never_buys_a_date_after_the_end(api, db, set_today):
+    """Whatever is in the list, such as rows from before this was checked."""
+    sip = create(api, end_date="2024-04-30")
+    db.execute(update(SIPS).values(end_date=date(2024, 2, 29)))
+    db.commit()
+    set_today(date(2024, 6, 1))
+    write_navs(100, weekday_navs(date(2023, 1, 2), date(2024, 6, 1)))
+    assert sip_service.run_all(db) == 1
+    assert statuses(show(api, sip["id"]))["2024-03-10"] != "POSTED"
+
+
+def after(api, sip, day):
+    return api.get(f"/sips/{sip['id']}/after", params={"day": day}).json()
+
+
+@pytest.mark.parametrize("remove", [True, False])
+def test_an_end_in_the_past_can_take_later_purchases_along(api, db, remove):
+    sip = create(api)
+    assert after(api, sip, "2023-11-30") == {"count": 2, "amount": "2000.00"}
+    ended = patch(api, sip, end_date="2023-11-30", remove_later=remove)
+    kept = ["2023-11-10"] if remove else ["2023-11-10", "2023-12-10", "2024-01-10"]
+    assert bought_on(db) == kept == list(statuses(ended))
+    assert units_held(db) == 100 * len(kept)
+    assert (ended["status"], ended["next_date"]) == ("FINISHED", None)
+
+
+def test_purchases_that_were_sold_since_cannot_go(api, db):
+    sip = create(api)
+    sale = {"scheme_code": 100, "txn_type": "SELL", "txn_date": "2024-01-20", "units": "250"}
+    response = api.post("/transactions", json=sale)
+    assert response.status_code == 201, response.text
+    assert "keep the purchases" in patch(api, sip, 409, end_date="2023-11-30", remove_later=True)["detail"]
+    assert len(statuses(show(api, sip["id"]))) == 6  # nothing changed
+
+
+def test_no_purchase_is_put_after_the_end(api):
+    sip = create(api, end_date="2024-02-15")
+    added = api.post(f"/sips/{sip['id']}/installments", json={"date": "2024-02-20"})
+    assert added.status_code == 422
+    assert "ends on 15 Feb 2024" in added.json()["detail"]
+    patch_item(api, sip, "2024-02-10", 422, date="2024-02-16")
+    patch_item(api, sip, "2024-02-10", date="2024-02-15")
+    late = api.post("/sips", json={**plan(end_date="2023-12-31"), "added": [{"date": "2024-01-15"}]})
+    assert late.status_code == 422
+
+
+def test_nobody_counts_the_purchases_of_others(api, other_api):
+    sip = create(api)
+    assert other_api.get(f"/sips/{sip['id']}/after", params={"day": "2023-11-30"}).status_code == 404
 
 
 # ---------- Changing one purchase ----------
