@@ -52,6 +52,7 @@ export function AssetPage() {
   return (
     <Page
       title={known.asset.name}
+      logo={{ name: known.asset.institution ?? known.asset.name }}
       waiting={!data && "Asset"}
       parent={PARENT}
       actions={

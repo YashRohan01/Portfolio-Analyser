@@ -1,8 +1,9 @@
 import { ChevronDown } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Logo, type LogoProps } from "./Logo";
 import { ErrorNote, Field } from "./ui";
 
-export type Option = { key: string | number; title: string; sub?: ReactNode };
+export type Option = { key: string | number; title: string; sub?: ReactNode; /** Whose logo stands before it. */ logo?: LogoProps };
 
 type Props = {
   label: string;
@@ -138,6 +139,7 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
                   >
                     {/* One of these has to be picked. Suggestions for a free text don't need a mark. */}
                     {empty !== undefined && <i className={item.key === chosen ? "mark mark-on" : "mark"} aria-hidden />}
+                    {item.logo && <Logo {...item.logo} />}
                     <span>
                       <span className="option-title">{item.title}</span>
                       {item.sub && <span className="sub">{item.sub}</span>}

@@ -49,6 +49,9 @@ export type Recurring = {
   status: "ACTIVE" | "PAUSED" | "FINISHED";
   account_id: Id | null;
   account_name: string | null;
+  /** The bank or company, for its logo. Empty if the name says it. */
+  issuer: string | null;
+  isin: string | null;
   plan: Plan | null;
 };
 

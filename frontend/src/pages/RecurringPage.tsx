@@ -4,8 +4,10 @@ import { Link } from "react-router-dom";
 import { type Recurring, recurringApi } from "../api/recurring";
 import { AccountName } from "../components/AccountCards";
 import { AddRecurring } from "../components/AddRecurring";
+import { useCategories } from "../components/CategoryFields";
 import { DueDate } from "../components/DueDate";
 import { Page } from "../components/Layout";
+import { WithLogo } from "../components/Logo";
 import { usePages } from "../components/Pager";
 import { RecurringForm } from "../components/RecurringForm";
 import { RowActions } from "../components/RowActions";
@@ -14,7 +16,7 @@ import { Table } from "../components/Table";
 import { Empty, ErrorNote, Title } from "../components/ui";
 import { longDate, rupees } from "../lib/format";
 import { recurringOutline } from "../lib/outlines";
-import { PAYMENT_KINDS } from "../lib/recurring";
+import { PAYMENT_KINDS, paymentIcon } from "../lib/recurring";
 import { roughly } from "../lib/sipSize";
 import { useSave } from "../lib/useSave";
 
@@ -23,6 +25,7 @@ const HOME: Partial<Record<Recurring["kind"], string>> = { SIP: "Open SIP", INST
 
 export function RecurringPage() {
   const [editing, setEditing] = useState<Recurring | null>(null);
+  const categories = useCategories();
   const page = usePages(["recurring"], recurringApi.list);
   const pause = useSave(
     (item: Recurring) => recurringApi.pause(item.ref, item.status !== "PAUSED"),
@@ -60,12 +63,16 @@ export function RecurringPage() {
                     label: "Payment",
                     bare: true,
                     cell: (item) => (
-                      <>
+                      <WithLogo
+                        name={item.issuer ?? item.name}
+                        isin={item.isin}
+                        icon={paymentIcon({ kind: item.kind, category_id: item.plan?.category_id ?? null }, categories.data ?? [])}
+                      >
                         {item.kind === "PAYMENT" ? item.name : <Link to={PAYMENT_KINDS[item.kind].to(item.ref)}>{item.name}</Link>}
                         <span className="sub">
                           {item.kind === "PAYMENT" ? (item.into ? `Into ${item.into}` : null) : PAYMENT_KINDS[item.kind].what}
                         </span>
-                      </>
+                      </WithLogo>
                     ),
                   },
                   {

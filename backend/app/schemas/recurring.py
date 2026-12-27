@@ -82,6 +82,8 @@ class RecurringOut(BaseModel):
     status: Literal["ACTIVE", "PAUSED", "FINISHED"]
     account_id: AccountId | None
     account_name: str | None
+    issuer: str | None = None  # the bank, for its logo, where the name doesn't say it
+    isin: str | None = None
     plan: PlanOut | None  # only for a PAYMENT, which is changed here
 
 

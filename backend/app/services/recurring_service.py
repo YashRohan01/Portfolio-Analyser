@@ -33,6 +33,7 @@ from app.services import (
     activity_recorder,
     category_service,
     entry_service,
+    fund_portfolio_service,
     investment_service,
     loan_service,
     sip_service,
@@ -420,6 +421,8 @@ def _from_elsewhere(db: Session, user_id: int) -> list[RecurringOut]:
             **(usual | more),
         )
 
+    listed = [sip for sip in sip_service.list_all(db, user_id) if sip.status in ("ACTIVE", "PAUSED")]
+    isins = fund_portfolio_service.isins_of(db, [sip.name for sip in listed if sip.kind == "STOCK"])
     sips = [
         item(
             "SIP",
@@ -431,12 +434,20 @@ def _from_elsewhere(db: Session, user_id: int) -> list[RecurringOut]:
             frequency=sip.frequency,
             next_date=sip.next_date,
             status=sip.status,
+            isin=isins.get(sip.name) if sip.kind == "STOCK" else None,
         )
-        for sip in sip_service.list_all(db, user_id)
-        if sip.status in ("ACTIVE", "PAUSED")
+        for sip in listed
     ]
     deposits = [
-        item("INSTALMENT", due.ref, due.name, due.account_id, amount=due.amount, next_date=due.on)
+        item(
+            "INSTALMENT",
+            due.ref,
+            due.name,
+            due.account_id,
+            amount=due.amount,
+            next_date=due.on,
+            issuer=due.issuer,
+        )
         for due in investment_service.instalments_until(db, user_id, LATEST)
     ]
     covered = paid_loans(db, user_id)
@@ -449,6 +460,7 @@ def _from_elsewhere(db: Session, user_id: int) -> list[RecurringOut]:
             amount=loan.details.emi,
             next_date=loan.next_due,
             is_deducted=False,
+            issuer=loan.details.lender,
         )
         for loan in loan_service.all_of(db, user_id)
         if loan.next_due and loan.details.id not in covered

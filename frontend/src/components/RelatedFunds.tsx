@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { Paged, PageFilter } from "../api/client";
 import type { RelatedFund } from "../api/funds";
 import { crore, price } from "../lib/format";
+import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
 import { of as outlineOf, relatedOutline } from "../lib/outlines";
 import { Handoff } from "./Skeleton";
@@ -35,7 +36,15 @@ export function RelatedFunds({ title, of, load, none }: Props) {
                 rows={items}
                 rowKey={(item) => item.scheme_code}
                 columns={[
-                  { label: "Fund", cell: (item) => <Link to={`/funds/${item.scheme_code}`}>{item.scheme_name}</Link>, bare: true },
+                  {
+                    label: "Fund",
+                    cell: (item) => (
+                      <WithLogo name={item.scheme_name ?? "Fund"}>
+                        <Link to={`/funds/${item.scheme_code}`}>{item.scheme_name}</Link>
+                      </WithLogo>
+                    ),
+                    bare: true,
+                  },
                   { label: "Latest NAV", cell: (item) => price(item.latest_nav), kind: "code" },
                   items.some((item) => item.size_crore !== null) && {
                     label: "Size",

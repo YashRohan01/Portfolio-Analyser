@@ -83,6 +83,7 @@ export function SipPage() {
   return (
     <Page
       title={data.name ?? "SIP"}
+      logo={{ name: data.name ?? "SIP" }}
       waiting={!sip.data && "SIP"}
       parent={PARENT}
       actions={
