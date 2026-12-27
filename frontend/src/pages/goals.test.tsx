@@ -210,7 +210,7 @@ test("the expected returns can be changed and set back", async () => {
   await userEvent.clear(shares);
   await userEvent.type(shares, "12");
   await userEvent.click(screen.getByRole("button", { name: "Use Kosh's values" }));
-  expect(shares).toHaveValue(10);
+  expect(shares).toHaveValue("10");
   await userEvent.clear(shares);
   await userEvent.type(shares, "9");
   await userEvent.click(screen.getByRole("button", { name: "Save returns" }));
@@ -244,10 +244,10 @@ test("a goal in three steps, with the result before it is saved", async () => {
   await userEvent.click(form.getByRole("button", { name: "Continue" }));
 
   await userEvent.click(await form.findByRole("checkbox", { name: /Alpha Fund/ }));
-  expect(form.getByLabelText(/Share that counts/)).toHaveValue(60); // what is still free
+  expect(form.getByLabelText(/Share that counts/)).toHaveValue("60"); // what is still free
   expect(form.getByRole("checkbox", { name: /SIPs and payments/ })).toBeChecked();
   await userEvent.click(form.getByRole("checkbox", { name: /HDFC/ }));
-  expect(form.getByLabelText(/Amount that counts/)).toHaveValue(40000);
+  expect(form.getByLabelText(/Amount that counts/)).toHaveValue("40,000");
   expect(form.getByRole("checkbox", { name: /Beta Fund/ })).toBeDisabled();
   await userEvent.click(form.getByRole("button", { name: "Continue" }));
 
@@ -292,7 +292,7 @@ test("the amount of a loan doesn't rise with prices", async () => {
   fakeApi(answers());
   show(<GoalsPage />);
   const form = await fillTarget("Paying off a loan");
-  expect(form.getByLabelText(/Prices rise by/)).toHaveValue(0);
+  expect(form.getByLabelText(/Prices rise by/)).toHaveValue("0");
 });
 
 // ---------- One goal ----------

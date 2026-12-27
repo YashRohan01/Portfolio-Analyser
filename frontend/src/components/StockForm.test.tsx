@@ -24,7 +24,7 @@ test("finds a stock, offers the price of another day and adds the charges to the
   expect(await screen.findByText("Opened at 100.50 on 3 Mar 2023")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /^Use .*100.50$/ }));
   await userEvent.type(screen.getByLabelText("Shares"), "10");
-  await userEvent.type(screen.getByLabelText("Charges (₹, optional)"), "20");
+  await userEvent.type(screen.getByLabelText("Charges (₹), optional"), "20");
   expect(screen.getByText("₹1,025.00")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
 
@@ -42,6 +42,7 @@ test("finds a stock, offers the price of another day and adds the charges to the
 
 test("charges reduce what a sale pays, and a refusal keeps the form open", async () => {
   fakeApi({
+    "GET /portfolio/stocks/ACME.NS": { units: "15", value: "1500" },
     "GET /stocks/quote": { price: "100", price_date: "2023-03-01", price_at: "OPEN" },
     "POST /stocks/transactions": () => new Response(JSON.stringify({ detail: "Only 5 are held" }), { status: 409 }),
   });
@@ -50,8 +51,8 @@ test("charges reduce what a sale pays, and a refusal keeps the form open", async
   await userEvent.click(screen.getByRole("button", { name: "Sold" }));
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2023-03-01" } });
   await userEvent.type(screen.getByLabelText("Shares"), "10");
-  await waitFor(() => expect(screen.getByLabelText("Price per share (₹)")).toHaveValue(100)); // filled in
-  await userEvent.type(screen.getByLabelText("Charges (₹, optional)"), "20");
+  await waitFor(() => expect(screen.getByLabelText("Price per share (₹)")).toHaveValue("100")); // filled in
+  await userEvent.type(screen.getByLabelText("Charges (₹), optional"), "20");
   expect(screen.getByText("₹980.00")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Save transaction" }));
   expect(await screen.findByText("Only 5 are held")).toBeInTheDocument();
@@ -73,17 +74,17 @@ test("the price follows the time of day, and typing one makes it a custom one", 
   show(<StockForm stock={STOCK} onClose={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2023-03-01" } });
   const price = screen.getByLabelText("Price per share (₹)");
-  await waitFor(() => expect(price).toHaveValue(101.25));
+  await waitFor(() => expect(price).toHaveValue("101.25"));
   await choose(screen.getByLabelText("Price at"), "Custom time");
-  expect(price).toHaveValue(101.25);
+  expect(price).toHaveValue("101.25");
   fireEvent.change(screen.getByLabelText("Time (optional)"), { target: { value: "10:15" } });
   expect(await screen.findByText(/There is no 10:15 am price for this day/)).toBeInTheDocument();
-  expect(price).toHaveValue(101.25);
+  expect(price).toHaveValue("101.25");
   await choose(screen.getByLabelText("Price at"), "Closing price");
   await waitFor(() => expect(sent.filter((item) => item.call === "GET /stocks/quote")).toHaveLength(3));
   await userEvent.clear(price);
   await userEvent.type(price, "99");
-  expect(price).toHaveValue(99);
+  expect(price).toHaveValue("99");
   expect(screen.getByLabelText("Price at")).toHaveTextContent("Custom time");
 });
 
@@ -103,6 +104,6 @@ test("a saved price is not replaced when the transaction is opened again", async
     sip_id: null,
   };
   show(<StockForm existing={existing} onClose={vi.fn()} />);
-  expect(screen.getByLabelText("Price per share (₹)")).toHaveValue(98.5);
+  expect(screen.getByLabelText("Price per share (₹)")).toHaveValue("98.5");
   expect(sent.some((item) => item.call === "GET /stocks/quote")).toBe(false);
 });
