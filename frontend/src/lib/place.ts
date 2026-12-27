@@ -66,7 +66,7 @@ export function useScrollMemory() {
 /** Asked when a link to a parent page is pressed: going back in history brings the scroll position with it. */
 export function useCameFrom() {
   const { key } = useLocation();
-  return (path: string) => cameFrom.get(key) === path;
+  return (path: string) => cameFrom.get(key) === path.split("?")[0];
 }
 
 /** Only for tests, where every page has the same address. */

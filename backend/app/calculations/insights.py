@@ -13,10 +13,10 @@ def overlap(first: Mapping[str, float], second: Mapping[str, float]) -> float:
     return sum(min(weight, second[key]) for key, weight in first.items() if key in second)
 
 
-def highest_overlap(funds: Mapping[str, Mapping[str, float]]) -> tuple[str, str, float] | None:
-    """The two funds that have the most in common."""
+def overlaps(funds: Mapping[str, Mapping[str, float]]) -> list[tuple[str, str, float]]:
+    """Every two funds with what they have in common, the most alike first."""
     pairs = [(a, b, overlap(funds[a], funds[b])) for a, b in combinations(funds, 2)]
-    return max(pairs, key=lambda pair: pair[2], default=None)
+    return sorted(pairs, key=lambda pair: -pair[2])
 
 
 def effective_count(weights: Iterable[float]) -> float:
