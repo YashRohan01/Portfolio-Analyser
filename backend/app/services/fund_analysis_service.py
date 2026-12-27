@@ -10,10 +10,9 @@ from app.models import Mutual_Funds
 from app.schemas.fund_analysis import FundAnalysisOut, FundCheckOut, FundCostOut, FundCostsOut
 from app.services import analysis_service, fund_facts_service, holding_service, insight_service, portfolio_service
 from app.services.contracts import Position
-from app.utils.dates import today
 
 PAIRS_SHOWN = 5
-A_YEAR = timedelta(days=365)
+LONGEST_BREAK = timedelta(days=7)  # holidays in a row. After more, NAVs are missing and it is not a change of one day
 
 
 def _funds(db: Session, user_id: int) -> list[Position]:
@@ -21,28 +20,38 @@ def _funds(db: Session, user_id: int) -> list[Position]:
     return sorted((item for item in found if item.value > 0), key=lambda item: (-item.value, item.name))
 
 
+def _day_change(fund: Position) -> tuple[Decimal | None, Decimal | None]:
+    """In rupees and as a part of the value. Money that came in or went out on the last day is not a change."""
+    if fund.price is None or fund.price_date is None or fund.price_before is None:
+        return None, None
+    day, price = fund.price_before
+    before = fund.snapshot_on(day).value
+    if not before or not price or fund.price_date - day > LONGEST_BREAK:
+        return None, None
+    ratio = fund.price / price - 1
+    return before * ratio, ratio
+
+
+def _check(fund: Position) -> FundCheckOut:
+    change, ratio = _day_change(fund)
+    return FundCheckOut(
+        ref=fund.ref,
+        name=fund.name,
+        invested=fund.invested,
+        value=fund.value,
+        day_change=change,
+        day_change_ratio=ratio,
+        yearly_return=portfolio_service.yearly_return(fund.flows, fund.value),
+    )
+
+
 def get(db: Session, user_id: int) -> FundAnalysisOut:
     funds = _funds(db, user_id)
     found = insight_service.look_at(db, funds)
-    compared = {item.fund.ref: item for item in found.compared}
-    checks = []
-    for fund in funds:
-        match = compared.get(fund.ref)
-        checks.append(
-            FundCheckOut(
-                ref=fund.ref,
-                name=fund.name,
-                value=fund.value,
-                is_new=min(flow.on for flow in fund.flows) > today() - A_YEAR,
-                yearly_return=match and match.own,
-                benchmark=match and match.benchmark,
-                benchmark_return=match and match.index,
-            )
-        )
     return FundAnalysisOut(
         inside=analysis_service.look_through(db, funds),
         insights=found.insights,
-        funds=checks,
+        funds=[_check(fund) for fund in funds],
         overlaps=[pair for pair in found.overlaps if pair.share > 0][:PAIRS_SHOWN],
     )
 

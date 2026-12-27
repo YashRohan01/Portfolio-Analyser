@@ -1,9 +1,9 @@
-import { ChartPie, Copy, Scale, Waypoints } from "lucide-react";
+import { ChartPie, Copy, Layers, Waypoints } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { type FundAnalysis as Data, type FundCheck, type FundCosts, portfolioApi } from "../api/portfolio";
 import { holdingLink, MUTUAL_FUND } from "../lib/assets";
-import { decimal, percent, rupees, share, tone } from "../lib/format";
+import { decimal, percent, rupees, share, signedRupees, tone } from "../lib/format";
 import { fundAnalysisOutline, fundCostsOutline } from "../lib/outlines";
 import { toSlices } from "../lib/parts";
 import { Donut } from "./Donut";
@@ -36,12 +36,6 @@ export function CostFigure() {
     </Figure>
   );
 }
-
-const gapOf = (fund: FundCheck) =>
-  fund.yearly_return === null || fund.benchmark_return === null ? null : fund.yearly_return - fund.benchmark_return;
-
-/** Why there is nothing to compare a fund with. */
-const whyNot = (fund: FundCheck) => (fund.is_new ? "Held for less than a year" : "No index to compare with");
 
 /** Every fund held, looked at together: how each one does, what is inside them and how alike they are. */
 export function FundAnalysis() {
@@ -77,7 +71,7 @@ function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
   const ratios = new Map(costs?.funds.map((fund) => [fund.ref, fund.expense_ratio]));
   return (
     <section className="card">
-      <Title icon={Scale}>Each fund against its index</Title>
+      <Title icon={Layers}>Your funds</Title>
       <Table
         size="medium"
         rows={funds}
@@ -89,20 +83,30 @@ function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
             cell: (fund) => (
               <WithLogo name={fund.name}>
                 <Link to={holdingLink(MUTUAL_FUND, fund.ref)!}>{fund.name}</Link>
-                <span className="sub">{fund.benchmark ? `Against the ${fund.benchmark}` : whyNot(fund)}</span>
               </WithLogo>
             ),
           },
-          { label: "Worth", kind: "number", cell: (fund) => rupees(fund.value) },
-          { label: "Your yearly return", kind: "number", cell: (fund) => percent(fund.yearly_return) },
-          { label: "Its index", kind: "number", cell: (fund) => percent(fund.benchmark_return) },
+          { label: "Invested", kind: "number", cell: (fund) => rupees(fund.invested) },
           {
-            label: "Difference",
+            label: "Current value",
             brief: "value",
             kind: "number",
-            tone: (fund) => tone(gapOf(fund)),
-            cell: (fund) => percent(gapOf(fund)),
+            tone: (fund) => tone(Number(fund.value) - Number(fund.invested)),
+            cell: (fund) => rupees(fund.value),
           },
+          {
+            label: "1 day change",
+            brief: "under",
+            kind: "number",
+            tone: (fund) => tone(fund.day_change),
+            cell: (fund) => (
+              <>
+                {signedRupees(fund.day_change)}
+                <span className={`sub ${tone(fund.day_change)}`}>{percent(fund.day_change_ratio)}</span>
+              </>
+            ),
+          },
+          { label: "XIRR", kind: "number", cell: (fund) => percent(fund.yearly_return) },
           {
             label: "Expense ratio",
             kind: "number",
@@ -111,7 +115,8 @@ function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
         ]}
       />
       <p className="hint">
-        The same money on the same days, put in an index of similar companies. The expense ratio is already taken out of the NAV.
+        The current value is green when it is above what you invested, and red when it is below. The 1 day change is between the last two
+        published NAVs.
       </p>
     </section>
   );

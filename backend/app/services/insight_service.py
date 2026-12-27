@@ -36,7 +36,6 @@ class Compared:
 class Found:
     insights: InsightsOut
     overlaps: list[OverlapOut]  # every two funds, the most alike first
-    compared: list[Compared]
 
 
 def get(db: Session, user_id: int) -> InsightsOut:
@@ -81,7 +80,7 @@ def look_at(db: Session, positions: list[Position]) -> Found:
         health=None,
     )
     result.health = _health(positions, result, _keeping_up(compared, lagging))
-    return Found(result, overlaps, compared)
+    return Found(result, overlaps)
 
 
 def _shares_in(stored: StoredPortfolio) -> dict[str, float]:

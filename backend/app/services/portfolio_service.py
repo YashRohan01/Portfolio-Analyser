@@ -68,7 +68,7 @@ def _flows(items: list[Position]) -> list[CashFlow]:
     return [flow for item in items for flow in item.flows]
 
 
-def _yearly_return(flows: list[CashFlow], value: Decimal, on: date | None = None) -> float | None:
+def yearly_return(flows: list[CashFlow], value: Decimal, on: date | None = None) -> float | None:
     on = on or today()
     return xirr([*((flow.on, -flow.amount) for flow in flows if flow.on <= on), (on, value)])
 
@@ -90,7 +90,7 @@ def totals_of(items: list[Position]) -> TotalsOut:
         income=sum((item.income for item in items), ZERO),
         total_gain=gain,
         gain_ratio=_ratio(gain, put_in),
-        yearly_return=_yearly_return(_flows(items), value),
+        yearly_return=yearly_return(_flows(items), value),
     )
 
 
@@ -201,7 +201,7 @@ def _listed(items: list[Position]) -> list[HoldingOut]:
             income=item.income,
             total_gain=item.gain,
             gain_ratio=_ratio(item.gain, sum((flow.amount for flow in item.flows if flow.amount > 0), ZERO)),
-            yearly_return=_yearly_return(item.flows, item.value),
+            yearly_return=yearly_return(item.flows, item.value),
             share=_ratio(item.value, total),
             is_open=item.is_open,
         )
@@ -342,7 +342,7 @@ def compare(
                 name=benchmark.name,
                 available=True,
                 value=value,
-                yearly_return=_yearly_return(flows, value, end),
+                yearly_return=yearly_return(flows, value, end),
             )
         )
     for point in points.values():
@@ -465,7 +465,7 @@ def sip_timeline(
             name="All at once on day one",
             available=True,
             value=value,
-            yearly_return=_yearly_return(flows, value, end),
+            yearly_return=yearly_return(flows, value, end),
         )
     )
     return result
