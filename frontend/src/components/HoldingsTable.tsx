@@ -26,6 +26,9 @@ type Props = {
   chosenAbove?: boolean;
   /** Adds who holds it. */
   holders?: boolean;
+  title?: string;
+  /** Where a page shows several lists in turn, each remembers its own filter and order under this name. */
+  remember?: string;
 };
 
 export const holdingKey = (item: Pick<Holding, "asset_type" | "ref" | "key">) => item.key ?? `${item.asset_type}:${item.ref}`;
@@ -59,10 +62,19 @@ export function HoldingName({ item }: { item: Holding }) {
   );
 }
 
-export function HoldingsTable({ assetType, detailed, load = portfolioApi.holdings, name, chosenAbove, holders }: Props) {
-  const [text, setText] = useKept("filter", "");
-  const [category, setCategory] = useKept("category", "");
-  const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>("sort", { key: "value", up: false });
+export function HoldingsTable({
+  assetType,
+  detailed,
+  load = portfolioApi.holdings,
+  name,
+  chosenAbove,
+  holders,
+  title = "Holdings",
+  remember = "",
+}: Props) {
+  const [text, setText] = useKept(`${remember}filter`, "");
+  const [category, setCategory] = useKept(`${remember}category`, "");
+  const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>(`${remember}sort`, { key: "value", up: false });
   const filter = { asset_type: assetType, q: useDebounced(text.trim()), category, sort: sort.key, ascending: sort.up };
   const holdings = usePages(["holdings", filter, name], (page) => load({ ...filter, ...page }));
   const outline = of(holdingsOutline, assetType, name);
@@ -87,7 +99,7 @@ export function HoldingsTable({ assetType, detailed, load = portfolioApi.holding
     <>
       <div className="section-head">
         <div>
-          <Title icon={Layers}>Holdings</Title>
+          <Title icon={Layers}>{title}</Title>
           <span className="hint">
             <Unknown waiting={!holdings.data}>
               {total === held ? held : `${total} of ${held}`} {held === 1 ? "investment" : "investments"}

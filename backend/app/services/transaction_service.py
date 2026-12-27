@@ -159,6 +159,7 @@ def list_page(
     scheme_code: int | None = None,
     sip_id: int | None = None,
     txn_type: str | None = None,
+    by_sip: bool | None = None,
 ) -> TransactionPage:
     found = _found(user_id, asked)
     if scheme_code is not None:
@@ -167,6 +168,8 @@ def list_page(
         found = found.where(Transactions.sip_id == sip_id)
     if txn_type is not None:
         found = found.where(Transactions.txn_type == txn_type)
+    if by_sip is not None:
+        found = found.where(Transactions.sip_id.is_not(None) if by_sip else Transactions.sip_id.is_(None))
     total = db.scalar(select(func.count()).select_from(found.with_only_columns(Transactions.id).subquery()))
     rows = db.execute(
         found.order_by(Transactions.txn_date.desc(), Transactions.id.desc()).limit(paging.limit).offset(paging.offset)

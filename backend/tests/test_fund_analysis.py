@@ -1,4 +1,4 @@
-"""The page of the mutual funds: only the funds, beside their index, and what they cost."""
+"""The page of the mutual funds: only the funds, how they do, and what they cost."""
 
 import re
 from datetime import date
@@ -7,7 +7,6 @@ import pytest
 
 from app.core.config import settings
 from app.services import fund_portfolio_service
-from app.services.benchmark_service import BENCHMARKS
 from tests.helpers import TODAY, D, weekday_navs, write_navs
 from tests.test_fund_portfolios import buy, publish, share
 
@@ -55,14 +54,34 @@ def test_only_the_funds_are_looked_into(api, funds):
     assert [item["name"][:5] for item in found["funds"]] == ["Alpha", "Beta "]  # largest first
 
 
-def test_each_fund_is_next_to_its_index(api, funds):
-    write_navs(BENCHMARKS["NIFTY50"].scheme_codes[0], weekday_navs(date(2021, 1, 1), TODAY, nav=10, step="0.01"))
-    buy(api, 100, "3000")
-    buy(api, 200, "1000", on="2024-01-10")
+def test_each_fund_says_how_it_is_doing(api, make_fund):
+    make_fund(100, nav="12", on=TODAY)
+    write_navs(100, {"2023-01-31": "10", "2024-01-30": "12.5", "2024-01-31": "12"})
+    buy(api, 100, "1000", on="2023-01-31")
+    [fund] = read(api)["funds"]
+    assert (fund["invested"], fund["value"]) == ("1000.00", "1200.00")
+    assert (fund["day_change"], D(fund["day_change_ratio"])) == ("-50.00", D("-0.04"))
+    assert fund["yearly_return"] == pytest.approx(0.2, abs=0.001)
+
+
+def test_money_added_on_the_last_day_is_not_a_change(api, make_fund):
+    for code in (100, 200):
+        make_fund(code, f"Fund {code}", nav="11", on=TODAY)
+        write_navs(code, {"2024-01-29": "10", "2024-01-30": "10", "2024-01-31": "11"})
+    buy(api, 100, "1000", on="2024-01-29")
+    buy(api, 100, "5000", on="2024-01-31")
+    buy(api, 200, "1000", on="2024-01-31")
     old, new = read(api)["funds"]
-    assert (old["is_new"], old["benchmark"]) == (False, "Nifty 50")
-    assert old["yearly_return"] < old["benchmark_return"]
-    assert (new["is_new"], new["benchmark"], new["yearly_return"], new["benchmark_return"]) == (True, None, None, None)
+    assert (old["value"], old["day_change"]) == ("6100.00", "100.00")
+    assert (new["day_change"], new["day_change_ratio"]) == (None, None)  # nothing was held the day before
+
+
+def test_a_change_over_missing_navs_is_not_one_day(api, make_fund):
+    make_fund(100, nav="12", on=TODAY)
+    write_navs(100, {"2023-12-01": "10", "2024-01-31": "12"})
+    buy(api, 100, "1000", on="2023-12-01")
+    [fund] = read(api)["funds"]
+    assert (fund["day_change"], fund["day_change_ratio"]) == (None, None)
 
 
 def test_pairs_of_funds_with_something_in_common(api, funds):

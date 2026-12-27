@@ -179,15 +179,15 @@ export type Analysis = {
   credit_url: string;
 };
 
-/** One fund beside the same money in an index of similar companies. */
+/** How one fund is doing. The changes of a day are null when nothing was held the day before. */
 export type FundCheck = {
   ref: string;
   name: string;
+  invested: string;
   value: string;
-  is_new: boolean;
+  day_change: string | null;
+  day_change_ratio: string | null;
   yearly_return: number | null;
-  benchmark: string | null;
-  benchmark_return: number | null;
 };
 
 /** The mutual funds together, without anything else in the portfolio. */
