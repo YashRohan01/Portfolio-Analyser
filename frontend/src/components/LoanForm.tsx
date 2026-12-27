@@ -5,6 +5,7 @@ import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { Form, type Step } from "./Form";
 import { Dialog, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 const plain = (value: string | number | null | undefined) => (value ? String(Number(value)) : "");
 
@@ -15,11 +16,10 @@ function OwedFields({ value, onChange }: { value: Owed; onChange: (value: Owed) 
     <div className="field-row">
       <Field label="Amount owed (₹)" hint="As your lender shows it">
         {(field) => (
-          <input
+          <NumberInput
             {...field}
-            type="number"
+            money
             placeholder="e.g. 1850000"
-            inputMode="decimal"
             min="0"
             step="0.01"
             required
@@ -108,11 +108,10 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
           <div className="field-row">
             <Field label={day ? "EMI (₹)" : "EMI (₹), optional"}>
               {(field) => (
-                <input
+                <NumberInput
                   {...field}
-                  type="number"
+                  money
                   placeholder="e.g. 18500"
-                  inputMode="decimal"
                   min="0.01"
                   step="0.01"
                   required={!!day}
@@ -123,11 +122,9 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
             </Field>
             <Field label="EMI day, optional" hint="Day of the month">
               {(field) => (
-                <input
+                <NumberInput
                   {...field}
-                  type="number"
                   placeholder="e.g. 5"
-                  inputMode="numeric"
                   min={1}
                   max={31}
                   value={day}

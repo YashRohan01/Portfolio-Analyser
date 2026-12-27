@@ -863,7 +863,8 @@ legend {
   font-weight: 500;
 }
 /* What has to be filled in. A screen reader already hears "required" from the field itself, so it skips the star. */
-form .field:has(:required, [aria-required="true"]) > label::after {
+form .field:has(:required, [aria-required="true"]) > label::after,
+.dialog .combobox:has([aria-required="true"]) > label::after {
   content: " *";
   content: " *" / "";
   color: var(--down-ink);
@@ -908,6 +909,28 @@ textarea,
 }
 td input {
   background: var(--card);
+}
+/* The rupee sign, inside the box */
+.money-box {
+  position: relative;
+  display: block;
+}
+td .money-box {
+  display: inline-block;
+}
+.money-box > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0.875rem;
+  display: grid;
+  align-content: center;
+  color: var(--ink-soft);
+  font-weight: 500;
+  pointer-events: none;
+}
+.money-box > input {
+  padding-left: 1.85rem;
 }
 input::placeholder {
   color: var(--ink-soft);
@@ -4175,6 +4198,17 @@ summary > svg {
 }
 .combobox-list > p {
   margin: 0.5rem 0.75rem;
+}
+.combobox-warning {
+  display: flex;
+  gap: 0.5rem;
+  color: var(--warn-ink);
+  font-size: var(--small);
+  font-weight: 500;
+}
+.combobox-warning svg {
+  flex: none;
+  translate: 0 0.15rem;
 }
 .combobox-list ul {
   margin: 0;

@@ -29,6 +29,19 @@ type FieldProps = {
   children: (props: { id: string; "aria-describedby"?: string; "aria-invalid"?: true }) => ReactNode;
 };
 
+/** The rupee sign stands inside the box, so in the label it is only there to be read out. */
+function withoutSign(label: string): ReactNode {
+  const [before, after] = label.split(" (₹)");
+  if (after === undefined) return label;
+  return (
+    <>
+      {before}
+      <span className="visually-hidden"> (₹)</span>
+      {after}
+    </>
+  );
+}
+
 /** A question with its label above it. It is checked when it is left, and says how to fix what is wrong. */
 export function Field({ label, hint, check, className = "", children }: FieldProps) {
   const id = useId();
@@ -65,7 +78,7 @@ export function Field({ label, hint, check, className = "", children }: FieldPro
         }
       }}
     >
-      <label htmlFor={isGhost ? undefined : id}>{label}</label>
+      <label htmlFor={isGhost ? undefined : id}>{withoutSign(label)}</label>
       {children({ id, "aria-describedby": text ? `${id}-hint` : undefined, "aria-invalid": problem ? true : undefined })}
       {text && (
         <p className={problem ? "field-error" : "hint"} id={`${id}-hint`} role={problem ? "alert" : undefined}>

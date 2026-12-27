@@ -8,6 +8,7 @@ import { whatIfOutline } from "../lib/outlines";
 import { Segments } from "./Segments";
 import { Handoff } from "./Skeleton";
 import { ErrorNote, Field, Title } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 const YEARS = ["1", "3", "5", "10"].map((value) => ({ value, label: value === "1" ? "1 year" : `${value} years` }));
 const WAYS = [
@@ -42,11 +43,10 @@ export function ReturnCalculator({ of, load }: Props) {
       <div className="narrow">
         <Field label={way === "monthly" ? "Amount each month (₹)" : "Amount (₹)"}>
           {(field) => (
-            <input
+            <NumberInput
               {...field}
+              money
               placeholder="e.g. 5000"
-              type="number"
-              inputMode="decimal"
               min="1"
               step="0.01"
               value={amount}

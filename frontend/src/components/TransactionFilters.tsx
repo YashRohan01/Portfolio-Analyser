@@ -12,6 +12,7 @@ import { Choose, ChooseMany } from "./Choose";
 import { periodDates } from "./PeriodPicker";
 import { useKnown } from "./Skeleton";
 import { Button, Field } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 const PERIODS = [
   { value: "ALL", label: "Any time" },
@@ -97,12 +98,10 @@ export function useTransactionFilters(day?: string | null) {
           </>
         )}
         <Field label="Amount from (₹)">
-          {(field) => <input {...field} type="number" inputMode="decimal" min="0" step="0.01" placeholder="e.g. 100" {...input("lowest")} />}
+          {(field) => <NumberInput {...field} money min="0" step="0.01" placeholder="e.g. 100" {...input("lowest")} />}
         </Field>
         <Field label="Amount to (₹)" check={isUpsideDown ? "This is less than the lowest amount, so nothing fits." : undefined}>
-          {(field) => (
-            <input {...field} type="number" inputMode="decimal" min="0" step="0.01" placeholder="e.g. 5000" {...input("highest")} />
-          )}
+          {(field) => <NumberInput {...field} money min="0" step="0.01" placeholder="e.g. 5000" {...input("highest")} />}
         </Field>
       </div>
     </section>

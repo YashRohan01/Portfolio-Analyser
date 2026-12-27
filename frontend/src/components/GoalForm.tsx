@@ -12,6 +12,7 @@ import { GoalChip, GoalProgress } from "./GoalStatus";
 import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
 import { Dialog, ErrorNote, Field, Loading } from "./ui";
+import { NumberInput } from "./NumberInput";
 
 type Props = { existing?: GoalDetail; onClose: () => void; onSaved?: (goal: GoalDetail) => void };
 
@@ -89,10 +90,9 @@ export function GoalForm({ existing, onClose, onSaved }: Props) {
           </div>
           <Field label="Amount (₹)" hint="What it would cost today. Kosh adds the rise in prices">
             {(field) => (
-              <input
+              <NumberInput
                 {...field}
-                type="number"
-                inputMode="decimal"
+                money
                 placeholder="e.g. 1000000"
                 min="0.01"
                 step="0.01"
@@ -118,10 +118,8 @@ export function GoalForm({ existing, onClose, onSaved }: Props) {
             </Field>
             <Field label="Prices rise by (% a year)" hint="Use 0 if the amount is fixed, as for a loan">
               {(field) => (
-                <input
+                <NumberInput
                   {...field}
-                  type="number"
-                  inputMode="decimal"
                   placeholder="e.g. 6"
                   min="0"
                   max="30"
@@ -144,10 +142,9 @@ export function GoalForm({ existing, onClose, onSaved }: Props) {
           <div className="field-row">
             <Field label="Other money each month (₹), optional" hint="Besides the SIPs and payments that count already">
               {(field) => (
-                <input
+                <NumberInput
                   {...field}
-                  type="number"
-                  inputMode="decimal"
+                  money
                   placeholder="e.g. 5000"
                   min="0"
                   step="0.01"
@@ -211,10 +208,9 @@ function WhatCounts({ picked, onChange, goalId }: { picked: Picked[]; onChange: 
                   hint={most && (isAccount ? `${rupees(most)} is free` : `${most}% is free`)}
                 >
                   {(field) => (
-                    <input
+                    <NumberInput
                       {...field}
-                      type="number"
-                      inputMode="decimal"
+                      money={isAccount}
                       placeholder={isAccount ? "e.g. 50000" : "e.g. 50"}
                       data-title={isAccount ? `Amount in ${item.name}` : `Share of ${item.name}`}
                       min="0.01"
