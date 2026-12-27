@@ -17,6 +17,8 @@ type Props = {
   /** On the page of one holding, the form is only about that holding. */
   fund?: PickedFund;
   stock?: PickedStock;
+  /** The type of asset the form opens on, by its key. */
+  assetType?: string;
   look?: "primary" | "plain";
   label?: string;
   /** Called when the form is closed. */
@@ -30,7 +32,7 @@ const KINDS = [
 ] as const;
 
 /** Keeps "is the form open" to itself, so opening it does not redraw the graphs on the page. */
-export function AddTransaction({ start = "fund", fund, stock, look = "primary", label, onDone }: Props) {
+export function AddTransaction({ start = "fund", fund, stock, assetType, look = "primary", label, onDone }: Props) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Kind>(stock ? "stock" : start);
   const [draft, setDraft] = useState<SipStart | null>(null);
@@ -61,7 +63,7 @@ export function AddTransaction({ start = "fund", fund, stock, look = "primary", 
         <TransactionForm fund={fund} onClose={close} top={choice} draft={draft} onRecurring={toSip} />
       )}
       {open && kind === "stock" && !recurring && <StockForm stock={stock} onClose={close} top={choice} draft={draft} onRecurring={toSip} />}
-      {open && kind === "asset" && <AssetForm onClose={close} top={choice} />}
+      {open && kind === "asset" && <AssetForm type={assetType} onClose={close} top={choice} />}
       {open && recurring && (
         <SipForm
           start={draft!}

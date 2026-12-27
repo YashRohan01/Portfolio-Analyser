@@ -29,6 +29,12 @@ export const percent = (value: Num) =>
 
 export const share = (value: Num) => format(value, { style: "percent", maximumFractionDigits: 1 });
 
+/** An interest rate, which the API sends as 7.1 for 7.1%. */
+export const yearlyRate = (value: Num) => {
+  const text = format(value, { maximumFractionDigits: 2 });
+  return text === "–" ? text : `${text}%`;
+};
+
 /** Ratios such as beta. */
 export const decimal = (value: Num) => format(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

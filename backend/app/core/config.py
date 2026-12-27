@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
 
     # Logos of fund houses and companies from Brandfetch (free). Without it, only banks and a few companies have one.
+    # A client ID, which starts with a 1, not the longer API key of the same site.
     BRANDFETCH_CLIENT_ID: str = ""
 
     MFAPI_BASE_URL: str = "https://api.mfapi.in/mf"

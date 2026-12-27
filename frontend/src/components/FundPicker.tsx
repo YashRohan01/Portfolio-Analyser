@@ -30,6 +30,7 @@ export function FundPicker({ value, onChange }: Props) {
   const options = enabled || (!value && text.trim().length > 1) ? funds.data : undefined;
   return (
     <Combobox
+      required
       missing={value ? undefined : "Search for the fund and pick it from the list."}
       label="Fund"
       example="e.g. parag flexi direct"
@@ -39,7 +40,12 @@ export function FundPicker({ value, onChange }: Props) {
         setText(next);
         if (value) onChange(null);
       }}
-      options={options?.map((fund) => ({ key: fund.scheme_code, title: fund.scheme_name ?? "", sub: details(fund) }))}
+      options={options?.map((fund) => ({
+        key: fund.scheme_code,
+        title: fund.scheme_name ?? "",
+        sub: details(fund),
+        logo: { name: fund.fund_house ?? fund.scheme_name ?? "Fund" },
+      }))}
       onPick={(key) => onChange(funds.data!.find((fund) => fund.scheme_code === key)!)}
       empty={
         value

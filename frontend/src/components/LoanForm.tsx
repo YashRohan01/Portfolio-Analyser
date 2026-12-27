@@ -106,7 +106,7 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
       content: (
         <>
           <div className="field-row">
-            <Field label="EMI (₹), optional">
+            <Field label={day ? "EMI (₹)" : "EMI (₹), optional"}>
               {(field) => (
                 <input
                   {...field}

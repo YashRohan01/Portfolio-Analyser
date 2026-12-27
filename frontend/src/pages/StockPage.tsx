@@ -72,6 +72,7 @@ function Stock({ symbol }: { symbol: string }) {
   return (
     <Page
       title={stock.name}
+      logo={{ name: stock.name, isin: details.data?.stock.isin }}
       waiting={!isReady && symbol}
       parent={held ? { to: "/stocks", label: "Stocks and ETFs" } : undefined}
       actions={<AddTransaction stock={stock} />}

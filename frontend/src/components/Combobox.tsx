@@ -1,8 +1,9 @@
 import { ChevronDown } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Logo, type LogoProps } from "./Logo";
 import { ErrorNote, Field } from "./ui";
 
-export type Option = { key: string | number; title: string; sub?: ReactNode };
+export type Option = { key: string | number; title: string; sub?: ReactNode; /** Whose logo stands before it. */ logo?: LogoProps };
 
 type Props = {
   label: string;
@@ -23,6 +24,7 @@ type Props = {
   chosen?: Option["key"];
   /** What to do while nothing is picked yet. */
   missing?: string;
+  required?: boolean;
   /**
    * A sentence with this many letters at most, not a name. The box then looks like any other, what is in it isn't
    * selected at once, and the list opens above it, because such a box comes last and a keyboard may be below it.
@@ -31,7 +33,7 @@ type Props = {
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
-export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing, chosen, sentence }: Props) {
+export function Combobox({ label, hint, check, example, text, onText, options, onPick, empty, error, missing, required, chosen, sentence }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -92,6 +94,7 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
             aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+            aria-required={required || undefined}
             data-problem={missing}
             autoComplete="off"
             spellCheck={!!sentence}
@@ -138,6 +141,7 @@ export function Combobox({ label, hint, check, example, text, onText, options, o
                   >
                     {/* One of these has to be picked. Suggestions for a free text don't need a mark. */}
                     {empty !== undefined && <i className={item.key === chosen ? "mark mark-on" : "mark"} aria-hidden />}
+                    {item.logo && <Logo {...item.logo} />}
                     <span>
                       <span className="option-title">{item.title}</span>
                       {item.sub && <span className="sub">{item.sub}</span>}

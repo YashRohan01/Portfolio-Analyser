@@ -83,6 +83,7 @@ export function SipPage() {
   return (
     <Page
       title={data.name ?? "SIP"}
+      logo={{ name: data.name ?? "SIP" }}
       waiting={!sip.data && "SIP"}
       parent={PARENT}
       actions={
@@ -206,10 +207,10 @@ function PayFrom({ sip, onClose }: { sip: Sip; onClose: () => void }) {
         submit="Save account"
         onSubmit={() => save.mutate(undefined)}
         busy={save.isPending}
-        blocked={account.id === null && "Still needed: the account"}
+        blocked={account.id === null && "Add a bank account first"}
         error={save.error}
       >
-        {account.field("Paid from", { hint: PAST_TOO })}
+        {account.field("Paid from", { hint: PAST_TOO, required: true })}
       </Form>
     </Dialog>
   );

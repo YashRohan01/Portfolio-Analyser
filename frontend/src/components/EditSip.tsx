@@ -12,6 +12,7 @@ import { Form } from "./Form";
 import { HoldButton } from "./HoldButton";
 import { PriceTimeFields } from "./PriceTimeFields";
 import { RecurrenceDialog } from "./RecurrenceDialog";
+import { useRemoveLater } from "./RemoveLater";
 import { useSipSize } from "./SipSize";
 import { Dialog, ErrorNote, Field, Fold } from "./ui";
 
@@ -36,6 +37,8 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
   const isNewSchedule = next !== (sip.next_date ?? "") || !isSame(recurrence, saved);
   const first = isNewSchedule ? firstPurchase(recurrence, next) : next;
   const [end, setEnd] = useState(sip.end_date ?? "");
+  const isNewEnd = end !== (sip.end_date ?? "");
+  const later = useRemoveLater("purchase", sip.id, isNewEnd ? end : null, sipsApi.later);
   const savedTime: PriceTime = { price_at: sip.price_at, price_time: sip.price_time?.slice(0, 5) ?? null };
   const [time, setTime] = useState(savedTime);
   const [finding, setFinding] = useState(false);
@@ -51,7 +54,7 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
           interval_unit: recurrence.unit,
           repeat_on: repeatOnFor(recurrence, first),
         };
-      if (end !== (sip.end_date ?? "")) body.end_date = end || null;
+      if (isNewEnd) Object.assign(body, { end_date: end || null }, later.body);
       if (isNewTime) Object.assign(body, time);
       if (account.id !== sip.account_id) body.account_id = account.id;
       return sipsApi.change(sip.id, body);
@@ -62,7 +65,7 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
   const nextHint = first !== next ? `The next purchase is then on ${weekday(first)}, ${longDate(first)}` : "From tomorrow on";
   return (
     <Dialog title="Edit SIP" onClose={onClose}>
-      <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} error={save.error}>
+      <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} blocked={later.blocked} error={save.error}>
         {size.fields(sip.kind !== "FUND")}
         <p className="hint">A new size applies from the next purchase. Past purchases keep theirs.</p>
         <div className="field-row">
@@ -99,8 +102,9 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
           />
         )}
         <Field label="End date" hint="Leave empty to run until you stop it">
-          {(field) => <input {...field} type="date" min={today()} value={end} onChange={(e) => setEnd(e.target.value)} />}
+          {(field) => <input {...field} type="date" min={sip.start_date} value={end} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
+        {later.field}
         {account.field("Paid from", { hint: sip.account_id === null ? PAST_TOO : "Applies from the next purchase" })}
         <Fold title="Delete this SIP">
           <DeleteSip sip={sip} onDeleted={onDeleted} />

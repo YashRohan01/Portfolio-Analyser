@@ -41,6 +41,18 @@ class RecurringNew(RecurringIn):
     add_past: bool = True  # also record the payments between the first date and today
 
 
+class RecurringChange(RecurringIn):
+    """The end can lie before the next payment, also in the past. Then no more payments are made."""
+
+    remove_later: bool = False  # also delete the payments that were recorded after the new end
+
+    @model_validator(mode="after")
+    def one_way_to_end(self):
+        if self.end_date and self.installment_count:
+            raise ValueError("Pick an end date or a number of payments, not both")
+        return self
+
+
 class PreviewOut(BaseModel):
     frequency: str
     past_count: int  # payments before today
@@ -82,6 +94,8 @@ class RecurringOut(BaseModel):
     status: Literal["ACTIVE", "PAUSED", "FINISHED"]
     account_id: AccountId | None
     account_name: str | None
+    issuer: str | None = None  # the bank, for its logo, where the name doesn't say it
+    isin: str | None = None
     plan: PlanOut | None  # only for a PAYMENT, which is changed here
 
 

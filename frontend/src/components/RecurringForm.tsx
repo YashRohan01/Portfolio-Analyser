@@ -19,6 +19,7 @@ import { Choose } from "./Choose";
 import { Form, type Step } from "./Form";
 import { NoteField } from "./NoteField";
 import { RecurrenceDialog } from "./RecurrenceDialog";
+import { useRemoveLater } from "./RemoveLater";
 import { Dialog, ErrorNote, Field, Loading } from "./ui";
 
 type Props = { existing?: Recurring; onClose: () => void };
@@ -112,6 +113,9 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
   });
   const past = isPast ? preview.data : undefined;
 
+  const isNewEnd = schedule.end_date !== (plan?.end_date ?? null);
+  const later = useRemoveLater("payment", existing?.ref, isNewEnd ? schedule.end_date : null, recurringApi.later);
+
   const pickInto = (key: string) => {
     const next = links.find((item) => keyOf(item) === key);
     setInto(key);
@@ -135,7 +139,7 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
         loan_id: link?.kind === "LOAN" ? link.ref : null,
         ...(own === undefined ? {} : { category_id: own }),
       };
-      return existing ? recurringApi.change(existing.ref, details) : recurringApi.add({ ...details, add_past: !isPast || addPast });
+      return existing ? recurringApi.change(existing.ref, { ...details, ...later.body }) : recurringApi.add({ ...details, add_past: !isPast || addPast });
     },
     onClose,
     isOwn ? "Account saved" : existing ? "Recurring payment changed" : "Recurring payment added",
@@ -280,6 +284,8 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
             </Field>
           </div>
           <ErrorNote error={isPast && preview.error} />
+          {later.field}
+          {past && !past.next_date && <p className="hint">It has already ended, so nothing is paid from today on.</p>}
           {!!past?.past_count && (
             <div>
               <label className="check">
@@ -302,12 +308,20 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
         submit={isOwn ? "Save account" : existing ? "Save changes" : "Save payment"}
         onSubmit={() => save.mutate()}
         busy={save.isPending}
+        blocked={later.blocked}
         error={save.error}
         steps={steps}
         saved={!!existing}
       />
       {choosing && (
-        <RecurrenceDialog value={recurrence} start={start} of="payment" onDone={setRecurrence} onClose={() => setChoosing(false)} />
+        <RecurrenceDialog
+          value={recurrence}
+          start={start}
+          of="payment"
+          onDone={setRecurrence}
+          onClose={() => setChoosing(false)}
+          canEndEarlier={!!existing}
+        />
       )}
     </>
   );

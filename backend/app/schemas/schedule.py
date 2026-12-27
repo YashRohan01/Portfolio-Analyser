@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.calculations.schedule import is_last_of_its_weekday
+from app.schemas.numbers import Rupees
 
 IntervalUnit = Literal["DAY", "WEEK", "MONTH", "YEAR"]
 RepeatOn = Literal["SAME_DAY", "SAME_WEEKDAY", "LAST_WEEKDAY"]
@@ -20,6 +21,13 @@ def rule_for(unit: IntervalUnit, repeat_on: RepeatOn, first: date) -> RepeatOn:
     if repeat_on == "LAST_WEEKDAY" and not is_last_of_its_weekday(first):
         raise ValueError(f"{first:%d %b %Y} is not the last {first:%A} of its month")
     return repeat_on
+
+
+class LaterOut(BaseModel):
+    """What was already recorded after a day that is to become the end."""
+
+    count: int
+    amount: Rupees
 
 
 class Schedule(BaseModel):

@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter
 
 from app.dependencies import CurrentUser, DbSession
@@ -8,11 +10,12 @@ from app.schemas.recurring import (
     LinkOut,
     PausedIn,
     PreviewOut,
-    RecurringIn,
+    RecurringChange,
     RecurringNew,
     RecurringPage,
     RecurringPreview,
 )
+from app.schemas.schedule import LaterOut
 from app.services import recurring_service
 
 router = APIRouter(prefix="/recurring", tags=["Recurring payments"], route_class=PublicIdRoute)
@@ -42,9 +45,15 @@ def add_recurring(details: RecurringNew, user: CurrentUser, db: DbSession):
 
 
 @router.put("/{recurring_id}", status_code=204)
-def change_recurring(recurring_id: RecurringId, details: RecurringIn, user: CurrentUser, db: DbSession):
+def change_recurring(recurring_id: RecurringId, details: RecurringChange, user: CurrentUser, db: DbSession):
     """From the next payment on. `start_date` is the day of that one."""
     recurring_service.change(db, user.id, recurring_id, details)
+
+
+@router.get("/{recurring_id}/after", response_model=LaterOut)
+def count_later(recurring_id: RecurringId, day: date, user: CurrentUser, db: DbSession):
+    """The payments recorded after a day, before that becomes the end."""
+    return recurring_service.later(db, user.id, recurring_id, day)
 
 
 @router.put("/{recurring_id}/paused", status_code=204)

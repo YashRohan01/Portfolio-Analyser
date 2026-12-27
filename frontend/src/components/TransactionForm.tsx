@@ -68,6 +68,9 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
   const estimate = nav && amount && !unitCount ? Number(amount) / nav : null;
   const toSip = () => onRecurring!({ fund, amount, date, nav: ownNav || null, units: unitCount || null, account_id: account.id });
 
+  // A sale needs one of the two, so both have a star until one is there
+  const needsEither = type === "SELL" && !amount && !unitCount;
+
   const unitsField = (
     <Field
       label={type === "BUY" ? "Units, optional" : "Units"}
@@ -81,6 +84,9 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
           inputMode="decimal"
           min="0.000001"
           step="0.000001"
+          aria-required={needsEither || undefined}
+          data-problem={needsEither ? "Enter the amount, the units or both." : undefined}
+          data-title="Amount or units"
           value={unitCount}
           onChange={(e) => {
             setUnitCount(e.target.value);
@@ -98,7 +104,6 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
         submit={existing ? "Save changes" : "Save transaction"}
         onSubmit={() => save.mutate(undefined)}
         busy={save.isPending}
-        blocked={!amount && !unitCount && "Still needed: the amount or the units"}
         error={save.error}
       >
         {top}
@@ -144,6 +149,7 @@ export function TransactionForm({ existing, fund: startFund, onClose, top, draft
                 min="0.01"
                 step="0.01"
                 required={type === "BUY"}
+                aria-required={needsEither || undefined}
                 value={amount}
                 onChange={(e) => {
                   setAmount(e.target.value);

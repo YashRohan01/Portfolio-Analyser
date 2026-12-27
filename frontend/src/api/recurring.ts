@@ -49,6 +49,9 @@ export type Recurring = {
   status: "ACTIVE" | "PAUSED" | "FINISHED";
   account_id: Id | null;
   account_name: string | null;
+  /** The bank or company, for its logo. Empty if the name says it. */
+  issuer: string | null;
+  isin: string | null;
   plan: Plan | null;
 };
 
@@ -66,6 +69,9 @@ export type RecurringLink = {
 
 export type RecurringPreview = { frequency: string; past_count: number; past_amount: string; next_date: string | null };
 
+/** What was already recorded after a day that is to become the end. */
+export type Later = { count: number; amount: string };
+
 const at = (id: Id) => `/recurring/${id}`;
 
 export const recurringApi = {
@@ -73,7 +79,8 @@ export const recurringApi = {
   links: () => request<RecurringLink[]>("/recurring/links"),
   preview: (body: Schedule & { amount: string }) => request<RecurringPreview>("/recurring/preview", { method: "POST", body }),
   add: (body: RecurringInput & { add_past: boolean }) => request<void>("/recurring", { method: "POST", body }),
-  change: (id: Id, body: RecurringInput) => request<void>(at(id), { method: "PUT", body }),
+  change: (id: Id, body: RecurringInput & { remove_later?: boolean }) => request<void>(at(id), { method: "PUT", body }),
+  later: (id: Id, day: string) => request<Later>(`${at(id)}/after${toQuery({ day })}`),
   pause: (id: Id, paused: boolean) => request<void>(`${at(id)}/paused`, { method: "PUT", body: { paused } }),
   skip: (id: Id) => request<void>(`${at(id)}/skip`, { method: "POST" }),
   remove: (id: Id) => request<void>(at(id), { method: "DELETE" }),

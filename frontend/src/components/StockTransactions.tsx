@@ -7,6 +7,7 @@ import { longDate, price, rupeesExact, units } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { of, tradesOutline } from "../lib/outlines";
 import { AccountLine } from "./AccountCards";
+import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
 import { RowActions } from "./RowActions";
 import { Handoff } from "./Skeleton";
@@ -62,10 +63,10 @@ export function TradesTable({ items, showStock }: { items: StockTransaction[]; s
           showStock && {
             label: "Stock",
             cell: (item) => (
-              <>
+              <WithLogo name={item.name}>
                 <Link to={holdingLink(STOCK, item.symbol)!}>{item.name}</Link>
                 <span className="sub">{item.symbol}</span>
-              </>
+              </WithLogo>
             ),
             bare: true,
           },

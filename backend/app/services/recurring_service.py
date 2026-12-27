@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import Subquery, func, select
+from sqlalchemy import delete as delete_rows
 from sqlalchemy.orm import Session
 
 from app.calculations.payees import plain
@@ -21,18 +22,20 @@ from app.schemas.recurring import (
     LinkOut,
     PlanOut,
     PreviewOut,
+    RecurringChange,
     RecurringIn,
     RecurringNew,
     RecurringOut,
     RecurringPage,
     RecurringPreview,
 )
-from app.schemas.schedule import LATEST, Schedule
+from app.schemas.schedule import LATEST, LaterOut, Schedule
 from app.services import (
     account_service,
     activity_recorder,
     category_service,
     entry_service,
+    fund_portfolio_service,
     investment_service,
     loan_service,
     sip_service,
@@ -188,14 +191,20 @@ def add(db: Session, user_id: int, details: RecurringNew) -> None:
     db.commit()
 
 
-def change(db: Session, user_id: int, plan_id: int, details: RecurringIn) -> None:
-    """Counts from the next payment on. What was paid stays as it was."""
+def change(db: Session, user_id: int, plan_id: int, details: RecurringChange) -> None:
+    """Counts from the next payment on. What was paid stays, unless it is to go because the plan ended before it."""
     lock_user(db, user_id)
     plan = _find(db, user_id, plan_id)
     before = (plan.interval_count, plan.interval_unit, plan.repeat_on, next_date(plan))
     after = (details.interval_count, details.interval_unit, details.repeat_on, details.start_date)
     _fill(db, user_id, plan, details)
     plan.end_date = _end_of(details)
+    if plan.end_date is not None and plan.end_date < details.start_date:
+        _end_early(db, plan, plan.end_date, is_same=before[:3] == after[:3] and before[3] in (None, after[3]))
+        if details.remove_later:
+            _remove_after(db, plan, plan.end_date)
+        db.commit()
+        return
     # The same schedule keeps its first date, so one on the 31st isn't moved to the 29th by an edit in February
     if before != after:
         if details.start_date < today():
@@ -206,6 +215,34 @@ def change(db: Session, user_id: int, plan_id: int, details: RecurringIn) -> Non
         _schedule(plan, details)
     _pay_due(db, plan)
     db.commit()
+
+
+def _end_early(db: Session, plan: RecurringPayments, end: date, is_same: bool) -> None:
+    """No payment is left. The schedule stays, because there is nothing to plan any more."""
+    if not is_same:
+        raise InvalidRequest("The end date is before the next payment. Pick a later one, or leave it empty.")
+    paid = db.scalar(select(func.min(_paid_on(plan).c.day)))
+    first = min(plan.start_date, paid or plan.start_date)
+    if end < first:
+        raise InvalidRequest(f"Its first payment is on {first:%d %b %Y}. Pick an end date from then on, or delete it.")
+
+
+def _remove_after(db: Session, plan: RecurringPayments, end: date) -> None:
+    for table in (AccountEntries, InvestmentEntries):
+        db.execute(delete_rows(table).where(table.recurring_id == plan.id, table.entry_date > end))
+    if plan.investment_id is not None:
+        investment_service.check(db, plan.user_id, plan.investment_id)
+
+
+def later(db: Session, user_id: int, plan_id: int, day: date) -> LaterOut:
+    """The payments that are recorded after a day."""
+    plan = _find(db, user_id, plan_id)
+    count, amount = 0, ZERO
+    for table in (AccountEntries, InvestmentEntries):
+        total = select(func.count(), func.coalesce(func.sum(table.amount), 0))
+        rows, money = db.execute(total.where(table.recurring_id == plan.id, table.entry_date > day)).one()
+        count, amount = count + rows, amount + money
+    return LaterOut(count=count, amount=amount)
 
 
 def _paid_on(plan: RecurringPayments) -> Subquery:
@@ -420,6 +457,8 @@ def _from_elsewhere(db: Session, user_id: int) -> list[RecurringOut]:
             **(usual | more),
         )
 
+    listed = [sip for sip in sip_service.list_all(db, user_id) if sip.status in ("ACTIVE", "PAUSED")]
+    isins = fund_portfolio_service.isins_of(db, [sip.name for sip in listed if sip.kind == "STOCK"])
     sips = [
         item(
             "SIP",
@@ -431,12 +470,20 @@ def _from_elsewhere(db: Session, user_id: int) -> list[RecurringOut]:
             frequency=sip.frequency,
             next_date=sip.next_date,
             status=sip.status,
+            isin=isins.get(sip.name) if sip.kind == "STOCK" else None,
         )
-        for sip in sip_service.list_all(db, user_id)
-        if sip.status in ("ACTIVE", "PAUSED")
+        for sip in listed
     ]
     deposits = [
-        item("INSTALMENT", due.ref, due.name, due.account_id, amount=due.amount, next_date=due.on)
+        item(
+            "INSTALMENT",
+            due.ref,
+            due.name,
+            due.account_id,
+            amount=due.amount,
+            next_date=due.on,
+            issuer=due.issuer,
+        )
         for due in investment_service.instalments_until(db, user_id, LATEST)
     ]
     covered = paid_loans(db, user_id)
@@ -449,6 +496,7 @@ def _from_elsewhere(db: Session, user_id: int) -> list[RecurringOut]:
             amount=loan.details.emi,
             next_date=loan.next_due,
             is_deducted=False,
+            issuer=loan.details.lender,
         )
         for loan in loan_service.all_of(db, user_id)
         if loan.next_due and loan.details.id not in covered

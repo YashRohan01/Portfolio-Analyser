@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from app.core.config import settings
+from app.routers import logos
 from app.services import analysis_service, fund_portfolio_service
 from tests.helpers import TODAY, D, rows, weekday_navs, write_navs
 from tests.test_fund_portfolios import buy, publish, share
@@ -156,3 +157,19 @@ def test_logos_need_a_client_id(api, monkeypatch):
     assert api.get("/logos/source").json() == {"client_id": None}
     monkeypatch.setattr(settings, "BRANDFETCH_CLIENT_ID", "abc")
     assert api.get("/logos/source").json() == {"client_id": "abc"}
+
+
+@pytest.mark.parametrize(
+    "value, seen, warning",
+    [
+        ("", None, "is empty"),
+        (' "1idExample0Client0Id" ', "1idExample0Client0Id", None),  # as copied, with quotes and spaces
+        ("Zk3" * 20, "Zk3" * 20, "Is it the API key?"),
+    ],
+)
+def test_the_log_says_why_there_are_no_logos(api, monkeypatch, caplog, value, seen, warning):
+    monkeypatch.setattr(settings, "BRANDFETCH_CLIENT_ID", value)
+    logos.check_client_id()
+    assert api.get("/logos/source").json() == {"client_id": seen}
+    said = [item.message for item in caplog.records if "BRANDFETCH" in item.message]
+    assert len(said) == (warning is not None) and all(warning in item for item in said)

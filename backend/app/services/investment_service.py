@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from dateutil.relativedelta import relativedelta
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.calculations.bank_deposits import Stated
@@ -25,6 +25,8 @@ from app.schemas.investments import (
     InterestStep,
     InvestmentChange,
     InvestmentOut,
+    InvestmentTotals,
+    KindOut,
     OptionOut,
     PayoutOut,
     RatePoint,
@@ -93,6 +95,7 @@ def types() -> list[TypeOut]:
         TypeOut(
             key=item.key,
             name=item.name,
+            short=item.short,
             group=item.group,
             method=item.method,
             about=item.about,
@@ -552,6 +555,18 @@ def delete_entry(db: Session, user_id: int, investment_id: int, entry_id: int) -
 # ---------- Reading ----------
 
 
+def kinds(db: Session, user_id: int) -> list[KindOut]:
+    """The types the user has something of, in the order of the catalogue. What became an account is left out."""
+    counts = dict(
+        db.execute(
+            select(Investments.type, func.count())
+            .where(Investments.user_id == user_id, Investments.moved_to_id.is_(None))
+            .group_by(Investments.type)
+        ).all()
+    )
+    return [KindOut(key=key, name=kind.short, count=counts[key]) for key, kind in TYPES.items() if key in counts]
+
+
 def all_of(db: Session, user_id: int) -> list[tuple[Investments, Valuation, list[InvestmentEntries]]]:
     investments = list(
         db.scalars(select(Investments).where(Investments.user_id == user_id).order_by(Investments.name, Investments.id))
@@ -570,10 +585,10 @@ def _world(db: Session, investments: list[Investments]):
 
 def positions(db: Session, user_id: int) -> list[Position]:
     # An account without any money in it yet has nothing to add to the portfolio
-    return [_position(investment, valued) for investment, valued, _ in all_of(db, user_id) if valued.flows]
+    return [position_of(investment, valued) for investment, valued, _ in all_of(db, user_id) if valued.flows]
 
 
-def _position(investment: Investments, valued: Valuation) -> Position:
+def position_of(investment: Investments, valued: Valuation) -> Position:
     kind = TYPES[investment.type]
     return Position(
         asset_type=ASSET_TYPE,
@@ -613,14 +628,29 @@ def _values(investment: Investments, kind: InvestmentType) -> dict[str, str | No
 
 def detail(db: Session, user_id: int, investment_id: int) -> InvestmentOut:
     investment = _get(db, user_id, investment_id)
-    kind = TYPES[investment.type]
     entries = _entries(db, investment.id)
     valued = value_of(investment, entries, _world(db, [investment]))
     ledger = valued.ledger
+    return InvestmentOut(
+        **totals(investment, valued, entries).__dict__,
+        payouts=[PayoutOut(on=item.on, amount=item.amount) for item in reversed(valued.payouts)],
+        credited=[PayoutOut(on=on, amount=amount) for on, amount in reversed(valued.credited)],
+        entries=[
+            EntryOut.model_validate(item)
+            for item in sorted(entries, key=lambda item: (item.entry_date, item.id), reverse=True)
+        ],
+        open_lots=open_lots(ledger, valued.price, InvestmentEntries.__tablename__) if ledger else [],
+        sales=sales(ledger, InvestmentEntries.__tablename__) if ledger else [],
+    )
+
+
+def totals(investment: Investments, valued: Valuation, entries: list[InvestmentEntries]) -> InvestmentTotals:
+    """Everything about one investment except the rows behind it."""
+    kind, ledger = TYPES[investment.type], valued.ledger
     gain = valued.value - valued.invested + valued.realised + valued.income
     put_in = sum((flow.amount for flow in valued.flows if flow.amount > 0), ZERO)
     known = max((item.entry_date for item in entries if item.price is not None), default=None)
-    return InvestmentOut(
+    return InvestmentTotals(
         id=investment.id,
         type=kind.key,
         type_name=kind.name,
@@ -652,14 +682,6 @@ def detail(db: Session, user_id: int, investment_id: int) -> InvestmentOut:
         price=valued.price,
         price_date=valued.price_date,
         price_is_estimate=bool(ledger and valued.price_date and valued.price_date != known),
-        payouts=[PayoutOut(on=item.on, amount=item.amount) for item in reversed(valued.payouts)],
-        credited=[PayoutOut(on=on, amount=amount) for on, amount in reversed(valued.credited)],
-        entries=[
-            EntryOut.model_validate(item)
-            for item in sorted(entries, key=lambda item: (item.entry_date, item.id), reverse=True)
-        ],
-        open_lots=open_lots(ledger, valued.price, InvestmentEntries.__tablename__) if ledger else [],
-        sales=sales(ledger, InvestmentEntries.__tablename__) if ledger else [],
     )
 
 

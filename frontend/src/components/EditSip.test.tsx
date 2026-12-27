@@ -38,8 +38,8 @@ const SIP: Sip = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function edit(sip: Partial<Sip> = {}) {
-  const sent = fakeApi({ "GET /accounts": [], "PATCH /sips/9": SIP, "DELETE /sips/9": null });
+function edit(sip: Partial<Sip> = {}, answers = {}) {
+  const sent = fakeApi({ ...answers, "GET /accounts": [], "PATCH /sips/9": SIP, "DELETE /sips/9": null });
   const [closed, deleted] = [vi.fn(), vi.fn()];
   show(<EditSip sip={{ ...SIP, ...sip }} onClose={closed} onDeleted={deleted} />);
   const patched = () => sent.find((item) => item.call === "PATCH /sips/9")?.body;
@@ -93,6 +93,28 @@ test("looking at the recurrence without changing it changes nothing", async () =
   await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
   await saveChanges();
   await waitFor(() => expect(patched()).toEqual({ amount: "5000" }));
+});
+
+const endOn = (value: string) => fireEvent.change(screen.getByLabelText("End date"), { target: { value } });
+
+test("an end in the past also deletes the purchases after it, unless they are to stay", async () => {
+  const later = { "GET /sips/9/after": { count: 2, amount: "10000.00" } };
+  const { sent, patched } = edit({}, later);
+  endOn("2024-02-10");
+  const box = await screen.findByRole("checkbox", { name: "Also delete the 2 purchases after 10 Feb 2024, ₹10,000 in all" });
+  expect(box).toBeChecked();
+  expect(sent.find((item) => item.call === "GET /sips/9/after")?.url).toContain("day=2024-02-10");
+  await userEvent.click(box);
+  await saveChanges();
+  await waitFor(() => expect(patched()).toEqual({ amount: "5000", end_date: "2024-02-10", remove_later: false }));
+});
+
+test("an end to come asks nothing", async () => {
+  const { sent, patched } = edit();
+  endOn("2099-06-01");
+  await saveChanges();
+  await waitFor(() => expect(patched()).toEqual({ amount: "5000", end_date: "2099-06-01" }));
+  expect(sent.some((item) => item.call === "GET /sips/9/after")).toBe(false);
 });
 
 async function hold() {
