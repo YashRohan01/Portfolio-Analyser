@@ -73,21 +73,40 @@ test("somebody who saves data gets only what they open", async ({ page }) => {
   expect(asked).toEqual([]);
 });
 
-test("a page whose file is gone is loaded again with the new version", async ({ page }) => {
+test("a page of an older version is loaded again with the new one", async ({ page }) => {
   await useRecording(page);
-  let isGone = true;
-  // Not answered with 404, because Safari remembers that for this name. In a new version the file has another one.
-  await page.route(/GoalsPage-.*\.js/, (route) => (isGone ? route.abort() : route.continue()));
-  const triedAhead = page.waitForEvent("requestfailed", (request) => /GoalsPage-.*\.js/.test(request.url()));
+  let isNew = false;
+  await page.route(/\/static\/GoalsPage-.*\.js/, (route) => route.fulfill({ status: 404 })); // gone with the old version
+  const triedAhead = page.waitForResponse(/\/static\/GoalsPage-.*\.js/);
   await open(page, "/account");
   await triedAhead; // which fails without anybody noticing
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-  page.on("request", (request) => {
-    if (request.isNavigationRequest()) isGone = false; // everything is loaded again, now from the new version
+  // The new version has the same content here, but its files have other names
+  await page.route(/\/demo\/goals$/, async (route) => {
+    isNew = true;
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: (await answer.text()).replaceAll("/static/", "/static-new/") });
+  });
+  await page.route(/\/static-new\//, async (route) => {
+    const answer = await route.fetch({ url: route.request().url().replace("/static-new/", "/static/") });
+    if (!route.request().url().endsWith(".js")) return route.fulfill({ response: answer });
+    await route.fulfill({ response: answer, body: (await answer.text()).replaceAll("static/", "static-new/") });
   });
   await page.locator('nav[aria-label=Main] a[href$="/goals"]').click();
-  await expect.poll(() => isGone).toBe(false);
+  await expect.poll(() => isNew).toBe(true);
   await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
   await expect(page).toHaveURL(/\/goals$/);
+});
+
+test("a page that can't be loaded says so, and doesn't load again and again", async ({ page }) => {
+  await useRecording(page);
+  await page.route(/GoalsPage-.*\.js/, (route) => route.abort());
+  let loads = 0;
+  page.on("load", () => loads++);
+  await open(page, "/account");
+  await page.locator('nav[aria-label=Main] a[href$="/goals"]').click();
+  await expect(page.getByRole("heading", { level: 1, name: "This page can't open yet" })).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(loads).toBe(2);
 });
