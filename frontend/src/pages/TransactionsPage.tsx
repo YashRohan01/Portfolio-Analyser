@@ -72,7 +72,7 @@ const KINDS: Record<Tab, Kind<any>> = {
     ],
     load: (asked, type, categories) => entriesApi.list({ ...asked, kind: type, category_id: categories }),
     outline: of(entriesOutline, "transactions"),
-    table: (items) => <MoneyTable items={items} />,
+    table: (items, marked) => <MoneyTable items={items} marked={marked} />,
     add: <AddMoney />,
     empty: {
       title: "Everything you spend, earn and move is listed here",

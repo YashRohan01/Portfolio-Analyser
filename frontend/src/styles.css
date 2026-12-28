@@ -495,6 +495,47 @@ button.record,
 .folded .side-check {
   display: none;
 }
+/* A section with a drop-down of its own pages */
+.nest-head {
+  position: relative;
+}
+.nest-head .side-link {
+  padding-right: 2.75rem;
+}
+.nest-head .side-check {
+  display: none !important; /* the arrow is in its place */
+}
+.nest-head .side-link[aria-current] {
+  color: var(--ink);
+}
+.nest-toggle {
+  position: absolute;
+  inset: 0 0.15rem 0 auto;
+  margin: auto;
+}
+.nest-toggle svg {
+  transition: rotate 200ms var(--ease);
+}
+.nest-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.nest-list {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  list-style: none;
+  animation: nest-open 200ms var(--ease);
+}
+.nest-list .side-link {
+  padding-left: calc(1.5rem + 18px); /* below the name, not the icon */
+}
+@keyframes nest-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35rem);
+  }
+}
 .side :focus-visible {
   outline-offset: -2px;
 }
@@ -2255,6 +2296,10 @@ tbody tr.between:hover td {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+}
+.menu-item .side-check {
+  margin-left: auto;
+  color: var(--accent);
 }
 .menu-item:hover,
 .menu-item:focus-visible {
@@ -4403,6 +4448,11 @@ summary > svg {
   margin-top: 0.1rem;
   color: var(--ink-soft);
 }
+/* The whole text leads to where it happened */
+.activity > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .activity-tick {
   flex: none;
   display: grid;
@@ -4724,6 +4774,9 @@ input[type="file"]::file-selector-button {
   display: block;
   color: var(--ink-soft);
   white-space: normal;
+}
+.phone-menu .nest-list .side-link {
+  padding-left: calc(1.5rem + 18px);
 }
 .phone-menu .side-link.active .side-check {
   display: block;

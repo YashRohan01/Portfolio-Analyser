@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Category, PaymentKind } from "../api/categories";
+import type { Id } from "../api/client";
 import { type Entry, entriesApi } from "../api/entries";
 import { longDate, rupeesExact, timeOfDay } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -100,7 +101,7 @@ function AskCategory({ entry }: { entry: Entry }) {
 
 const NAMES = { TRANSFER: "Transfer", CORRECTION: "Correction" };
 
-export function MoneyTable({ items }: { items: Entry[] }) {
+export function MoneyTable({ items, marked }: { items: Entry[]; marked?: Id }) {
   const { edit, actions, form } = useEntryActions();
   return (
     <>
@@ -108,6 +109,7 @@ export function MoneyTable({ items }: { items: Entry[] }) {
       <Table
         size="medium"
         rows={items}
+        marked={marked}
         rowKey={(item) => item.id}
         columns={[
           {

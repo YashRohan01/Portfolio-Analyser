@@ -17,7 +17,7 @@ import { Table } from "./Table";
 import { Empty, ErrorNote, Title } from "./ui";
 
 /** Trades exactly as they were entered, of one stock or of all. */
-export function StockTransactions({ symbol }: { symbol?: string }) {
+export function StockTransactions({ symbol, marked }: { symbol?: string; marked?: Id }) {
   const page = usePages(["stock-transactions", symbol], (filter) => stocksApi.transactions({ symbol, ...filter }));
   if (page.error) return <ErrorNote error={page.error} />;
   return (
@@ -40,7 +40,7 @@ export function StockTransactions({ symbol }: { symbol?: string }) {
                 <Title icon={ArrowLeftRight}>{symbol ? "Transactions" : "Stocks and ETFs"}</Title>
                 <span className="hint">{total} in total</span>
               </div>
-              <TradesTable items={items} showStock={!symbol} />
+              <TradesTable items={items} showStock={!symbol} marked={marked} />
               {page.pager}
             </section>
           )

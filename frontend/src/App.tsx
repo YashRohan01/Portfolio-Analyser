@@ -21,7 +21,7 @@ import { Navigate, Route, Routes, useHref, useLocation } from "react-router-dom"
 import { GoHome } from "./auth/UserPages";
 import { rememberPlace } from "./auth/addresses";
 import { useAuth } from "./auth/AuthContext";
-import { Layout, type Section } from "./components/Layout";
+import { type Entry, Layout, type NavPage, type Section } from "./components/Layout";
 import { useAhead } from "./lib/ahead";
 import { kindLink } from "./lib/assets";
 import { useOwnedKinds } from "./lib/ownedKinds";
@@ -56,52 +56,73 @@ import {
   WealthPage,
 } from "./pages/lazy";
 
+/** A page without others beside it. */
+const only = (page: NavPage): Entry => ({ label: page.label, icon: page.icon, pages: [page] });
+
 const NAV: Section[] = [
   {
     label: "Overview",
     icon: LayoutDashboard,
-    pages: [
-      { to: "/", label: "Dashboard", icon: LayoutDashboard, bar: 1, short: "Home" },
-      { to: "/wealth", label: "Wealth", icon: Wallet },
-      { to: "/goals", label: "Goals", icon: Target },
+    entries: [
+      only({ to: "/", label: "Dashboard", icon: LayoutDashboard, bar: 1, short: "Home" }),
+      only({ to: "/wealth", label: "Wealth", icon: Wallet }),
+      only({ to: "/goals", label: "Goals", icon: Target }),
+      only({ to: "/spending", label: "Spending", icon: ReceiptIndianRupee, bar: 2 }),
     ],
   },
   {
     label: "Money",
     icon: CreditCard,
-    pages: [
-      { to: "/accounts", label: "Accounts", icon: CreditCard },
-      { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, bar: 2 },
-      { to: "/recurring", label: "Recurring", icon: Repeat },
-      { to: "/statements", label: "Statements", icon: FileText },
-      { to: "/rules", label: "Categories", icon: Tags },
+    entries: [
+      {
+        label: "Money",
+        icon: CreditCard,
+        pages: [
+          { to: "/accounts", label: "Accounts", icon: CreditCard },
+          { to: "/recurring", label: "Recurring", icon: Repeat },
+          { to: "/statements", label: "Statements", icon: FileText },
+          { to: "/rules", label: "Categories", icon: Tags },
+        ],
+      },
     ],
   },
   {
     label: "Investments",
     icon: ChartPie,
-    pages: [
-      { to: "/portfolio", label: "My portfolio", icon: ChartPie, bar: 3, short: "Portfolio", also: "/sips" },
-      { to: "/funds", label: "Mutual funds", icon: Coins },
-      { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
-      { to: "/assets", label: "Other assets", icon: PiggyBank },
-      { to: "/family", label: "Family", icon: Users },
+    entries: [
+      {
+        label: "My portfolio",
+        icon: ChartPie,
+        pages: [
+          { to: "/portfolio", label: "My portfolio", icon: ChartPie, bar: 3, short: "Portfolio", also: "/sips" },
+          { to: "/funds", label: "Mutual funds", icon: Coins },
+          { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
+          { to: "/assets", label: "Other assets", icon: PiggyBank },
+        ],
+      },
+      only({ to: "/family", label: "Family portfolio", icon: Users }),
     ],
   },
   {
     label: "Holdings analysis",
     icon: ChartNoAxesCombined,
-    pages: [{ to: "/analysis", label: "Holdings analysis", icon: ChartNoAxesCombined }],
+    entries: [only({ to: "/analysis", label: "Holdings analysis", icon: ChartNoAxesCombined })],
   },
   {
     label: "Transactions",
     icon: ArrowLeftRight,
-    pages: [
-      { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
-      { to: "/activity", label: "Activity", icon: History },
+    entries: [
+      {
+        label: "Transactions",
+        icon: ArrowLeftRight,
+        pages: [
+          { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+          { to: "/activity", label: "Activity", icon: History },
+        ],
+      },
     ],
   },
-  { label: "Settings", icon: Settings, pages: [{ to: "/account", label: "Settings", icon: Settings }], last: true },
+  { label: "Settings", icon: Settings, entries: [only({ to: "/account", label: "Settings", icon: Settings })], last: true },
 ];
 
 /** The types of other assets the user has are tabs of that page. */
@@ -111,7 +132,10 @@ function Frame() {
   const inside = kinds.map(({ key, name }) => ({ to: kindLink(key), label: name, waiting }));
   const sections = NAV.map((section) => ({
     ...section,
-    pages: section.pages.map((page) => (page.to === "/assets" ? { ...page, inside } : page)),
+    entries: section.entries.map((entry) => ({
+      ...entry,
+      pages: entry.pages.map((page) => (page.to === "/assets" ? { ...page, inside } : page)),
+    })),
   }));
   return <Layout sections={sections} />;
 }

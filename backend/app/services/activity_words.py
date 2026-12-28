@@ -5,7 +5,7 @@ For a new table, add a function to WORDS and the table to INVESTMENTS or MONEY. 
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.calculations.schedule import describe as describe_schedule
 from app.calculations.schedule import occurrence
 from app.models import Activities, ActivityChanges, Mutual_Funds, Stocks, Users
-from app.services import family_service
+from app.schemas.activity import Place
+from app.services import activity_places, family_service
 from app.services.activity_recorder import APP, PUT_BACK, UNDO
 from app.services.investment_types import TYPES
 from app.utils.money import rupees
@@ -139,6 +140,7 @@ class Words:
     about: str
     title: str
     detail: str | None = None
+    place: Place | None = None
 
 
 @dataclass(frozen=True)
@@ -634,8 +636,24 @@ def describe(db: Session, user_id: int, activities: Sequence[Activities]) -> dic
     known = {item.id: item for item in [*undone, *activities]}
     changes = _changes(db, list(known))
     names = _Names(db, user_id, changes.values())
-    plain = {number: _one(names, item, changes[number]) for number, item in known.items() if item.undid is None}
+    places = activity_places.find(db, user_id, _touched(activities, changes))
+    plain = {
+        number: replace(_one(names, item, changes[number]), place=places.get(number))
+        for number, item in known.items()
+        if item.undid is None
+    }
     return {item.id: _undoing(item, plain[first[item.id]]) if item.undid else plain[item.id] for item in activities}
+
+
+def _touched(activities: Sequence[Activities], changes: dict[int, Changes]) -> dict[int, activity_places.Touched]:
+    """What each one is about. An undo is about several things at once, so it has no page."""
+    result = {}
+    for item in activities:
+        main = None if item.undid else _main_change(item.action, changes[item.id])
+        if main:
+            table, change = main
+            result[item.id] = activity_places.Touched(table, change.row, change.count)
+    return result
 
 
 def _undoing(activity: Activities, newest: Words) -> Words:

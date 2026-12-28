@@ -1,4 +1,5 @@
 import { ArrowLeftRight } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { type Transaction, transactionsApi } from "../api/transactions";
 import { of, transactionsOutline } from "../lib/outlines";
 import { useKept } from "../lib/place";
@@ -28,7 +29,8 @@ const ASKED: Record<Type, { txn_type?: Transaction["txn_type"]; by_sip?: boolean
 /** Everything bought and sold of one fund, the latest first. */
 export function FundHistory({ scheme }: { scheme: string }) {
   const [type, setType] = useKept<Type>("type", "ALL");
-  const { narrowing, isNarrowed, fields, clear } = useTransactionFilters();
+  const [asked] = useSearchParams(); // a link can lead to one transaction
+  const { narrowing, isNarrowed, fields, clear } = useTransactionFilters(asked.get("on"));
   const page = usePages(["transactions", "fund", scheme, narrowing, type], (paging) =>
     transactionsApi.list({ scheme_code: scheme, ...narrowing, ...ASKED[type], ...paging }),
   );
@@ -52,7 +54,7 @@ export function FundHistory({ scheme }: { scheme: string }) {
             }}
             tip="Try other dates or another type."
           >
-            <TransactionsTable items={items} showFund={false} />
+            <TransactionsTable items={items} showFund={false} marked={asked.get("show") ?? undefined} />
             {page.pager}
           </Found>
         )}

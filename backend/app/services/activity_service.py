@@ -35,6 +35,7 @@ def _describe(db: Session, user_id: int, activities: Sequence[Activities]) -> li
             about=words[item.id].about,
             title=words[item.id].title,
             detail=words[item.id].detail,
+            place=words[item.id].place,
             by_app=item.kind == APP,
             on=item.created_at,
             undone_on=undone_on.get(item.undone_by_id),
