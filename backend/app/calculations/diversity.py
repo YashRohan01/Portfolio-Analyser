@@ -49,3 +49,17 @@ def weighted_score(parts: Sequence[tuple[int, float]]) -> int | None:
     """The average of scores, each with how much it counts."""
     whole = sum(weight for _, weight in parts)
     return round(sum(score * weight for score, weight in parts) / whole) if whole else None
+
+
+def overlap_by_company(items: Sequence[Companies], amounts: Sequence[float]) -> dict[str, float]:
+    """What each company adds to the average overlap. Together they make it."""
+    places = [place for place, item in enumerate(items) if item]
+    total = sum(amounts[a] * amounts[b] for a, b in combinations(places, 2))
+    found: dict[str, float] = {}
+    if not total:
+        return found
+    for a, b in combinations(places, 2):
+        part = amounts[a] * amounts[b] / total
+        for company in items[a].keys() & items[b].keys():
+            found[company] = found.get(company, 0.0) + part * min(items[a][company], items[b][company])
+    return found

@@ -152,6 +152,19 @@ def test_the_index_is_read_from_the_name(name, index):
     assert analysis_service.index_of(name) == index
 
 
+@pytest.mark.parametrize(
+    ("written", "name"),
+    [
+        ("EQ - ICICI BANK LTD", "ICICI BANK LTD"),
+        ("HDFC Bank Ltd.£", "HDFC Bank Ltd."),
+        ("Tata Steel Ltd. (Covered Call) $$", "Tata Steel Ltd."),
+        ("Asian Paints (India) Ltd.", "Asian Paints (India) Ltd."),
+    ],
+)
+def test_a_company_loses_the_marks_of_its_fund_house(written, name):
+    assert analysis_service._company_name(written) == name
+
+
 def test_logos_need_a_client_id(api, monkeypatch):
     monkeypatch.setattr(settings, "BRANDFETCH_CLIENT_ID", "")
     assert api.get("/logos/source").json() == {"client_id": None}

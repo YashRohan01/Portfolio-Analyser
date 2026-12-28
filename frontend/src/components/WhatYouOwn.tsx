@@ -11,7 +11,7 @@ import { Credit } from "./Insights";
 import { Segments } from "./Segments";
 import { SharePie } from "./SharePie";
 import { Handoff } from "./Skeleton";
-import { Empty, ErrorNote, Title } from "./ui";
+import { Empty, ErrorNote, Fold, Title } from "./ui";
 import { rupees, share } from "../lib/format";
 import { counted, type Money, toSlices } from "../lib/parts";
 import { useKept } from "../lib/place";
@@ -38,22 +38,26 @@ export function WhatYouOwn() {
             </Empty>
           ) : (
             <>
-              <Segments label="Show" options={MONEY} value={money} onChange={setMoney} />
-              <div className="split">
-                <Chart {...chart} title="Equity, debt and more" parts={data.kinds} bars>
-                  Deposits, provident funds and bonds count as debt, because they are money lent at interest.
-                </Chart>
-                <Sizes money={money} parts={data.sizes} />
-              </div>
-              <div className="thirds">
-                <SharePie />
-                <Chart {...chart} title="What you invested in" parts={data.instruments} one="investment" />
-                <Chart {...chart} title="What your debt is in" parts={data.debt} one="holding" />
-                <Chart {...chart} title="Indexes you follow" parts={data.indexes} one="fund">
-                  From your index funds and ETFs.
-                </Chart>
-              </div>
               <Inside />
+              <Fold card title="Charts" summary="Asset types, company sizes and indexes" remember="own-charts">
+                <div className="fold-charts">
+                  <Segments label="Show" options={MONEY} value={money} onChange={setMoney} />
+                  <div className="split">
+                    <Chart {...chart} title="Equity, debt and more" parts={data.kinds} bars>
+                      Deposits, provident funds and bonds count as debt, because they are money lent at interest.
+                    </Chart>
+                    <Sizes money={money} parts={data.sizes} />
+                  </div>
+                  <div className="thirds">
+                    <SharePie />
+                    <Chart {...chart} title="What you invested in" parts={data.instruments} one="investment" />
+                    <Chart {...chart} title="What your debt is in" parts={data.debt} one="holding" />
+                    <Chart {...chart} title="Indexes you follow" parts={data.indexes} one="fund">
+                      From your index funds and ETFs.
+                    </Chart>
+                  </div>
+                </div>
+              </Fold>
               <p className="hint">
                 {data.funds_known > 0 && data.month && (
                   <>

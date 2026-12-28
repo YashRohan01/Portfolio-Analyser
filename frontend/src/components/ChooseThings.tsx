@@ -8,15 +8,15 @@ import { ThingPicker } from "./ThingPicker";
 import { Field, Title } from "./ui";
 
 const OWN = [
-  { value: "ALL", label: "Everything I own" },
-  { value: "MUTUAL_FUND", label: "My mutual funds" },
-  { value: "STOCK", label: "My stocks and ETFs" },
-  { value: "CHOSEN", label: "I choose" },
+  { value: "ALL", label: "All" },
+  { value: "MUTUAL_FUND", label: "Mutual funds" },
+  { value: "STOCK", label: "Stocks and ETFs" },
+  { value: "CHOSEN", label: "Pick" },
 ] as const satisfies readonly { value: Own; label: string }[];
 
 const COUNTED = [
-  { value: "worth", label: "What each is worth" },
-  { value: "equally", label: "The same amount in each" },
+  { value: "worth", label: "Current value" },
+  { value: "equally", label: "Equal amounts" },
 ] as const;
 
 type Props = { value: Comparison; onChange: (next: Comparison) => void };
@@ -31,8 +31,8 @@ export function ChooseThings({ value, onChange }: Props) {
     onChange({ ...value, things: things.map((thing) => (thing.key === key ? { ...thing, amount } : thing)) });
   return (
     <section className="card">
-      <Title icon={ListChecks}>What to compare</Title>
-      <Segments label="What to compare" options={OWN} value={own} onChange={(next) => onChange({ ...value, own: next })} />
+      <Title icon={ListChecks}>Choose investments</Title>
+      <Segments label="Choose investments" options={OWN} value={own} onChange={(next) => onChange({ ...value, own: next })} />
       <div className="choose-things">
         {isFull ? (
           <p className="hint">
@@ -42,9 +42,9 @@ export function ChooseThings({ value, onChange }: Props) {
           <ThingPicker own={chooses} picked={shown} onPick={(thing) => onChange({ ...value, things: [...things, thing] })} />
         )}
         <div className="field">
-          <span className="field-label">Count each by</span>
+          <span className="field-label">Count by</span>
           <Segments
-            label="Count each by"
+            label="Count by"
             options={COUNTED}
             value={equally ? "equally" : "worth"}
             onChange={(next) => onChange({ ...value, equally: next === "equally" })}
@@ -57,10 +57,10 @@ export function ChooseThings({ value, onChange }: Props) {
             <li key={thing.key}>
               <WithLogo name={thing.name}>
                 {thing.name}
-                <span className="sub">{isAdded(thing) ? "Added to compare" : ASSET_NAMES[thing.key.split(":")[0]]}</span>
+                <span className="sub">{isAdded(thing) ? "Not yours, added here" : ASSET_NAMES[thing.key.split(":")[0]]}</span>
               </WithLogo>
               {isAdded(thing) && !equally && (
-                <Field label="Amount to count (₹)">
+                <Field label="Amount (₹)">
                   {(field) => (
                     <NumberInput
                       {...field}

@@ -55,9 +55,9 @@ export function ThingPicker({ own, picked, onPick }: Props) {
   return (
     <Combobox
       browse
-      label={own ? "Add an investment or fund" : "Add any mutual fund"}
+      label={own ? "Add investments or funds" : "Add another fund"}
       example="e.g. parag flexi direct"
-      hint={own ? "Anything you own, and every other mutual fund" : "To see what it would change"}
+      hint={own ? "Yours, or any mutual fund" : "Any mutual fund, also one you don't own"}
       text={text}
       onText={setText}
       options={isBehind && typed ? undefined : options}

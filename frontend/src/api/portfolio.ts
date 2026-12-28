@@ -265,7 +265,9 @@ export type DiversityCompany = {
   industry: string | null;
   amount: string;
   share: string;
-  holders: { name: string; weight: number }[];
+  /** How much of it is the same in two investments. Over all stocks this adds up to the average overlap. */
+  overlap: number;
+  holders: { key: string; name: string; weight: number }[];
   holder_count: number;
 };
 
@@ -315,7 +317,7 @@ export const portfolioApi = {
     request<Paged<Inside> & { held: number }>(`/portfolio/analysis/inside${toQuery(filter)}`),
   owners: (isin: string, page: PageFilter) => request<Owners>(`/portfolio/analysis/inside/${isin}/funds${toQuery(page)}`),
   diversity: (filter: DiversityFilter) => request<Diversity>(`/portfolio/diversity${toQuery(filter)}`),
-  diversityCompanies: (filter: DiversityFilter & PageFilter & { shared: boolean }) =>
+  diversityCompanies: (filter: DiversityFilter & PageFilter & { held: "all" | "shared" | "single"; sort: "amount" | "overlap" }) =>
     request<Paged<DiversityCompany>>(`/portfolio/diversity/companies${toQuery(filter)}`),
   timeline: (filter: TimelineFilter) => request<Timeline>(`/portfolio/timeline${toQuery(filter)}`),
   compare: (filter: { holding: string[]; since?: string; until?: string }) =>

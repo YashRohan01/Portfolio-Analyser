@@ -36,7 +36,7 @@ from app.services import (
     stock_service,
 )
 from app.services.benchmark_service import BENCHMARKS
-from app.services.diversity_service import Picked
+from app.services.diversity_service import Held, Picked, Sort
 from app.services.lots import sales_page
 
 router = APIRouter(prefix="/portfolio", tags=["Portfolio"], route_class=PublicIdRoute)
@@ -183,9 +183,16 @@ def get_diversity(user: CurrentUser, db: DbSession, picked: ToCompare):
 
 
 @router.get("/diversity/companies", response_model=DiversityCompanies)
-def list_diversity_companies(user: CurrentUser, db: DbSession, picked: ToCompare, paging: Paging, shared: bool = True):
-    """The companies that two or more of the chosen things hold, or those that only one holds."""
-    return diversity_service.companies(db, user.id, picked, shared, paging)
+def list_diversity_companies(
+    user: CurrentUser,
+    db: DbSession,
+    picked: ToCompare,
+    paging: Paging,
+    held: Held = "all",
+    sort: Sort = "amount",
+):
+    """Every company in the chosen things, with how much of it is the same in them."""
+    return diversity_service.companies(db, user.id, picked, held, sort, paging)
 
 
 @router.get("/fund-analysis", response_model=FundAnalysisOut)

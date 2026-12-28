@@ -63,6 +63,7 @@ const card = (title: string) => within(screen.getByRole("heading", { name: title
 test("shows each split with its money, and leaves out what is empty", async () => {
   serve();
   show(<WhatYouOwn />);
+  await userEvent.click(await screen.findByText("Charts"));
   await screen.findByRole("heading", { name: "Equity, debt and more" });
   expect(card("Equity, debt and more").getByText("75%")).toBeInTheDocument();
   expect(card("Large, mid and small companies").getByText(/100 stocks/)).toBeInTheDocument();

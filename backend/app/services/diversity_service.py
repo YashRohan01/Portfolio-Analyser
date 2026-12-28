@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -29,6 +30,9 @@ from app.schemas.portfolio import SliceOut
 from app.services import analysis_service, fund_portfolio_service, fund_service, holding_service, portfolio_service
 from app.services.analysis_service import EQUITY, SIZES, Holding, Opened
 from app.services.contracts import Position, Snapshot
+
+Held = Literal["all", "shared", "single"]  # by any, by two or more, or by only one of the investments
+Sort = Literal["amount", "overlap"]
 
 PAIRS_SHOWN = 10
 SLICES_SHOWN = 10
@@ -260,13 +264,12 @@ def _parts(found: DiversityOut, in_shares: float) -> list[ScorePart]:
         parts.append(
             (
                 "companies",
-                "Spread across companies",
+                "Number of stocks",
                 found.effective_companies,
-                f"{_counted(found.company_count, 'company', 'companies')}, as well spread as "
-                f"{found.effective_companies:.0f} equally large. The largest is {largest.name}, {largest.share:.0%} "
-                "of the money in shares.",
-                "A hundred companies spread little if most of the money is in three of them. So this counts how many "
-                f"equally large companies would spread it as well. {limit.best} or more gives 100 points, "
+                f"{_counted(found.company_count, 'stock', 'stocks')}. The largest is {largest.name}, "
+                f"{largest.share:.0%} of your stocks.",
+                "Many stocks help only if the money is spread over them. Yours are spread like "
+                f"{found.effective_companies:.0f} stocks of equal size. {limit.best} or more gives 100 points, "
                 f"{limit.worst} or fewer gives 0.",
             )
         )
@@ -276,26 +279,24 @@ def _parts(found: DiversityOut, in_shares: float) -> list[ScorePart]:
         parts.append(
             (
                 "overlap",
-                "Little overlap",
+                "Overlap",
                 found.average_overlap,
-                f"{found.average_overlap:.0%} is the same on average. The most is {top.share:.0%}, between "
-                f"{top.first.name} and {top.second.name}."
+                f"{found.average_overlap:.0%} is the same on average. The highest is {top.share:.0%}."
                 if top
-                else "No company is in two of them.",
-                "For every two investments, this adds up how much of their money is in the same companies. If one has "
-                "8% in a bank and the other 5%, 5% is the same. The average of all pairs counts, and pairs with more "
-                f"money count more. {limit.best:.0%} or less gives 100 points, {limit.worst:.0%} or more gives 0.",
+                else "No stock is in two of them.",
+                "How much of two funds is in the same stocks. If one has 8% in a bank and the other 5%, they overlap "
+                "by 5%. This is the average of all pairs, where larger funds count more. "
+                f"{limit.best:.0%} or less gives 100 points, {limit.worst:.0%} or more gives 0.",
             )
         )
     if found.industries:
         parts.append(
             _largest_part(
                 "industries",
-                "Spread across industries",
+                "Industries",
                 found.industries[0],
-                f"{found.industries[0].name} is the largest, with {found.industries[0].share:.0%} of the money in "
-                "shares.",
-                "Companies in one industry often fall together. This looks at how much is in the largest industry.",
+                f"{found.industries[0].share:.0%} of your stocks are in {found.industries[0].name}, the largest.",
+                "Stocks of one industry often fall together. This looks at your largest industry.",
             )
         )
     if found.sizes:
@@ -303,22 +304,22 @@ def _parts(found: DiversityOut, in_shares: float) -> list[ScorePart]:
         parts.append(
             _largest_part(
                 "sizes",
-                "Mix of company sizes",
+                "Company size",
                 top_size,
-                f"{top_size.share:.0%} is in {SIZE_NAMES[top_size.name]} companies.",
-                "Large, mid-size and small companies do well at different times. This looks at how much is in the "
-                "largest of the three groups.",
+                f"{top_size.share:.0%} of your stocks are {SIZE_NAMES[top_size.name]} companies.",
+                "Large, mid-size and small companies do well at different times. This looks at the group you have "
+                "the most in.",
             )
         )
     top_kind = found.kinds[0]
     parts.append(
         _largest_part(
             "kinds",
-            "Mix of investment kinds",
+            "Asset mix",
             top_kind,
-            f"{top_kind.share:.0%} of all the money is in {_in_words(top_kind.name)}.",
-            "Shares, debt such as deposits and bonds, and gold rarely fall at the same time. This looks at how much "
-            "is in the largest kind.",
+            f"{top_kind.share:.0%} of your money is in {_in_words(top_kind.name)}.",
+            "Stocks, deposits, bonds and gold rarely fall at the same time. This looks at the kind you have the "
+            "most in.",
         )
     )
     counts = {key: LIMITS[key].weight * (1 if key == "kinds" else in_shares) for key, *_ in parts}
@@ -347,7 +348,7 @@ def _largest_part(key: str, name: str, top: SliceOut, detail: str, how: str) -> 
 
 
 def _in_words(kind: str) -> str:
-    return "shares" if kind == EQUITY else kind[0].lower() + kind[1:]
+    return "stocks" if kind == EQUITY else kind[0].lower() + kind[1:]
 
 
 def _counted(count: int, one: str, many: str) -> str:
@@ -357,11 +358,21 @@ def _counted(count: int, one: str, many: str) -> str:
 # ---------- Company by company ----------
 
 
-def companies(db: Session, user_id: int, picked: Picked, shared: bool, paging: PageRequest) -> DiversityCompanies:
+def companies(
+    db: Session, user_id: int, picked: Picked, held: Held, sort: Sort, paging: PageRequest
+) -> DiversityCompanies:
     items = _items(db, user_id, picked)
     whole = sum((item.amount for item in items), Decimal(0))
-    found = [(key, company) for key, company in _by_company(items).items() if (len(company.holders) > 1) == shared]
-    page = cut(sorted(found, key=lambda pair: (-pair[1].amount, pair[1].first.name)), paging)
+    overlap = diversity.overlap_by_company([item.weights for item in items], [float(item.amount) for item in items])
+    found = [
+        (key, company)
+        for key, company in _by_company(items).items()
+        if held == "all" or (len(company.holders) > 1) == (held == "shared")
+    ]
+    found.sort(key=lambda pair: (-pair[1].amount, pair[1].first.name))
+    if sort == "overlap":
+        found.sort(key=lambda pair: -overlap.get(pair[0], 0.0))
+    page = cut(found, paging)
     return DiversityCompanies(
         total=page.total,
         items=[
@@ -371,8 +382,9 @@ def companies(db: Session, user_id: int, picked: Picked, shared: bool, paging: P
                 industry=company.first.detail,
                 amount=company.amount,
                 share=company.amount / whole,
+                overlap=overlap.get(key, 0.0),
                 holders=[
-                    Holder(name=item.opened.position.name, weight=item.weights[key])
+                    Holder(key=item.key, name=item.opened.position.name, weight=item.weights[key])
                     for item in sorted(company.holders, key=lambda item: -item.weights[key])[:HOLDERS_SHOWN]
                 ],
                 holder_count=len(company.holders),

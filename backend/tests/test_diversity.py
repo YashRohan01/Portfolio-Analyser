@@ -174,10 +174,25 @@ def test_nothing_is_chosen(api):
 
 
 def test_companies_that_are_shared_and_those_that_are_not(api, owned):
-    [hdfc] = rows(api, "/portfolio/diversity/companies")
+    [hdfc] = rows(api, "/portfolio/diversity/companies", held="shared")
     assert (hdfc["name"], hdfc["amount"], hdfc["holder_count"]) == ("HDFC", "800.00", 2)
     assert [(item["name"], item["weight"]) for item in hdfc["holders"]] == [("Alpha Fund", 0.6), ("Beta Fund", 0.4)]
-    assert [item["name"] for item in rows(api, "/portfolio/diversity/companies", shared=False)] == ["TCS", "INFY"]
+    assert [item["name"] for item in rows(api, "/portfolio/diversity/companies", held="single")] == ["TCS", "INFY"]
+
+
+def test_every_stock_the_largest_first_or_by_overlap(api, owned):
+    extra = {"fund": ["300:900"]}  # all of it in ITC, which nobody else holds
+    stocks = rows(api, "/portfolio/diversity/companies", **extra)
+    assert [item["name"] for item in stocks] == ["ITC", "HDFC", "TCS", "INFY"]
+    by_overlap = rows(api, "/portfolio/diversity/companies", sort="overlap", **extra)
+    assert [item["name"] for item in by_overlap] == ["HDFC", "ITC", "TCS", "INFY"]
+    # What the stocks have in common makes the average
+    assert sum(item["overlap"] for item in stocks) == pytest.approx(report(api, **extra)["average_overlap"])
+
+
+def test_of_two_funds_the_smaller_part_of_a_stock_is_the_overlap(api, owned):
+    [hdfc, tcs, infy] = rows(api, "/portfolio/diversity/companies")
+    assert (hdfc["overlap"], tcs["overlap"], infy["overlap"]) == (pytest.approx(0.4), 0, 0)
 
 
 @pytest.mark.parametrize("fund", ["300", "300:-5", "x:5", "300:1e9"])

@@ -45,8 +45,8 @@ const one = (queryKey: unknown[], queryFn: () => Promise<unknown>, more: Pick<As
   queryFn,
   ...more,
 });
-const list = (key: unknown[], load: (page: PageFilter) => Promise<unknown>) =>
-  one([...key, "page", 0], () => load({ limit: PAGE, offset: 0 }));
+const list = (key: unknown[], load: (page: PageFilter) => Promise<unknown>, size = PAGE) =>
+  one([...key, "page", 0], () => load({ limit: size, offset: 0 }));
 
 const accounts = one(["accounts"], accountsApi.list);
 const summary = (type?: AssetType) => one(type ? ["summary", type] : ["summary"], () => portfolioApi.summary(type));
@@ -64,6 +64,7 @@ const analysis = one(["analysis"], portfolioApi.analysis);
 const allAssets: Chosen = { kind: [], place: [], state: undefined };
 const allAssetsName = JSON.stringify(allAssets);
 
+const EVERY_STOCK = { held: "all", sort: "amount" } as const;
 const everybody = { member: [] };
 const familyTimeline = { benchmark: ["NIFTY50"] };
 const together = [
@@ -164,7 +165,7 @@ const PLACES: Place[] = [
     page: pages.AnalysisPage,
     asks: () => [
       one(["diversity", {}], () => portfolioApi.diversity({})),
-      list(["diversity-companies", { shared: true }], (page) => portfolioApi.diversityCompanies({ shared: true, ...page })),
+      list(["diversity-companies", EVERY_STOCK], (page) => portfolioApi.diversityCompanies({ ...EVERY_STOCK, ...page }), 10),
     ],
   },
   {
