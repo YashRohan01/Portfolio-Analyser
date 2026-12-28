@@ -528,7 +528,7 @@ def test_the_settings_can_be_read_kind_by_kind(api, household, yahoo):
     assert funds["kinds"] == everything["kinds"]
     [fd] = get(api, "privacy", kind="BANK_FD")["items"]
     assert fd["ref"] == deposit
-    assert get(api, "privacy", kind="BANK_FD")["hidden"] == "0.00"
+    assert get(api, "privacy", kind="BANK_FD")["hidden"] == "800.00"  # the totals are of everything
     assert get(api, "privacy", kind="PPF", q="alpha")["total"] == 0
     assert get(api, "privacy", kind="NPS")["held"] == 0
 
