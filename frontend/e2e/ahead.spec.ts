@@ -76,7 +76,8 @@ test("somebody who saves data gets only what they open", async ({ page }) => {
 test("a page whose file is gone is loaded again with the new version", async ({ page }) => {
   await useRecording(page);
   let isGone = true;
-  await page.route(/GoalsPage-.*\.js/, (route) => (isGone ? route.fulfill({ status: 404 }) : route.continue()));
+  const missing = { status: 404, headers: { "Cache-Control": "no-store" } }; // a new version has other file names
+  await page.route(/GoalsPage-.*\.js/, (route) => (isGone ? route.fulfill(missing) : route.continue()));
   const triedAhead = page.waitForResponse(/GoalsPage-.*\.js/);
   await open(page, "/account");
   await triedAhead; // which fails without anybody noticing
@@ -86,7 +87,7 @@ test("a page whose file is gone is loaded again with the new version", async ({ 
     if (request.isNavigationRequest()) isGone = false; // everything is loaded again, now from the new version
   });
   await page.locator('nav[aria-label=Main] a[href$="/goals"]').click();
+  await expect.poll(() => isGone).toBe(false);
   await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
   await expect(page).toHaveURL(/\/goals$/);
-  expect(isGone).toBe(false);
 });
