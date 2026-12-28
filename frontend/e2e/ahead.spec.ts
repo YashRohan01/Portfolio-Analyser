@@ -88,6 +88,14 @@ test("a page whose file is gone is loaded again with the new version", async ({ 
   });
   await page.locator('nav[aria-label=Main] a[href$="/goals"]').click();
   await expect.poll(() => isGone).toBe(false);
+  const seen: string[] = [];
+  page.on("console", (m) => seen.push(`console ${m.text()}`));
+  page.on("pageerror", (e) => seen.push(`error ${e.message}`));
+  page.on("framenavigated", (f) => seen.push(`navigated ${f.url()}`));
+  page.on("response", (r) => seen.push(`${r.status()} ${new URL(r.url()).pathname}`));
+  page.on("requestfailed", (r) => seen.push(`failed ${r.url()} ${r.failure()?.errorText}`));
+  await page.waitForTimeout(4000);
+  console.log("SEEN", page.url(), JSON.stringify(seen.slice(0, 60)), (await page.locator("body").innerText()).slice(0, 600));
   await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
   await expect(page).toHaveURL(/\/goals$/);
 });
