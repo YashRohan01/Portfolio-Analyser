@@ -1,12 +1,12 @@
 import { type Id, request, toQuery } from "./client";
 
-export type CategoryKind = "EXPENSE" | "INCOME";
+/** What a payment is. Both kinds share the same categories. */
+export type PaymentKind = "EXPENSE" | "INCOME";
 /** One with a parent is a subcategory. */
 export type Category = {
   id: Id;
   parent_id: Id | null;
   key: string | null;
-  kind: CategoryKind;
   name: string;
   is_hidden: boolean;
 };
@@ -20,7 +20,7 @@ export type Suggestion = {
 };
 
 export type RuleInput = {
-  kind: CategoryKind;
+  kind: PaymentKind;
   match: "PAYEE" | "KEYWORD";
   text: string;
   /** Empty means ask each time. */
@@ -37,11 +37,11 @@ export type Rule = Omit<RuleInput, "apply_to"> & {
 
 export const categoriesApi = {
   list: () => request<Category[]>("/categories"),
-  add: (body: { kind: CategoryKind; name: string; parent_id: Id | null }) =>
+  add: (body: { name: string; parent_id: Id | null }) =>
     request<Category>("/categories", { method: "POST", body }),
   change: (id: Id, body: { name?: string; is_hidden?: boolean }) =>
     request<Category>(`/categories/${id}`, { method: "PATCH", body }),
-  suggest: (payee: string, kind: CategoryKind, note?: string) =>
+  suggest: (payee: string, kind: PaymentKind, note?: string) =>
     request<Suggestion>(`/categories/suggestion${toQuery({ payee, kind, note })}`),
   rules: (page: { q?: string; limit?: number; offset?: number }) =>
     request<{ total: number; items: Rule[] }>(`/rules${toQuery(page)}`),

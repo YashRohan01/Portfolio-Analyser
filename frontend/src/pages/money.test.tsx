@@ -164,7 +164,7 @@ test("a category inside an account opens only its transactions from there", asyn
 });
 
 test("subcategories are listed in their category, and can be added there", async () => {
-  const home = { id: "1", key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false };
+  const home = { id: "1", key: "HOME", parent_id: null, name: "Home", is_hidden: false };
   const sent = fakeApi({
     "GET /categories": [home, { ...home, id: "2", key: "RENT", parent_id: "1", name: "Rent" }],
     "GET /rules": { total: 0, items: [] },
@@ -180,15 +180,37 @@ test("subcategories are listed in their category, and can be added there", async
   await userEvent.click(dialog.getByRole("button", { name: "Save subcategory" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "POST /categories")?.body).toEqual({
-      kind: "EXPENSE",
       name: "Plants",
       parent_id: "1",
     }),
   );
 });
 
+test("categories come first, the same ones for expenses and income, and rules have their own tab", async () => {
+  const food = { id: "1", key: "FOOD", parent_id: null, name: "Food", is_hidden: false };
+  const sent = fakeApi({
+    "GET /categories": [food, { ...food, id: "2", key: "OTHER_INCOME", name: "Income" }],
+    "GET /rules": { total: 0, items: [] },
+    "POST /categories": { ...food, id: "3", key: null, name: "Parties" },
+  });
+  show(<RulesPage />);
+  expect(await screen.findByText("Food")).toBeInTheDocument();
+  expect(screen.getByText("Income")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Your rules" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Add category" }));
+  await userEvent.type(screen.getByLabelText("Name"), "Parties");
+  await userEvent.click(screen.getByRole("button", { name: "Save category" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /categories")?.body).toEqual({ name: "Parties", parent_id: null }),
+  );
+  await userEvent.click(screen.getByRole("tab", { name: "Rules" }));
+  expect(await screen.findByRole("heading", { name: "Your rules" })).toBeInTheDocument();
+  expect(screen.queryByText("Food")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add rule" })).toBeInTheDocument();
+});
+
 test("the same subcategory in two categories is pointed out", async () => {
-  const party = { id: "1", key: "PARTY", parent_id: null, kind: "EXPENSE", name: "Party", is_hidden: false };
+  const party = { id: "1", key: "PARTY", parent_id: null, name: "Party", is_hidden: false };
   const transport = { ...party, id: "2", key: "TRANSPORT", name: "Transport" };
   fakeApi({
     "GET /categories": [
@@ -221,7 +243,7 @@ test("transactions without a category can be sorted from the notice, whatever th
 
 test("rules are listed with their category, and a new one can change past transactions", async () => {
   const sent = fakeApi({
-    "GET /categories": [{ id: "1", key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false }],
+    "GET /categories": [{ id: "1", key: "HOME", parent_id: null, name: "Home", is_hidden: false }],
     "GET /rules": {
       total: 1,
       items: [{ id: "5", kind: "EXPENSE", match: "PAYEE", text: "Ramesh", category_id: null, category_name: null, used: 3 }],
@@ -229,6 +251,7 @@ test("rules are listed with their category, and a new one can change past transa
     "POST /rules": { id: "6", changed: 2 },
   });
   show(<RulesPage />);
+  await userEvent.click(screen.getByRole("tab", { name: "Rules" }));
   const row = (await screen.findByText("Ramesh")).closest("tr")!;
   expect(within(row).getByText("Ask each time")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Add rule" }));

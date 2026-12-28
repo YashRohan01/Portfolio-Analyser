@@ -91,7 +91,7 @@ def test_the_note_helps_when_the_payee_does_not(api, categories):
     assert suggest(api, "Ramesh", note="petrol")["category_id"] == categories["Fuel"]
 
 
-def test_income_has_its_own_categories(api, categories):
+def test_income_is_not_taken_for_a_purchase(api, categories):
     assert suggest(api, "Acme salary", kind="INCOME")["category_id"] == categories["Wage and invoices"]
     assert suggest(api, "Swiggy", kind="INCOME")["reason"] == "UNKNOWN"
 
@@ -207,7 +207,6 @@ def test_rules_are_checked_and_can_be_deleted(api, categories):
     word = {"match": "KEYWORD", "text": "gulab", "category_id": categories["Other"]}
     assert api.post("/rules", json={**word, "category_id": None}).status_code == 422
     assert api.post("/rules", json={**word, "text": "?!"}).status_code == 422
-    assert api.post("/rules", json={**word, "category_id": categories["Wage and invoices"]}).status_code == 422
     created = api.post("/rules", json=word)
     assert created.status_code == 201
     assert api.post("/rules", json={**word, "text": "GULAB "}).status_code == 409
@@ -239,9 +238,18 @@ def test_categories_can_be_added_renamed_and_hidden(api, categories, add_account
     assert len(api.get("/categories").json()) == before
 
 
-def test_an_expense_can_not_go_in_an_income_category(api, categories, add_account):
-    details = {"kind": "EXPENSE", "account_id": add_account()["id"], "amount": "5", "entry_date": "2024-01-31"}
-    assert api.post("/entries", json={**details, "category_id": categories["Wage and invoices"]}).status_code == 422
+def test_expenses_and_income_share_their_categories(api, categories, add_account, add_entry):
+    hdfc, food, wage = add_account(), categories["Restaurants and food delivery"], categories["Wage and invoices"]
+    assert add_entry(hdfc, "40", payee="Swiggy", kind="INCOME", category_id=food)["category_id"] == food
+    assert add_entry(hdfc, "60", payee="Acme", kind="EXPENSE", category_id=wage)["category_id"] == wage
+    # Money that came in is still no spending
+    assert [(part["name"], part["amount"]) for part in api.get("/entries/spending").json()["by_category"]] == [
+        ("Income", "60.00")
+    ]
+    rule = {"kind": "INCOME", "match": "PAYEE", "text": "Swiggy", "category_id": food}
+    assert api.post("/rules", json=rule).status_code == 201
+    assert suggest(api, "Swiggy", kind="INCOME")["category_id"] == food
+    assert api.post("/categories", json={"name": "income"}).status_code == 409
 
 
 # ---------- One every five seconds ----------

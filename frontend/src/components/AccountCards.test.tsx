@@ -22,23 +22,22 @@ test("a colour of one's own is used once it is complete", async () => {
   expect(onChange).toHaveBeenCalledExactlyOnceWith("#2DD4BF");
 });
 
-test("a payee without a category is asked about in the list, and the answer is remembered", async () => {
-  const category = (id: Id, name: string, kind = "EXPENSE") => ({
+test.each(["EXPENSE", "INCOME"])("a payee without a category is asked about in the list, and the answer is remembered: %s", async (kind) => {
+  const category = (id: Id, name: string) => ({
     id,
     parent_id: null,
     key: name,
-    kind,
     name,
     is_hidden: false,
   });
   const sent = fakeApi({
     "GET /accounts": [KOTAK],
-    "GET /categories": [category("1", "Groceries"), category("2", "Salary", "INCOME")],
+    "GET /categories": [category("1", "Groceries"), category("2", "Salary")],
     "PUT /entries/7": {},
   });
   const entry = {
     id: "7",
-    kind: "EXPENSE",
+    kind,
     account_id: "1",
     account_name: "Kotak",
     to_account_id: null,
@@ -52,10 +51,11 @@ test("a payee without a category is asked about in the list, and the answer is r
   } as unknown as Entry;
   show(<MoneyTable items={[entry]} />);
   const answer = await screen.findByRole("button", { name: "Groceries" });
-  expect(screen.queryByRole("button", { name: "Salary" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Salary" })).toBeInTheDocument();
   await userEvent.click(answer);
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PUT /entries/7")?.body).toMatchObject({
+      kind, // the category doesn't change what it is
       category_id: "1",
       remember: "ALWAYS",
       payee: "Raju",
@@ -68,7 +68,6 @@ test("a payment that fits several categories offers those, and only this one is 
     id,
     parent_id: null as number | null,
     key: name,
-    kind: "EXPENSE",
     name,
     is_hidden: false,
   });

@@ -7,8 +7,8 @@ from app.routers.public_ids import PublicIdRoute
 from app.schemas.categories import (
     CategoryChange,
     CategoryIn,
-    CategoryKind,
     CategoryOut,
+    PaymentKind,
     RuleIn,
     RulePage,
     RuleSaved,
@@ -36,7 +36,7 @@ def suggest_category(
     db: DbSession,
     payee: Annotated[str, Query(max_length=200)] = "",
     note: Annotated[str, Query(max_length=200)] = "",
-    kind: CategoryKind = "EXPENSE",
+    kind: PaymentKind = "EXPENSE",
 ):
     """The category for a payee, or that the user has to be asked."""
     return category_service.suggest(db, user.id, kind, payee, note)

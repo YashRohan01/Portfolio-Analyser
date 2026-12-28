@@ -3,10 +3,10 @@
 from collections import Counter
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.calculations.payees import plain
-from app.models import AccountEntries, Accounts, Categories, PayeeRules
+from app.models import AccountEntries, Accounts, Categories, PayeeRules, RecurringPayments
 from app.services.merchant_list import ALL, BUILT_IN, PLACES, REPLACED
 
 
@@ -38,10 +38,7 @@ def test_everybody_gets_them_below_their_main_category(categories):
     assert len(categories) == len(ALL)
     assert categories["FOOD"]["parent_id"] is None
     assert categories["FOOD_DELIVERY"]["parent_id"] == categories["FOOD"]["id"]
-    assert (categories["SALARY"]["kind"], categories["SALARY"]["parent_id"]) == (
-        "INCOME",
-        categories["OTHER_INCOME"]["id"],
-    )
+    assert categories["SALARY"]["parent_id"] == categories["OTHER_INCOME"]["id"]
 
 
 def test_the_list_keeps_its_order_when_something_is_added_later(api, categories, db):
@@ -145,6 +142,58 @@ def test_a_category_the_user_had_made_is_not_doubled(api, before):
         "Pet food and supplies",
         "Vet and grooming",
     ]
+
+
+SCHEDULE = {"interval_count": 1, "interval_unit": "MONTH", "repeat_on": "SAME_DAY", "start_date": "2024-01-05"}
+
+
+def test_the_same_name_for_expenses_and_income_becomes_one_category(api, db, user, before):
+    """There were two sets once. Nothing in them gets lost, and no row is deleted."""
+    before(own=("Side job",))
+    account = add_account_row(db, user)
+
+    def add(name: str, kind: str, parent_id: int | None = None, **more) -> int:
+        row = Categories(user_id=user.id, kind=kind, name=name, parent_id=parent_id, **more)
+        db.add(row)
+        db.flush()
+        return row.id
+
+    travel = add("travel", "INCOME")
+    job = add("side JOB", "INCOME", is_hidden=True)
+    mine = db.scalar(select(Categories.id).where(Categories.name == "Side job"))
+    twins = [add("Tips", "EXPENSE", mine), add("tips", "INCOME", job)]
+    for payee, category_id in (("Refund", travel), ("Client", job), ("Guests", twins[1])):
+        about = {"user_id": user.id, "category_id": category_id, "kind": "INCOME"}
+        db.add(PayeeRules(match="PAYEE", pattern=plain(payee), label=payee, **about))
+        db.add(AccountEntries(account_id=account, entry_date="2024-01-30", amount=10, payee=payee, **about))
+        db.add(
+            RecurringPayments(
+                user_id=user.id, account_id=account, name=payee, amount=10, category_id=category_id, **SCHEDULE
+            )
+        )
+    db.commit()
+    rows = db.scalar(select(func.count()).select_from(Categories))
+
+    listed = api.get("/categories").json()
+    assert [item["name"] for item in listed if item["name"].lower() in ("travel", "side job", "tips")] == [
+        "Travel",
+        "Side job",
+        "Tips",
+    ]
+    assert not next(item for item in listed if item["name"] == "Side job")["is_hidden"]
+    expected = {"Refund": ("Travel", None), "Client": ("Side job", None), "Guests": ("Side job", "Tips")}
+    for path, name in (("/entries", "payee"), ("/rules", "text")):
+        items = api.get(path).json()["items"]
+        assert {item[name]: (item["category_name"], item["subcategory_name"]) for item in items} == expected
+    db.expire_all()
+    ids = {item.id: item.name for item in db.scalars(select(Categories)) if not (item.key or "").startswith("~")}
+    assert sorted(ids[item.category_id] for item in db.scalars(select(RecurringPayments))) == [
+        "Side job",
+        "Tips",
+        "Travel",
+    ]
+    assert db.scalar(select(func.count()).select_from(Categories)) > rows
+    assert api.get("/categories").json() == listed  # and it happens only once
 
 
 def test_choosing_only_the_main_category_is_respected(api, categories, add_account, add_entry):
@@ -362,7 +411,6 @@ def test_what_a_subcategory_can_be(api, other_api, categories):
         return client.post("/categories", json={"name": "Canteen", **details})
 
     assert add(parent_id=delivery).status_code == 422  # only two levels
-    assert add(parent_id=food, kind="INCOME").status_code == 422
     assert add(client=other_api, parent_id=food).status_code == 404
     assert add(parent_id=food, name="food DELIVERY").status_code == 409
     assert add(parent_id=categories["OTHER"]["id"], name="Food delivery").status_code == 201  # another main category

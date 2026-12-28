@@ -298,7 +298,7 @@ def choose(db: Session, user_id: int, statement_id: int, choice: LineChoice) -> 
             way = "came in" if choice.is_in else "went out"
             raise InvalidRequest(f"Money that {way} can't be {choice.kind.lower()}")
         if choice.category_id is not None:
-            category_service.find(db, user_id, choice.category_id, kind)
+            category_service.find(db, user_id, choice.category_id)
         if choice.other_account_id is not None:
             if choice.other_account_id == statement.account_id:
                 raise InvalidRequest("Choose another account than the one of this statement")

@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { Category } from "../api/categories";
+import type { Category, PaymentKind } from "../api/categories";
 import { type Entry, entriesApi } from "../api/entries";
 import { longDate, rupeesExact, timeOfDay } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { AccountName } from "./AccountCards";
 import { CategoryMark, CategoryPicks, nameWithMain } from "./CategoryChoices";
-import { categoriesIn, useCategories } from "./CategoryFields";
+import { categoriesIn, inOrderFor, useCategories } from "./CategoryFields";
 import { MoneyForm } from "./MoneyForm";
 import { RecurringMark } from "./RecurringMark";
 import { RowActions } from "./RowActions";
@@ -63,7 +63,7 @@ function AskCategory({ entry }: { entry: Entry }) {
   const save = useSave(
     (category: Category) =>
       entriesApi.save(entry.id, {
-        kind: category.kind,
+        kind: entry.kind as PaymentKind,
         account_id: entry.account_id,
         to_account_id: null,
         entry_date: entry.entry_date,
@@ -79,8 +79,8 @@ function AskCategory({ entry }: { entry: Entry }) {
   );
   const choices = entry.category_options.length
     ? entry.category_options
-    : categoriesIn(all, null)
-        .filter((item) => item.kind === entry.kind && !item.is_hidden)
+    : categoriesIn(inOrderFor(entry.kind as PaymentKind, all), null)
+        .filter((item) => !item.is_hidden)
         .slice(0, QUICK)
         .map((item) => item.id);
   if (!choices.length && !isGhost) return null;

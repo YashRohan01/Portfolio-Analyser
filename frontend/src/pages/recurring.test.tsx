@@ -83,7 +83,7 @@ const answers = (more = {}) => ({
   "GET /recurring": { total: 2, month: "23000.00", items: [RENT, SIP] },
   "GET /recurring/links": [LINK, PPF, LOAN],
   "GET /accounts": [ACCOUNT, { ...ACCOUNT, id: "2", name: "SBI", last_used: false }],
-  "GET /categories": [{ id: "9", key: "HOME", parent_id: null, kind: "EXPENSE", name: "Housing", is_hidden: false }],
+  "GET /categories": [{ id: "9", key: "HOME", parent_id: null, name: "Housing", is_hidden: false }],
   "GET /categories/suggestion": { category_id: "9", reason: "WORDS", options: [] },
   "POST /recurring": null,
   "POST /recurring/preview": { frequency: "Every month", past_count: 4, past_amount: "2000.00", next_date: "2099-01-01" },
@@ -273,7 +273,7 @@ test("every recurring payment has a logo, or a picture of what it is for", async
   fakeApi({
     "GET /recurring": { total: items.length, items, month: "0" },
     "GET /accounts": [ACCOUNT],
-    "GET /categories": [{ id: "9", parent_id: null, key: "RENT", kind: "EXPENSE", name: "Rent", is_hidden: false }],
+    "GET /categories": [{ id: "9", parent_id: null, key: "RENT", name: "Rent", is_hidden: false }],
     "GET /logos/source": { client_id: "id" },
   });
   show(<RecurringPage />);

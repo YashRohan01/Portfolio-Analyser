@@ -15,9 +15,9 @@ import { StatementsPage } from "./StatementsPage";
 
 const CARD = { ...ACCOUNT, id: "2", name: "Visa", type: "CREDIT_CARD" as const, balance: "-8000.00", last_used: false };
 const CATEGORIES = [
-  { id: "10", parent_id: null, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false },
-  { id: "11", parent_id: "10", key: "EATING_OUT", kind: "EXPENSE", name: "Eating out", is_hidden: false },
-  { id: "20", parent_id: null, key: "SALARY", kind: "INCOME", name: "Salary", is_hidden: false },
+  { id: "10", parent_id: null, key: "FOOD", name: "Food", is_hidden: false },
+  { id: "11", parent_id: "10", key: "EATING_OUT", name: "Eating out", is_hidden: false },
+  { id: "20", parent_id: null, key: "SALARY", name: "Salary", is_hidden: false },
 ];
 const STATEMENT: StatementImport = {
   id: "5",
@@ -308,7 +308,7 @@ test("single payments can get their own answer, which is not remembered for all"
 });
 
 test("a cab says which one it is, and the switch isn't remembered by itself", async () => {
-  const party = { id: "30", parent_id: null, key: "PARTY", kind: "EXPENSE", name: "Party", is_hidden: false };
+  const party = { id: "30", parent_id: null, key: "PARTY", name: "Party", is_hidden: false };
   const twin = { ...party, id: "31", parent_id: "30", key: "PARTY_FOOD", name: CATEGORIES.find((item) => item.id === "11")!.name };
   const sent = fakeApi({
     ...BASE,

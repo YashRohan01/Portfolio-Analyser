@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Category } from "../api/categories";
+import type { Category, PaymentKind } from "../api/categories";
 import type { Id } from "../api/client";
 import { findCategories } from "../lib/findCategories";
 import { fakeApi, show } from "../test/render";
@@ -13,7 +13,6 @@ const category = (id: Id, name: string, parent_id: Id | null = null, more: Parti
   id,
   key: null,
   parent_id,
-  kind: "EXPENSE",
   name,
   is_hidden: false,
   ...more,
@@ -24,7 +23,7 @@ const ALL = [
   category("2", "Party"),
   category("3", "Transport"),
   category("4", "Taxes"),
-  category("5", "Salary", null, { kind: "INCOME" }),
+  category("5", "Income", null, { key: "OTHER_INCOME" }),
   category("11", "Groceries", "1"),
   category("12", "Eating out", "1"),
   category("21", "Alcohol", "2"),
@@ -36,13 +35,13 @@ const ALL = [
 
 const saved = vi.fn();
 const changed = vi.fn();
-function Picker({ start = null, required = false }: { start?: Id | null; required?: boolean }) {
+function Picker({ start = null, required = false, kind = "EXPENSE" }: { start?: Id | null; required?: boolean; kind?: PaymentKind }) {
   const [value, setValue] = useState<Id | null>(start);
   return (
     <Form submit="Save" onSubmit={saved}>
       <CategoryPicker
         categories={ALL}
-        kind="EXPENSE"
+        kind={kind}
         value={value}
         onChange={(id) => {
           changed(id);
@@ -77,12 +76,18 @@ test("typing cab shows Party and Transport, each with its cab", async () => {
   expect(changed).toHaveBeenLastCalledWith("31");
 });
 
+test("income has the same categories, with Income at the top", async () => {
+  show(<Picker kind="INCOME" />);
+  await userEvent.click(box());
+  expect(shown()).toEqual(["No category", "Income", "Food", "Party", "Transport", "Taxes"]);
+});
+
 test("a click on a category opens its subcategories and keeps the category", async () => {
   show(<Picker />);
   await userEvent.click(box());
-  expect(shown()).toEqual(["No category", "Food", "Party", "Transport", "Taxes"]);
+  expect(shown()).toEqual(["No category", "Food", "Party", "Transport", "Taxes", "Income"]);
   await userEvent.click(option("Party"));
-  expect(shown()).toEqual(["No category", "Food", "Party", "Alcohol", "Cab", "Transport", "Taxes"]);
+  expect(shown()).toEqual(["No category", "Food", "Party", "Alcohol", "Cab", "Transport", "Taxes", "Income"]);
   expect(box()).toHaveValue("Party");
   // Leaving now keeps just the category
   await userEvent.tab();
@@ -167,6 +172,6 @@ test.each([
   ["ab", []], // only from the start of a word
   ["-", []],
 ])("a search for %j", (search, expected) => {
-  const usable = ALL.filter((item) => item.kind === "EXPENSE" && !item.is_hidden);
+  const usable = ALL.filter((item) => !item.is_hidden);
   expect(findCategories(usable, search).map(({ main, parts }) => `${main.name}>${parts.map((part) => part.name)}`)).toEqual(expected);
 });

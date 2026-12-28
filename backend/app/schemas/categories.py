@@ -5,12 +5,11 @@ from pydantic import BaseModel, StringConstraints, model_validator
 from app.schemas.ids import CategoryId, RuleId
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-CategoryKind = Literal["EXPENSE", "INCOME"]
+PaymentKind = Literal["EXPENSE", "INCOME"]
 ApplyTo = Literal["NONE", "UNCATEGORISED", "ALL"]
 
 
 class CategoryIn(BaseModel):
-    kind: CategoryKind = "EXPENSE"
     name: Name
     parent_id: CategoryId | None = None  # the main category, for a subcategory
 
@@ -24,7 +23,6 @@ class CategoryOut(BaseModel):
     id: CategoryId
     parent_id: CategoryId | None  # empty for a main category
     key: str | None
-    kind: CategoryKind
     name: str
     is_hidden: bool
 
@@ -38,7 +36,7 @@ class SuggestionOut(BaseModel):
 
 
 class RuleIn(BaseModel):
-    kind: CategoryKind = "EXPENSE"
+    kind: PaymentKind = "EXPENSE"
     match: Literal["PAYEE", "KEYWORD"]
     text: Name
     category_id: CategoryId | None = None  # empty = ask each time
@@ -54,7 +52,7 @@ class RuleIn(BaseModel):
 
 class RuleOut(BaseModel):
     id: RuleId
-    kind: CategoryKind
+    kind: PaymentKind
     match: Literal["PAYEE", "KEYWORD"]
     text: str
     category_id: CategoryId | None
