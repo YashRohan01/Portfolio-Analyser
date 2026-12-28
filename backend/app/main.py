@@ -1,18 +1,25 @@
 import logging
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Request
+from anyio.to_thread import current_default_thread_limiter
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.exc import DataError, OperationalError
+from sqlalchemy.exc import TimeoutError as NoConnection
 
+from app.core import shared, watching
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.protection import protect
+from app.core.protection import Protection
 from app.core.scheduler import Scheduler
+from app.db.session import MOST, engine, open_ahead
+from app.dependencies import require_admin
 from app.routers import (
     accounts,
     activity,
@@ -39,14 +46,20 @@ from app.routers import (
 )
 from app.services import daily_service
 
-logging.basicConfig(level=logging.INFO)
+watching.set_up_logs()
 log = logging.getLogger(__name__)
+
+DEADLOCK = "40P01"
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logos.check_client_id()
+    # Everything asks the database, so more threads than connections would only wait in each other's way. A few more are
+    # for what waits for somebody else, such as a voice model.
+    current_default_thread_limiter().total_tokens = MOST + 5
     scheduler = Scheduler(daily_service.run, settings.SCHEDULER_HOURS * 3600)
+    threading.Thread(target=open_ahead, name="open-ahead", daemon=True).start()
     if settings.ENABLE_SCHEDULER:
         scheduler.start()
     yield
@@ -64,7 +77,7 @@ app = FastAPI(
 )
 
 # Added before CORS, which wraps it, so the browser can also read a refusal
-app.middleware("http")(protect)
+app.add_middleware(Protection)
 
 app.add_middleware(
     CORSMiddleware,
@@ -72,7 +85,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Retry-After"],
+    expose_headers=["Retry-After", "X-Request-ID"],
 )
 
 
@@ -104,15 +117,50 @@ def handle_impossible_value(_: Request, error: DataError) -> JSONResponse:
 def handle_lost_database(_: Request, error: OperationalError) -> JSONResponse:
     """The database can't be reached, for example while the internet connection is down. It often passes quickly."""
     if getattr(error.orig, "pgcode", None) and not error.connection_invalidated:
-        raise error  # the database answered, so this is something else
+        if error.orig.pgcode != DEADLOCK:
+            raise error  # the database answered, so this is something else
+        log.warning("Two changes waited for each other, and the database stopped one")
+        message = "Something else of yours was being saved at the same moment. Try again."
+        return JSONResponse({"detail": message}, status_code=503, headers={"Retry-After": "1"})
     log.error("The database can't be reached: %s", str(error.orig).strip())
     message = "Kosh can't reach its database right now. This often passes within a minute. Try again in a moment."
     return JSONResponse({"detail": message}, status_code=503, headers={"Retry-After": "5"})
 
 
+@app.exception_handler(NoConnection)
+def handle_full_house(_: Request, error: NoConnection) -> JSONResponse:
+    """Every connection to the database was in use for a while. Saying so at once keeps the rest going."""
+    log.error("No connection to the database became free: %s", error)
+    message = "Kosh is very busy right now. Try again in a moment."
+    return JSONResponse({"detail": message}, status_code=503, headers={"Retry-After": "5"})
+
+
 @app.get("/health", tags=["Health"])
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
+    """The process is alive. Says nothing about the database, because a restart wouldn't bring that back."""
     return {"status": "ok"}
+
+
+@app.get("/ready", tags=["Health"])
+def ready() -> JSONResponse:
+    """Whether this server can take requests: a load balancer sends them elsewhere until it can."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(select(1))
+        database = "ok"
+    except (OperationalError, NoConnection):
+        database = "unreachable"
+    redis = "not used"
+    if shared.is_used():  # Kosh works without it, so it is only told
+        redis = "ok" if shared.ask(lambda client: client.ping())[0] else "unreachable"
+    is_ready = database == "ok"
+    return JSONResponse({"database": database, "redis": redis}, status_code=200 if is_ready else 503)
+
+
+@app.get("/metrics", tags=["Health"], dependencies=[Depends(require_admin)])
+def metrics() -> Response:
+    """Counts and times for Prometheus. Needs the admin token."""
+    return Response(watching.numbers(), media_type="text/plain; version=0.0.4")
 
 
 for module in (

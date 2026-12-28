@@ -18,6 +18,7 @@ from app.schemas.statements import (
     StatementSaveIn,
 )
 from app.services import statement_reader, statement_service
+from app.services.rate_limiter import statement_limiter
 
 router = APIRouter(prefix="/statements", tags=["Bank and card statements"], route_class=PublicIdRoute)
 
@@ -33,6 +34,7 @@ def read_statement(
     password: Annotated[str | None, Form(max_length=200, description="Only when the file has one. Never kept.")] = None,
 ):
     """Reads a statement for review. Answers 423 when the file is locked. Adds no transaction yet."""
+    statement_limiter.take(user.public_id)
     content = file.file.read(statement_reader.LARGEST + 1)  # one more, so that too large is noticed
     return statement_service.add(db, user.id, account_id, file.filename or "", content, password)
 

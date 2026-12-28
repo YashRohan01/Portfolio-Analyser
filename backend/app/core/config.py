@@ -107,11 +107,34 @@ class Settings(BaseSettings):
     REQUESTS_PER_MINUTE: int = 300
     GUEST_REQUESTS_PER_MINUTE: int = 60
 
+    # Of these, at most so many that change something or work something out
+    WRITES_PER_MINUTE: int = 120
+
+    # --- Several server processes ---
+    WEB_CONCURRENCY: int = 1  # the number of processes, which uvicorn reads too
+    # Such as redis://redis:6379/0. What the processes know together: the limits above and answers worth keeping.
+    # Without it, each process keeps them in its own memory, so there may be only one.
+    REDIS_URL: SecretStr = SecretStr("")
+    # Connections to the database for all processes together. Supabase's session pooler allows 15 for all programs.
+    DB_CONNECTIONS: int = 12
+    # Memory for kept answers in each process, when there is no Redis
+    CACHE_MEGABYTES: int = 64
+    # A request that takes longer is logged as a warning
+    SLOW_REQUEST_MS: int = 1000
+
     # In .env write it as JSON: ["http://localhost:5173"]
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
     # "none" is needed only when the frontend and the API are deployed on different sites
     COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+
+    @model_validator(mode="after")
+    def processes_share(self):
+        if self.WEB_CONCURRENCY > 1 and not self.REDIS_URL.get_secret_value():
+            raise ValueError("Set REDIS_URL to run several processes, so that they count wrong passwords together")
+        if self.DB_CONNECTIONS < self.WEB_CONCURRENCY:
+            raise ValueError("DB_CONNECTIONS must be at least WEB_CONCURRENCY, one for each process")
+        return self
 
     @model_validator(mode="after")
     def read_google_client_file(self):

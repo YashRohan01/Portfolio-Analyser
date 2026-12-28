@@ -3,6 +3,18 @@
 # Both ports are open to this computer only.
 
 services:
+  # Answers kept ready and the counts of the limits, shared by all processes of the backend. Nothing in it is needed
+  # after a restart, so nothing is written to disk. Kosh goes on without it, only slower.
+  redis:
+    image: redis:8-alpine
+    command: redis-server --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
   backend:
     build: ./backend
     image: ${DOCKERHUB_USERNAME:-local}/portfolio-analyser-backend:latest
@@ -10,11 +22,17 @@ services:
     environment:
       # Take the visitor's address from the frontend's server, or all visitors would share one limit on wrong passwords
       FORWARDED_ALLOW_IPS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      REDIS_URL: redis://redis:6379/0
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - ./backend/data/nav_history:/srv/data/nav_history
       - ./backend/credentials:/srv/credentials:ro
+    depends_on:
+      redis:
+        condition: service_started
+    stop_grace_period: 30s # requests that are under way are finished first
     restart: unless-stopped
 
   frontend:

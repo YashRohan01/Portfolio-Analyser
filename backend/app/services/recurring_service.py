@@ -41,6 +41,7 @@ from app.services import (
     sip_service,
 )
 from app.services.contracts import DuePayment
+from app.services.kept_reads import kept_assets
 from app.services.transaction_service import lock_user
 from app.utils.dates import today
 
@@ -359,6 +360,7 @@ def run_all(db: Session) -> int:
 # ---------- Reading ----------
 
 
+@kept_assets
 def _all(db: Session, user_id: int) -> list[RecurringPayments]:
     return list(
         db.scalars(select(RecurringPayments).where(RecurringPayments.user_id == user_id).order_by(RecurringPayments.id))

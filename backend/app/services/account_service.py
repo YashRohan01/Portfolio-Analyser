@@ -21,6 +21,7 @@ from app.models import (
     Transactions,
 )
 from app.schemas.accounts import AccountIn
+from app.services.kept_reads import kept_assets
 from app.utils.dates import today
 
 CARD = "CREDIT_CARD"
@@ -72,6 +73,7 @@ def check_link(db: Session, user_id: int, account_id: int | None, before: int | 
         (find if account_id == before else find_open)(db, user_id, account_id)
 
 
+@kept_assets
 def all_of(db: Session, user_id: int) -> list[Accounts]:
     return list(db.scalars(select(Accounts).where(Accounts.user_id == user_id).order_by(Accounts.id)))
 

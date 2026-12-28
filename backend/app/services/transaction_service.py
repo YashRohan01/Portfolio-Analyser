@@ -13,6 +13,7 @@ from app.schemas.pages import PageRequest
 from app.schemas.transactions import TransactionIn, TransactionOut, TransactionPage
 from app.services import account_service, fund_service, holding_service, narrowing_service, nav_service
 from app.services.contracts import AccountMovement
+from app.services.kept_reads import kept_assets
 
 CENT = Decimal("0.01")
 UNIT = Decimal("0.000001")
@@ -177,6 +178,7 @@ def list_page(
     return TransactionPage(total=total, items=[_out(txn, fund.full_name) for txn, fund in rows])
 
 
+@kept_assets
 def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """Purchases out of the user's accounts, and sales into them."""
     rows = db.execute(

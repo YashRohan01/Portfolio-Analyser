@@ -5,6 +5,8 @@ Services stay free of FastAPI, so they can also be used from scripts and jobs.
 
 from typing import TYPE_CHECKING
 
+from app.core.asking import something_is_missing
+
 if TYPE_CHECKING:
     from app.schemas.in_the_way import InTheWay
 
@@ -62,5 +64,6 @@ class SourceUnavailable(AppError):
 
     def __init__(self, message: str, can_retry: bool = False, wait: float | None = None):
         super().__init__(message)
+        something_is_missing()
         self.can_retry = can_retry  # the same request may work in a moment
         self.wait = wait  # seconds the service asked for

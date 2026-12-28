@@ -6,6 +6,11 @@ map $http_x_forwarded_proto $visitor_scheme {
     https https;
 }
 
+# One address may ask 30 times a second, and 200 times at once: many people can share one. The backend has the finer
+# limits for each user. This one keeps a flood away from it.
+limit_req_zone $binary_remote_addr zone=visitors:10m rate=30r/s;
+limit_req_status 429;
+
 server {
     listen ${PORT};
     root /usr/share/nginx/html;
@@ -15,12 +20,15 @@ server {
     real_ip_header X-Forwarded-For;
 
     gzip on;
+    gzip_comp_level 5;
     gzip_vary on;
     gzip_proxied any;  # also behind another server
     gzip_types text/css application/javascript application/json image/svg+xml;
 
     # The browser only talks to this server. /api/x is passed on to the backend as /x.
     location /api/ {
+        limit_req zone=visitors burst=200 nodelay;
+        error_page 429 = @too_many;
         proxy_pass ${BACKEND_URL}/;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -29,10 +37,17 @@ server {
         proxy_read_timeout 120s;  # the first use of a stock loads its whole price history
     }
 
+    location @too_many {
+        internal;
+        default_type application/json;
+        add_header Retry-After 5 always;
+        return 429 '{"detail": "Too many requests from your network. Wait a few seconds and try again."}';
+    }
+
     # File names change with their content, so browsers can keep them
     location /static/ {
         try_files $uri =404;
-        expires 1y;
+        add_header Cache-Control "public, max-age=31536000, immutable";
     }
 
     location / {

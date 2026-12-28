@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 
 from app.dependencies import CurrentUser, DbSession
-from app.routers.public_ids import PublicIdRoute
+from app.routers.public_ids import FreshRoute
 from app.schemas.families import (
     FamilyHoldingPage,
     FamilyIn,
@@ -26,7 +26,7 @@ from app.schemas.pages import Paging
 from app.schemas.portfolio import AllocationOut, TimelineOut
 from app.services import family_invite_service, family_portfolio_service, family_privacy_service, family_service
 
-router = APIRouter(prefix="/family", tags=["Family"], route_class=PublicIdRoute)
+router = APIRouter(prefix="/family", tags=["Family"], route_class=FreshRoute)
 
 # Repeat it for several people: ?member=…&member=…
 Members = Annotated[list[str] | None, Query(alias="member", max_length=family_service.MOST_PEOPLE)]

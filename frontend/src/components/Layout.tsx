@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, ChevronDown, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Backdrop } from "./Backdrop";
 import { Ghost, Unknown } from "./Skeleton";
@@ -217,7 +217,10 @@ export function Layout({ items }: { items: NavItem[] }) {
         </div>
       </aside>
       <main id="main" className="page" onPointerDown={leave}>
-        <Outlet />
+        {/* The page before stays until the file of the next one is there */}
+        <Suspense fallback={null}>
+          <Outlet />
+        </Suspense>
       </main>
       <PhoneBar
         items={quick}

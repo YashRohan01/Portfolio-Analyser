@@ -51,6 +51,7 @@ from app.services.investment_types import (
     InvestmentType,
 )
 from app.services.investment_valuation import Valuation, deposit_of, value_of
+from app.services.kept_reads import kept_assets
 from app.services.lots import open_lots, sales
 from app.services.transaction_service import lock_user
 from app.utils.dates import today
@@ -572,6 +573,7 @@ def kinds(db: Session, user_id: int) -> list[KindOut]:
     return [KindOut(key=key, name=kind.short, count=counts[key]) for key, kind in TYPES.items() if key in counts]
 
 
+@kept_assets
 def all_of(db: Session, user_id: int) -> list[tuple[Investments, Valuation, list[InvestmentEntries]]]:
     investments = list(
         db.scalars(select(Investments).where(Investments.user_id == user_id).order_by(Investments.name, Investments.id))
@@ -741,6 +743,7 @@ def _repeats(flow: CashFlow, entry: InvestmentEntries | None, kind: InvestmentTy
     return kind.method == RECURRING if entry is None else entry.monthly or entry.recurring_id is not None
 
 
+@kept_assets
 def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """What was paid in from the user's accounts, and the interest, sales and maturities that came back."""
     result = []

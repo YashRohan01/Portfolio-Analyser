@@ -18,6 +18,7 @@ from app.schemas.ids import RowId
 from app.schemas.in_the_way import InTheWay
 from app.services import nav_service
 from app.services.contracts import CashFlow, Position, Snapshot
+from app.services.kept_reads import kept_assets
 from app.services.lots import open_lots, sales
 from app.utils.dates import today
 
@@ -83,6 +84,7 @@ def _prices(fund: Mutual_Funds, transactions: list[Transactions]) -> PriceSeries
     return nav_service.history_or_empty(fund.scheme_code).with_points(known)
 
 
+@kept_assets
 def positions(db: Session, user_id: int) -> list[Position]:
     rows = db.execute(
         select(Transactions, Mutual_Funds)

@@ -22,36 +22,39 @@ import { GoHome } from "./auth/UserPages";
 import { rememberPlace } from "./auth/addresses";
 import { useAuth } from "./auth/AuthContext";
 import { Layout, type NavItem } from "./components/Layout";
+import { useAhead } from "./lib/ahead";
 import { kindLink } from "./lib/assets";
 import { useOwnedKinds } from "./lib/ownedKinds";
-import { AccountPage } from "./pages/AccountPage";
-import { AccountsPage } from "./pages/AccountsPage";
 import { ChooseUsernamePage, ConfirmEmailPage, LinkGooglePage, LoginPage, RegisterPage } from "./pages/AuthPages";
-import { ActivityPage } from "./pages/ActivityPage";
-import { AnalysisPage } from "./pages/AnalysisPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { AssetPage } from "./pages/AssetPage";
-import { AssetKindPage } from "./pages/AssetKindPage";
-import { AssetsPage } from "./pages/AssetsPage";
-import { GoalPage } from "./pages/GoalPage";
-import { GoalsPage } from "./pages/GoalsPage";
 import { InvitePage } from "./pages/InvitePage";
-import { MoneyAccountPage } from "./pages/MoneyAccountPage";
-import { PortfolioPage } from "./pages/PortfolioPage";
-import { RecurringPage } from "./pages/RecurringPage";
-import { RulesPage } from "./pages/RulesPage";
-import { SearchPage } from "./pages/SearchPage";
-import { SipPage } from "./pages/SipPage";
-import { SpendingPage } from "./pages/SpendingPage";
-import { FamilyPage } from "./pages/FamilyPage";
-import { FundPage } from "./pages/FundPage";
-import { FundsPage } from "./pages/FundsPage";
-import { StatementPage } from "./pages/StatementPage";
-import { StatementsPage } from "./pages/StatementsPage";
-import { StockPage } from "./pages/StockPage";
-import { StocksPage } from "./pages/StocksPage";
-import { TransactionsPage } from "./pages/TransactionsPage";
-import { WealthPage } from "./pages/WealthPage";
+import {
+  AccountPage,
+  AccountsPage,
+  ActivityPage,
+  AnalysisPage,
+  AssetKindPage,
+  AssetPage,
+  AssetsPage,
+  DashboardPage,
+  FamilyPage,
+  FundPage,
+  FundsPage,
+  GoalPage,
+  GoalsPage,
+  MoneyAccountPage,
+  PortfolioPage,
+  RecurringPage,
+  RulesPage,
+  SearchPage,
+  SipPage,
+  SpendingPage,
+  StatementPage,
+  StatementsPage,
+  StockPage,
+  StocksPage,
+  TransactionsPage,
+  WealthPage,
+} from "./pages/lazy";
 
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, group: "Overview", bar: 1, short: "Home" },
@@ -76,6 +79,7 @@ const NAV: NavItem[] = [
 /** The menu lists the types of other assets the user has. */
 function Frame() {
   const { kinds, waiting } = useOwnedKinds();
+  useAhead();
   const inside = kinds.map(({ key, name }) => ({ to: kindLink(key), label: name, waiting }));
   return <Layout items={NAV.map((item) => (item.to === "/assets" ? { ...item, inside } : item))} />;
 }

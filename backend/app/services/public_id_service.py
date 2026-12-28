@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import InvalidRequest, NotFound
 from app.db.base import Base
-from app.db.session import SessionLocal
+from app.db.session import READ, SessionLocal
 from app.models.public_id import HasPublicId
 from app.schemas.ids import PublicId, RowId
 from app.schemas.in_the_way import InTheWay
@@ -52,6 +52,13 @@ def _by_table(ids: Iterable) -> dict[str, list]:
 def _note_added(db: Session, row: Any) -> None:
     if isinstance(row, HasPublicId) and (public := row.__dict__.get("public_id")):
         db.info.setdefault(SEEN, {})[row.__tablename__, row.id] = public
+
+
+@event.listens_for(SessionLocal, "loaded_as_persistent")
+def _note_read(db: Session, row: Any) -> None:
+    """A row that was read needn't be looked up again for its public id. Kept apart from those the request named."""
+    if isinstance(row, HasPublicId) and READ in db.info and (public := row.__dict__.get("public_id")):
+        db.info[READ][row.__tablename__, row.id] = public
 
 
 def _owned(table_name: str, user_id: int) -> Select:
@@ -116,7 +123,7 @@ def still_there(db: Session, row: InTheWay | None) -> InTheWay | None:
 def fill_public(db: Session, answer: Any) -> None:
     """Look up the public id of every row in an answer, with one query for each table. Rows that the request
     named or added need none."""
-    known = db.info.get(SEEN, {})
+    known = db.info.get(READ, {}) | db.info.get(SEEN, {})
     missing = []
     for item in _ids_in(answer):
         if isinstance(item, RowId) and item.public is None:

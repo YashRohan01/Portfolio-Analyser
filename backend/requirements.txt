@@ -8,6 +8,7 @@ langchain-nvidia-ai-endpoints==1.5.0
 msoffcrypto-tool==6.1.2
 openpyxl==3.1.5
 pdfplumber==0.11.11
+prometheus-client==0.27.0
 psycopg2-binary==2.9.13
 pwdlib[argon2]==0.4.2
 pydantic==2.14.4
@@ -16,6 +17,7 @@ PyJWT==2.15.1
 python-dateutil==4.0.0
 python-dotenv==1.2.4
 python-multipart==0.0.37
+redis==8.2.1
 requests==2.34.2
 SQLAlchemy==2.1.10
 tzdata==2026.6

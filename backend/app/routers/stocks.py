@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 from app.clients import yahoo_client
 from app.core.errors import InvalidRequest
 from app.dependencies import CurrentUser, DbSession
-from app.routers.public_ids import PublicIdRoute
+from app.routers.public_ids import PublicIdRoute, always_fresh
 from app.schemas.ids import StockTransactionId
 from app.schemas.market import (
     HoldingFunds,
@@ -37,6 +37,7 @@ router = APIRouter(prefix="/stocks", tags=["Stocks and ETFs"], route_class=Publi
 
 
 @router.get("/search", response_model=list[StockOut])
+@always_fresh
 def search_stocks(user: CurrentUser, db: DbSession, q: Annotated[str, Query(min_length=2, max_length=60)]):
     """Shares and ETFs on NSE and BSE."""
     found = yahoo_client.search(q)
@@ -45,6 +46,7 @@ def search_stocks(user: CurrentUser, db: DbSession, q: Annotated[str, Query(min_
 
 
 @router.get("/quote", response_model=StockQuote)
+@always_fresh
 def get_quote(
     user: CurrentUser,
     db: DbSession,

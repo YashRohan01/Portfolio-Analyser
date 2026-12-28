@@ -74,16 +74,16 @@ def _follows_list(categories: Sequence[Categories]) -> bool:
     )
 
 
-def _ensure(db: Session, user_id: int) -> None:
-    """Bring the user's categories in step with the built-in list. The caller commits."""
+def _ensure(db: Session, user_id: int) -> Sequence[Categories]:
+    """Bring the user's categories in step with the built-in list, and answer with them. The caller commits."""
     db.flush()
-    if _follows_list(_rows(db, user_id)):
-        return
+    if _follows_list(categories := _rows(db, user_id)):
+        return categories
     # A page asks for several things at once, and only one of them may do this
     db.execute(select(Users.id).where(Users.id == user_id).with_for_update(key_share=True))
     categories = _rows(db, user_id)
     if _follows_list(categories):
-        return
+        return categories
     known = _ids(categories)
     with activity_recorder.paused(db):  # undoing what the user did now must not take the list away
         _rename(categories)
@@ -92,6 +92,7 @@ def _ensure(db: Session, user_id: int) -> None:
         _rearrange(db, user_id)
         _merge_doubles(db, user_id)
         _move_into_parts(db, user_id, {key: parent for key, parent in PARENTS.items() if parent and key not in known})
+    return _rows(db, user_id)
 
 
 def _rename(categories: Sequence[Categories]) -> None:
@@ -178,8 +179,7 @@ def _move_into_parts(db: Session, user_id: int, added: dict[str, str]) -> None:
 
 def _all(db: Session, user_id: int) -> Sequence[Categories]:
     """The built-in ones in the order of the list, then the user's own."""
-    _ensure(db, user_id)
-    categories = [item for item in _rows(db, user_id) if not _is_gone(item)]
+    categories = [item for item in _ensure(db, user_id) if not _is_gone(item)]
     return sorted(categories, key=lambda item: (PLACES.get(item.key, len(PLACES)), item.id))
 
 

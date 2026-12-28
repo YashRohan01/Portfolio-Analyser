@@ -29,6 +29,7 @@ from app.schemas.stocks import (
 )
 from app.services import account_service, narrowing_service, stock_price_service, trading_price_service
 from app.services.contracts import AccountMovement, CashFlow, Position, Snapshot
+from app.services.kept_reads import kept_assets
 from app.services.lots import open_lots, sales
 from app.services.stock_price_service import MarketData
 from app.services.transaction_service import lock_user
@@ -90,6 +91,7 @@ def _holding(transactions: list[StockTransactions], market: MarketData) -> Holdi
     return _held(trades_of(transactions, market.splits), _prices(transactions, market), market)
 
 
+@kept_assets
 def positions(db: Session, user_id: int) -> list[Position]:
     rows = db.execute(
         select(StockTransactions, Stocks)
@@ -184,6 +186,7 @@ def detail(db: Session, user_id: int, symbol: str) -> StockHoldingOut:
     )
 
 
+@kept_assets
 def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """Trades, and dividends into the account of the latest trade before them."""
     result = []

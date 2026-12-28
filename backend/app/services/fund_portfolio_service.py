@@ -20,7 +20,7 @@ from app.models import SIPS, FundHoldings, FundPortfolioLinks, FundPortfolios, M
 from app.schemas.market import HoldingFund, HoldingFunds
 from app.schemas.mutual_funds import FundHoldingRow, FundPortfolioOut, Weight
 from app.schemas.pages import PAGE_SIZE, Page, PageRequest, cut
-from app.services import fund_service
+from app.services import fund_service, kept_answers
 
 log = logging.getLogger(__name__)
 
@@ -96,6 +96,7 @@ def _save(db: Session, listed: ListedScheme, portfolio: FundPortfolio) -> None:
             )
         )
     db.commit()
+    kept_answers.prices_changed()
 
 
 def refresh(db: Session, others: int | None = None) -> int:
