@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.core.protection import Protection
 from app.core.scheduler import Scheduler
-from app.db.session import MOST, engine, open_ahead
+from app.db.session import THREADS, engine, open_ahead
 from app.dependencies import require_admin
 from app.routers import (
     accounts,
@@ -57,7 +57,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logos.check_client_id()
     # Everything asks the database, so more threads than connections would only wait in each other's way. A few more are
     # for what waits for somebody else, such as a voice model.
-    current_default_thread_limiter().total_tokens = MOST + 5
+    current_default_thread_limiter().total_tokens = THREADS
     scheduler = Scheduler(daily_service.run, settings.SCHEDULER_HOURS * 3600)
     threading.Thread(target=open_ahead, name="open-ahead", daemon=True).start()
     if settings.ENABLE_SCHEDULER:

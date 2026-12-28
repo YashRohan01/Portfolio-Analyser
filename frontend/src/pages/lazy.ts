@@ -6,7 +6,26 @@ import { type ComponentType, lazy } from "react";
 
 type Loaded = { default: ComponentType };
 
-const page = (load: () => Promise<Loaded>) => Object.assign(lazy(load), { load });
+let isLeaving = false;
+addEventListener("beforeunload", () => (isLeaving = true));
+
+/**
+ * When a page can't be loaded, most often a newer version was put online and the files of this one are gone. Loading
+ * everything again gets the new one. Not while the user is leaving, which stops what is loading too, and only once.
+ */
+export async function orReload(load: () => Promise<Loaded>): Promise<Loaded> {
+  try {
+    return await load();
+  } catch (error) {
+    if (isLeaving) return new Promise(() => {});
+    if (Date.now() - Number(sessionStorage.getItem("reloaded-at")) < 60_000) throw error;
+    sessionStorage.setItem("reloaded-at", String(Date.now()));
+    location.reload();
+    return new Promise(() => {});
+  }
+}
+
+const page = (load: () => Promise<Loaded>) => Object.assign(lazy(() => orReload(load)), { load });
 
 export const AccountPage = page(() => import("./AccountPage").then((file) => ({ default: file.AccountPage })));
 export const AccountsPage = page(() => import("./AccountsPage").then((file) => ({ default: file.AccountsPage })));

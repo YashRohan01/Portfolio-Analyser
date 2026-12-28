@@ -30,6 +30,11 @@ DATA_VERSION = "data_version"
 READ = "read"
 
 MOST = settings.DB_CONNECTIONS // settings.WEB_CONCURRENCY  # for this process
+# How many requests of this process work at a time. The others wait without a thread, so one that is done always finds
+# a thread to write its answer and give its connection back. A few more than connections, for voice, which hands its
+# connection back while the models are working.
+REQUESTS = MOST + 3
+THREADS = REQUESTS + 3  # a few more for what needs no database
 
 engine = create_engine(
     settings.sqlalchemy_url,
