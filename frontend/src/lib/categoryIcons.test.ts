@@ -26,7 +26,6 @@ test("the user's own categories look like the one with the same name, or like th
     key,
     name,
     parent_id,
-    kind: "EXPENSE",
     is_hidden: false,
   });
   const fuel = make("4", null, "fuel", "3");

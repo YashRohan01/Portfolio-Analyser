@@ -48,9 +48,9 @@ const list = (...items: unknown[]) => ({ total: items.length, items });
 const API = {
   "GET /accounts": [ACCOUNT, { ...ACCOUNT, id: "2", name: "ICICI" }, { ...ACCOUNT, id: "3", name: "Cash" }],
   "GET /categories": [
-    { id: "c1", parent_id: null, key: "FOOD", kind: "EXPENSE", name: "Food", is_hidden: false },
-    { id: "c2", parent_id: "c1", key: null, kind: "EXPENSE", name: "Groceries", is_hidden: false },
-    { id: "c3", parent_id: null, key: null, kind: "INCOME", name: "Salary", is_hidden: false },
+    { id: "c1", parent_id: null, key: "FOOD", name: "Food", is_hidden: false },
+    { id: "c2", parent_id: "c1", key: null, name: "Groceries", is_hidden: false },
+    { id: "c3", parent_id: null, key: null, name: "Salary", is_hidden: false },
   ],
   "GET /entries": list(ENTRY),
   "GET /transactions": list(),
@@ -100,14 +100,17 @@ test("filters are combined, stay for every tab, and are cleared together", async
   expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("");
 });
 
-test("only categories that fit the type are offered", async () => {
+test("income can be narrowed down by every category, and a transfer has none", async () => {
   fakeApi(API);
   show(<TransactionsPage />);
   await screen.findByText("Swiggy");
   await choose(screen.getByRole("combobox", { name: "Type" }), "Income");
   await userEvent.click(screen.getByRole("combobox", { name: "Categories" }));
   const names = within(screen.getByRole("listbox")).getAllByRole("option");
-  expect(names.map((item) => item.textContent)).toEqual(["All categories", "Salary"]);
+  expect(names.map((item) => item.textContent)).toEqual(["All categories", "Food", "Salary"]);
+  await userEvent.keyboard("{Escape}");
+  await choose(screen.getByRole("combobox", { name: "Type" }), "Transfers");
+  expect(screen.queryByRole("combobox", { name: "Categories" })).not.toBeInTheDocument();
 });
 
 test.each([

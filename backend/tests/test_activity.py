@@ -288,7 +288,7 @@ def test_two_accounts_with_one_name_are_refused(api, history, add_account):
 
 
 def test_a_name_that_is_taken_again_is_explained(api, history):
-    category = next(item for item in api.get("/categories").json() if item["kind"] == "EXPENSE")
+    category = next(item for item in api.get("/categories").json())
     rule = {"kind": "EXPENSE", "match": "KEYWORD", "text": "Acme", "category_id": category["id"]}
     first = api.post("/rules", json=rule).json()
     assert api.delete(f"/rules/{first['id']}").status_code == 204
@@ -298,7 +298,7 @@ def test_a_name_that_is_taken_again_is_explained(api, history):
 
 
 def test_undoing_both_works_where_one_alone_does_not(api, history, undo):
-    category = next(item for item in api.get("/categories").json() if item["kind"] == "EXPENSE")
+    category = next(item for item in api.get("/categories").json())
     rule = {"kind": "EXPENSE", "match": "KEYWORD", "text": "Acme", "category_id": category["id"]}
     first = api.post("/rules", json=rule).json()
     api.delete(f"/rules/{first['id']}")
@@ -381,7 +381,7 @@ def everything_a_user_can_do(api, add_account, add_entry):
     yield lambda: ok(api.post(f"/accounts/{hdfc['id']}/correction", json={"balance": "9000"}))
     yield lambda: ok(api.put(f"/accounts/{icici['id']}/closing"))
     yield lambda: ok(api.delete(f"/accounts/{icici['id']}/closing"))
-    category = next(item for item in api.get("/categories").json() if item["kind"] == "EXPENSE")
+    category = next(item for item in api.get("/categories").json())
     yield lambda: add_entry(hdfc, payee="Zzyzx")
     yield lambda: add_entry(hdfc, payee="Zzyzx", category_id=category["id"], remember="ALWAYS")
     timed = {"kind": "EXPENSE", "account_id": hdfc["id"], "amount": "100", "entry_date": "2024-01-31"}
@@ -490,7 +490,7 @@ def test_choices_in_a_review_are_not_listed_but_a_remembered_payee_is(api, histo
     file = {"file": ("jan.csv", csv.encode(), "text/csv")}
     account = add_account()
     read = f"/statements/{api.post('/statements', data={'account_id': account['id']}, files=file).json()['id']}"
-    category = next(item for item in api.get("/categories").json() if item["kind"] == "EXPENSE")
+    category = next(item for item in api.get("/categories").json())
     group = next(item for item in api.get(f"{read}/groups?part=ASK").json()["items"] if not item["is_in"])
     choice = {"part": "ASK", "key": group["key"], "is_in": False, "kind": "EXPENSE", "category_id": category["id"]}
     assert api.patch(f"{read}/lines", json={**choice, "kind": None, "is_left_out": True}).status_code == 200

@@ -34,10 +34,10 @@ const account = (id: Id, name: string, more: Partial<Account> = {}): Account => 
 });
 
 const CATEGORIES = [
-  { id: "1", key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false },
-  { id: "2", key: "HOME", parent_id: null, kind: "EXPENSE", name: "Home", is_hidden: false },
-  { id: "3", key: "TAXES", parent_id: null, kind: "EXPENSE", name: "Taxes", is_hidden: true },
-  { id: "4", key: "SALARY", parent_id: null, kind: "INCOME", name: "Salary", is_hidden: false },
+  { id: "1", key: "FOOD", parent_id: null, name: "Food", is_hidden: false },
+  { id: "2", key: "HOME", parent_id: null, name: "Home", is_hidden: false },
+  { id: "3", key: "TAXES", parent_id: null, name: "Taxes", is_hidden: true },
+  { id: "4", key: "SALARY", parent_id: null, name: "Salary", is_hidden: false },
 ];
 
 const answers = (more: Record<string, unknown> = {}) => ({
@@ -92,9 +92,9 @@ test("asks once about an unknown payee and sends the answer", async () => {
 
 test("a category offers its subcategories, and a payee can fill in both", async () => {
   const more = [
-    { id: "11", key: "FOOD_DELIVERY", parent_id: "1", kind: "EXPENSE", name: "Food delivery", is_hidden: false },
-    { id: "12", key: "EATING_OUT", parent_id: "1", kind: "EXPENSE", name: "Eating out", is_hidden: false },
-    { id: "13", key: "BARS", parent_id: "1", kind: "EXPENSE", name: "Bars", is_hidden: true },
+    { id: "11", key: "FOOD_DELIVERY", parent_id: "1", name: "Food delivery", is_hidden: false },
+    { id: "12", key: "EATING_OUT", parent_id: "1", name: "Eating out", is_hidden: false },
+    { id: "13", key: "BARS", parent_id: "1", name: "Bars", is_hidden: true },
   ];
   const sent = fakeApi(
     answers({
@@ -106,7 +106,7 @@ test("a category offers its subcategories, and a payee can fill in both", async 
   await fill("Swiggy");
   const category = await screen.findByLabelText("Category");
   await waitFor(() => expect(category).toHaveValue("Food: Food delivery"));
-  expect(await offered(category)).toEqual(["No category", "Food", "Food delivery", "Eating out", "Home"]);
+  expect(await offered(category)).toEqual(["No category", "Food", "Food delivery", "Eating out", "Home", "Salary"]);
   await choose(category, "Eating out");
   expect(category).toHaveValue("Food: Eating out");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
@@ -114,10 +114,10 @@ test("a category offers its subcategories, and a payee can fill in both", async 
 });
 
 const CABS = [
-  { id: "5", key: "PARTY", parent_id: null, kind: "EXPENSE", name: "Party", is_hidden: false },
-  { id: "6", key: "TRANSPORT", parent_id: null, kind: "EXPENSE", name: "Transport", is_hidden: false },
-  { id: "7", key: "PARTY_CABS", parent_id: "5", kind: "EXPENSE", name: "Cab", is_hidden: false },
-  { id: "8", key: "CABS", parent_id: "6", kind: "EXPENSE", name: "Cab", is_hidden: false },
+  { id: "5", key: "PARTY", parent_id: null, name: "Party", is_hidden: false },
+  { id: "6", key: "TRANSPORT", parent_id: null, name: "Transport", is_hidden: false },
+  { id: "7", key: "PARTY_CABS", parent_id: "5", name: "Cab", is_hidden: false },
+  { id: "8", key: "CABS", parent_id: "6", name: "Cab", is_hidden: false },
 ];
 
 test("a cab says which one it is, and can be switched to the other", async () => {
@@ -193,12 +193,18 @@ test("a transfer needs two accounts and has no payee or category", async () => {
   await waitFor(() => expect(posted(sent)).toMatchObject({ kind: "TRANSFER", account_id: "2", to_account_id: "1", payee: null }));
 });
 
-test("income has its own categories", async () => {
-  fakeApi(answers());
-  show(<MoneyForm start={{ kind: "INCOME" }} onClose={vi.fn()} />);
-  const categories = await offered(await screen.findByLabelText("Category"));
-  expect(categories).toContain("Salary");
-  expect(categories).not.toContain("Food");
+test("expenses and income have the same categories, and a choice stays when the type changes", async () => {
+  const sent = fakeApi(answers());
+  show(<MoneyForm onClose={vi.fn()} />);
+  const forExpenses = await offered(await screen.findByLabelText("Category"));
+  expect(forExpenses).toEqual(expect.arrayContaining(["Salary", "Food"]));
+  await choose(screen.getByLabelText("Category"), "Food");
+  await userEvent.click(screen.getByRole("button", { name: "Income" }));
+  expect(screen.getByLabelText("Category")).toHaveValue("Food");
+  expect((await offered(screen.getByLabelText("Category"))).sort()).toEqual(forExpenses.sort());
+  await userEvent.type(screen.getByLabelText("Amount (₹)"), "120");
+  await userEvent.click(screen.getByRole("button", { name: "Save income" }));
+  await waitFor(() => expect(posted(sent)).toMatchObject({ kind: "INCOME", category_id: "1" }));
 });
 
 test("the button counts down after a transaction, and when the server says it is too soon", async () => {

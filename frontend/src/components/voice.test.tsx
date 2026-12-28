@@ -41,7 +41,7 @@ const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
 const answers = (more: Record<string, unknown> = {}) => ({
   "GET /voice": { enabled: true, max_seconds: 30, investment_seconds: 90, sent_to: ["NVIDIA", "Groq"] },
   "GET /accounts": [account("1", "HDFC"), account("2", "ICICI", { last_used: true })],
-  "GET /categories": [{ id: "1", key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
+  "GET /categories": [{ id: "1", key: "FOOD", parent_id: null, name: "Food", is_hidden: false }],
   "GET /entries/payees": [],
   "GET /categories/suggestion": { category_id: "1", reason: "MERCHANT", options: [] },
   "POST /entries/check": [],
