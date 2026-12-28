@@ -3,8 +3,8 @@ import { open, pages, problems, useRecording } from "./app";
 
 const SIZES = { phone: [390, 844], tablet: [834, 1194], desktop: [1440, 900] } as const;
 
-/** These two have nothing to wait for. */
-const loading = pages.filter((path) => !["/search", "/account"].includes(path));
+/** These have nothing to wait for. The last one asks only once a fund is picked. */
+const loading = pages.filter((path) => !["/search", "/account", "/analysis?tool=what-if"].includes(path));
 
 /** Keeps the page waiting for its data until it is let go. */
 async function hold(page: Page) {
