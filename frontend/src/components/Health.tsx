@@ -6,6 +6,29 @@ const ROUND = 2 * Math.PI * RADIUS;
 
 export const healthWord = (score: number) => (score >= 80 ? "Very good" : score >= 60 ? "Good" : score >= 40 ? "Fair" : "Needs work");
 
+export function ScoreRing({ score }: { score: number }) {
+  return (
+    <div className="score">
+      <svg viewBox="0 0 120 120" aria-hidden>
+        <circle className="score-track" cx="60" cy="60" r={RADIUS} />
+        <circle
+          className="score-ring"
+          cx="60"
+          cy="60"
+          r={RADIUS}
+          strokeDasharray={`${(ROUND * score) / 100} ${ROUND}`}
+          style={{ "--length": (ROUND * score) / 100 } as CSSProperties}
+          transform="rotate(-90 60 60)"
+        />
+      </svg>
+      <p>
+        <strong>{score}</strong>
+        <span className="sub">out of 100</span>
+      </p>
+    </div>
+  );
+}
+
 /** The score as a ring, with every part it is made of. */
 export function Health({ health }: { health: Insights["health"] }) {
   return (
@@ -13,24 +36,7 @@ export function Health({ health }: { health: Insights["health"] }) {
       {health ? (
         <>
           <div className="health">
-            <div className="score">
-              <svg viewBox="0 0 120 120" aria-hidden>
-                <circle className="score-track" cx="60" cy="60" r={RADIUS} />
-                <circle
-                  className="score-ring"
-                  cx="60"
-                  cy="60"
-                  r={RADIUS}
-                  strokeDasharray={`${(ROUND * health.score) / 100} ${ROUND}`}
-                  style={{ "--length": (ROUND * health.score) / 100 } as CSSProperties}
-                  transform="rotate(-90 60 60)"
-                />
-              </svg>
-              <p>
-                <strong>{health.score}</strong>
-                <span className="sub">out of 100</span>
-              </p>
-            </div>
+            <ScoreRing score={health.score} />
             <p className="score-word">{healthWord(health.score)}</p>
           </div>
           <ul className="bars">

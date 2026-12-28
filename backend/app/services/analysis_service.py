@@ -127,18 +127,22 @@ def _is_etf(item: Position) -> bool:
     return item.asset_type == stock_service.ASSET_TYPE and item.groups.get("category") == stock_service.ETFS
 
 
-def _look_inside(db: Session, positions: list[Position]) -> tuple[list[Holding], dict[int, StoredPortfolio]]:
-    inside = _Inside()
-    portfolios = _portfolios(db, positions)
-    shares = [item for item in positions if item.asset_type == stock_service.ASSET_TYPE and not _is_etf(item)]
-    listed = fund_portfolio_service.companies_named(db, [item.name for item in shares])
-    for place, item in enumerate(positions):
-        if place in portfolios:
-            _add_fund(inside, item, portfolios[place])
-        elif item.asset_type == holding_service.ASSET_TYPE or _is_etf(item):
+class _Known:
+    """What is stored about these investments, read once for all of them."""
+
+    def __init__(self, db: Session, positions: list[Position]) -> None:
+        self.portfolios = _portfolios(db, positions)
+        shares = [item for item in positions if item.asset_type == stock_service.ASSET_TYPE and not _is_etf(item)]
+        self.listed = fund_portfolio_service.companies_named(db, [item.name for item in shares])
+
+    def add(self, inside: _Inside, place: int, item: Position) -> None:
+        """Put one investment, or what is in it, with the others."""
+        if place in self.portfolios:
+            _add_fund(inside, item, self.portfolios[place])
+        elif _is_fund(item):
             _add_unknown_fund(inside, item)
         elif item.asset_type == stock_service.ASSET_TYPE:
-            company = listed.get(item.name)
+            company = self.listed.get(item.name)
             holding = inside.add(
                 company.isin if company else item.ref,
                 item.value,
@@ -152,7 +156,44 @@ def _look_inside(db: Session, positions: list[Position]) -> tuple[list[Holding],
             holding.direct, holding.symbol = True, item.ref
         else:
             _add_investment(inside, item)
-    return sorted(inside.found.values(), key=lambda holding: (-holding.value, holding.name)), portfolios
+
+
+def _is_fund(item: Position) -> bool:
+    return item.asset_type == holding_service.ASSET_TYPE or _is_etf(item)
+
+
+def _look_inside(db: Session, positions: list[Position]) -> tuple[list[Holding], dict[int, StoredPortfolio]]:
+    inside, known = _Inside(), _Known(db, positions)
+    for place, item in enumerate(positions):
+        known.add(inside, place, item)
+    return sorted(inside.found.values(), key=lambda holding: (-holding.value, holding.name)), known.portfolios
+
+
+@dataclass(frozen=True)
+class Opened:
+    """One investment with what is inside it."""
+
+    position: Position
+    holdings: list[Holding]
+    is_fund: bool
+    month: str | None  # of the list of holdings. Without one, a fund counts as a whole
+
+    @property
+    def is_known(self) -> bool:
+        return not self.is_fund or self.month is not None
+
+
+def open_each(db: Session, positions: list[Position]) -> list[Opened]:
+    """What is inside each of these, kept apart, so that they can be compared."""
+    known = _Known(db, positions)
+    opened = []
+    for place, item in enumerate(positions):
+        inside = _Inside()
+        known.add(inside, place, item)
+        stored = known.portfolios.get(place)
+        month = stored.details.month if stored else None
+        opened.append(Opened(item, list(inside.found.values()), _is_fund(item), month))
+    return opened
 
 
 def _size(cap: str | None) -> Size:
@@ -282,8 +323,7 @@ def index_of(name: str) -> str:
 
 def _index(item: Position) -> str | None:
     text = f"{item.groups.get('category', '')} {item.name}"
-    is_fund = item.asset_type == holding_service.ASSET_TYPE or _is_etf(item)
-    if not is_fund or not INDEX_FUND.search(text) or re.search(r"gold|silver", text, re.IGNORECASE):
+    if not _is_fund(item) or not INDEX_FUND.search(text) or re.search(r"gold|silver", text, re.IGNORECASE):
         return None
     return index_of(item.name)
 
@@ -303,7 +343,7 @@ def look_through(db: Session, positions: list[Position]) -> AnalysisOut:
         sizes=_parts(holdings, lambda item: item.size, SIZES),
         debt=_parts(holdings, lambda item: item.debt),
         indexes=_parts(positions, _index),
-        funds=sum(item.asset_type == holding_service.ASSET_TYPE or _is_etf(item) for item in positions),
+        funds=sum(_is_fund(item) for item in positions),
         funds_known=len(portfolios),
         month=min((stored.details.month for stored in portfolios.values()), default=None),
         credit=CREDIT,

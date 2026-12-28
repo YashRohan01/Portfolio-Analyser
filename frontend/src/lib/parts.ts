@@ -24,3 +24,6 @@ export function toSlices(parts: Part[], money: Money = "value"): PartSlice[] {
 }
 
 export const counted = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** "UTI Nifty 50 Index Fund - Direct Plan - Growth" is clear enough without its plan, in a list of several. */
+export const shortFund = (name: string) => name.replace(/\s*\((?:erstwhile|formerly)[^)]*\)/i, "").replace(/ - (?:direct|regular)\b.*$/i, "");

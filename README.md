@@ -171,6 +171,7 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/family_privacy_service.py` | What each member hides from it, and `calculations/parting.py` divides a holding by that. |
 | `backend/app/services/email_service.py` | Writes the emails. `clients/smtp_client.py` sends them. |
 | `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
+| `backend/app/services/diversity_service.py` | The diversity calculator: its score, report and the limits behind them (`LIMITS`). |
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |
 | `backend/app/services/balance_service.py` | Balances: every payment in or out of an account, whichever service it comes from. |
 | `backend/app/services/recurring_service.py` | Payments that repeat: recording those that are due, and the list with SIPs, deposits and EMIs. |

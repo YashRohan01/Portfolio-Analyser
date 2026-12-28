@@ -28,6 +28,8 @@ import type {
   AllocationGroup,
   Analysis,
   ComparedHolding,
+  Diversity,
+  DiversityCompany,
   FundAnalysis,
   FundCosts,
   FundHolding,
@@ -57,6 +59,7 @@ import { ACCOUNT_TYPES } from "./accounts";
 import { COUNTED, INVESTMENT, isCounted, MUTUAL_FUND, STOCK } from "./assets";
 import { isSoon } from "./due";
 import { today } from "./format";
+import { shortFund } from "./parts";
 import type { Found } from "./useFound";
 
 /** How many there are of each thing, and 1 or 0 for what is there or not. Never a name or an amount. */
@@ -1030,6 +1033,98 @@ export const fundAnalysisOutline: Outline<FundAnalysis> = {
     })),
   }),
 };
+
+export const diversityOutline: Outline<Diversity> = {
+  name: "diversity",
+  first: { score: 1, good: 2, bad: 3, items: 3, pairs: 3, kinds: 3, sizes: 3, industries: 6, largest: 6 },
+  measure: (data) => ({
+    score: flag(data.score !== null),
+    good: data.parts.filter((part) => part.is_good).length,
+    bad: data.parts.filter((part) => !part.is_good).length,
+    items: data.items.length,
+    pairs: data.pairs.length,
+    kinds: data.kinds.length,
+    sizes: data.sizes.length,
+    industries: data.industries.length,
+    largest: data.largest.length,
+    ...looksOf(data.parts, ({ name, detail, is_good }) => ({ name: long(name), detail: long(detail), good: flag(is_good) }), "part"),
+    ...looksOf(data.items, byName, "item"),
+    ...looksOf(data.pairs, ({ first, second }) => ({ first: long(first.name), second: long(second.name) }), "pair"),
+    ...looksOf(data.kinds, byName, "kind"),
+    ...looksOf(data.industries, byName, "industry"),
+    ...looksOf(data.largest, byName, "largest"),
+  }),
+  make: (shape) => {
+    const slices = (count: number, key: string) =>
+      many(count, (index) => slice((place) => named(only(`${key}${place}`, shape), place, company(place)))(index));
+    return {
+      score: shape.score ? 60 : null,
+      parts: many(shape.good + shape.bad, (index) => ({
+        key: `${index}`,
+        name: named(only(`part${index}`, shape), index, word(index)),
+        score: 60,
+        counts_for: 0.2,
+        detail: words(shape[`part${index}.detail`] ?? 90),
+        how: "",
+        is_good: !!(shape[`part${index}.good`] ?? flag(index < shape.good)),
+      })),
+      amount: SOME,
+      items: many(shape.items, (index) => ({
+        key: `${index}`,
+        name: named(only(`item${index}`, shape), index, fund(index)),
+        is_owned: true,
+        amount: SOME,
+        share: RATIO,
+        companies: 50,
+        only_here: 0.3,
+        is_known: true,
+      })),
+      item_count: shape.items,
+      funds: 1,
+      funds_known: 1,
+      month: today().slice(0, 7),
+      company_count: 100,
+      shared_count: 20,
+      shared_money: 0.5,
+      effective_companies: 40,
+      average_overlap: 0.2,
+      pairs: many(shape.pairs, (index) => ({
+        first: { key: `${index}`, name: words(shape[`pair${index}.first`] ?? 24) },
+        second: { key: `${index + 1}`, name: words(shape[`pair${index}.second`] ?? 24) },
+        share: 0.3,
+        companies: 20,
+      })),
+      pair_count: shape.pairs,
+      largest: slices(shape.largest, "largest"),
+      kinds: slices(shape.kinds, "kind"),
+      sizes: slices(shape.sizes, "size"),
+      industries: slices(shape.industries, "industry"),
+      credit: "Capital Friends",
+      credit_url: "https://capitalfriends.in",
+    };
+  },
+};
+
+export const diversityCompaniesOutline = listOf<DiversityCompany>(
+  "diversity-companies",
+  10,
+  (index, look) => ({
+    name: named(look, index, company(index)),
+    isin: `${index}`,
+    industry: "Name of the industry",
+    amount: SOME,
+    share: RATIO,
+    holders: many(look.holders ?? 2, (place) => ({ name: words(look[`${place}.name`] ?? 24), weight: 0.055 })),
+    holder_count: (look.holders ?? 2) + (look.more ?? 0),
+  }),
+  (row) => ({
+    ...byName(row),
+    holders: row.holders.length,
+    more: flag(row.holder_count > row.holders.length),
+    // Without the plan, as the list shows them
+    ...looksOf(row.holders, ({ name }) => ({ name: long(shortFund(name)) })),
+  }),
+);
 
 export const insideOutline: Outline<Paged<Inside> & { held: number }> = {
   name: "inside",

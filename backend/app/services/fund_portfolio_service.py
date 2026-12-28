@@ -153,6 +153,24 @@ def _fetch_one(db: Session, scheme_code: int) -> bool:
     return True
 
 
+def fetch_missing(db: Session, scheme_codes: list[int]) -> None:
+    """Fetch what these funds hold where it isn't stored yet. A fund that can't be fetched stays unknown."""
+    known = set(
+        db.scalars(select(FundPortfolioLinks.scheme_code).where(FundPortfolioLinks.scheme_code.in_(scheme_codes)))
+    )
+    for code in scheme_codes:
+        if code in known:
+            continue
+        try:
+            _fetch_one(db, code)
+        except SourceUnavailable:
+            log.warning("The source for fund holdings did not answer")
+            return
+        except Exception:  # one odd file must not stop the rest
+            db.rollback()
+            log.exception("Could not store what fund %s holds", code)
+
+
 # ---------- Reading ----------
 
 
