@@ -10,6 +10,9 @@ export const ASSET_NAMES: Record<string, string> = {
   PRIVATE: "Private investments", // what a family member hides but still counts
 };
 
+/** The types that take the same amount every month: of a bank, and of the post office. */
+export const RECURRING_DEPOSITS = ["BANK_RD", "PO_RD"];
+
 /** Where a holding's own page is, if it has one. */
 export function holdingLink(assetType: string | null, ref: string | null): string | null {
   if (!ref) return null;

@@ -31,6 +31,7 @@ from app.schemas.sips import (
     SipChange,
     SipCreate,
     SipDetail,
+    SipKind,
     SipOut,
     SipPage,
     SipPlan,
@@ -447,13 +448,10 @@ def list_all(db: Session, user_id: int) -> list[SipOut]:
     return _summaries(db, sips, positions(db, user_id))
 
 
-def list_page(db: Session, user_id: int, paging: PageRequest) -> SipPage:
-    page = cut(list_all(db, user_id), paging)
-    bought = [
-        select(trades.id).where(trades.user_id == user_id, trades.sip_id.is_not(None)).limit(1)
-        for trades in (Transactions, StockTransactions)
-    ]
-    return SipPage(total=page.total, items=page.items, any_bought=any(db.scalar(query) for query in bought))
+def list_page(db: Session, user_id: int, paging: PageRequest, kind: SipKind | None = None) -> SipPage:
+    found = [sip for sip in list_all(db, user_id) if kind in (None, sip.kind)]
+    page = cut(found, paging)
+    return SipPage(total=page.total, items=page.items, any_bought=any(sip.posted_count for sip in found))
 
 
 def _summaries(db: Session, sips: Sequence[SIPS], held: list[Position]) -> list[SipOut]:

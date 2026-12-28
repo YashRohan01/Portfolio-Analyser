@@ -15,6 +15,7 @@ from app.schemas.sips import (
     SipChange,
     SipCreate,
     SipDetail,
+    SipKind,
     SipOut,
     SipPage,
     SipPlan,
@@ -53,8 +54,9 @@ def create_sip(details: SipCreate, user: CurrentUser, db: DbSession, background:
 
 
 @router.get("", response_model=SipPage)
-def list_sips(user: CurrentUser, db: DbSession, paging: Paging):
-    return sip_service.list_page(db, user.id, paging)
+def list_sips(user: CurrentUser, db: DbSession, paging: Paging, kind: SipKind | None = None):
+    """All of them, or only those in funds, stocks or ETFs."""
+    return sip_service.list_page(db, user.id, paging, kind)
 
 
 @router.get("/{sip_id}", response_model=SipDetail)

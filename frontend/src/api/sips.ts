@@ -84,9 +84,11 @@ export type ToldDates = {
   missed: string[];
 };
 
+export type SipKind = "FUND" | "STOCK" | "ETF";
+
 export type Sip = {
   id: Id;
-  kind: "FUND" | "STOCK" | "ETF";
+  kind: SipKind;
   name: string | null;
   scheme_code: number | null;
   symbol: string | null;
@@ -187,7 +189,7 @@ export type InstallmentValues = {
 };
 export type InstallmentChange = InstallmentValues & { date?: string };
 
-type SipFilter = { sip_id?: Id; benchmark?: string[]; since?: string; until?: string };
+type SipFilter = { sip_id?: Id; kind?: SipKind; benchmark?: string[]; since?: string; until?: string };
 
 export const sipsApi = {
   preview: (plan: SipPlan, offset = 0) => request<SipPreview>(`/sips/preview${toQuery({ offset })}`, { method: "POST", body: plan }),
@@ -196,7 +198,7 @@ export const sipsApi = {
   /** What is invested and held once it is created. */
   totals: (body: NewSip) => request<TradeTotals>("/sips/totals", { method: "POST", body }),
   create: (plan: NewSip & { account_id: Id | null; voice_request_id?: Id }) => request<Sip>("/sips", { method: "POST", body: plan }),
-  list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
+  list: (page: PageFilter & { kind?: SipKind }) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
   get: (id: string) => request<SipDetail>(`/sips/${id}`),
   change: (id: Id, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),
   later: (id: Id, day: string) => request<Later>(`/sips/${id}/after${toQuery({ day })}`),
@@ -209,5 +211,6 @@ export const sipsApi = {
     request<Sip>(`/sips/${id}/installments`, { method: "PATCH", body }),
   remove: (id: Id, with_transactions: boolean) => request<void>(`/sips/${id}${toQuery({ with_transactions })}`, { method: "DELETE" }),
   timeline: (filter: SipFilter) => request<Timeline>(`/portfolio/sips/timeline${toQuery(filter)}`),
-  lines: (filter: { since?: string; until?: string }) => request<HoldingLine[]>(`/portfolio/sips/timeline/by-holding${toQuery(filter)}`),
+  lines: (filter: { kind?: SipKind; since?: string; until?: string }) =>
+    request<HoldingLine[]>(`/portfolio/sips/timeline/by-holding${toQuery(filter)}`),
 };

@@ -14,6 +14,8 @@ from app.schemas.schedule import EARLIEST, LATEST, IntervalUnit, RepeatOn, Sched
 from app.schemas.stocks import Symbol
 from app.schemas.trades import SaleIn
 
+SipKind = Literal["FUND", "STOCK", "ETF"]
+
 # What the user may type instead of the plan's amount, the published NAV and the units worked out from them
 OwnAmount = Annotated[Decimal, Field(ge=1, max_digits=15, decimal_places=2)]
 # What is left of the amount for a fund after stamp duty
@@ -234,7 +236,7 @@ class InstallmentOut(BaseModel):
 
 class SipOut(BaseModel):
     id: SipId
-    kind: Literal["FUND", "STOCK", "ETF"]
+    kind: SipKind
     name: str
     scheme_code: int | None  # of a fund
     symbol: str | None  # of a stock or ETF
@@ -274,7 +276,7 @@ class SipDetail(SipOut):
 
 
 class SipPage(Page[SipOut]):
-    any_bought: bool  # in all SIPs, not only on this page
+    any_bought: bool  # in all SIPs of the chosen kind, not only on this page
 
 
 class InstallmentPage(Page[InstallmentOut]):
