@@ -96,12 +96,12 @@ const BRAND_MARKS: [RegExp, string][] = [
 
 /**
  * Fund houses by the website that AMFI lists for them, or an ISIN. Not every fund house has a square mark at Brandfetch,
- * so the company behind it can come second. Funds are found by their names too, which don't always start with the house.
+ * so the company behind it can come second, and a picture on the house's own website can stand in. Funds are found by their names too, which don't always start with the house.
  */
 const FUND_HOUSES: [RegExp, ...string[]][] = [
   [/\baditya birla\b/i, "mutualfund.adityabirlacapital.com"],
-  // Its listed company, which Brandfetch knows by the ISIN. Older funds are still called Reliance.
-  [/\b(nippon ?(india|amc|life india)|nip ind|cpse etf)\b|^reliance .*\b(fund|plan|series|fof|scheme)\b/i, "nipponindiaim.com", "INE298J01013"],
+  // Brandfetch shows nothing for its website or its listed company, so its own icon comes first. Older funds are still called Reliance.
+  [/\b(nippon ?(india|amc|life india)|nip ind|cpse etf)\b|^reliance .*\b(fund|plan|series|fof|scheme)\b/i, "https://mf.nipponindiaim.com/SiteCollectionImages/SiteImages/favicon.ico", "nipponindiaim.com", "INE298J01013"],
   [/\buti\b/i, "utimf.com"],
   [/\bdsp\b/i, "dspim.com"],
   [/\b(franklin|templeton)\b/i, "franklintempletonindia.com"],
@@ -149,7 +149,9 @@ const find = (list: [RegExp, ...string[]][], name: string) => list.find(([words]
 export function logoAddresses(name: string, isin?: string | null, clientId?: string | null): string[] {
   const bank = find(BANK_MARKS, name)?.[0];
   const brand = find(BRAND_MARKS, name)?.[0];
-  const places = [isin, ...(find(FUND_HOUSES, name) ?? [])]
+  const house = find(FUND_HOUSES, name) ?? [];
+  const own = house.filter((place) => place.startsWith("https://"));
+  const places = [isin, ...house.filter((place) => !own.includes(place))]
     .filter((place): place is string => !!place && !!clientId)
     .map((place) => `${BRANDFETCH}/${place.includes(".") ? "domain" : "isin"}/${place}`);
   // Some have only a mark for light backgrounds, which Brandfetch calls dark, and some only a wide logo
@@ -157,6 +159,7 @@ export function logoAddresses(name: string, isin?: string | null, clientId?: str
   return [
     bank && `${BANKS}/${bank}/symbol.svg`,
     brand && `${BRANDS}/${brand.includes("/") ? brand : `${brand}/default`}.svg`,
+    ...own,
     ...picture("w/96/h/96/fallback/404/icon"),
     ...picture("w/96/h/96/theme/dark/fallback/404/icon"),
     ...picture("w/192/h/96/theme/dark/fallback/404/logo"),

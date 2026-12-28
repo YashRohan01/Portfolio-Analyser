@@ -172,6 +172,7 @@ a 1 and is not the longer API key. Then run `docker compose up -d`, because a re
 says when the ID is missing or looks wrong. Without a logo, the initials are shown.
 
 Fund houses are listed in `frontend/src/lib/logos.ts`. For a new one, add its website there and its name to `logos.test.ts`.
+If Brandfetch has no logo for it, add the `https://` address of a square picture on its own website before that.
 
 ## Put it on the internet
 
