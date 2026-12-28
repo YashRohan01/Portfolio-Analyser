@@ -8,7 +8,7 @@ from app.schemas.entries import EntryKind
 from app.schemas.ids import AccountId, CategoryId, StatementId, StatementLineId
 from app.schemas.numbers import Rupees
 
-Part = Literal["ASK", "SORTED", "KNOWN", "LEFT_OUT"]
+Part = Literal["ASK", "SORTED", "KNOWN", "IMPORTED", "LEFT_OUT"]  # IMPORTED came with another statement already
 
 
 class StatementOut(BaseModel):
@@ -32,7 +32,7 @@ class StatementOut(BaseModel):
     money_out: Rupees
     asks: int  # groups that have no answer yet
     counts: dict[Part, int]  # lines in each part
-    duplicates: int  # lines that are in the app already, also those that are added anyway
+    duplicates: int  # lines like what was typed or comes by itself, also those that are added anyway
     can_start_here: bool  # the account can start with this statement, so its past balances are right
     starts_here: bool
     account_starts: date

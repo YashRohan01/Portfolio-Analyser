@@ -424,7 +424,8 @@ def test_the_same_statement_twice_adds_nothing(api, add_account, read):
     account = add_account(balance="50000")
     save(api, read(account, files.hdfc()))
     second = read(account, files.hdfc())
-    assert second["counts"] == {"ASK": 0, "SORTED": 0, "KNOWN": 5, "LEFT_OUT": 0}
+    assert second["counts"] == {"ASK": 0, "SORTED": 0, "KNOWN": 0, "IMPORTED": 5, "LEFT_OUT": 0}
+    assert second["duplicates"] == 0  # there is nothing to choose
     save(api, second)
     assert (len(rows(api, "/entries")), balance(api, account)) == (5, "167200.00")
 
@@ -433,7 +434,7 @@ def test_two_reviews_of_one_statement_add_it_once(api, add_account, read):
     account = add_account(balance="50000")
     first, second = read(account, files.hdfc()), read(account, files.hdfc())
     save(api, first)
-    assert save(api, second)["counts"]["KNOWN"] == 5
+    assert save(api, second)["counts"]["IMPORTED"] == 5
     assert len(rows(api, "/entries")) == 5
 
 
@@ -481,9 +482,12 @@ def test_the_user_says_how_many_of_the_same_transactions_stay(api, add_account, 
     assert (days.count("2024-01-05"), days.count("2024-01-06")) == (total, 1)
 
 
-def test_one_answer_can_cover_all_duplicates_but_a_few(api, add_account, read):
+def test_one_answer_can_cover_all_duplicates_but_a_few(api, add_account, add_entry, read):
     account = add_account(balance="50000")
-    save(api, read(account, files.hdfc()))
+    first = read(account, files.hdfc())
+    for line in rows(api, f"/statements/{first['id']}/all"):
+        kind = "INCOME" if float(line["amount"]) > 0 else "EXPENSE"
+        add_entry(account, line["amount"].lstrip("-"), kind=kind, entry_date=line["line_date"])
     second = read(account, files.hdfc())
     assert (second["duplicates"], len(duplicates(api, second))) == (5, 5)
     one = {"line_date": "2024-01-01", "amount": "-450.00", "keep": "RECORDED"}
@@ -513,6 +517,131 @@ def test_a_transaction_typed_during_the_review_is_noticed_when_saving(api, add_a
 def test_duplicates_are_only_chosen_during_the_review(api, add_account, read):
     saved = save(api, read(add_account(), TEAS.encode()))
     assert keep(api, saved, everything="ALL").status_code == 409
+
+
+NOVEMBER = """Date,Narration,Debit,Credit,Balance
+01/11/23,UPI/1/SWIGGY/x,100,,900
+10/11/23,UPI/2/TEA/x,20,,880
+10/11/23,UPI/3/TEA/x,20,,860
+30/11/23,UPI/4/ZEPTO/x,200,,660
+"""
+LONGER = """Date,Narration,Debit,Credit,Balance
+05/10/23,UPI/0/ACME/x,500,,1000
+01/11/23,UPI/1/SWIGGY/x,100,,900
+10/11/23,UPI/2/TEA/x,20,,880
+10/11/23,UPI/3/TEA/x,20,,860
+30/11/23,UPI/4/ZEPTO/x,200,,660
+30/11/23,UPI/5/ZEPTO/x,200,,460
+15/12/23,SALARY,,9000,9460
+"""
+
+
+def spent(api):
+    return sorted(
+        (item["entry_date"], item["amount"]) for item in rows(api, "/entries") if item["kind"] != "CORRECTION"
+    )
+
+
+ALL_DAYS = [
+    ("2023-10-05", "500.00"),
+    ("2023-11-01", "100.00"),
+    ("2023-11-10", "20.00"),
+    ("2023-11-10", "20.00"),
+    ("2023-11-30", "200.00"),
+    ("2023-11-30", "200.00"),
+    ("2023-12-15", "9000.00"),
+]
+
+
+@pytest.mark.parametrize("start_here", [True, False])
+def test_statements_that_overlap_count_every_payment_once(api, add_account, read, start_here):
+    """The first one was downloaded during its last day, before the second payment of that day."""
+    account = add_account(balance="9460", opened_on="2023-12-31")
+    save(api, read(account, NOVEMBER.encode()), start_here=start_here)
+    longer = read(account, LONGER.encode())
+    assert (longer["counts"]["IMPORTED"], longer["duplicates"], duplicates(api, longer)) == (4, 0, [])
+    again = part(api, longer, "IMPORTED")["swiggy"]
+    assert again["same_as"] == "statement.pdf"
+    assert choose(api, longer, again, "IMPORTED", is_left_out=False).status_code == 409
+    keep(api, longer, everything="ALL")
+    saved = save(api, longer, start_here=start_here)
+    assert spent(api) == ALL_DAYS
+    assert (balance(api, account), corrections(api)) == ("9460.00", [])
+    if start_here:
+        assert saved["kosh_balance"] == saved["closing_balance"]
+    third = read(account, LONGER.encode())
+    assert third["counts"]["IMPORTED"] == 7
+    save(api, third)
+    assert spent(api) == ALL_DAYS
+
+
+def test_overlapping_statements_can_come_the_longer_one_first(api, add_account, read):
+    account = add_account(balance="50000")
+    save(api, read(account, LONGER.encode()))
+    assert save(api, read(account, NOVEMBER.encode()))["counts"]["IMPORTED"] == 4
+    assert spent(api) == ALL_DAYS
+
+
+def test_what_was_changed_deleted_or_left_out_does_not_come_back_with_a_longer_statement(api, add_account, read):
+    account = add_account(balance="50000")
+    first = read(account, NOVEMBER.encode())
+    choose(api, first, next(iter(part(api, first, "SORTED").values())), "SORTED", is_left_out=True)
+    save(api, first)
+    left = rows(api, "/entries")
+    assert api.delete(f"/entries/{left[0]['id']}").status_code == 204
+    before = spent(api)
+    save(api, read(account, LONGER.encode()))
+    assert len(spent(api)) == len(before) + 3
+
+
+def test_a_typed_transaction_stands_for_one_line_of_all_statements(api, add_account, add_entry, read):
+    account = add_account(balance="50000")
+    add_entry(account, "200", payee="Groceries", entry_date="2023-11-30")
+    save(api, read(account, NOVEMBER.encode()))
+    longer = read(account, LONGER.encode())
+    # Its first payment of that day is the typed one, and the second is new
+    assert (longer["counts"]["IMPORTED"], longer["duplicates"]) == (4, 0)
+    save(api, longer)
+    assert spent(api) == ALL_DAYS
+
+
+def test_undoing_a_statement_keeps_the_days_another_one_has_too(api, add_account, read):
+    account = add_account(balance="50000")
+    first = save(api, read(account, NOVEMBER.encode()))
+    longer, third = save(api, read(account, LONGER.encode())), save(api, read(account, LONGER.encode()))
+    waiting = read(account, NOVEMBER.encode())
+    ids = {item["id"] for item in rows(api, "/entries")}
+    assert api.delete(f"/statements/{first['id']}").status_code == 204
+    assert {item["id"] for item in rows(api, "/entries")} == ids
+    counts = [api.get(f"/statements/{item['id']}").json()["counts"]["IMPORTED"] for item in (longer, third, waiting)]
+    assert counts == [0, 7, 4]
+    api.delete(f"/statements/{longer['id']}")
+    assert {item["id"] for item in rows(api, "/entries")} == ids
+    api.delete(f"/statements/{third['id']}")
+    assert rows(api, "/entries") == []
+    assert api.get(f"/statements/{waiting['id']}").json()["counts"]["IMPORTED"] == 0
+    save(api, waiting)
+    assert len(rows(api, "/entries")) == 4
+
+
+def test_the_same_payment_in_another_account_still_counts(api, add_account, read):
+    save(api, read(add_account(name="One"), NOVEMBER.encode()))
+    assert read(add_account(name="Two"), NOVEMBER.encode())["counts"]["IMPORTED"] == 0
+
+
+def test_a_saved_import_that_another_one_counts_on_is_only_undone_with_it(api, add_account, read):
+    account = add_account(balance="50000")
+    save(api, read(account, NOVEMBER.encode()))
+    longer = read(account, LONGER.encode())
+    save(api, longer)
+    saves = [item for item in api.get("/activity").json()["items"] if item["title"].startswith("Saved the statement")]
+    alone = api.post("/activity/undo/check", json={"ids": [saves[1]["id"]]}).json()
+    assert "covers some of the same days" in alone["problem"]
+    both = {"ids": [item["id"] for item in saves]}
+    plan = api.post("/activity/undo/check", json=both).json()
+    assert plan["problem"] is None
+    assert api.post("/activity/undo", json={**both, "later_count": plan["later_count"]}).status_code == 200
+    assert rows(api, "/entries") == []
 
 
 def test_a_fund_bought_from_the_account_is_not_counted_as_spending(api, add_account, make_fund, read):

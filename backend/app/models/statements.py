@@ -56,6 +56,7 @@ class StatementLines(HasPublicId, Base):
         CheckConstraint("amount <> 0", name="ck_statement_lines_amount"),
         Index("ix_statement_lines_import", "import_id", "position"),
         Index("ix_statement_lines_entry", "entry_id"),
+        Index("ix_statement_lines_repeats", "repeats_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -72,5 +73,7 @@ class StatementLines(HasPublicId, Base):
     note = Column(String)  # what the user wrote about it
     reason = Column(String, nullable=False)  # where the category came from
     same_as = Column(String)  # what is already in the app for this line
+    # The line of another saved statement that is this same transaction. It is counted there, never here.
+    repeats_id = Column(Integer, ForeignKey("statement_lines.id", ondelete="SET NULL"))
     is_left_out = Column(Boolean, nullable=False, server_default="false", default=False)
     entry_id = Column(Integer, ForeignKey("account_entries.id", ondelete="SET NULL"))

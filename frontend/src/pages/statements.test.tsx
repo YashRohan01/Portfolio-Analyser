@@ -37,7 +37,7 @@ const STATEMENT: StatementImport = {
   money_in: "5000.00",
   money_out: "2450.00",
   asks: 2,
-  counts: { ASK: 3, SORTED: 2, KNOWN: 1, LEFT_OUT: 0 },
+  counts: { ASK: 3, SORTED: 2, KNOWN: 1, IMPORTED: 0, LEFT_OUT: 0 },
   duplicates: 1,
   can_start_here: false,
   starts_here: false,
@@ -449,6 +449,27 @@ test("without duplicates nothing is asked", async () => {
   page({ duplicates: 0, counts: { ...STATEMENT.counts, KNOWN: 0 } });
   await screen.findByText(/Every line was read/);
   expect(screen.queryByRole("button", { name: "Check duplicates" })).not.toBeInTheDocument();
+});
+
+test("what another statement has too is counted once, and can't be added again", async () => {
+  const again = { ...GROUP, count: 1, same_as: "november.pdf" };
+  const line = { ...PRINTED.items[0], part: "IMPORTED", same_as: "november.pdf", group: again };
+  page({ duplicates: 0, counts: { ASK: 0, SORTED: 2, KNOWN: 0, IMPORTED: 4, LEFT_OUT: 0 } }, [again], {
+    "GET /statements/5/all": { total: 1, items: [line] },
+  });
+  expect(await screen.findByText(/4 transactions came with another statement already. They are counted only once/)).toBeInTheDocument();
+  expect(await screen.findByText("Counted already")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("tab", { name: /In another statement/ }));
+  expect(await screen.findByText("From november.pdf")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /anyway/ })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Add 2 transactions" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("4 transactions aren't added again");
+});
+
+test("without an overlap nothing is said about other statements", async () => {
+  page();
+  await screen.findByText(/Every line was read/);
+  expect(screen.queryByRole("tab", { name: /In another statement/ })).not.toBeInTheDocument();
 });
 
 test("adding says what happens to open lines, and lets the account start earlier", async () => {

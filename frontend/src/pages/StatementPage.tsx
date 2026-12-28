@@ -68,6 +68,7 @@ export function StatementPage() {
         {(statement) => (
           <>
             <Checks statement={statement} />
+            <Overlap statement={statement} />
             <DuplicateWarning statement={statement} onOpen={() => setChecking(true)} />
             <Sums statement={statement} toAdd={toAdd} />
             <Lines statement={statement} />
@@ -143,6 +144,18 @@ function Checks({ statement }: { statement: StatementImport }) {
   );
 }
 
+/** Said when another statement of the account has some of the same days. */
+function Overlap({ statement }: { statement: StatementImport }) {
+  const count = statement.counts.IMPORTED;
+  if (!count) return null;
+  return (
+    <p className="check-good">
+      <CircleCheck size={18} aria-hidden />
+      {counted(count, "transaction")} came with another statement already. {count === 1 ? "It is" : "They are"} counted only once.
+    </p>
+  );
+}
+
 const PARTS: { value: Part; label: string; about: string; empty: string }[] = [
   {
     value: "ASK",
@@ -162,6 +175,12 @@ const PARTS: { value: Part; label: string; about: string; empty: string }[] = [
     about: "Kosh has a transaction with the same date and amount already. These aren't added a second time.",
     empty: "No duplicates are left out.",
   },
+  {
+    value: "IMPORTED",
+    label: "In another statement",
+    about: "Another statement of this account has these too. They are counted only once.",
+    empty: "No other statement has these days.",
+  },
   { value: "LEFT_OUT", label: "Left out", about: "These don't come into Kosh.", empty: "Nothing is left out." },
 ];
 
@@ -176,7 +195,9 @@ const idOf = (group: StatementGroup) => `${group.key} ${group.is_in}`;
 
 function Lines({ statement }: { statement: StatementImport }) {
   const inReview = statement.status === "REVIEW";
-  const [part, setPart] = useKept<Part | "ALL">("part", "ALL");
+  const [kept, setPart] = useKept<Part | "ALL">("part", "ALL");
+  const hasOverlap = statement.counts.IMPORTED > 0;
+  const part = kept === "IMPORTED" && !hasOverlap ? "ALL" : kept;
   const [open, setOpen] = useState<Open | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]); // answered ones too, until the list is loaded again
   const [failed, setFailed] = useState<Open[]>([]);
@@ -198,7 +219,9 @@ function Lines({ statement }: { statement: StatementImport }) {
   const toAsk = asks.data?.items ?? [];
   const canSort = inReview && (asks.data ? toAsk.length : statement.asks) > 1;
   // Once it is saved there is nothing to do here any more
-  const parts = inReview ? PARTS : PARTS.map((item) => (item.value === "ASK" ? OPEN : item));
+  const parts = PARTS.filter((item) => item.value !== "IMPORTED" || hasOverlap).map((item) =>
+    item.value === "ASK" && !inReview ? OPEN : item,
+  );
   const all = { value: "ALL" as const, label: "All", count: statement.lines };
   const options = [all, ...parts.map((item) => ({ ...item, count: statement.counts[item.value] }))];
 
@@ -360,6 +383,13 @@ function Everything({ statement, onOpen }: ListProps) {
 function LineState({ line, isOpen }: { line: PrintedLine; isOpen: boolean }) {
   if (isOpen) return <span className="chip chip-wait">Needs sorting</span>;
   if (line.part === "LEFT_OUT") return "Left out";
+  if (line.part === "IMPORTED")
+    return (
+      <>
+        Counted already
+        <span className="sub bank-text">From {line.same_as}</span>
+      </>
+    );
   if (line.part === "KNOWN")
     return (
       <>
@@ -403,7 +433,7 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
                     cell: (group) => (
                       <>
                         {group.payee ?? "No name given"}
-                        <span className="sub bank-text">{part === "KNOWN" ? `Same as ${group.same_as}` : group.sample}</span>
+                        <span className="sub bank-text">{part === "KNOWN" ? `Same as ${group.same_as}` : part === "IMPORTED" ? `From ${group.same_as}` : group.sample}</span>
                         {group.note && <span className="sub">Note: {group.note}</span>}
                       </>
                     ),
@@ -421,7 +451,7 @@ function Groups({ statement, about: { value: part, about, empty }, onOpen }: Lis
                     cell: (group) => amountOf(group.total, group.is_in),
                   },
                   (part === "SORTED" || part === "LEFT_OUT") && { label: "Counts as", cell: (group) => <CountsAs group={group} /> },
-                  inReview && {
+                  inReview && part !== "IMPORTED" && {
                     label: "Actions",
                     brief: "under",
                     kind: "actions",
@@ -480,7 +510,7 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
     toAdd ? `Added to ${statement.account_name}` : "Statement finished",
   );
   const isSorting = useIsSorting(statement.id);
-  const { KNOWN: known, ASK: open } = statement.counts;
+  const { KNOWN: known, IMPORTED: imported, ASK: open } = statement.counts;
   const name = statement.account_name;
   return (
     <Dialog title={toAdd ? `Add to ${name}` : "Finish this statement"} onClose={onClose}>
@@ -501,6 +531,12 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
           {known > 0 && (
             <li>
               {counted(known, "duplicate")} {known === 1 ? "isn't" : "aren't"} added, because Kosh has {known === 1 ? "it" : "them"} already.
+            </li>
+          )}
+          {imported > 0 && (
+            <li>
+              {counted(imported, "transaction")} {imported === 1 ? "isn't" : "aren't"} added again, because another statement has{" "}
+              {imported === 1 ? "it" : "them"} already.
             </li>
           )}
           <li>You can undo all of this later from this page.</li>
@@ -539,7 +575,7 @@ function Throwing({ statement }: { statement: StatementImport }) {
           text={
             inReview
               ? "Nothing of it was added yet. You can import the file again at any time."
-              : "Deletes the transactions this statement added. What you typed or spoke yourself stays."
+              : "Deletes the transactions this statement added. What you typed or spoke yourself stays, and so does what another saved statement has too."
           }
         >
           <HoldButton
