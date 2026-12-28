@@ -1,4 +1,4 @@
-"""The transaction that stops a change, so the app can lead to it."""
+"""A purchase or sale that the app can lead to, such as the one that stops a change."""
 
 from datetime import date
 from typing import Literal

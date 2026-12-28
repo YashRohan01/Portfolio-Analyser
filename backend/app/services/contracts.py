@@ -96,6 +96,8 @@ class AccountMovement:
     entry_id: int | None = None  # only for an ENTRY
     at: time = time.min  # those without a time come first on their day
     is_recurring: bool = False  # made by a SIP, a recurring payment or a deposit that repeats
+    # The purchase or sale it paid, as its table, its number and its tab on the transactions page
+    trade: tuple[str, int, str] | None = None
 
 
 @dataclass(frozen=True)

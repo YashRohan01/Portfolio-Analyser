@@ -1,13 +1,11 @@
 import { WithLogo } from "./Logo";
-import { CalendarSync, Pencil } from "lucide-react";
-import { useState } from "react";
+import { CalendarSync } from "lucide-react";
 import { Link } from "react-router-dom";
 import { type Sip, sipsApi } from "../api/sips";
 import { DueDate } from "./DueDate";
-import { EditSip } from "./EditSip";
 import { HoldingLines } from "./HoldingLines";
-import { Menu } from "./Menu";
 import { usePages } from "./Pager";
+import { useSipActions } from "./SipActions";
 import { SipPerformance } from "./SipPerformance";
 import { Handoff } from "./Skeleton";
 import { Table } from "./Table";
@@ -35,7 +33,7 @@ const gainOf = (sip: Sip) => Number(sip.value) - Number(sip.invested);
 /** What is invested regularly, with past and upcoming purchases. */
 export function SipList() {
   const sips = usePages(["sips"], sipsApi.list);
-  const [editing, setEditing] = useState<Sip | null>(null);
+  const { actions, dialogs } = useSipActions();
   return (
     <>
       <ErrorNote error={sips.error} />
@@ -88,17 +86,7 @@ export function SipList() {
                     },
                     { label: "Worth", brief: "value", cell: (sip) => rupees(sip.value), kind: "number" },
                     { label: "Gain", cell: (sip) => signedRupees(gainOf(sip)), kind: "number", tone: (sip) => tone(gainOf(sip)) },
-                    {
-                      label: "Actions",
-                      kind: "actions",
-                      cell: (sip) =>
-                        sip.status !== "STOPPED" && (
-                          <Menu
-                            label={`Actions for ${sip.name}`}
-                            items={[{ label: "Edit or delete", icon: Pencil, onSelect: () => setEditing(sip) }]}
-                          />
-                        ),
-                    },
+                    { label: "Actions", kind: "actions", cell: actions },
                   ]}
                 />
                 {sips.pager}
@@ -109,7 +97,7 @@ export function SipList() {
           </>
         )}
       </Handoff>
-      {editing && <EditSip sip={editing} onClose={() => setEditing(null)} onDeleted={() => setEditing(null)} />}
+      {dialogs}
     </>
   );
 }

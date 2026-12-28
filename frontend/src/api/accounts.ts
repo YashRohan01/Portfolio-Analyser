@@ -1,4 +1,4 @@
-import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
+import { type Id, type InTheWay, type Paged, type PageFilter, request, toQuery } from "./client";
 import type { Entry } from "./entries";
 
 export type AccountType = "SAVINGS" | "SALARY" | "CURRENT" | "CREDIT_CARD" | "WALLET" | "CASH";
@@ -45,6 +45,8 @@ export type StatementLine = {
   source: string;
   ref: string;
   entry: Entry | null;
+  /** The purchase or sale of a fund, stock or ETF behind it. */
+  trade?: InTheWay | null;
   /** Made by a SIP, a recurring payment or a deposit that repeats. */
   is_recurring?: boolean;
 };

@@ -1,12 +1,16 @@
 import type { Id } from "../api/client";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
-import type { Account } from "../api/accounts";
+import { type Account, accountsApi } from "../api/accounts";
 import { balanceText, colorName, colorOf, showsLeft, typeName, useAccounts } from "../lib/accounts";
 import { longDate, rupees } from "../lib/format";
+import { useSave } from "../lib/useSave";
+import { AccountForm } from "./AccountForm";
 import { DueDate } from "./DueDate";
 import { Logo } from "./Logo";
+import { RowActions } from "./RowActions";
 import { useGhost } from "./Skeleton";
+import { ErrorNote } from "./ui";
 
 export const Dot = ({ color }: { color: string }) => <i className="dot" style={{ background: color }} aria-hidden />;
 
@@ -32,8 +36,10 @@ const SHORT: Partial<Record<Account["type"], string>> = { SAVINGS: "Savings", SA
 
 type CardData = Pick<Account, "name" | "bank" | "last4" | "type" | "balance"> & Partial<Account>;
 
-/** One account as a card with its own colour. `title` and `foot` differ between the list and the preview. */
-export function AccountCard({ account, color, title, foot }: { account: CardData; color: string; title?: ReactNode; foot?: ReactNode }) {
+type CardProps = { account: CardData; color: string; title?: ReactNode; foot?: ReactNode; menu?: ReactNode };
+
+/** One account as a card with its own colour. `title`, `foot` and `menu` differ between the list and the preview. */
+export function AccountCard({ account, color, title, foot, menu }: CardProps) {
   const balance = Number(account.balance);
   const left = Number(account.credit_limit) + balance;
   const isLeft = showsLeft(account);
@@ -56,6 +62,7 @@ export function AccountCard({ account, color, title, foot }: { account: CardData
           <span className="sub">{[account.bank, account.last4 && `ending ${account.last4}`].filter(Boolean).join(", ")}</span>
         </div>
         <span className="chip">{SHORT[account.type] ?? typeName(account.type)}</span>
+        {menu}
       </div>
       <div className="account-money">
         <div>
@@ -74,23 +81,36 @@ export function AccountCard({ account, color, title, foot }: { account: CardData
 }
 
 export function AccountCards({ accounts }: { accounts: Account[] }) {
+  const [editing, setEditing] = useState<Account | null>(null);
+  const remove = useSave(
+    (account: Account) => accountsApi.remove(account.id),
+    undefined,
+    ({ name }) => `${name} deleted`,
+  );
   return (
-    <ul className="account-cards">
-      {accounts.map((item) => (
-        <li key={item.id}>
-          <AccountCard
-            account={item}
-            color={colorOf(item)}
-            title={<Link to={`/accounts/${item.id}`}>{item.name}</Link>}
-            foot={
-              <Link to={`/spending?account=${item.id}`} aria-label={`View spending from ${item.name}`}>
-                View spending
-              </Link>
-            }
-          />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ErrorNote reveal error={remove.error} />
+      {editing && <AccountForm existing={editing} onClose={() => setEditing(null)} />}
+      <ul className="account-cards">
+        {accounts.map((item) => (
+          <li key={item.id}>
+            <AccountCard
+              account={item}
+              color={colorOf(item)}
+              title={<Link to={`/accounts/${item.id}`}>{item.name}</Link>}
+              foot={
+                <Link to={`/spending?account=${item.id}`} aria-label={`View spending from ${item.name}`}>
+                  View spending
+                </Link>
+              }
+              menu={
+                <RowActions of={item.name} onEdit={() => setEditing(item)} onDelete={() => remove.mutate(item)} busy={remove.isPending} />
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

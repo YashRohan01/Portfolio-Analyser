@@ -3,7 +3,7 @@ import { WithLogo } from "../components/Logo";
 import { counted } from "../lib/parts";
 import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { type StockDetail, type StockHolding, stocksApi } from "../api/stocks";
 import { AddTransaction } from "../components/AddTransaction";
 import { monthName } from "../components/FundHoldings";
@@ -35,7 +35,8 @@ export function StockPage() {
 }
 
 function Stock({ symbol }: { symbol: string }) {
-  const [tab, setTab] = useKept<Tab>("tab", "overview");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useKept<Tab>("tab", params.get("tab") === "mine" ? "mine" : "overview");
   // Fails with "not found" when it isn't held, which is fine
   const mine = useQuery({ queryKey: ["stock", symbol], queryFn: () => stocksApi.holding(symbol), retry: false });
   const details = useQuery({

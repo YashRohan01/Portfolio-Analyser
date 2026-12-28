@@ -153,6 +153,10 @@ const only = (key: string, shape: Shape): Shape =>
 /** The spaces at the end aren't seen, and keep two names apart. */
 const named = (look: Shape, index: number, first: string) => (look.name ? words(look.name) + " ".repeat(index) : first);
 
+/** How long an amount is, because long ones leave less room for the names beside them. */
+const digits = (amount: string) => String(Math.trunc(Math.abs(Number(amount)))).length;
+const ofDigits = (count: number | undefined, first: string) => (count ? "5".padEnd(count, "0") : first);
+
 /** Each one different, because lists and graphs tell their parts apart by name. */
 const pick = (names: string[], index: number) => names[index % names.length] + " ".repeat(Math.floor(index / names.length));
 const FUNDS = ["Large Cap Fund - Direct Plan - Growth", "Flexi Cap Fund - Direct Plan - Growth Option", "Small Cap Fund - Direct Plan"];
@@ -795,11 +799,11 @@ const holding = (index: number, look: Shape = {}): Holding => ({
   units: "1234.567",
   price: "123.4567",
   price_date: today(),
-  invested: "50000",
-  value: "50000",
+  invested: ofDigits(look.invested, "50000"),
+  value: ofDigits(look.value, "50000"),
   realised_gain: "0",
   income: "0",
-  total_gain: "5000",
+  total_gain: ofDigits(look.gain, "5000"),
   gain_ratio: RATIO,
   yearly_return: 0.286,
   share: RATIO,
@@ -816,7 +820,13 @@ export const holdingsOutline: Outline<HoldingPage> = {
     rows: items.length,
     held,
     categories: categories.length,
-    ...looksOf(items, (row) => ({ ...byName(row), category: long(row.category) })),
+    ...looksOf(items, (row) => ({
+      ...byName(row),
+      category: long(row.category),
+      invested: digits(row.invested),
+      value: digits(row.value),
+      gain: digits(row.total_gain),
+    })),
   }),
   make: ({ total, rows, held, categories, ...shape }) => ({
     total,

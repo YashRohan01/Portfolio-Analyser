@@ -198,6 +198,7 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
                 ref=str(txn.scheme_code),
                 order=txn.id,
                 is_recurring=txn.sip_id is not None,
+                trade=(Transactions.__tablename__, txn.id, "funds"),
             )
         )
     return result

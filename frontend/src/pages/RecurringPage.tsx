@@ -1,27 +1,30 @@
 import { CalendarSync, Pause, Play, Repeat, SkipForward } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { loansApi } from "../api/loans";
 import { type Recurring, recurringApi } from "../api/recurring";
 import { AccountName } from "../components/AccountCards";
 import { AddRecurring } from "../components/AddRecurring";
 import { useCategories } from "../components/CategoryFields";
 import { DueDate } from "../components/DueDate";
+import { useHoldingActions } from "../components/HoldingActions";
 import { Page } from "../components/Layout";
+import { LoadFirst } from "../components/LoadFirst";
+import { LoanForm } from "../components/LoanForm";
 import { WithLogo } from "../components/Logo";
 import { usePages } from "../components/Pager";
 import { RecurringForm } from "../components/RecurringForm";
 import { RowActions } from "../components/RowActions";
 import { Handoff } from "../components/Skeleton";
+import { useSipActions } from "../components/SipActions";
 import { Table } from "../components/Table";
 import { Empty, ErrorNote, Title } from "../components/ui";
+import { INVESTMENT } from "../lib/assets";
 import { longDate, rupees } from "../lib/format";
 import { recurringOutline } from "../lib/outlines";
 import { PAYMENT_KINDS, paymentIcon } from "../lib/recurring";
 import { roughly } from "../lib/sipSize";
 import { useSave } from "../lib/useSave";
-
-/** Where this one is changed, and what the link says. A recurring payment is changed right here. */
-const HOME: Partial<Record<Recurring["kind"], string>> = { SIP: "Open SIP", INSTALMENT: "Open deposit", EMI: "See loans" };
 
 export function RecurringPage() {
   const [editing, setEditing] = useState<Recurring | null>(null);
@@ -39,13 +42,32 @@ export function RecurringPage() {
   );
   const remove = useSave((item: Recurring) => recurringApi.remove(item.ref), undefined, "Recurring payment deleted");
   const isBusy = pause.isPending || skip.isPending || remove.isPending;
+  const sips = useSipActions();
+  const [loan, setLoan] = useState<Recurring | null>(null);
+  const removeLoan = useSave((item: Recurring) => loansApi.remove(item.ref), undefined, "Loan deleted");
+  const deposits = useHoldingActions();
+  /** The rest belong to something of their own, which is what the menu changes. */
+  const others = (item: Recurring) => {
+    if (item.kind === "SIP") return sips.actions({ id: item.ref, name: item.name });
+    if (item.kind === "INSTALMENT") return deposits.actions({ asset_type: INVESTMENT, ref: item.ref, name: item.name });
+    return (
+      <RowActions
+        of={item.name}
+        editLabel="Edit loan"
+        onEdit={() => setLoan(item)}
+        deleteLabel="Hold to delete loan"
+        onDelete={() => removeLoan.mutate(item)}
+        busy={removeLoan.isPending}
+      />
+    );
+  };
   return (
     <Page
       title="Recurring payments"
       lead="What leaves your accounts again and again: rent, subscriptions, SIPs, deposits and EMIs."
       actions={<AddRecurring />}
     >
-      <ErrorNote error={page.error ?? pause.error ?? skip.error ?? remove.error} />
+      <ErrorNote error={page.error ?? pause.error ?? skip.error ?? remove.error ?? removeLoan.error} />
       <Handoff data={page.data} outline={recurringOutline} error={page.error} what="your recurring payments">
         {({ items, total, month }) =>
           total ? (
@@ -133,7 +155,7 @@ export function RecurringPage() {
                           ]}
                         />
                       ) : (
-                        <Link to={PAYMENT_KINDS[item.kind].to(item.ref)}>{HOME[item.kind]}</Link>
+                        others(item)
                       ),
                   },
                 ]}
@@ -154,6 +176,13 @@ export function RecurringPage() {
           )
         }
       </Handoff>
+      {sips.dialogs}
+      {deposits.dialogs}
+      {loan && (
+        <LoadFirst title={`Edit ${loan.name}`} of={["loans"]} load={loansApi.list} onClose={() => setLoan(null)}>
+          {(loans) => <LoanForm existing={loans.find((item) => item.id === loan.ref)} onClose={() => setLoan(null)} />}
+        </LoadFirst>
+      )}
       {editing && <RecurringForm existing={editing} onClose={() => setEditing(null)} />}
     </Page>
   );

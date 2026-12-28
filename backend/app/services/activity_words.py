@@ -21,6 +21,8 @@ from app.services.investment_types import TYPES
 from app.utils.money import rupees
 
 INSERT, UPDATE, DELETE = "INSERT", "UPDATE", "DELETE"
+TRADES = ("transactions", "stock_transactions")
+HOLDING_DELETED = ("portfolio.delete_fund_holding", "portfolio.delete_stock_holding")
 
 INVESTMENTS = (
     "transactions",
@@ -289,8 +291,18 @@ def _stock_trade(names: _Names, change: _Change, _: Changes) -> Words:
     return _trade("STOCK", names, change, "trade_date", size)
 
 
+def _holding(names: _Names, changes: Changes) -> Words:
+    """A fund or stock that was deleted with everything in it."""
+    trades = next((changes[table, DELETE] for table in TRADES if (table, DELETE) in changes), None)
+    sips = changes.get(("sips", DELETE))
+    row = (trades or sips).row
+    with_sips = _counted(sips.count, "SIP") if sips else None
+    detail = _join(_bought_and_sold(trades) if trades else None, with_sips)
+    return Words("FUND" if row.get("scheme_code") else "STOCK", f"Deleted all of {names.asset(row)}", detail)
+
+
 def _purchases(changes: Changes, op: str) -> int:
-    found = (changes.get((table, op)) for table in ("transactions", "stock_transactions"))
+    found = (changes.get((table, op)) for table in TRADES)
     return sum(change.count for change in found if change)
 
 
@@ -304,8 +316,7 @@ def _sip(names: _Names, change: _Change, changes: Changes) -> Words:
     name = names.asset(row)
     size = _money(row["amount"]) if row.get("amount") else f"{_number(row.get('quantity') or 0)} units"
     if change.op == INSERT:
-        tables = ("transactions", "stock_transactions")
-        trades = next((changes[table, INSERT] for table in tables if (table, INSERT) in changes), None)
+        trades = next((changes[table, INSERT] for table in TRADES if (table, INSERT) in changes), None)
         recorded = trades and f"{_bought_and_sold(trades)} recorded"
         detail = _join(f"{size}, {(row.get('frequency') or 'again and again').lower()}", recorded)
         return Words("SIP", f"Set up a SIP in {name}", detail)
@@ -593,6 +604,8 @@ def _one(names: _Names, activity: Activities, changes: Changes) -> Words:
     main = _main_change(activity.action, changes)
     if main is None:
         return Words("OTHER", "Made a change")
+    if activity.action in HOLDING_DELETED:
+        return _holding(names, changes)
     table, change = main
     if activity.kind == APP and table == "sip_installments" and (bought := _purchases(changes, INSERT)):
         return Words("SIP", f"Your SIP bought {names.sip(change.row)}", _recorded(bought))

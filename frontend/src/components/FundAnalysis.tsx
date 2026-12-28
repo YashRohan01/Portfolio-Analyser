@@ -9,6 +9,7 @@ import { toSlices } from "../lib/parts";
 import { Donut } from "./Donut";
 import { FundInsights, InsideFunds } from "./Insights";
 import { WithLogo } from "./Logo";
+import { useHoldingActions } from "./HoldingActions";
 import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { Table } from "./Table";
 import { Figure } from "./Totals";
@@ -72,9 +73,11 @@ const gainOf = (fund: FundCheck) => Number(fund.value) - Number(fund.invested);
 
 function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
   const ratios = new Map(costs?.funds.map((fund) => [fund.ref, fund.expense_ratio]));
+  const { actions, dialogs } = useHoldingActions();
   return (
     <section className="card">
       <Title icon={Layers}>Your funds</Title>
+      {dialogs}
       <Table
         size="medium"
         rows={funds}
@@ -132,6 +135,7 @@ function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
             kind: "number",
             cell: (fund) => (ratios.has(fund.ref) ? `${decimal(ratios.get(fund.ref)!)}%` : "–"),
           },
+          { label: "Actions", kind: "actions", cell: (fund) => actions({ ...fund, asset_type: MUTUAL_FUND }) },
         ]}
       />
       <p className="hint">

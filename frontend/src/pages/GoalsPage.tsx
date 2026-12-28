@@ -6,6 +6,7 @@ import { ExpectedReturns } from "../components/ExpectedReturns";
 import { GoalForm } from "../components/GoalForm";
 import { GoalChip, GoalProgress } from "../components/GoalStatus";
 import { Page } from "../components/Layout";
+import { LoadFirst } from "../components/LoadFirst";
 import { usePages } from "../components/Pager";
 import { RowActions } from "../components/RowActions";
 import { Handoff } from "../components/Skeleton";
@@ -19,6 +20,7 @@ type Saved = Goal & { id: string };
 
 export function GoalsPage() {
   const [open, setOpen] = useState<"add" | "returns" | null>(null);
+  const [editing, setEditing] = useState<Saved | null>(null);
   const navigate = useNavigate();
   const page = usePages(["goals"], goalsApi.list);
   const items = page.data?.items ?? [];
@@ -103,6 +105,7 @@ export function GoalsPage() {
                         <RowActions
                           of={goal.name}
                           busy={isBusy}
+                          onEdit={() => setEditing(goal)}
                           onDelete={() => remove.mutate(goal)}
                           more={[
                             at > 0 && { label: "Move up", icon: ArrowUp, onSelect: () => move(goal, -1) },
@@ -149,6 +152,16 @@ export function GoalsPage() {
         }
       </Handoff>
       {open === "add" && <GoalForm onClose={() => setOpen(null)} onSaved={(goal) => navigate(`/goals/${goal.id}`)} />}
+      {editing && (
+        <LoadFirst
+          title={`Edit ${editing.name}`}
+          of={["goal", editing.id]}
+          load={() => goalsApi.get(editing.id)}
+          onClose={() => setEditing(null)}
+        >
+          {(goal) => <GoalForm existing={goal} onClose={() => setEditing(null)} />}
+        </LoadFirst>
+      )}
       {open === "returns" && <ExpectedReturns onClose={() => setOpen(null)} />}
     </Page>
   );

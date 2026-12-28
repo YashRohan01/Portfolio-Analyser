@@ -19,6 +19,10 @@ export function holdingLink(assetType: string | null, ref: string | null): strin
   return null;
 }
 
+/** Where every purchase and sale of a fund or stock can be changed. */
+export const tradesLink = (assetType: string, ref: string) =>
+  `${holdingLink(assetType, ref)}?tab=${assetType === MUTUAL_FUND ? "history" : "mine"}`;
+
 const KINDS = "/assets/kinds/";
 
 /** The page of one type of other asset: BANK_FD is at /assets/kinds/bank-fd. */

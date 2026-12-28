@@ -12,6 +12,7 @@ import { holdingsOutline, of } from "../lib/outlines";
 import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { type Column, Table } from "./Table";
 import { Choose } from "./Choose";
+import { useHoldingActions } from "./HoldingActions";
 import { Button, ErrorNote, Field, Title } from "./ui";
 
 type Props = {
@@ -24,7 +25,7 @@ type Props = {
   name?: unknown;
   /** Without the choice of a category, where the page has one of its own. */
   chosenAbove?: boolean;
-  /** Adds who holds it. */
+  /** Adds who holds it. What others hold can't be changed. */
   holders?: boolean;
   title?: string;
   /** Where a page shows several lists in turn, each remembers its own filter and order under this name. */
@@ -77,6 +78,7 @@ export function HoldingsTable({
   const [sort, setSort] = useKept<{ key: HoldingSort; up: boolean }>(`${remember}sort`, { key: "value", up: false });
   const filter = { asset_type: assetType, q: useDebounced(text.trim()), category, sort: sort.key, ascending: sort.up };
   const holdings = usePages(["holdings", filter, name], (page) => load({ ...filter, ...page }));
+  const { actions, dialogs } = useHoldingActions();
   const outline = of(holdingsOutline, assetType, name);
   const { total, held, categories } = useKnown(holdings.data, outline);
 
@@ -126,6 +128,7 @@ export function HoldingsTable({
           )}
         </div>
       </div>
+      {dialogs}
       <Handoff data={holdings.data} outline={outline} error={holdings.error}>
         {({ items }) => (
           <>
@@ -169,6 +172,7 @@ export function HoldingsTable({
                 },
                 detailed && { ...sortable("yearly_return", "Yearly"), cell: (item) => percent(item.yearly_return), kind: "number" },
                 { ...sortable("share", "Share"), cell: (item) => share(item.share), kind: "number" },
+                !holders && { label: "Actions", kind: "actions", cell: actions },
               ]}
             />
             {holdings.pager}

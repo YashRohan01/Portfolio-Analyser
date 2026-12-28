@@ -8,7 +8,7 @@ from app.dependencies import Choice, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.analysis import AnalysisOut, Group, InsidePage, OwnerFunds, Size
 from app.schemas.fund_analysis import FundAnalysisOut, FundCostsOut
-from app.schemas.holdings import FundHoldingTotals, OpenLotOut, SaleOut
+from app.schemas.holdings import FundHoldingTotals, HoldingContents, OpenLotOut, SaleOut
 from app.schemas.ids import SipId
 from app.schemas.insights import InsightsOut
 from app.schemas.pages import Page, Paging, cut
@@ -26,6 +26,7 @@ from app.schemas.stocks import DividendOut, StockHoldingTotals, Symbol
 from app.services import (
     analysis_service,
     fund_analysis_service,
+    holding_removal_service,
     holding_service,
     insight_service,
     portfolio_service,
@@ -68,6 +69,18 @@ def get_fund_holding(scheme_code: int, user: CurrentUser, db: DbSession):
     return holding_service.detail(db, user.id, scheme_code)
 
 
+@router.delete("/mutual-funds/{scheme_code}", status_code=204)
+def delete_fund_holding(scheme_code: int, user: CurrentUser, db: DbSession):
+    """Every purchase and sale of it, and its SIPs."""
+    holding_removal_service.remove_fund(db, user.id, scheme_code)
+
+
+@router.get("/mutual-funds/{scheme_code}/contents", response_model=HoldingContents)
+def get_fund_contents(scheme_code: int, user: CurrentUser, db: DbSession):
+    """What deleting it would take along."""
+    return holding_removal_service.fund_contents(db, user.id, scheme_code)
+
+
 @router.get("/mutual-funds/{scheme_code}/lots", response_model=Page[OpenLotOut])
 def list_fund_lots(scheme_code: int, user: CurrentUser, db: DbSession, paging: Paging):
     """Every purchase that is still held."""
@@ -83,6 +96,18 @@ def list_fund_sales(scheme_code: int, user: CurrentUser, db: DbSession, paging: 
 @router.get("/stocks/{symbol}", response_model=StockHoldingTotals)
 def get_stock_holding(symbol: Symbol, user: CurrentUser, db: DbSession):
     return stock_service.detail(db, user.id, symbol)
+
+
+@router.delete("/stocks/{symbol}", status_code=204)
+def delete_stock_holding(symbol: Symbol, user: CurrentUser, db: DbSession):
+    """Every purchase and sale of it, and its SIPs."""
+    holding_removal_service.remove_stock(db, user.id, symbol)
+
+
+@router.get("/stocks/{symbol}/contents", response_model=HoldingContents)
+def get_stock_contents(symbol: Symbol, user: CurrentUser, db: DbSession):
+    """What deleting it would take along."""
+    return holding_removal_service.stock_contents(db, user.id, symbol)
 
 
 @router.get("/stocks/{symbol}/lots", response_model=Page[OpenLotOut])
