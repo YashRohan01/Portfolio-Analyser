@@ -1,6 +1,8 @@
-"""Categories, and which one a payment belongs to: the user's own answers first, then the built-in list."""
+"""Categories, and which one a payment belongs to: the user's own answers first, then the built-in list.
 
-from collections.abc import Sequence
+Expenses and income share one set of categories, so a payment of either kind can be in any of them."""
+
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import func, select, update
@@ -9,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.calculations.payees import contains, longest_match, plain
 from app.core.errors import Conflict, InvalidRequest, NotFound
-from app.models import AccountEntries, Categories, PayeeRules, StatementLines, Users
+from app.models import AccountEntries, Categories, PayeeRules, RecurringPayments, StatementLines, Users
 from app.schemas.categories import (
     CategoryChange,
     CategoryIn,
@@ -27,6 +29,7 @@ PAYEE = "PAYEE"
 KEYWORD = "KEYWORD"
 PARENTS = {item.key: parent for item, _, parent in ALL}
 GONE = "~"  # stands before the key of a category that was replaced and has no payments any more
+USES = (AccountEntries, PayeeRules, StatementLines, RecurringPayments)  # what can be in a category
 
 
 # ---------- Categories ----------
@@ -47,12 +50,27 @@ def _is_gone(category: Categories) -> bool:
     return (category.key or "").startswith(GONE)
 
 
+def _doubles(categories: Sequence[Categories]) -> list[tuple[Categories, Categories]]:
+    """The user's own categories that have the name of another one in the same place, each with the one that stays.
+    Expenses and income had their own categories once, so the same name could be in both."""
+    first: dict[tuple[int | None, str], Categories] = {}
+    doubles = []
+    for item in sorted(categories, key=lambda item: (item.key is None, item.id)):  # the built-in ones stay
+        if _is_gone(item):
+            continue
+        kept = first.setdefault((item.parent_id, item.name.lower()), item)
+        if kept is not item and not item.key:
+            doubles.append((item, kept))
+    return doubles
+
+
 def _follows_list(categories: Sequence[Categories]) -> bool:
     ids = _ids(categories)
     return (
         PLACES.keys() <= ids.keys()
         and not REPLACED.keys() & ids.keys()
         and all(item.parent_id == ids[PARENTS[item.key]] for item in categories if item.key in PARENTS)
+        and not _doubles(categories)
     )
 
 
@@ -72,6 +90,7 @@ def _ensure(db: Session, user_id: int) -> None:
         for parts in (False, True):  # the main ones first, because the others point at them
             _add_missing(db, user_id, parts)
         _rearrange(db, user_id)
+        _merge_doubles(db, user_id)
         _move_into_parts(db, user_id, {key: parent for key, parent in PARENTS.items() if parent and key not in known})
 
 
@@ -86,11 +105,11 @@ def _add_missing(db: Session, user_id: int, parts: bool) -> None:
     db.flush()
     categories = _rows(db, user_id)
     ids = _ids(categories)
-    own = {(item.kind, item.parent_id, item.name.lower()): item for item in categories if not item.key}
+    own = {(item.parent_id, item.name.lower()): item for item in categories if not item.key}
     for item, kind, parent in ALL:
         if item.key in ids or bool(parent) != parts:
             continue
-        if same := own.get((kind, ids[parent], item.name.lower())):
+        if same := own.get((ids[parent], item.name.lower())):
             same.key = item.key  # the user had made this one already
         else:
             db.add(Categories(user_id=user_id, key=item.key, kind=kind, name=item.name, parent_id=ids[parent]))
@@ -105,15 +124,36 @@ def _rearrange(db: Session, user_id: int) -> None:
         if item.key in PARENTS:
             item.parent_id = ids[PARENTS[item.key]]
         elif item.key in REPLACED:
-            to = ids[REPLACED[item.key]]
-            for table in (AccountEntries, PayeeRules, StatementLines):
-                db.execute(update(table).where(table.category_id == item.id).values(category_id=to))
+            _move_uses(db, item.id, ids[REPLACED[item.key]])
             item.key = f"{GONE}{item.key}:{item.id}"  # an older version of the app may add it once more
     parents = {item.id: item.parent_id for item in categories}
     for item in categories:  # the user's own ones below a category that is a subcategory now
         while not item.key and item.parent_id and parents[item.parent_id]:
             item.parent_id = parents[item.parent_id]
     db.flush()
+
+
+def _move_uses(db: Session, category_id: int, to: int) -> None:
+    for table in USES:
+        db.execute(update(table).where(table.category_id == category_id).values(category_id=to))
+
+
+def _merge_doubles(db: Session, user_id: int) -> None:
+    """Everything in a double goes to the one that stays. The row of the double is kept, but nobody sees it."""
+    # The main ones first. What was in them can then be a double in its new place.
+    while doubles := _doubles(_rows(db, user_id)):
+        kept_ids = {item.id: kept.id for item, kept in doubles}
+        for item, kept in doubles:
+            _move_uses(db, item.id, kept.id)
+            kept.is_hidden = kept.is_hidden and item.is_hidden
+            item.key = f"{GONE}DOUBLE:{item.id}"
+        for item in _rows_below(db, kept_ids):
+            item.parent_id = kept_ids[item.parent_id]
+        db.flush()
+
+
+def _rows_below(db: Session, category_ids: Iterable[int]) -> Sequence[Categories]:
+    return db.scalars(select(Categories).where(Categories.parent_id.in_(list(category_ids)))).all()
 
 
 def _move_into_parts(db: Session, user_id: int, added: dict[str, str]) -> None:
@@ -169,21 +209,18 @@ def list_all(db: Session, user_id: int) -> list[CategoryOut]:
     return result
 
 
-def find(db: Session, user_id: int, category_id: int, kind: str | None = None) -> Categories:
+def find(db: Session, user_id: int, category_id: int) -> Categories:
     category = db.get(Categories, category_id)
     if category is None or category.user_id != user_id or _is_gone(category):
         raise NotFound("Category not found")
-    if kind is not None and category.kind != kind:
-        raise InvalidRequest(f"{category.name} is not a category for {'income' if kind == 'INCOME' else 'expenses'}")
     return category
 
 
 def _refuse_same_name(
-    db: Session, user_id: int, kind: str, name: str, parent_id: int | None, category_id: int | None = None
+    db: Session, user_id: int, name: str, parent_id: int | None, category_id: int | None = None
 ) -> None:
     same = select(Categories.id).where(
         Categories.user_id == user_id,
-        Categories.kind == kind,
         Categories.parent_id.is_not_distinct_from(parent_id),
         func.lower(Categories.name) == name.lower(),
         func.coalesce(Categories.key, "").not_like(f"{GONE}%"),
@@ -194,10 +231,10 @@ def _refuse_same_name(
 
 def add(db: Session, user_id: int, details: CategoryIn) -> CategoryOut:
     _ensure(db, user_id)
-    if details.parent_id is not None and find(db, user_id, details.parent_id, details.kind).parent_id is not None:
+    if details.parent_id is not None and find(db, user_id, details.parent_id).parent_id is not None:
         raise InvalidRequest("A subcategory can't have subcategories. Choose a main category.")
-    _refuse_same_name(db, user_id, details.kind, details.name, details.parent_id)
-    category = Categories(user_id=user_id, kind=details.kind, name=details.name, parent_id=details.parent_id)
+    _refuse_same_name(db, user_id, details.name, details.parent_id)
+    category = Categories(user_id=user_id, name=details.name, parent_id=details.parent_id)
     db.add(category)
     db.commit()
     return _category_out(category)
@@ -206,7 +243,7 @@ def add(db: Session, user_id: int, details: CategoryIn) -> CategoryOut:
 def change(db: Session, user_id: int, category_id: int, details: CategoryChange) -> CategoryOut:
     category = find(db, user_id, category_id)
     if details.name is not None:
-        _refuse_same_name(db, user_id, category.kind, details.name, category.parent_id, category_id)
+        _refuse_same_name(db, user_id, details.name, category.parent_id, category_id)
         category.name = details.name
     if details.is_hidden is not None:
         category.is_hidden = details.is_hidden
@@ -267,11 +304,7 @@ class Suggester:
         shown = [item for item in found if self._is_shown(item)]
         if not shown:  # without its subcategory, the main category still fits
             shown = [item for item in map(self._main, found) if not item.is_hidden][:1]
-        own = [
-            item
-            for item in self.categories
-            if not item.key and item.kind == found[0].kind and plain(item.name) in names and self._is_shown(item)
-        ]
+        own = [item for item in self.categories if not item.key and plain(item.name) in names and self._is_shown(item)]
         return shown + own
 
     def _is_named(self, category: Categories, text: str) -> bool:
@@ -354,7 +387,7 @@ def _rule_out(rule: PayeeRules, category: tuple[str | None, str | None], used: i
 
 
 def save_rule(db: Session, user_id: int, details: RuleIn, rule_id: int | None = None) -> RuleSaved:
-    category = find(db, user_id, details.category_id, details.kind) if details.category_id else None
+    category = find(db, user_id, details.category_id) if details.category_id else None
     pattern = plain(details.text)
     if not pattern:
         raise InvalidRequest("Enter a name with letters or numbers")

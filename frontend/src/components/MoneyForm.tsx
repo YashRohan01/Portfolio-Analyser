@@ -137,11 +137,6 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   );
   const others = accounts.filter((item) => item.id !== accountId);
 
-  const pickKind = (next: EntryKind) => {
-    setKind(next);
-    setOwn(undefined); // expenses and income have their own categories
-  };
-
   const cardHint = (id: Id | null) => {
     const account = accounts.find((item) => item.id === id);
     return account && cardText(account);
@@ -197,7 +192,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
     >
       {top}
       {spoken && <Heard words={spoken.transcript} />}
-      <Segments label="Type" options={ENTRY_KINDS} value={kind} onChange={pickKind} />
+      <Segments label="Type" options={ENTRY_KINDS} value={kind} onChange={setKind} />
       <Field label="Amount (₹)" check={check("amount")}>
         {(field) => (
           <NumberInput

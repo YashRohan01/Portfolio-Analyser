@@ -1,4 +1,4 @@
-import { compactRupees, duration, percent, rupees, signedRupees, tone, units, weekday } from "./format";
+import { compactRupees, duration, percent, percentExact, rupees, signedRupees, tone, units, weekday } from "./format";
 
 test("groups rupees the Indian way", () => {
   expect(rupees("1234567.89")).toBe("₹12,34,568");
@@ -15,6 +15,7 @@ test("shows the sign of a gain or loss", () => {
 test("turns ratios into percentages", () => {
   expect(percent("0.1234")).toBe("+12.3%");
   expect(percent("-0.05")).toBe("−5.0%");
+  expect(percentExact("0.0002")).toBe("+0.02%");
 });
 
 test("shortens axis labels to K, L and Cr", () => {

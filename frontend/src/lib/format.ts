@@ -27,6 +27,10 @@ export const units = (value: Num) => format(value, { maximumFractionDigits: 3 })
 export const percent = (value: Num) =>
   format(value, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
 
+/** With two decimals, for changes that are often far below 1%. */
+export const percentExact = (value: Num) =>
+  format(value, { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });
+
 export const share = (value: Num) => format(value, { style: "percent", maximumFractionDigits: 1 });
 
 /** An interest rate, which the API sends as 7.1 for 7.1%. */

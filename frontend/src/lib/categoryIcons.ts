@@ -276,7 +276,7 @@ export function categoryIcon(category: Category | undefined, categories: Categor
   const name = category.name.toLowerCase();
   const like = category.key ? category : categories.find((item) => item.key && item.name.toLowerCase() === name);
   const main = categories.find((item) => item.id === category.parent_id);
-  return ICONS[like?.key ?? ""] ?? ICONS[main?.key ?? ""] ?? (category.kind === "INCOME" ? ArrowDownLeft : Shapes);
+  return ICONS[like?.key ?? ""] ?? ICONS[main?.key ?? ""] ?? Shapes;
 }
 
 /** Every main category has a colour by its place in the list, and its subcategories share it. */

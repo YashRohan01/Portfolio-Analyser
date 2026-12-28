@@ -67,7 +67,7 @@ const API = {
       entry("2", { kind: "INCOME", payee: "Acme", category_id: null, category_name: "Salary", amount: "95000" }),
     ],
   },
-  "GET /categories": [{ id: "1", key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
+  "GET /categories": [{ id: "1", key: "FOOD", parent_id: null, name: "Food", is_hidden: false }],
   "GET /voice": { enabled: true, max_seconds: 30, sent_to: ["Groq"] },
 };
 
@@ -150,7 +150,7 @@ test("a planned payment has the logo of its company, or a picture of what it is 
   fakeApi({
     ...API,
     "GET /accounts/planned": { total: 5, items, month: "0" },
-    "GET /categories": [{ id: "9", parent_id: null, key: "RENT", kind: "EXPENSE", name: "Rent", is_hidden: false }],
+    "GET /categories": [{ id: "9", parent_id: null, key: "RENT", name: "Rent", is_hidden: false }],
     "GET /logos/source": { client_id: "id" },
   });
   show(<DashboardPage />);

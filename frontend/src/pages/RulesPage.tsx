@@ -1,7 +1,7 @@
 import type { Id } from "../api/client";
 import { Eye, EyeOff, Pencil, Plus, Tags, WandSparkles } from "lucide-react";
 import { useState } from "react";
-import { categoriesApi, type Category, type CategoryKind, type Rule, type RuleInput } from "../api/categories";
+import { categoriesApi, type Category, type PaymentKind, type Rule, type RuleInput } from "../api/categories";
 import { Form } from "../components/Form";
 import { Page } from "../components/Layout";
 import { Menu } from "../components/Menu";
@@ -22,24 +22,42 @@ import { categoriesOutline, rulesOutline } from "../lib/outlines";
 const KINDS = [
   { value: "EXPENSE", label: "Expenses" },
   { value: "INCOME", label: "Income" },
-] as const satisfies readonly { value: CategoryKind; label: string }[];
+] as const satisfies readonly { value: PaymentKind; label: string }[];
+
+const TABS = [
+  { value: "categories", name: "Categories", icon: Tags, add: "Add category" },
+  { value: "rules", name: "Rules", icon: WandSparkles, add: "Add rule" },
+] as const;
+type Tab = (typeof TABS)[number]["value"];
+
+const OPTIONS = TABS.map(({ value, name, icon: Icon }) => ({
+  value,
+  label: (
+    <>
+      <Icon size={16} aria-hidden />
+      {name}
+    </>
+  ),
+}));
 
 export function RulesPage() {
+  const [tab, setTab] = useKept<Tab>("tab", "categories");
   const [adding, setAdding] = useState(false);
+  const close = () => setAdding(false);
   return (
     <Page
       title="Categories and rules"
-      lead="How your spending is sorted, and the payees that Kosh knows."
+      lead="How your spending and income are sorted, and the payees that Kosh knows."
       actions={
         <Button kind="primary" onClick={() => setAdding(true)}>
           <Plus size={16} aria-hidden />
-          Add rule
+          {TABS.find((item) => item.value === tab)!.add}
         </Button>
       }
     >
-      <Rules />
-      <CategoryList />
-      {adding && <RuleForm onClose={() => setAdding(false)} />}
+      <Segments tabs label="Categories and rules" options={OPTIONS} value={tab} onChange={setTab} />
+      {tab === "categories" ? <CategoryList /> : <Rules />}
+      {adding && (tab === "categories" ? <CategoryForm onClose={close} /> : <RuleForm onClose={close} />)}
     </Page>
   );
 }
@@ -147,7 +165,7 @@ const PAST = [
 ] as const satisfies readonly { value: RuleInput["apply_to"]; label: string }[];
 
 function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void }) {
-  const [kind, setKind] = useState<CategoryKind>(existing?.kind ?? "EXPENSE");
+  const [kind, setKind] = useState<PaymentKind>(existing?.kind ?? "EXPENSE");
   const [match, setMatch] = useState<Rule["match"]>(existing?.match ?? "KEYWORD");
   const [text, setText] = useState(existing?.text ?? "");
   const [categoryId, setCategoryId] = useState<Id | null>(existing?.category_id ?? null);
@@ -172,10 +190,7 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
           label="For"
           options={KINDS}
           value={kind}
-          onChange={(next) => {
-            setKind(next);
-            setCategoryId(null);
-          }}
+          onChange={setKind}
         />
         <Segments label="When the payee" options={MATCHES} value={match} onChange={setMatch} />
         <Field
@@ -216,11 +231,10 @@ function RuleForm({ existing, onClose }: { existing?: Rule; onClose: () => void 
 }
 
 /** Where else a subcategory with this name is. */
-const othersNamed = (name: string, kind: CategoryKind, categories: Category[], not?: Category) =>
+const othersNamed = (name: string, categories: Category[], not?: Category) =>
   categories.filter(
     (item) =>
       item.id !== not?.id &&
-      item.kind === kind &&
       item.parent_id !== null &&
       !item.is_hidden &&
       item.name.toLowerCase() === name.trim().toLowerCase(),
@@ -230,7 +244,7 @@ const mainNames = (items: Category[], categories: Category[]) =>
   items.map((item) => categories.find((main) => main.id === item.parent_id)?.name).join(" and ");
 
 function AlsoIn({ category, categories }: { category: Category; categories: Category[] }) {
-  const others = othersNamed(category.name, category.kind, categories, category);
+  const others = othersNamed(category.name, categories, category);
   if (!others.length) return null;
   return <span className="sub">Also in {mainNames(others, categories)}</span>;
 }
@@ -238,7 +252,6 @@ function AlsoIn({ category, categories }: { category: Category; categories: Cate
 type Naming = { existing?: Category; parent?: Category };
 
 function CategoryList() {
-  const [kind, setKind] = useState<CategoryKind>("EXPENSE");
   const [naming, setNaming] = useState<Naming | null>(null);
   const categories = useCategories();
   const change = useSave(
@@ -307,22 +320,15 @@ function CategoryList() {
     <section className="card">
       <div className="section-head">
         <Title icon={Tags}>Categories</Title>
-        <div className="toolbar">
-          <Segments label="Categories for" options={KINDS} value={kind} onChange={setKind} />
-          <Button onClick={() => setNaming({})}>
-            <Plus size={16} aria-hidden />
-            Add category
-          </Button>
-        </div>
       </div>
       <p className="hint">
-        Open a category to see its subcategories, or to add your own. The same subcategory can be in several categories. Kosh then asks
+        Expenses and income share these. Open one to see its subcategories, or to add your own. The same subcategory can be in several categories. Kosh then asks
         which one a payment belongs to.
       </p>
       <ErrorNote error={categories.error ?? change.error} />
       <Handoff data={categories.data} outline={categoriesOutline} error={categories.error} what="your categories">
         {(all) => {
-          const mains = categoriesIn(all, null).filter((item) => item.kind === kind);
+          const mains = categoriesIn(all, null);
           const hidden = mains.filter((item) => item.is_hidden);
           return (
             <>
@@ -341,21 +347,21 @@ function CategoryList() {
           );
         }}
       </Handoff>
-      {naming && <CategoryForm {...naming} kind={kind} onClose={() => setNaming(null)} />}
+      {naming && <CategoryForm {...naming} onClose={() => setNaming(null)} />}
     </section>
   );
 }
 
-function CategoryForm({ existing, parent, kind, onClose }: Naming & { kind: CategoryKind; onClose: () => void }) {
+function CategoryForm({ existing, parent, onClose }: Naming & { onClose: () => void }) {
   const [name, setName] = useState(existing?.name ?? "");
   const all = useCategories().data ?? [];
   const what = parent || existing?.parent_id ? "subcategory" : "category";
   const save = useSave<void, Category>(
-    () => (existing ? categoriesApi.change(existing.id, { name }) : categoriesApi.add({ kind, name, parent_id: parent?.id ?? null })),
+    () => (existing ? categoriesApi.change(existing.id, { name }) : categoriesApi.add({ name, parent_id: parent?.id ?? null })),
     onClose,
     existing ? "Name changed" : `${name} added`,
   );
-  const same = what === "subcategory" ? othersNamed(name, kind, all, existing) : [];
+  const same = what === "subcategory" ? othersNamed(name, all, existing) : [];
   return (
     <Dialog title={existing ? `Rename ${what}` : `Add ${what}`} onClose={onClose} narrow>
       <Form submit={`Save ${what}`} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>

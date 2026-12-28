@@ -236,7 +236,7 @@ function useCategoryChoices(type: string | null) {
   const all = useCategories().data ?? [];
   if (type === null || type === "TRANSFER" || type === "CORRECTION") return [];
   return categoriesIn(all, null)
-    .filter((item) => !item.is_hidden && (type === ALL || item.kind === type))
+    .filter((item) => !item.is_hidden)
     .map((item) => ({ value: item.id, label: item.name, icon: categoryIcon(item, all), color: categoryColor(item, all) }));
 }
 
