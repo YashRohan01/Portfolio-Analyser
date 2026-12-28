@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.calculations.holding_history import HoldingHistory
 from app.calculations.ledger import Ledger, NotEnoughUnits, Trade, replay
+from app.calculations.parting import part
 from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, NotFound
 from app.models import Holdings, Mutual_Funds, Transactions
@@ -96,7 +97,11 @@ def positions(db: Session, user_id: int) -> list[Position]:
 
 
 def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Position:
-    holding = _holding(fund, transactions)
+    return _position(fund, trades_of(transactions), _prices(fund, transactions))
+
+
+def _position(fund: Mutual_Funds, trades: list[Trade], prices: PriceSeries) -> Position:
+    holding = Holding(replay(trades), prices)
     ledger, (price_date, price) = holding.ledger, holding.price
     history = HoldingHistory(ledger, holding.prices)
     return Position(
@@ -110,12 +115,15 @@ def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Posi
         price=price,
         price_date=price_date,
         price_before=holding.prices.on_or_before(price_date - timedelta(days=1)) if price_date else None,
-        flows=[CashFlow(_effective_date(t), t.invested if t.txn_type == "BUY" else -t.invested) for t in transactions],
+        flows=[CashFlow(t.on, t.amount if t.kind == "BUY" else -t.amount) for t in trades],
         snapshot_on=lambda day: Snapshot(*history.on(day)),
         groups={
             "category": fund.category or "Not classified",
             "issuer": fund.fund_house or "Not known",
             "scheme_code": str(fund.scheme_code),
+        },
+        parted=lambda level_of: {
+            level: _position(fund, some, prices) for level, some in part(trades, level_of).items()
         },
     )
 

@@ -614,6 +614,10 @@ def position_of(investment: Investments, valued: Valuation) -> Position:
             "issuer": investment.institution or kind.name,
             "type": kind.key,
         },
+        parted=valued.parted
+        and (
+            lambda level_of: {level: position_of(investment, some) for level, some in valued.parted(level_of).items()}
+        ),
     )
 
 

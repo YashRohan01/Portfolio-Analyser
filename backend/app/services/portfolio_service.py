@@ -109,7 +109,7 @@ def summary_of(items: list[Position]) -> SummaryOut:
     )
 
 
-def _category(item: Position) -> str:
+def category_of(item: Position) -> str:
     """AMFI writes "Equity Scheme - Large Cap Fund", or "Equity Schemes - ...". The second part says enough."""
     return re.sub(r"^.*? Schemes? - ", "", item.groups.get("category", "Other"))
 
@@ -195,7 +195,7 @@ def _listed(items: list[Position]) -> list[HoldingOut]:
             asset_type=item.asset_type,
             ref=item.ref,
             name=item.name,
-            category=_category(item),
+            category=category_of(item),
             issuer=item.groups.get("issuer"),
             units=item.units,
             price=item.price,
@@ -229,7 +229,7 @@ def _split(items: list[Position], group: str) -> list[SliceOut]:
     totals: dict[str, Decimal] = defaultdict(Decimal)
     for item in items:
         label = item.asset_type if group == "asset_type" else item.name
-        totals[_category(item) if group == "category" else item.groups.get(group, label)] += item.value
+        totals[category_of(item) if group == "category" else item.groups.get(group, label)] += item.value
     whole = sum(totals.values(), ZERO)
     slices = sorted(totals.items(), key=lambda pair: -pair[1])
     if len(slices) > PAGE_SIZE:

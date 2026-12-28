@@ -1,4 +1,15 @@
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 
 from app.db.base import Base
 from app.models.public_id import HasPublicId
@@ -57,3 +68,32 @@ class FamilyInvites(HasPublicId, Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
     emailed_at = Column(DateTime(timezone=True))  # empty when the email could not be sent
     answered_at = Column(DateTime(timezone=True))
+
+
+class FamilyPrivacy(Base):
+    """What a user keeps from their family: a whole investment, or one transaction. No row means it is shown."""
+
+    __tablename__ = "family_privacy"
+    __table_args__ = (
+        CheckConstraint("level IN ('HIDDEN', 'LEFT_OUT')", name="ck_family_privacy_level"),
+        CheckConstraint(
+            "num_nonnulls(scheme_code, stock_id, investment_id, transaction_id, stock_transaction_id, entry_id) = 1",
+            name="ck_family_privacy_one_thing",
+        ),
+        UniqueConstraint("user_id", "scheme_code", name="uq_family_privacy_scheme_code"),
+        UniqueConstraint("user_id", "stock_id", name="uq_family_privacy_stock_id"),
+        UniqueConstraint("investment_id", name="uq_family_privacy_investment_id"),
+        UniqueConstraint("transaction_id", name="uq_family_privacy_transaction_id"),
+        UniqueConstraint("stock_transaction_id", name="uq_family_privacy_stock_transaction_id"),
+        UniqueConstraint("entry_id", name="uq_family_privacy_entry_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    level = Column(String, nullable=False)  # HIDDEN: its amount still counts. LEFT_OUT: that doesn't either
+    scheme_code = Column(Integer, ForeignKey("mutual_funds.scheme_code"))  # everything in this fund, also later
+    stock_id = Column(Integer, ForeignKey("stocks.id"))
+    investment_id = Column(Integer, ForeignKey("investments.id", ondelete="CASCADE"))
+    transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="CASCADE"))
+    stock_transaction_id = Column(Integer, ForeignKey("stock_transactions.id", ondelete="CASCADE"))
+    entry_id = Column(Integer, ForeignKey("investment_entries.id", ondelete="CASCADE"))

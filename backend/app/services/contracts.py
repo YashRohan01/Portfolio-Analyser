@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, time
 from decimal import Decimal
+from enum import IntEnum
 
 from app.calculations.price_series import PriceSeries
 
@@ -28,6 +29,14 @@ class Snapshot:
     value: Decimal
 
 
+class Visibility(IntEnum):
+    """What the user's family sees of an investment or a transaction. The higher one wins where two meet."""
+
+    SHOWN = 0
+    HIDDEN = 1  # its amount counts, without saying what it is
+    LEFT_OUT = 2  # as if it didn't exist
+
+
 @dataclass
 class Position:
     asset_type: str
@@ -45,6 +54,8 @@ class Position:
     income: Decimal = Decimal(0)  # interest or dividends already paid out
     groups: dict[str, str] = field(default_factory=dict)  # for the diversification split
     prices: PriceSeries | None = None  # only for SIPs, to compare with buying it all on day one
+    # Divides it by how visible each of its transactions is, given by their ids. Empty when it has none of its own.
+    parted: "Callable[[Callable[[int], Visibility]], dict[Visibility, Position]] | None" = None
 
     @property
     def gain(self) -> Decimal:

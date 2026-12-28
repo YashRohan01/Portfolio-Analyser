@@ -32,6 +32,7 @@ INVESTMENTS = (
     "goals",
     "goal_links",
     "return_assumptions",
+    "family_privacy",
 )
 MONEY = (
     "account_entries",
@@ -64,6 +65,7 @@ MOST_TELLING = (
     "loan_balances",
     "goal_links",
     "return_assumptions",
+    "family_privacy",
     "statement_lines",
 )
 OWN_TABLE = {
@@ -518,6 +520,25 @@ def _expected_returns(_: _Names, __: _Change, ___: Changes) -> Words:
     return Words("GOAL", "Changed the returns you expect")
 
 
+SEEN = {"HIDDEN": "Its amount still counts", "LEFT_OUT": "Its amount is left out too"}
+
+
+def _privacy(names: _Names, change: _Change, _: Changes) -> Words:
+    """`old` is the whole row and `new` only what changed, except for a row that was added."""
+    row = change.row
+    if change.count > 1:
+        what = f"{change.count} investments and transactions"
+    elif row.get("investment_id"):
+        what = names.name("investments", row["investment_id"], "an investment")
+    elif row.get("scheme_code") or row.get("stock_id"):
+        what = names.asset(row)
+    else:
+        what = "a transaction"
+    if change.op == DELETE:
+        return Words("FAMILY", f"Showed {what} to your family again")
+    return Words("FAMILY", f"Hid {what} from your family", SEEN[change.new["level"]])
+
+
 WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
     "transactions": _fund_trade,
     "stock_transactions": _stock_trade,
@@ -536,6 +557,7 @@ WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
     "goals": _goal,
     "goal_links": _goal_link,
     "return_assumptions": _expected_returns,
+    "family_privacy": _privacy,
 }
 
 
