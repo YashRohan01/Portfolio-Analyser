@@ -3,6 +3,7 @@
  * visit doesn't wait for all of them. `lib/ahead.ts` loads them before they are opened.
  */
 import { type ComponentType, lazy } from "react";
+import { NotLoaded } from "../components/NotLoaded";
 
 type Loaded = { default: ComponentType };
 
@@ -11,14 +12,15 @@ addEventListener("beforeunload", () => (isLeaving = true));
 
 /**
  * When a page can't be loaded, most often a newer version was put online and the files of this one are gone. Loading
- * everything again gets the new one. Not while the user is leaving, which stops what is loading too, and only once.
+ * everything again gets the new one. If that doesn't help, the page says so. Nothing happens while the user is leaving,
+ * which stops what is loading too.
  */
-export async function orReload(load: () => Promise<Loaded>): Promise<Loaded> {
+async function orReload(load: () => Promise<Loaded>): Promise<Loaded> {
   try {
     return await load();
-  } catch (error) {
+  } catch {
     if (isLeaving) return new Promise(() => {});
-    if (Date.now() - Number(sessionStorage.getItem("reloaded-at")) < 60_000) throw error;
+    if (Date.now() - Number(sessionStorage.getItem("reloaded-at")) < 60_000) return { default: NotLoaded };
     sessionStorage.setItem("reloaded-at", String(Date.now()));
     location.reload();
     return new Promise(() => {});
