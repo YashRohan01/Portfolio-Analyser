@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { today } from "../lib/format";
 import { show } from "../test/render";
 import { Form } from "./Form";
-import { placeReason } from "./SubmitButton";
+import { placeReason } from "../lib/reason";
 import { Field, Fold } from "./ui";
 
 type InputProps = { label: string; hint?: string; check?: string; type?: string; [rule: string]: unknown };

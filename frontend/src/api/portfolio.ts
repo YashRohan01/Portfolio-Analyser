@@ -205,6 +205,70 @@ export type FundCosts = {
   expense_ratio: number | null;
 };
 
+/** What the diversity calculator looks at. Nothing at all means everything that is owned. */
+export type DiversityFilter = {
+  own?: "MUTUAL_FUND" | "STOCK" | "CHOSEN";
+  /** Such as MUTUAL_FUND:122639, for `own: "CHOSEN"`. */
+  holding?: string[];
+  /** Any other fund with an amount in rupees, such as 122639:50000. */
+  fund?: string[];
+  equally?: true;
+};
+
+export type DiversityPart = {
+  key: string;
+  name: string;
+  score: number;
+  /** Its part of the whole score. */
+  counts_for: number;
+  detail: string;
+  how: string;
+  is_good: boolean;
+};
+
+export type Diversity = {
+  score: number | null;
+  parts: DiversityPart[];
+  amount: string;
+  items: {
+    key: string;
+    name: string;
+    is_owned: boolean;
+    amount: string;
+    share: string;
+    companies: number;
+    only_here: number | null;
+    is_known: boolean;
+  }[];
+  item_count: number;
+  funds: number;
+  funds_known: number;
+  month: string | null;
+  company_count: number;
+  shared_count: number;
+  shared_money: number | null;
+  effective_companies: number | null;
+  average_overlap: number | null;
+  pairs: { first: { key: string; name: string }; second: { key: string; name: string }; share: number; companies: number }[];
+  pair_count: number;
+  largest: Slice[];
+  kinds: Slice[];
+  sizes: Slice[];
+  industries: Slice[];
+  credit: string;
+  credit_url: string;
+};
+
+export type DiversityCompany = {
+  name: string;
+  isin: string | null;
+  industry: string | null;
+  amount: string;
+  share: string;
+  holders: { name: string; weight: number }[];
+  holder_count: number;
+};
+
 export type InsideGroup = "equity" | "debt" | "other";
 
 /** A share, bond or other thing the user owns, directly or through funds. */
@@ -250,6 +314,9 @@ export const portfolioApi = {
   inside: (filter: PageFilter & { group: InsideGroup; q?: string; size?: string }) =>
     request<Paged<Inside> & { held: number }>(`/portfolio/analysis/inside${toQuery(filter)}`),
   owners: (isin: string, page: PageFilter) => request<Owners>(`/portfolio/analysis/inside/${isin}/funds${toQuery(page)}`),
+  diversity: (filter: DiversityFilter) => request<Diversity>(`/portfolio/diversity${toQuery(filter)}`),
+  diversityCompanies: (filter: DiversityFilter & PageFilter & { shared: boolean }) =>
+    request<Paged<DiversityCompany>>(`/portfolio/diversity/companies${toQuery(filter)}`),
   timeline: (filter: TimelineFilter) => request<Timeline>(`/portfolio/timeline${toQuery(filter)}`),
   compare: (filter: { holding: string[]; since?: string; until?: string }) =>
     request<ComparedHolding[]>(`/portfolio/timeline/compare${toQuery(filter)}`),

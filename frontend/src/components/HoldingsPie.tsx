@@ -26,7 +26,7 @@ export function HoldingsPie() {
     <section className="card">
       <div className="section-head">
         <Title icon={ChartPie}>Asset mix</Title>
-        <Link to="/analysis">Holdings analysis</Link>
+        <Link to="/analysis?tool=own">Holdings analysis</Link>
       </div>
       <ErrorNote error={error} />
       <Handoff data={data} outline={analysisOutline} error={error}>

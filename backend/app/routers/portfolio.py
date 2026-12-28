@@ -1,12 +1,13 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import Field
 
 from app.dependencies import Choice, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.analysis import AnalysisOut, Group, InsidePage, OwnerFunds, Size
+from app.schemas.diversity import DiversityCompanies, DiversityOut
 from app.schemas.fund_analysis import FundAnalysisOut, FundCostsOut
 from app.schemas.holdings import FundHoldingTotals, HoldingContents, OpenLotOut, SaleOut
 from app.schemas.ids import SipId
@@ -25,6 +26,7 @@ from app.schemas.portfolio import (
 from app.schemas.stocks import DividendOut, StockHoldingTotals, Symbol
 from app.services import (
     analysis_service,
+    diversity_service,
     fund_analysis_service,
     holding_removal_service,
     holding_service,
@@ -33,6 +35,7 @@ from app.services import (
     stock_service,
 )
 from app.services.benchmark_service import BENCHMARKS
+from app.services.diversity_service import Picked
 from app.services.lots import sales_page
 
 router = APIRouter(prefix="/portfolio", tags=["Portfolio"], route_class=PublicIdRoute)
@@ -155,6 +158,33 @@ def list_inside(
 def list_owners(isin: Annotated[str, Path(max_length=20)], user: CurrentUser, db: DbSession, paging: Paging):
     """The mutual funds that hold it, highest percentage first."""
     return analysis_service.owners(db, user.id, isin, paging)
+
+
+def _picked(
+    own: Literal["ALL", "MUTUAL_FUND", "STOCK", "CHOSEN"] = "ALL",
+    holding: Annotated[list[Annotated[str, Field(max_length=100)]] | None, Query(max_length=100)] = None,
+    fund: Annotated[
+        list[Annotated[str, Field(pattern=r"^\d{1,9}:\d{1,12}(\.\d{1,2})?$")]] | None, Query(max_length=10)
+    ] = None,
+    equally: bool = False,
+) -> Picked:
+    """`holding` is type:ref of something owned, for own=CHOSEN. `fund` is scheme:rupees of any fund to add to it."""
+    return Picked(own, tuple(holding or ()), tuple(fund or ()), equally)
+
+
+ToCompare = Annotated[Picked, Depends(_picked)]
+
+
+@router.get("/diversity", response_model=DiversityOut)
+def get_diversity(user: CurrentUser, db: DbSession, picked: ToCompare):
+    """How well the chosen things spread the money, with a score and what it is made of."""
+    return diversity_service.get(db, user.id, picked)
+
+
+@router.get("/diversity/companies", response_model=DiversityCompanies)
+def list_diversity_companies(user: CurrentUser, db: DbSession, picked: ToCompare, paging: Paging, shared: bool = True):
+    """The companies that two or more of the chosen things hold, or those that only one holds."""
+    return diversity_service.companies(db, user.id, picked, shared, paging)
 
 
 @router.get("/fund-analysis", response_model=FundAnalysisOut)

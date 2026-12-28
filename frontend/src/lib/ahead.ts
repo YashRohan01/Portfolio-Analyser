@@ -61,7 +61,6 @@ const holdings = (type?: AssetType, name?: string, chosen?: Chosen) => {
   return list(["holdings", filter, name], (page) => portfolioApi.holdings({ ...filter, ...page, ...chosen }));
 };
 const analysis = one(["analysis"], portfolioApi.analysis);
-const inside = { group: "equity" as const, q: "", size: "" };
 const allAssets: Chosen = { kind: [], place: [], state: undefined };
 const allAssetsName = JSON.stringify(allAssets);
 
@@ -164,9 +163,8 @@ const PLACES: Place[] = [
     path: "/analysis",
     page: pages.AnalysisPage,
     asks: () => [
-      analysis,
-      one(["inside", "largest shares"], () => portfolioApi.inside({ group: "equity" })),
-      list(["inside", inside], (page) => portfolioApi.inside({ ...inside, ...page })),
+      one(["diversity", {}], () => portfolioApi.diversity({})),
+      list(["diversity-companies", { shared: true }], (page) => portfolioApi.diversityCompanies({ shared: true, ...page })),
     ],
   },
   {

@@ -45,7 +45,7 @@ export function SharePie() {
     <section className="card">
       <div className="section-head">
         <Title icon={Building2}>Shares by name</Title>
-        <Link to="/analysis">See every share</Link>
+        <Link to="/analysis?tool=own">See every share</Link>
       </div>
       <ErrorNote error={shares.error} />
       <Handoff data={slices} outline={slicesOutline} error={shares.error ?? analysis.error}>

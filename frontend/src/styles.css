@@ -2682,6 +2682,85 @@ tbody tr.between:hover td {
   grid-column: 1 / -1;
 }
 
+/* ---------- Diversity calculator ---------- */
+
+.with-info {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.info-button {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-block: -0.25rem;
+}
+.choose-things {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 1rem 1.5rem;
+  align-items: start;
+}
+.choose-things .segments {
+  justify-self: start;
+}
+.things {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.things li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) auto;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+.things li > .with-logo:nth-last-child(2) {
+  grid-column: 1 / 3;
+}
+.diversity-score {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+  gap: 1.5rem 2.5rem;
+  align-items: center;
+}
+.findings {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.findings strong {
+  font-weight: 600;
+}
+.findings p {
+  color: var(--ink-soft);
+}
+@container page (max-width: 40rem) {
+  .diversity-score .bar-name {
+    grid-column: 1 / 3;
+  }
+  .diversity-score .counts-for {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+  .diversity-score {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .things li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .things li > .with-logo:first-child {
+    grid-column: 1;
+  }
+  .things li > .field {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
 /* ---------- Log in ---------- */
 
 .auth {

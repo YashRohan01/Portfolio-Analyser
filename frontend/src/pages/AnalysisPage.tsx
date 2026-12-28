@@ -1,124 +1,62 @@
-import { Building2, ChartPie } from "lucide-react";
-import type { ReactNode } from "react";
-import { type Part } from "../api/portfolio";
-import { AddTransaction } from "../components/AddTransaction";
-import { ShareBars } from "../components/Allocation";
-import { Donut } from "../components/Donut";
-import { monthName } from "../components/FundHoldings";
-import { useAnalysis } from "../components/HoldingsPie";
-import { Inside } from "../components/Inside";
-import { Credit } from "../components/Insights";
+import { ChartPie, CircleGauge, FlaskConical, type LucideIcon, Waypoints } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Diversity } from "../components/Diversity";
 import { Page } from "../components/Layout";
+import { RiskAndCost } from "../components/RiskAndCost";
 import { Segments } from "../components/Segments";
-import { SharePie } from "../components/SharePie";
-import { Handoff } from "../components/Skeleton";
-import { Empty, ErrorNote, Title } from "../components/ui";
-import { rupees, share } from "../lib/format";
-import { counted, type Money, toSlices } from "../lib/parts";
+import { WhatIf } from "../components/WhatIf";
+import { WhatYouOwn } from "../components/WhatYouOwn";
+import { type Comparison, EVERYTHING } from "../lib/comparison";
 import { useKept } from "../lib/place";
-import { analysisOutline } from "../lib/outlines";
 
-const MONEY = [
-  { value: "value", label: "Worth now" },
-  { value: "invested", label: "Money you put in" },
-] as const satisfies readonly { value: Money; label: string }[];
+type Tool = "diversity" | "what-if" | "own" | "risk";
 
-/** The whole portfolio, looking through the funds into the shares and bonds inside them. */
+const TOOLS: { value: Tool; label: string; icon: LucideIcon; lead: string }[] = [
+  {
+    value: "diversity",
+    label: "Diversity calculator",
+    icon: Waypoints,
+    lead: "Pick anything you own and any other fund, and see how well they spread your money.",
+  },
+  { value: "what-if", label: "What if", icon: FlaskConical, lead: "Try a fund and an amount, and see what it would change." },
+  { value: "own", label: "What you own", icon: ChartPie, lead: "Looks through your funds and ETFs to the stocks and bonds inside them." },
+  { value: "risk", label: "Risk and cost", icon: CircleGauge, lead: "How much your results go up and down, and what your funds cost." },
+];
+
+/** The tools that look into the portfolio. A link can open one of them, such as /analysis?tool=own. */
 export function AnalysisPage() {
-  const [money, setMoney] = useKept<Money>("money", "value");
-  const { data, error } = useAnalysis();
-  const chart = { money };
+  const [params] = useSearchParams();
+  const [tool, setTool] = useKept<Tool>("tool", TOOLS.find(({ value }) => value === params.get("tool"))?.value ?? "diversity");
+  const [comparison, setComparison] = useKept<Comparison>("comparison", EVERYTHING);
   return (
-    <Page title="Holdings analysis" lead="Looks through your funds and ETFs to the stocks and bonds inside them.">
-      <ErrorNote error={error} />
-      <Handoff data={data} outline={analysisOutline} error={error} what="your holdings">
-        {(data) =>
-          !data.instruments.length ? (
-            <Empty icon={ChartPie} title="See what is inside your investments" action={<AddTransaction />}>
-              <p>A fund can hold hundreds of stocks and bonds. Once you add one, this page adds them all up across your funds.</p>
-            </Empty>
-          ) : (
+    <Page title="Holdings analysis" lead={TOOLS.find(({ value }) => value === tool)!.lead}>
+      <Segments
+        tabs
+        label="Tools"
+        value={tool}
+        onChange={setTool}
+        options={TOOLS.map(({ value, label, icon: Icon }) => ({
+          value,
+          label: (
             <>
-              <Segments label="Show" options={MONEY} value={money} onChange={setMoney} />
-              <div className="split">
-                <Chart {...chart} title="Equity, debt and more" parts={data.kinds} bars>
-                  Deposits, provident funds and bonds count as debt, because they are money lent at interest.
-                </Chart>
-                <Sizes money={money} parts={data.sizes} />
-              </div>
-              <div className="thirds">
-                <SharePie />
-                <Chart {...chart} title="What you invested in" parts={data.instruments} one="investment" />
-                <Chart {...chart} title="What your debt is in" parts={data.debt} one="holding" />
-                <Chart {...chart} title="Indexes you follow" parts={data.indexes} one="fund">
-                  From your index funds and ETFs.
-                </Chart>
-              </div>
-              <Inside />
-              <p className="hint">
-                {data.funds_known > 0 && data.month && (
-                  <>
-                    Fund holdings as of {monthName(data.month)}. <Credit name={data.credit} url={data.credit_url} />{" "}
-                  </>
-                )}
-                {data.funds > data.funds_known &&
-                  `What is inside ${data.funds - data.funds_known} of your ${counted(data.funds, "fund")} is not known yet, so the whole fund is counted by its kind.`}
-              </p>
+              <Icon size={16} aria-hidden />
+              {label}
             </>
-          )
-        }
-      </Handoff>
-    </Page>
-  );
-}
-
-type ChartProps = { title: string; parts: Part[]; money: Money; bars?: boolean; one?: string; children?: ReactNode };
-
-/** How much of the money is in large, mid-size and small companies. */
-function Sizes({ parts, money }: { parts: Part[]; money: Money }) {
-  const slices = toSlices(parts, money);
-  if (!slices.length) return null;
-  return (
-    <section className="card">
-      <Title icon={Building2}>Large, mid and small companies</Title>
-      <dl className="sizes">
-        {slices.map((slice) => (
-          <div key={slice.name}>
-            <dt>{slice.name}</dt>
-            <dd className="hint">
-              {counted(slice.count, "stock")}, {rupees(slice.value)}
-            </dd>
-            <dd>{share(slice.share)}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="hint">“Not classed” is for foreign companies and shares without a known size.</p>
-    </section>
-  );
-}
-
-/** Left out when there is nothing of its kind. */
-function Chart({ title, parts, money, bars, one, children }: ChartProps) {
-  const slices = toSlices(parts, money);
-  if (!slices.length) return null;
-  const middle = money === "invested" ? "put in" : "worth now";
-  return (
-    <section className="card">
-      <Title icon={ChartPie}>{title}</Title>
-      {bars ? (
-        <ShareBars slices={slices} />
-      ) : (
-        <Donut
-          slices={slices}
-          label={title}
-          unit={middle}
-          note={(slice) => {
-            const count = slices.find((item) => item.name === slice.name)?.count;
-            return one && count && counted(count, one);
+          ),
+        }))}
+      />
+      {tool === "diversity" && <Diversity value={comparison} onChange={setComparison} />}
+      {tool === "what-if" && (
+        <WhatIf
+          onReport={(next) => {
+            setComparison(next);
+            setTool("diversity");
+            window.scrollTo(0, 0);
           }}
         />
       )}
-      {children && <p className="hint">{children}</p>}
-    </section>
+      {tool === "own" && <WhatYouOwn />}
+      {tool === "risk" && <RiskAndCost />}
+    </Page>
   );
 }

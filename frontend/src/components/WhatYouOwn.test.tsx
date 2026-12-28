@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { HoldingsPie } from "../components/HoldingsPie";
+import { HoldingsPie } from "./HoldingsPie";
 import { fakeApi, show } from "../test/render";
-import { AnalysisPage } from "./AnalysisPage";
+import { WhatYouOwn } from "./WhatYouOwn";
 
 const part = (name: string, value: string, invested: string, count = 1) => ({ name, value, invested, count });
 const ANALYSIS = {
@@ -62,7 +62,7 @@ const card = (title: string) => within(screen.getByRole("heading", { name: title
 
 test("shows each split with its money, and leaves out what is empty", async () => {
   serve();
-  show(<AnalysisPage />);
+  show(<WhatYouOwn />);
   await screen.findByRole("heading", { name: "Equity, debt and more" });
   expect(card("Equity, debt and more").getByText("75%")).toBeInTheDocument();
   expect(card("Large, mid and small companies").getByText(/100 stocks/)).toBeInTheDocument();
@@ -75,7 +75,7 @@ test("shows each split with its money, and leaves out what is empty", async () =
 
 test("a click on a stock lists the funds that hold it, the user's own first", async () => {
   serve();
-  show(<AnalysisPage />);
+  show(<WhatYouOwn />);
   expect(await screen.findByText("directly and through 2 funds")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "HDFC Bank Limited" }));
   const dialog = within(await screen.findByRole("dialog"));
@@ -90,7 +90,7 @@ test("a click on a stock lists the funds that hold it, the user's own first", as
 
 test("a search without a match offers the way back", async () => {
   serve();
-  show(<AnalysisPage />);
+  show(<WhatYouOwn />);
   await userEvent.type(await screen.findByRole("searchbox", { name: "Search by name or industry" }), "zzz");
   await userEvent.click(await screen.findByRole("button", { name: "Clear the filter" }));
   expect(await screen.findByRole("button", { name: "HDFC Bank Limited" })).toBeInTheDocument();
@@ -102,6 +102,6 @@ test("the dashboard pie changes its split without asking again", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Company size" }));
   expect(within(screen.getByRole("list", { name: "Asset mix" })).getByText("Large companies")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Index" })).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Holdings analysis" })).toHaveAttribute("href", "/analysis");
+  expect(screen.getByRole("link", { name: "Holdings analysis" })).toHaveAttribute("href", "/analysis?tool=own");
   expect(sent).toHaveLength(1);
 });

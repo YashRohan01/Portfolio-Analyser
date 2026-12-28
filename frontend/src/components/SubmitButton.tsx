@@ -1,18 +1,7 @@
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { Problem } from "../lib/problems";
+import { useReason } from "../lib/reason";
 import { Button } from "./ui";
-
-const GAP = 8;
-const EDGE = 8;
-
-/** Above the button and in line with its right end, or below it where there is no room above. */
-export function placeReason(button: DOMRect, reason: { width: number; height: number }, screen: { width: number }) {
-  const above = button.top - GAP - reason.height;
-  return {
-    top: above >= EDGE ? above : button.bottom + GAP,
-    left: Math.max(EDGE, Math.min(button.right, screen.width - EDGE) - reason.width),
-  };
-}
 
 type Props = {
   busy?: boolean;
@@ -38,34 +27,7 @@ export function SubmitButton({ busy, problems, blocked, children }: Props) {
   const isOff = !busy && (problems.length > 0 || !!blocked);
   const isShown = open && isOff;
 
-  useLayoutEffect(() => {
-    const box = reason.current;
-    if (!isShown || !box) return;
-    box.showPopover?.();
-    const place = () => {
-      const width = document.documentElement.clientWidth;
-      const { top, left } = placeReason(button.current!.getBoundingClientRect(), { width: box.offsetWidth, height: box.offsetHeight }, { width });
-      box.style.top = `${top}px`;
-      box.style.left = `${left}px`;
-    };
-    place();
-    const sizes = new ResizeObserver(place); // fields can grow by their errors, and the list gets shorter
-    sizes.observe(box);
-    sizes.observe(button.current!.closest("form")!);
-    const outside = (event: Event) => {
-      if (!(event.target instanceof Node) || !button.current?.contains(event.target)) setOpen(false);
-    };
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
-    document.addEventListener("pointerdown", outside);
-    return () => {
-      sizes.disconnect();
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-      document.removeEventListener("pointerdown", outside);
-      box.hidePopover?.();
-    };
-  }, [isShown]);
+  useReason(isShown, () => setOpen(false), button, reason);
 
   return (
     <span
