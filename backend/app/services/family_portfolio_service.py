@@ -1,8 +1,9 @@
 """The holdings of everybody in a family as one portfolio.
 
 A fund or stock that several people hold becomes one holding, with what each of them has. Accounts, spending, loans and
-single transactions are never part of it. Everybody sees the same, also of themselves: what a member hides is left out
-or counts without a name, as they chose in family_privacy_service.py.
+single transactions are never part of it. What a member hides is left out or counts without a name, as they chose in
+family_privacy_service.py. They can choose differently for each person, so two people may see different totals. Of
+themselves everybody sees what they chose for everybody.
 """
 
 from collections import defaultdict
@@ -30,7 +31,7 @@ HAS_PAGE = (holding_service.ASSET_TYPE, stock_service.ASSET_TYPE)  # pages that 
 
 
 def _owned(db: Session, user: Users, member_ids: list[str] | None, asset_type: str | None = None) -> Owned:
-    """What everybody shows of what they hold, or only the members that were picked.
+    """What everybody shows this user of what they hold, or only the members that were picked.
 
     Every view of the family's money is made from this, so what is hidden here can't show up anywhere.
     """
@@ -40,7 +41,7 @@ def _owned(db: Session, user: Users, member_ids: list[str] | None, asset_type: s
         people = [member for member in people if member.row.public_id in wanted]
         if len(people) != len(wanted):
             raise NotFound("This person is not in your family")
-    choices = family_privacy_service.choices_of(db, [member.user.id for member in people])
+    choices = family_privacy_service.choices_of(db, [member.user.id for member in people], viewer_id=user.id)
     owned = []
     for member in people:
         unnamed = []

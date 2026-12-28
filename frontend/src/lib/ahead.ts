@@ -13,7 +13,7 @@ import { assetsApi } from "../api/assets";
 import { categoriesApi } from "../api/categories";
 import { ApiError, PAGE, type PageFilter } from "../api/client";
 import { entriesApi } from "../api/entries";
-import { type FamilyState, familyApi, privacyApi } from "../api/family";
+import { ALL_PRIVACY, type FamilyState, familyApi, privacyApi } from "../api/family";
 import { goalsApi } from "../api/goals";
 import { loansApi } from "../api/loans";
 import { type AssetType, type Chosen, type HoldingFilter, portfolioApi } from "../api/portfolio";
@@ -73,7 +73,7 @@ const together = [
   one(["allocation", ["family", []]], () => familyApi.allocation(everybody)),
   one(["holdings", "largest", "family", []], () => familyApi.holdings(everybody)),
 ];
-const alone = [list(["family-privacy", { q: "", level: "" }], (page) => privacyApi.holdings({ q: "", level: "", ...page }))];
+const alone = [list(["family-privacy", ALL_PRIVACY], (page) => privacyApi.holdings({ ...ALL_PRIVACY, ...page }))];
 
 const PLACES: Place[] = [
   { path: "/", page: pages.DashboardPage },

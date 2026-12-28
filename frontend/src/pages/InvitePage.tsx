@@ -112,7 +112,7 @@ function Answer({ data, token }: { data: InviteView | undefined; token: string }
               </p>
               <p>
                 <b>What you can hide:</b> any investment or single transaction, with or without its amount. You can choose under Family
-                portfolio before you accept, or at any time after.
+                portfolio before you accept, or at any time after. Once you are in, you can also choose for each person.
               </p>
               <p>
                 <b>What stays private:</b> your bank accounts, spending, statements and loans.

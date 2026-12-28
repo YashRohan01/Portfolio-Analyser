@@ -61,7 +61,8 @@ their ranges are at the top of `goal_progress_service.py`, and from where a goal
 with a link and join only when they accept, logged in with the account that was invited. From then on everybody in the family sees each
 other's holdings, added up. Accounts, spending, statements and loans are never shared. Under Privacy each member chooses for every
 investment and every transaction whether it is shown, hidden with its amount still counted as "Private investments", or left out with its
-amount. Only they see these choices, and the family view leaves the items out on the server. A person is in one family at a time, a family has
+amount. A choice is for everybody, or for one person, for whom it then counts instead. So two people can see different totals. Only the
+member sees their choices, and the family view leaves the items out on the server. A person is in one family at a time, a family has
 up to ten people, and an invite ends after 7 days.
 
 **Email:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in `backend/.env`. Gmail with an app password

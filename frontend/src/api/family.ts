@@ -76,6 +76,9 @@ export const familyApi = {
 /** What the family sees of something: all of it, only its amount without a name, or nothing at all. */
 export type Level = "SHOWN" | "HIDDEN" | "LEFT_OUT";
 
+/** Somebody for whom it differs from what everybody sees. */
+export type MemberLevel = { member_id: Id; level: Level };
+
 /** One of the user's own investments. The three amounts are how its value is divided by the levels of its transactions. */
 export type PrivateHolding = {
   asset_type: AssetType;
@@ -93,8 +96,23 @@ export type PrivateHolding = {
   kept_transactions: number;
   /** False for a deposit, which is a single thing. */
   by_transaction: boolean;
+  /** What everybody without a choice of their own sees. */
+  level_for_all: Level;
+  /** Also with the same level, when only transactions differ. */
+  differs: MemberLevel[];
 };
-export type PrivacyPage = Paged<PrivateHolding> & { held: number; shown: string; hidden: string; left_out: string };
+export type PrivacyPage = Paged<PrivateHolding> & {
+  /** Every kind the user has something of: MUTUAL_FUND, STOCK, or a type of other asset. */
+  kinds: { key: string; name: string }[];
+  /** Of the chosen kind. The three amounts are of everything. */
+  held: number;
+  shown: string;
+  hidden: string;
+  left_out: string;
+};
+/** Without a member it is about everybody who has no choice of their own. */
+export type PrivacyFilter = { q: string; level: Level | ""; kind: string; member: Id };
+export const ALL_PRIVACY: PrivacyFilter = { q: "", level: "", kind: "", member: "" };
 
 export type PrivateTransaction = {
   id: Id;
@@ -107,6 +125,8 @@ export type PrivateTransaction = {
   /** Repeats every month, and all of it has one level. */
   monthly: boolean;
   level: Level;
+  level_for_all: Level;
+  differs: MemberLevel[];
 };
 
 type OfHolding = Pick<PrivateHolding, "asset_type" | "ref">;
@@ -114,21 +134,21 @@ type OfHolding = Pick<PrivateHolding, "asset_type" | "ref">;
 const HOLDINGS: Record<AssetType, string> = { MUTUAL_FUND: "scheme_codes", STOCK: "symbols", INVESTMENT: "investment_ids" };
 const TRANSACTIONS: Record<AssetType, string> = { MUTUAL_FUND: "transaction_ids", STOCK: "stock_transaction_ids", INVESTMENT: "entry_ids" };
 
+const onlyFor = (member: Id) => (member ? { member_id: member } : {});
 const choose = (body: Record<string, unknown>) => request<void>("/family/privacy", { method: "PUT", body });
 
 export const privacyApi = {
-  holdings: (filter: { q: string; level: Level | "" } & PageFilter) => request<PrivacyPage>(`/family/privacy${toQuery(filter)}`),
-  transactions: (filter: OfHolding & PageFilter) =>
-    request<Paged<PrivateTransaction> & { level: Level }>(
-      `/family/privacy/transactions${toQuery({ asset_type: filter.asset_type, ref: filter.ref, limit: filter.limit, offset: filter.offset })}`,
-    ),
-  setHoldings: (items: OfHolding[], level: Level) => {
-    const body: Record<string, unknown> = { level };
+  holdings: (filter: PrivacyFilter & PageFilter) => request<PrivacyPage>(`/family/privacy${toQuery(filter)}`),
+  transactions: (filter: OfHolding & { member: Id } & PageFilter) =>
+    request<Paged<PrivateTransaction> & { level: Level }>(`/family/privacy/transactions${toQuery(filter)}`),
+  setHoldings: (items: OfHolding[], level: Level, member: Id) => {
+    const body: Record<string, unknown> = { level, ...onlyFor(member) };
     for (const [type, name] of Object.entries(HOLDINGS)) {
       const refs = items.filter((item) => item.asset_type === type).map((item) => item.ref);
       if (refs.length) body[name] = type === "MUTUAL_FUND" ? refs.map(Number) : refs;
     }
     return choose(body);
   },
-  setTransactions: (type: AssetType, ids: Id[], level: Level) => choose({ level, [TRANSACTIONS[type]]: ids }),
+  setTransactions: (type: AssetType, ids: Id[], level: Level, member: Id) =>
+    choose({ level, ...onlyFor(member), [TRANSACTIONS[type]]: ids }),
 };

@@ -1785,20 +1785,24 @@ export const familySummaryOutline: Outline<FamilySummary> = {
 
 export const privacyOutline: Outline<PrivacyPage> = {
   name: "family-privacy",
-  first: { total: 5, held: 5 },
-  measure: ({ total, held, items }) => ({
+  first: { total: 5, held: 5, kinds: 3 },
+  measure: ({ total, held, kinds, items }) => ({
     total,
     held,
+    kinds: kinds.length,
+    ...looksOf(kinds, byName, "kind"),
     ...looksOf(items, (row) => ({
       ...byName(row),
       category: long(row.category),
       kept: row.kept_transactions,
       whole: flag(!row.by_transaction),
+      differs: row.differs.length,
     })),
   }),
-  make: ({ total, held, ...shape }) => ({
+  make: ({ total, held, kinds, ...shape }) => ({
     total,
     held,
+    kinds: many(kinds, (index) => ({ key: `${index}`, name: named(only(`kind${index}`, shape), index, "Mutual funds") })),
     shown: SOME,
     hidden: SOME,
     left_out: SOME,
@@ -1818,6 +1822,8 @@ export const privacyOutline: Outline<PrivacyPage> = {
         left_out: "0",
         kept_transactions: look.kept ?? 0,
         by_transaction: !look.whole,
+        level_for_all: "SHOWN",
+        differs: many(look.differs ?? 0, (index) => ({ member_id: `${index}`, level: "HIDDEN" })),
       };
     }),
   }),
@@ -1846,6 +1852,8 @@ export const privateTransactionsOutline: Outline<Paged<PrivateTransaction> & { l
         is_sip: false,
         monthly: !!look.monthly,
         level: "SHOWN",
+        level_for_all: "SHOWN",
+        differs: [],
       };
     }),
   }),

@@ -3,6 +3,10 @@
 Something is shown until its owner decides otherwise. HIDDEN keeps what it is to themselves, and its amount still counts
 in the family's totals. LEFT_OUT keeps the amount to themselves too. Where an investment and one of its transactions
 differ, the stricter of the two counts. The user's own portfolio never changes.
+
+A choice is for everybody, or for one person. What is chosen for a person counts instead of what is chosen for everybody
+about the same investment or transaction. Whoever has no choice of their own, also somebody who joins later, sees what
+everybody sees.
 """
 
 from collections import defaultdict
@@ -16,6 +20,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound
 from app.models import FamilyPrivacy, InvestmentEntries, Investments, Stocks, StockTransactions, Transactions
 from app.schemas.families import (
+    HeldKind,
+    MemberLevel,
     PrivacyIn,
     PrivacyPage,
     PrivateHolding,
@@ -24,12 +30,15 @@ from app.schemas.families import (
 )
 from app.schemas.ids import RowId
 from app.schemas.pages import PageRequest, cut
-from app.services import holding_service, investment_service, portfolio_service, stock_service
+from app.services import family_service, holding_service, investment_service, portfolio_service, stock_service
 from app.services.contracts import Position, Visibility
+from app.services.family_service import Member
+from app.services.investment_types import TYPES
 from app.services.investment_valuation import trade_amount
 from app.services.transaction_service import lock_user
 
 ZERO = Decimal(0)
+OWN_KINDS = {holding_service.ASSET_TYPE: "Mutual funds", stock_service.ASSET_TYPE: "Stocks and ETFs"}
 SHOWN = Visibility.SHOWN
 MOVES_MONEY = ("DEPOSIT", "WITHDRAW", "BUY", "SELL", "INCOME")
 
@@ -48,10 +57,29 @@ class Choice:
 Key = tuple[str, str]  # the type of asset and the ref of a Position
 Choices = dict[Key, Choice]
 NOTHING = Choice()
+Levels = dict[tuple[Key, int | None], Visibility]  # of an investment, or of one transaction in it
+EVERYBODY = None
 
 
-def choices_of(db: Session, user_ids: Iterable[int]) -> dict[int, Choices]:
-    """What these users chose, with one trip to the database."""
+def choices_of(db: Session, user_ids: Iterable[int], viewer_id: int | None = EVERYBODY) -> dict[int, Choices]:
+    """What these users let somebody see, with one trip to the database."""
+    return {user_id: _seen_by(found, viewer_id) for user_id, found in _chosen(db, user_ids).items()}
+
+
+def _seen_by(chosen: dict[int | None, Levels], viewer_id: int | None) -> Choices:
+    result: Choices = defaultdict(Choice)
+    for (key, transaction), level in {**chosen.get(EVERYBODY, {}), **chosen.get(viewer_id, {})}.items():
+        if level == SHOWN:
+            continue
+        if transaction is None:
+            result[key].whole = level
+        else:
+            result[key].transactions[transaction] = level
+    return dict(result)
+
+
+def _chosen(db: Session, user_ids: Iterable[int]) -> dict[int, dict[int | None, Levels]]:
+    """Every choice of these users, by the person it is for."""
     stock_id = func.coalesce(FamilyPrivacy.stock_id, StockTransactions.stock_id)
     investment_id = func.coalesce(FamilyPrivacy.investment_id, InvestmentEntries.investment_id)
     rows = db.execute(
@@ -68,7 +96,7 @@ def choices_of(db: Session, user_ids: Iterable[int]) -> dict[int, Choices]:
         .outerjoin(Investments, Investments.id == investment_id)
         .where(FamilyPrivacy.user_id.in_(list(user_ids)))
     )
-    result: dict[int, Choices] = defaultdict(lambda: defaultdict(Choice))
+    result: dict[int, dict[int | None, Levels]] = defaultdict(lambda: defaultdict(dict))
     for row, scheme_code, symbol, public_id in rows:
         if scheme_code is not None:
             key = holding_service.ASSET_TYPE, str(scheme_code)
@@ -76,13 +104,9 @@ def choices_of(db: Session, user_ids: Iterable[int]) -> dict[int, Choices]:
             key = stock_service.ASSET_TYPE, symbol
         else:
             key = investment_service.ASSET_TYPE, public_id
-        choice, level = result[row.user_id][key], Visibility[row.level]
         transaction = row.transaction_id or row.stock_transaction_id or row.entry_id
-        if transaction is None:
-            choice.whole = level
-        else:
-            choice.transactions[transaction] = level
-    return {user_id: dict(found) for user_id, found in result.items()}
+        result[row.user_id][row.viewer_id][key, transaction] = Visibility[row.level]
+    return result
 
 
 def parts(position: Position, choices: Choices) -> dict[Visibility, Position]:
@@ -96,26 +120,83 @@ def parts(position: Position, choices: Choices) -> dict[Visibility, Position]:
 # ---------- What the user sees of their own choices ----------
 
 
-def holdings(db: Session, user_id: int, paging: PageRequest, text: str = "", level: str | None = None) -> PrivacyPage:
-    """Everything the user has, by name. `level` keeps those of which some or all has it."""
-    choices = choices_of(db, [user_id]).get(user_id, {})
-    everything = [_row(position, choices) for position in portfolio_service.positions(db, user_id)]
+@dataclass
+class _Seen:
+    """What the user chose, for the person that was asked for, for everybody and for each of the others."""
+
+    asked: Choices
+    by_all: Choices
+    by_member: dict[str, Choices]  # by public id
+
+
+def _seen(db: Session, user_id: int, member_id: str | None) -> _Seen:
+    others = _others(db, user_id)
+    viewer = EVERYBODY if member_id is None else _one_of(others, member_id).user.id
+    chosen = _chosen(db, [user_id]).get(user_id, {})
+    return _Seen(
+        _seen_by(chosen, viewer),
+        _seen_by(chosen, EVERYBODY),
+        {member.row.public_id: _seen_by(chosen, member.user.id) for member in others if member.user.id in chosen},
+    )
+
+
+def _others(db: Session, user_id: int) -> list[Member]:
+    """Who else is in the family. Nobody, for somebody who isn't in one yet."""
+    mine = family_service.membership(db, user_id)
+    people = family_service.members(db, mine.family_id) if mine else []
+    return [member for member in people if member.user.id != user_id]
+
+
+def _one_of(others: list[Member], member_id: str) -> Member:
+    for member in others:
+        if member.row.public_id == member_id:
+            return member
+    raise NotFound("This person is not in your family")
+
+
+def _kind_of(position: Position) -> HeldKind:
+    if position.asset_type == investment_service.ASSET_TYPE:
+        kind = TYPES[position.groups["type"]]
+        return HeldKind(key=kind.key, name=kind.short)
+    return HeldKind(key=position.asset_type, name=OWN_KINDS[position.asset_type])
+
+
+def holdings(
+    db: Session,
+    user_id: int,
+    paging: PageRequest,
+    text: str = "",
+    level: str | None = None,
+    kind: str | None = None,
+    member_id: str | None = None,
+) -> PrivacyPage:
+    """Everything the user has, by name, or one kind of it. `level` keeps those of which some or all has it."""
+    seen = _seen(db, user_id, member_id)
+    positions = [(position, _kind_of(position)) for position in portfolio_service.positions(db, user_id)]
+    names = {held.key: held for _, held in positions}
+    everything = [(_row(position, seen), held.key) for position, held in positions]
+    of_kind = [row for row, key in everything if kind in (None, key)]
     words = text.lower().split()
     found = [
         row
-        for row, levels in everything
+        for row, levels in of_kind
         if (level is None or Visibility[level] in levels) and all(word in row.name.lower() for word in words)
     ]
     found.sort(key=lambda row: (not row.is_open, row.name.lower()))
     page = cut(found, paging)
-    sums = {name: sum((getattr(row, name) for row, _ in everything), ZERO) for name in ("shown", "hidden", "left_out")}
-    return PrivacyPage(total=page.total, items=page.items, held=len(everything), **sums)
+    sums = {
+        name: sum((getattr(row, name) for (row, _), _ in everything), ZERO) for name in ("shown", "hidden", "left_out")
+    }
+    kinds = [names[key] for key in (*OWN_KINDS, *TYPES) if key in names]
+    return PrivacyPage(total=page.total, items=page.items, kinds=kinds, held=len(of_kind), **sums)
 
 
-def _row(position: Position, choices: Choices) -> tuple[PrivateHolding, set[Visibility]]:
-    choice = choices.get((position.asset_type, position.ref), NOTHING)
-    divided = parts(position, choices)
+def _row(position: Position, seen: _Seen) -> tuple[PrivateHolding, set[Visibility]]:
+    key = position.asset_type, position.ref
+    choice, for_all = seen.asked.get(key, NOTHING), seen.by_all.get(key, NOTHING)
+    divided = parts(position, seen.asked)
     worth = {level.name.lower(): divided[level].value if level in divided else ZERO for level in Visibility}
+    theirs = {member_id: choices.get(key, NOTHING) for member_id, choices in seen.by_member.items()}
     row = PrivateHolding(
         asset_type=position.asset_type,
         ref=position.ref,
@@ -127,12 +208,20 @@ def _row(position: Position, choices: Choices) -> tuple[PrivateHolding, set[Visi
         level=choice.whole.name,
         kept_transactions=len(choice.transactions),
         by_transaction=position.parted is not None,
+        level_for_all=for_all.whole.name,
+        differs=[
+            MemberLevel(member_id=member_id, level=their.whole.name)
+            for member_id, their in theirs.items()
+            if their != for_all
+        ],
         **worth,
     )
     return row, set(divided)
 
 
-def transactions(db: Session, user_id: int, asset_type: str, ref: str, paging: PageRequest) -> PrivateTransactionPage:
+def transactions(
+    db: Session, user_id: int, asset_type: str, ref: str, paging: PageRequest, member_id: str | None = None
+) -> PrivateTransactionPage:
     """The transactions of one investment, newest first."""
     if asset_type == holding_service.ASSET_TYPE:
         table, on = Transactions, Transactions.txn_date
@@ -157,18 +246,27 @@ def transactions(db: Session, user_id: int, asset_type: str, ref: str, paging: P
         .limit(paging.limit)
         .offset(paging.offset)
     ).all()
-    choice = choices_of(db, [user_id]).get(user_id, {}).get((asset_type, ref), NOTHING)
+    seen, key = _seen(db, user_id, member_id), (asset_type, ref)
     return PrivateTransactionPage(
         total=rows[0][1] if rows else 0,
-        items=[_transaction(row, choice) for row, _ in rows],
-        level=choice.whole.name,
+        items=[_transaction(row, key, seen) for row, _ in rows],
+        level=seen.asked.get(key, NOTHING).whole.name,
     )
 
 
-def _transaction(row: Transactions | StockTransactions | InvestmentEntries, choice: Choice) -> PrivateTransaction:
+def _transaction(
+    row: Transactions | StockTransactions | InvestmentEntries, key: Key, seen: _Seen
+) -> PrivateTransaction:
+    def level_in(choices: Choices) -> str:
+        return choices.get(key, NOTHING).transactions.get(row.id, SHOWN).name
+
+    for_all = level_in(seen.by_all)
+    theirs = {member_id: level_in(choices) for member_id, choices in seen.by_member.items()}
     same = {
         "id": RowId.of(row.__tablename__, row.id),
-        "level": choice.transactions.get(row.id, SHOWN).name,
+        "level": level_in(seen.asked),
+        "level_for_all": for_all,
+        "differs": [MemberLevel(member_id=who, level=level) for who, level in theirs.items() if level != for_all],
         "label": None,
         "is_sip": False,
         "monthly": False,
@@ -202,11 +300,14 @@ def _held_stocks(db: Session, user_id: int, symbols: set[str]) -> set[int]:
 def choose(db: Session, user_id: int, details: PrivacyIn) -> None:
     """The ids of rows are known to be the user's own by now. Funds and stocks belong to nobody, so they are checked."""
     lock_user(db, user_id)
+    viewer_id = EVERYBODY
+    if details.member_id is not None:
+        viewer_id = _one_of(_others(db, user_id), details.member_id).user.id
     funds = _held_funds(db, user_id, set(details.scheme_codes))
     stocks = _held_stocks(db, user_id, set(details.symbols))
     if len(funds) != len(set(details.scheme_codes)) or len(stocks) != len(set(details.symbols)):
         raise NotFound("You don't have this investment")
-    wanted = {
+    ids = {
         "scheme_code": funds,
         "stock_id": stocks,
         "investment_id": set(details.investment_ids),
@@ -214,19 +315,20 @@ def choose(db: Session, user_id: int, details: PrivacyIn) -> None:
         "stock_transaction_id": set(details.stock_transaction_ids),
         "entry_id": set(details.entry_ids),
     }
-    for row in db.scalars(select(FamilyPrivacy).where(FamilyPrivacy.user_id == user_id)).all():
-        column = next(name for name in wanted if getattr(row, name) is not None)
-        if getattr(row, column) not in wanted[column]:
-            continue
-        wanted[column].discard(getattr(row, column))
-        if details.level == SHOWN.name:
-            db.delete(row)
-        else:
+    wanted = [(column, value) for column, values in ids.items() for value in sorted(values)]
+    rows: dict[int | None, dict[tuple[str, int], FamilyPrivacy]] = defaultdict(dict)
+    for row in db.scalars(select(FamilyPrivacy).where(FamilyPrivacy.user_id == user_id)):
+        column = next(name for name in ids if getattr(row, name) is not None)
+        rows[row.viewer_id][column, getattr(row, column)] = row
+    for thing in wanted:
+        for_all = rows[EVERYBODY].get(thing) if viewer_id is not EVERYBODY else None
+        row = rows[viewer_id].get(thing)
+        if details.level == (for_all.level if for_all else SHOWN.name):  # the same as without a choice
+            if row:
+                db.delete(row)
+        elif row:
             row.level = details.level
-    if details.level != SHOWN.name:
-        db.add_all(
-            FamilyPrivacy(user_id=user_id, level=details.level, **{column: value})
-            for column, values in wanted.items()
-            for value in sorted(values)
-        )
+        else:
+            column, value = thing
+            db.add(FamilyPrivacy(user_id=user_id, viewer_id=viewer_id, level=details.level, **{column: value}))
     db.commit()

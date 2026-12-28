@@ -30,6 +30,9 @@ router = APIRouter(prefix="/family", tags=["Family"], route_class=FreshRoute)
 
 # Repeat it for several people: ?member=…&member=…
 Members = Annotated[list[str] | None, Query(alias="member", max_length=family_service.MOST_PEOPLE)]
+OneMember = Annotated[str | None, Query(max_length=40)]
+# MUTUAL_FUND, STOCK, or a type of other asset such as PPF
+KindOfAsset = Annotated[str | None, Query(max_length=40)]
 
 
 @router.get("", response_model=FamilyState)
@@ -106,9 +109,11 @@ def list_own_privacy(
     paging: Paging,
     q: Annotated[str, Query(max_length=100)] = "",
     level: Level | None = None,
+    kind: KindOfAsset = None,
+    member: OneMember = None,
 ):
-    """The user's own investments, and what the family sees of each."""
-    return family_privacy_service.holdings(db, user.id, paging, q, level)
+    """The user's own investments, and what the family sees of each, or one member of it."""
+    return family_privacy_service.holdings(db, user.id, paging, q, level, kind, member)
 
 
 @router.get("/privacy/transactions", response_model=PrivateTransactionPage)
@@ -118,13 +123,14 @@ def list_own_transaction_privacy(
     paging: Paging,
     asset_type: Annotated[str, Query(max_length=20)],
     ref: Annotated[str, Query(max_length=40)],
+    member: OneMember = None,
 ):
-    return family_privacy_service.transactions(db, user.id, asset_type, ref, paging)
+    return family_privacy_service.transactions(db, user.id, asset_type, ref, paging, member)
 
 
 @router.put("/privacy", status_code=204)
 def choose_privacy(details: PrivacyIn, user: CurrentUser, db: DbSession):
-    """Show, hide or leave out investments and transactions."""
+    """Show, hide or leave out investments and transactions, for everybody or for one member."""
     family_privacy_service.choose(db, user.id, details)
 
 

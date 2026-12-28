@@ -35,7 +35,7 @@ export function FamilyPage() {
       lead={
         family ? (
           <>
-            The holdings of <Unknown waiting={!state.data}>{family.name}</Unknown>, added up. Everybody sees the same.
+            The holdings of <Unknown waiting={!state.data}>{family.name}</Unknown>, added up. Each person decides what the others see.
           </>
         ) : (
           "The holdings of your whole family in one place."
@@ -84,7 +84,7 @@ function Start() {
       steps={[
         "Give your family a name.",
         "Invite people by their Kosh username or email. They get an email with a link.",
-        "Once they accept, everybody sees each other's investments here, added up. Bank accounts, spending and loans stay private, and you can hide any investment.",
+        "Once they accept, everybody sees each other's investments here, added up. Bank accounts, spending and loans stay private, and you can hide any investment, from everybody or from one person.",
       ]}
       action={
         <Form
@@ -181,7 +181,7 @@ function Together({ family, onInvite, emailReady }: { family: Family; onInvite: 
         )}
       </div>
       {tab === "privacy" ? (
-        <FamilyPrivacy />
+        <FamilyPrivacy others={family.members.filter((item) => !item.is_you)} />
       ) : tab === "members" ? (
         <>
           {family.is_owner && !emailReady && <NoEmail />}

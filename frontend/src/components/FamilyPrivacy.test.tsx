@@ -20,12 +20,22 @@ const holding = (name: string, more: object = {}) => ({
   left_out: "0",
   kept_transactions: 0,
   by_transaction: true,
+  level_for_all: "SHOWN",
+  differs: [],
   ...more,
 });
 const ALPHA = holding("Alpha Fund", { kept_transactions: 2, shown: "1200" });
 const ACME = holding("Acme", { asset_type: "STOCK", ref: "ACME.NS", level: "HIDDEN" });
 const DEPOSIT = holding("HDFC deposit", { asset_type: "INVESTMENT", ref: "dep", level: "LEFT_OUT", by_transaction: false });
-const page = (items: object[], held = items.length) => ({ total: items.length, held, shown: "3000", hidden: "500", left_out: "70", items });
+const KINDS = [
+  { key: "MUTUAL_FUND", name: "Mutual funds" },
+  { key: "STOCK", name: "Stocks and ETFs" },
+  { key: "BANK_FD", name: "Fixed deposits" },
+];
+const person = (id: string, name: string, username: string | null = null) =>
+  ({ id, name, username, role: "MEMBER", joined_on: "2024-01-31", is_you: false }) as const;
+const FAMILY = [person("r", "Ravi", "ravi"), person("m", "Meera")];
+const page = (items: object[], held = items.length) => ({ total: items.length, held, kinds: KINDS, shown: "3000", hidden: "500", left_out: "70", items });
 const bought = (id: string, on: string) => ({
   id,
   what: "BUY",
@@ -36,6 +46,8 @@ const bought = (id: string, on: string) => ({
   is_sip: true,
   monthly: false,
   level: "SHOWN",
+  level_for_all: "SHOWN",
+  differs: [],
 });
 const api = (more: Record<string, unknown> = {}) =>
   fakeApi({ "GET /family/privacy": page([ALPHA, ACME, DEPOSIT]), "PUT /family/privacy": null, ...more });
@@ -118,4 +130,73 @@ test("without a family it is offered to those who have something to hide", async
   show(<PrivacyBefore />);
   await userEvent.click(await screen.findByRole("button", { name: "Choose what to hide" }));
   expect(await screen.findByRole("combobox", { name: "What your family sees of Alpha Fund" })).toBeInTheDocument();
+});
+
+test("the kinds of investments are modules at the top of the form", async () => {
+  const ofKind: Record<string, object> = { STOCK: ACME, BANK_FD: DEPOSIT };
+  const sent = api({
+    "GET /family/privacy": (_: unknown, url: URL) => {
+      const one = ofKind[url.searchParams.get("kind") ?? ""];
+      return page(one ? [one] : [ALPHA, ACME, DEPOSIT]);
+    },
+  });
+  show(<FamilyPrivacy />);
+  const kinds = within(await screen.findByRole("tablist", { name: "Kinds of investments" }));
+  expect(kinds.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["All", "Mutual funds", "Stocks and ETFs", "Fixed deposits"]);
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Select Alpha Fund" }));
+  await userEvent.click(kinds.getByRole("tab", { name: "Fixed deposits" }));
+  await waitFor(() => expect(screen.queryByText("Alpha Fund")).not.toBeInTheDocument());
+  expect(screen.getByText("HDFC deposit")).toBeInTheDocument();
+  expect(kinds.getByRole("tab", { name: "Fixed deposits" })).toHaveAttribute("aria-selected", "true");
+  expect(sent.at(-1)?.url).toContain("kind=BANK_FD");
+  await userEvent.click(kinds.getByRole("tab", { name: "All" }));
+  expect(await screen.findByRole("checkbox", { name: "Select Alpha Fund" })).not.toBeChecked();
+});
+
+test("with one kind there is nothing to switch", async () => {
+  api({ "GET /family/privacy": { ...page([ALPHA]), kinds: KINDS.slice(0, 1) } });
+  show(<FamilyPrivacy />);
+  await screen.findByRole("combobox", { name: "What your family sees of Alpha Fund" });
+  expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Choose for" })).not.toBeInTheDocument(); // nobody else is there
+});
+
+test("each person can have a choice of their own", async () => {
+  const forRavi = page([{ ...ALPHA, level: "HIDDEN" }]);
+  const sent = api({
+    "GET /family/privacy": (_: unknown, url: URL) => (url.searchParams.get("member") === "r" ? forRavi : page([ALPHA])),
+    "GET /family/privacy/transactions": { total: 1, level: "SHOWN", items: [bought("t1", "2024-01-31")] },
+  });
+  show(<FamilyPrivacy others={FAMILY} />);
+  await userEvent.click(await screen.findByRole("combobox", { name: "Choose for" }));
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "EverybodyAlso people who join later",
+    "Ravi@ravi",
+    "Meera",
+  ]);
+  await userEvent.click(screen.getByRole("option", { name: /Ravi/ }));
+  const alpha = await screen.findByRole("combobox", { name: "What Ravi sees of Alpha Fund" });
+  expect(alpha).toHaveTextContent("Hidden");
+  expect(screen.getByText("Everybody: Shown")).toBeInTheDocument();
+  await userEvent.click(alpha);
+  await userEvent.click(screen.getByRole("option", { name: /^Shown.*The same as everybody/ }));
+  await waitFor(() => expect(puts(sent)).toEqual([{ level: "SHOWN", member_id: "r", scheme_codes: [100] }]));
+
+  await userEvent.click(screen.getByRole("button", { name: "Transactions of Alpha Fund" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Alpha Fund" }));
+  await userEvent.click(await dialog.findByRole("combobox", { name: "What Ravi sees of SIP purchase on 31 Jan 2024" }));
+  await userEvent.click(dialog.getByRole("option", { name: /^Left out/ }));
+  await waitFor(() => expect(puts(sent)[1]).toEqual({ level: "LEFT_OUT", member_id: "r", transaction_ids: ["t1"] }));
+  expect(sent.find(({ call }) => call === "GET /family/privacy/transactions")?.url).toContain("member=r");
+});
+
+test("what everybody sees says for whom it differs", async () => {
+  const differs = [
+    { member_id: "r", level: "LEFT_OUT" },
+    { member_id: "m", level: "SHOWN" },
+  ];
+  api({ "GET /family/privacy": page([{ ...ALPHA, differs }]) });
+  show(<FamilyPrivacy others={FAMILY} />);
+  expect(await screen.findByText("Ravi: Left out")).toBeInTheDocument();
+  expect(screen.getByText("Meera: other transactions")).toBeInTheDocument();
 });

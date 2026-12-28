@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.calculations.schedule import describe as describe_schedule
 from app.calculations.schedule import occurrence
-from app.models import Activities, ActivityChanges, Mutual_Funds, Stocks
+from app.models import Activities, ActivityChanges, Mutual_Funds, Stocks, Users
+from app.services import family_service
 from app.services.activity_recorder import APP, PUT_BACK, UNDO
 from app.services.investment_types import TYPES
 from app.utils.money import rupees
@@ -220,6 +221,9 @@ class _Names:
         self._funds = {fund.scheme_code: fund.full_name for fund in funds}
         named = select(Stocks.id, Stocks.name).where(Stocks.id.in_(stocks))
         self._stocks = dict(db.execute(named).all()) if stocks else {}
+        viewers = {row["viewer_id"] for row in rows if row.get("viewer_id")}
+        people = db.scalars(select(Users).where(Users.id.in_(viewers))) if viewers else []
+        self._people = {person.id: family_service.name_of(person) for person in people}
 
     def _recorded(self, table: str, keys: set[str]) -> dict[str, dict]:
         """These rows as they are now, or as they last were."""
@@ -251,6 +255,9 @@ class _Names:
         if row.get("scheme_code"):
             return self._funds.get(row["scheme_code"], "a fund")
         return self._stocks.get(row.get("stock_id"), "a stock")
+
+    def person(self, number: int) -> str:
+        return self._people.get(number, "somebody")
 
     def sip(self, row: dict) -> str:
         return self.asset(self._rows["sips"].get(str(row.get("sip_id")), {}))
@@ -545,9 +552,15 @@ def _privacy(names: _Names, change: _Change, _: Changes) -> Words:
         what = names.asset(row)
     else:
         what = "a transaction"
+    who = names.person(row["viewer_id"]) if row.get("viewer_id") else "your family"
     if change.op == DELETE:
+        if row.get("viewer_id"):
+            return Words("FAMILY", f"Let {who} see the same of {what} as everybody")
         return Words("FAMILY", f"Showed {what} to your family again")
-    return Words("FAMILY", f"Hid {what} from your family", SEEN[change.new["level"]])
+    level = change.new["level"]
+    if level == "SHOWN":
+        return Words("FAMILY", f"Showed {what} to {who}")
+    return Words("FAMILY", f"Hid {what} from {who}", SEEN[level])
 
 
 WORDS: dict[str, Callable[[_Names, _Change, Changes], Words]] = {
