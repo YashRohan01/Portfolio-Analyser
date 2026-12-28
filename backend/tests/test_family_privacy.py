@@ -32,6 +32,17 @@ def ravi(make_user):
 
 
 @pytest.fixture
+def meera(make_user, household, db):
+    """A third person in the family."""
+    user = make_user("meera@example.com", first_name="Meera", username="meera")
+    db.add(FamilyMembers(family_id=db.query(Families).one().id, user_id=user.id, role="MEMBER"))
+    db.commit()
+    client = TestClient(app, headers=auth_headers(user))
+    client.user = user
+    return client
+
+
+@pytest.fixture
 def yahoo(network):
     splits, dividends = {date(2024, 1, 15): (5, 1)}, {date(2023, 6, 1): 2.0, date(2024, 1, 25): 1.5}
     network.get(chart_url(), json=chart(weekdays(date(2023, 1, 2), TODAY), splits=splits, dividends=dividends))
@@ -72,6 +83,10 @@ def get(client, path, **params):
 def keep(client, level, **what):
     response = client.put("/family/privacy", json={"level": level, **what})
     assert response.status_code == 204, response.text
+
+
+def id_of(client, name) -> str:
+    return next(who["id"] for who in client.get("/family").json()["family"]["members"] if who["name"] == name)
 
 
 def money(totals) -> tuple[str, str]:
@@ -218,6 +233,133 @@ def test_the_history_names_what_was_hidden(api, household):
         ("Hid Alpha Fund from your family", "Its amount is left out too"),
         ("Hid Alpha Fund from your family", "Its amount still counts"),
     ]
+
+
+# ---------- One person in the family ----------
+
+
+def worth(client) -> str:
+    return get(client, "summary")["total"]["value"]
+
+
+def test_something_can_be_hidden_from_one_person_only(api, ravi, meera, household):
+    before = everything_sent(meera)
+    keep(api, "LEFT_OUT", scheme_codes=[100], member_id=id_of(api, "Ravi Sharma"))
+    assert (worth(ravi), worth(meera), worth(api)) == ("1500.00", "6000.00", "6000.00")
+    assert everything_sent(meera) == before
+    [alpha] = get(ravi, "holdings")["items"]
+    assert [who["name"] for who in alpha["holders"]] == ["Ravi Sharma"]
+    assert get(ravi, "timeline")["points"][-1]["value"] == 1500
+
+
+def test_something_can_be_shown_to_one_person_only(api, ravi, meera, household):
+    trade(api, "2019-01-31", "1000", scheme=200)
+    keep(api, "HIDDEN", scheme_codes=[200])
+    keep(api, "SHOWN", scheme_codes=[200], member_id=id_of(api, "Meera"))
+    assert "Beta" in everything_sent(meera)
+    assert "Beta" not in everything_sent(ravi)
+    assert "Beta" not in everything_sent(api)  # of herself she sees what she chose for everybody
+
+
+def test_one_purchase_can_be_kept_from_one_person(api, ravi, meera, household):
+    second = household["second"]
+    keep(api, "LEFT_OUT", transaction_ids=[second])
+    keep(api, "SHOWN", transaction_ids=[second], member_id=id_of(api, "Ravi Sharma"))
+    assert (worth(ravi), worth(meera)) == ("6000.00", "4500.00")
+    keep(api, "HIDDEN", scheme_codes=[100], member_id=id_of(api, "Ravi Sharma"))
+    assert names(ravi) == ["Private investments", "Alpha Fund"]  # the stricter of what counts for Ravi
+
+
+def test_what_everybody_sees_takes_the_own_choice_back(api, ravi, household, db):
+    ravis = id_of(api, "Ravi Sharma")
+    keep(api, "SHOWN", scheme_codes=[100], member_id=ravis)  # as everybody already
+    assert db.query(FamilyPrivacy).count() == 0
+    keep(api, "HIDDEN", scheme_codes=[100], member_id=ravis)
+    keep(api, "LEFT_OUT", scheme_codes=[100])
+    assert worth(ravi) == "6000.00"
+    keep(api, "LEFT_OUT", scheme_codes=[100], member_id=ravis)
+    assert worth(ravi) == "1500.00"
+    keep(api, "SHOWN", scheme_codes=[100])  # and from then on Ravi follows
+    assert (names(ravi), db.query(FamilyPrivacy).count()) == (["Alpha Fund"], 0)
+
+
+def test_somebody_who_comes_back_sees_no_more_than_before(api, ravi, household, db):
+    keep(api, "LEFT_OUT", scheme_codes=[100], member_id=id_of(api, "Ravi Sharma"))
+    row = db.query(FamilyMembers).filter_by(user_id=ravi.user.id).one()
+    family = row.family_id
+    assert api.delete(f"/family/members/{row.public_id}").status_code == 204
+    assert get(api, "privacy")["items"][0]["differs"] == []
+    db.add(FamilyMembers(family_id=family, user_id=ravi.user.id, role="MEMBER"))
+    db.commit()
+    assert worth(ravi) == "1500.00"
+
+
+def test_the_settings_say_for_whom_it_differs(api, ravi, meera, household):
+    ravis, meeras = id_of(api, "Ravi Sharma"), id_of(api, "Meera")
+    keep(api, "HIDDEN", scheme_codes=[100])
+    keep(api, "LEFT_OUT", scheme_codes=[100], member_id=ravis)
+    keep(api, "LEFT_OUT", transaction_ids=[household["first"]], member_id=meeras)
+    [alpha] = get(api, "privacy")["items"]
+    assert (alpha["level"], alpha["level_for_all"], alpha["kept_transactions"]) == ("HIDDEN", "HIDDEN", 0)
+    assert {who["member_id"]: who["level"] for who in alpha["differs"]} == {ravis: "LEFT_OUT", meeras: "HIDDEN"}
+    page = get(api, "privacy", member=ravis)
+    assert (page["hidden"], page["left_out"]) == ("0.00", "4500.00")
+    assert (page["items"][0]["level"], page["items"][0]["level_for_all"]) == ("LEFT_OUT", "HIDDEN")
+    assert get(api, "privacy", member=ravis, level="HIDDEN")["total"] == 0
+    assert get(api, "privacy", member=meeras)["items"][0]["kept_transactions"] == 1
+    of_alpha = {"asset_type": "MUTUAL_FUND", "ref": "100"}
+    listed = get(api, "privacy/transactions", **of_alpha, member=meeras)
+    assert [(item["level"], item["level_for_all"]) for item in listed["items"]] == [
+        ("SHOWN", "SHOWN"),
+        ("LEFT_OUT", "SHOWN"),
+    ]
+    listed = get(api, "privacy/transactions", **of_alpha)
+    assert [item["differs"] for item in listed["items"]] == [[], [{"member_id": meeras, "level": "LEFT_OUT"}]]
+    assert get(api, "privacy/transactions", **of_alpha, member=ravis)["level"] == "LEFT_OUT"
+
+
+def test_nobody_learns_what_is_kept_from_them(api, ravi, household):
+    keep(api, "LEFT_OUT", scheme_codes=[100], member_id=id_of(api, "Ravi Sharma"))
+    own = get(ravi, "privacy")["items"][0]
+    assert (own["level"], own["differs"]) == ("SHOWN", [])
+
+
+def test_only_others_in_the_own_family_can_be_chosen(api, ravi, household, make_user, db):
+    stranger = make_user("dev@example.com", first_name="Dev", username="dev")
+    other = Families(name="Other")
+    db.add(other)
+    db.flush()
+    place = FamilyMembers(family_id=other.id, user_id=stranger.id, role="OWNER")
+    db.add(place)
+    db.commit()
+    for member in (place.public_id, id_of(api, "Asha"), "nobody"):
+        body = {"level": "HIDDEN", "scheme_codes": [100], "member_id": member}
+        assert api.put("/family/privacy", json=body).status_code == 404
+        assert api.get("/family/privacy", params={"member": member}).status_code == 404
+        of_alpha = {"asset_type": "MUTUAL_FUND", "ref": "100", "member": member}
+        assert api.get("/family/privacy/transactions", params=of_alpha).status_code == 404
+    assert db.query(FamilyPrivacy).count() == 0
+
+
+def test_the_history_says_from_whom(api, ravi, household, db):
+    ravis = id_of(api, "Ravi Sharma")
+    keep(api, "HIDDEN", scheme_codes=[100], member_id=ravis)
+    hidden = everything_sent(ravi)
+    keep(api, "SHOWN", scheme_codes=[100], member_id=ravis)
+    keep(api, "HIDDEN", scheme_codes=[100])
+    keep(api, "SHOWN", scheme_codes=[100], member_id=ravis)
+    fund = "Alpha Fund - Direct Plan - Growth"
+    [shown, hid_from_all, same, hid] = rows(api, "/activity")[:4]
+    assert [item["title"].replace(fund, "Alpha Fund") for item in (shown, same, hid)] == [
+        "Showed Alpha Fund to Ravi Sharma",
+        "Let Ravi Sharma see the same of Alpha Fund as everybody",
+        "Hid Alpha Fund from Ravi Sharma",
+    ]
+    ids = [item["id"] for item in (shown, hid_from_all, same)]
+    plan = api.post("/activity/undo/check", json={"ids": ids}).json()
+    done = api.post("/activity/undo", json={"ids": ids, "later_count": plan["later_count"]})
+    assert done.status_code == 200, done.text
+    assert everything_sent(ravi) == hidden
 
 
 # ---------- Other assets ----------
@@ -367,6 +509,28 @@ def test_the_settings_list_what_the_user_has(api, household):
         (household["second"], "LEFT_OUT"),
         (household["first"], "SHOWN"),
     ]
+
+
+def test_the_settings_can_be_read_kind_by_kind(api, household, yahoo):
+    trade(api, "2019-01-31", "1000", scheme=200)
+    shares = {"symbol": ACME, "txn_type": "BUY", "trade_date": "2023-03-01", "quantity": 10, "price": "100"}
+    assert api.post("/stocks/transactions", json={**shares, "charges": "0"}).status_code == 201
+    add_asset(api, "PPF", institution="SBI", start_date="2020-04-10", balance="50000", balance_on="2020-04-10")
+    term = {"start_date": "2023-01-31", "maturity_date": "2025-01-31", "amount": "10000", "rate": "7"}
+    deposit = add_asset(api, "BANK_FD", institution="HDFC Bank", **term)
+    keep(api, "HIDDEN", scheme_codes=[200])
+    everything = get(api, "privacy")
+    assert everything["held"] == 5
+    keys = [kind["key"] for kind in everything["kinds"]]
+    assert keys[:2] == ["MUTUAL_FUND", "STOCK"] and set(keys[2:]) == {"PPF", "BANK_FD"}
+    funds = get(api, "privacy", kind="MUTUAL_FUND")
+    assert (funds["held"], funds["total"], funds["hidden"]) == (2, 2, "800.00")
+    assert funds["kinds"] == everything["kinds"]
+    [fd] = get(api, "privacy", kind="BANK_FD")["items"]
+    assert fd["ref"] == deposit
+    assert get(api, "privacy", kind="BANK_FD")["hidden"] == "0.00"
+    assert get(api, "privacy", kind="PPF", q="alpha")["total"] == 0
+    assert get(api, "privacy", kind="NPS")["held"] == 0
 
 
 def test_it_can_be_set_before_joining_a_family(api, user, make_fund, db):
