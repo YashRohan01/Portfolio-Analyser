@@ -42,7 +42,7 @@ const STATEMENT = {
   money_in: "0.00",
   money_out: "1234567.89",
   asks: 2,
-  counts: { ASK: 15, SORTED: 0, KNOWN: 0, LEFT_OUT: 0 },
+  counts: { ASK: 15, SORTED: 0, KNOWN: 0, IMPORTED: 0, LEFT_OUT: 0 },
   duplicates: 0,
   can_start_here: false,
   starts_here: false,
