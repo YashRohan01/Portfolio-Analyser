@@ -1,5 +1,5 @@
 import { type Id, type Paged, type PageFilter, request, toQuery } from "./client";
-import type { AllocationGroup, Holding, HoldingFilter, Slice, Summary, Timeline, TimelineFilter, Totals } from "./portfolio";
+import type { AllocationGroup, AssetType, Holding, HoldingFilter, Slice, Summary, Timeline, TimelineFilter, Totals } from "./portfolio";
 
 export type Member = { id: Id; name: string; username: string | null; role: "OWNER" | "MEMBER"; joined_on: string; is_you: boolean };
 
@@ -71,4 +71,64 @@ export const familyApi = {
   },
   allocation: (of: Of) => request<Record<AllocationGroup, Slice[]>>(`/family/allocation${toQuery(of)}`),
   timeline: (filter: TimelineFilter & Of) => request<Timeline>(`/family/timeline${toQuery(filter)}`),
+};
+
+/** What the family sees of something: all of it, only its amount without a name, or nothing at all. */
+export type Level = "SHOWN" | "HIDDEN" | "LEFT_OUT";
+
+/** One of the user's own investments. The three amounts are how its value is divided by the levels of its transactions. */
+export type PrivateHolding = {
+  asset_type: AssetType;
+  ref: string;
+  name: string;
+  category: string | null;
+  issuer: string | null;
+  is_open: boolean;
+  value: string;
+  level: Level;
+  shown: string;
+  hidden: string;
+  left_out: string;
+  /** Transactions with a choice of their own. */
+  kept_transactions: number;
+  /** False for a deposit, which is a single thing. */
+  by_transaction: boolean;
+};
+export type PrivacyPage = Paged<PrivateHolding> & { held: number; shown: string; hidden: string; left_out: string };
+
+export type PrivateTransaction = {
+  id: Id;
+  what: "BUY" | "SELL" | "DEPOSIT" | "WITHDRAW" | "INCOME";
+  on: string;
+  amount: string;
+  units: string | null;
+  label: string | null;
+  is_sip: boolean;
+  /** Repeats every month, and all of it has one level. */
+  monthly: boolean;
+  level: Level;
+};
+
+type OfHolding = Pick<PrivateHolding, "asset_type" | "ref">;
+
+const HOLDINGS: Record<AssetType, string> = { MUTUAL_FUND: "scheme_codes", STOCK: "symbols", INVESTMENT: "investment_ids" };
+const TRANSACTIONS: Record<AssetType, string> = { MUTUAL_FUND: "transaction_ids", STOCK: "stock_transaction_ids", INVESTMENT: "entry_ids" };
+
+const choose = (body: Record<string, unknown>) => request<void>("/family/privacy", { method: "PUT", body });
+
+export const privacyApi = {
+  holdings: (filter: { q: string; level: Level | "" } & PageFilter) => request<PrivacyPage>(`/family/privacy${toQuery(filter)}`),
+  transactions: (filter: OfHolding & PageFilter) =>
+    request<Paged<PrivateTransaction> & { level: Level }>(
+      `/family/privacy/transactions${toQuery({ asset_type: filter.asset_type, ref: filter.ref, limit: filter.limit, offset: filter.offset })}`,
+    ),
+  setHoldings: (items: OfHolding[], level: Level) => {
+    const body: Record<string, unknown> = { level };
+    for (const [type, name] of Object.entries(HOLDINGS)) {
+      const refs = items.filter((item) => item.asset_type === type).map((item) => item.ref);
+      if (refs.length) body[name] = type === "MUTUAL_FUND" ? refs.map(Number) : refs;
+    }
+    return choose(body);
+  },
+  setTransactions: (type: AssetType, ids: Id[], level: Level) => choose({ level, [TRANSACTIONS[type]]: ids }),
 };

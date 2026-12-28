@@ -10,6 +10,7 @@ export type About =
   | "PAYMENT"
   | "RECURRING"
   | "GOAL"
+  | "FAMILY"
   | "CATEGORY"
   | "STATEMENT"
   | "UNDO"
