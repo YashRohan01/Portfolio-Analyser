@@ -71,11 +71,7 @@ class FamilyInvites(HasPublicId, Base):
 
 def _one_choice(*columns: str) -> Index:
     """Of a user, about one thing, for one person or for everybody."""
-    name = columns[-1]
-    where = text(f"{name} IS NOT NULL")
-    return Index(
-        f"uq_family_privacy_{name}", *columns, text("coalesce(viewer_id, 0)"), unique=True, postgresql_where=where
-    )
+    return Index(f"uq_family_privacy_{columns[-1]}", *columns, text("coalesce(viewer_id, 0)"), unique=True)
 
 
 class FamilyPrivacy(Base):

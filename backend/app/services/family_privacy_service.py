@@ -170,11 +170,12 @@ def holdings(
     kind: str | None = None,
     member_id: str | None = None,
 ) -> PrivacyPage:
-    """Everything the user has, by name. `level` keeps those of which some or all has it."""
+    """Everything the user has, by name, or one kind of it. `level` keeps those of which some or all has it."""
     seen = _seen(db, user_id, member_id)
     positions = [(position, _kind_of(position)) for position in portfolio_service.positions(db, user_id)]
     names = {held.key: held for _, held in positions}
-    of_kind = [_row(position, seen) for position, held in positions if kind in (None, held.key)]
+    everything = [(_row(position, seen), held.key) for position, held in positions]
+    of_kind = [row for row, key in everything if kind in (None, key)]
     words = text.lower().split()
     found = [
         row
@@ -183,7 +184,9 @@ def holdings(
     ]
     found.sort(key=lambda row: (not row.is_open, row.name.lower()))
     page = cut(found, paging)
-    sums = {name: sum((getattr(row, name) for row, _ in of_kind), ZERO) for name in ("shown", "hidden", "left_out")}
+    sums = {
+        name: sum((getattr(row, name) for (row, _), _ in everything), ZERO) for name in ("shown", "hidden", "left_out")
+    }
     kinds = [names[key] for key in (*OWN_KINDS, *TYPES) if key in names]
     return PrivacyPage(total=page.total, items=page.items, kinds=kinds, held=len(of_kind), **sums)
 

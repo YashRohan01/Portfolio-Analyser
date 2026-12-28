@@ -193,7 +193,7 @@ class PrivateHolding(BaseModel):
 class PrivacyPage(Page[PrivateHolding]):
     kinds: list[HeldKind]  # of everything the user has
     held: int  # of the kind that was asked for, before searching and filtering
-    shown: Rupees  # of what is held
+    shown: Rupees  # of everything the user has
     hidden: Rupees
     left_out: Rupees
 

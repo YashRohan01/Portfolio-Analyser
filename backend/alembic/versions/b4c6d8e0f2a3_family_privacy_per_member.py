@@ -40,10 +40,7 @@ def upgrade() -> None:
     op.execute("ALTER TABLE family_privacy ADD CONSTRAINT ck_family_privacy_viewer CHECK (viewer_id <> user_id)")
     for column, names in THINGS.items():
         op.execute(f"ALTER TABLE family_privacy DROP CONSTRAINT uq_family_privacy_{column}")
-        op.execute(
-            f"CREATE UNIQUE INDEX uq_family_privacy_{column} ON family_privacy ({names}, coalesce(viewer_id, 0)) "
-            f"WHERE {column} IS NOT NULL"
-        )
+        op.execute(f"CREATE UNIQUE INDEX uq_family_privacy_{column} ON family_privacy ({names}, coalesce(viewer_id, 0))")
 
 
 def downgrade() -> None:
