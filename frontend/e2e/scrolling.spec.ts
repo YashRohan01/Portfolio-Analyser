@@ -63,3 +63,58 @@ for (const [size, [width, height]] of Object.entries({ phone: [390, 640], deskto
     });
   });
 }
+
+test.describe("past the end of a page", () => {
+  test.use({ viewport: { width: 1280, height: 600 } });
+
+  /** How far the page and the menu were moved at most, while the wheel is turned and until all is still again. */
+  async function pull(page: Page, down: number) {
+    await page.evaluate(() => {
+      const top = (what: string) => document.querySelector(what)!.getBoundingClientRect().top;
+      const start = { page: top(".page"), menu: top(".side") };
+      const most = { page: 0, menu: 0, height: 0 };
+      const height = document.documentElement.scrollHeight;
+      Object.assign(window, { most });
+      const look = () => {
+        if (Math.abs(top(".page") - start.page) > Math.abs(most.page)) most.page = top(".page") - start.page;
+        most.menu = Math.max(most.menu, Math.abs(top(".side") - start.menu));
+        most.height = Math.max(most.height, document.documentElement.scrollHeight - height);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await wheel(page, down);
+    await expect.poll(() => page.locator(".page").evaluate((element) => element.style.translate)).toBe("");
+    return page.evaluate(() => (window as unknown as { most: { page: number; menu: number; height: number } }).most);
+  }
+
+  test("the page gives like a spring at both ends, and the menu stays", async ({ page }) => {
+    await useRecording(page);
+    await open(page, "/spending");
+    await page.mouse.move(800, 300);
+    const above = await pull(page, -300);
+    expect(above.page).toBeGreaterThan(20);
+    expect(above.page).toBeLessThan(90);
+    expect(above).toMatchObject({ menu: 0, height: 0 });
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const below = await pull(page, 300);
+    expect(below.page).toBeLessThan(-20);
+    expect(below).toMatchObject({ menu: 0, height: 0 });
+  });
+
+  test("turning the wheel over the menu moves nothing", async ({ page }) => {
+    await useRecording(page);
+    await open(page, "/spending");
+    await page.mouse.move(100, 300);
+    expect(await pull(page, -300)).toEqual({ page: 0, menu: 0, height: 0 });
+  });
+
+  test("nothing springs for somebody who wants less motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await useRecording(page);
+    await open(page, "/spending");
+    await page.mouse.move(800, 300);
+    expect(await pull(page, -300)).toEqual({ page: 0, menu: 0, height: 0 });
+  });
+});

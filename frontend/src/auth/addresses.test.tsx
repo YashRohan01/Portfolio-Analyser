@@ -101,9 +101,13 @@ test("an old bookmark opens under the username, and so do links", async () => {
   expect(await screen.findByText("All accounts")).toBeInTheDocument();
   expect(address()).toBe("/asha/accounts");
   const menu = within(screen.getByRole("navigation", { name: "Main" }));
-  expect(menu.getByRole("link", { name: "Spending" })).toHaveAttribute("href", "/asha/spending");
+  expect(menu.getByRole("link", { name: /^Transactions/ })).toHaveAttribute("href", "/asha/transactions");
+  const tabs = within(screen.getByRole("navigation", { name: "Money" }));
+  expect(tabs.getByRole("link", { name: "Spending" })).toHaveAttribute("href", "/asha/spending");
   await userEvent.click(screen.getByRole("link", { name: "HDFC" }));
   expect(await screen.findByText("One account")).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Money" })).not.toBeInTheDocument(); // it has a way back instead
+  expect(menu.getByRole("link", { name: /^Money/ })).toHaveClass("active");
   expect(address()).toBe("/asha/accounts/Zk3vQ0aRkT9mXy7LwPd2-A");
 });
 

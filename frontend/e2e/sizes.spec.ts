@@ -70,16 +70,18 @@ test.describe("on a phone", () => {
     });
   }
 
-  test("the menu opens to the types of other assets", async ({ page }) => {
+  test("the menu says what is behind each entry, and the types of other assets are tabs", async ({ page }) => {
     await open(page, "");
     await page.locator(".phone-bar").getByRole("button", { name: "More" }).tap();
     const menu = page.getByRole("dialog");
-    await expect(menu.getByRole("link", { name: "Fixed deposits" })).toHaveCount(0);
-    await menu.getByRole("button", { name: "Show what is in Other assets" }).tap();
+    await expect(menu.getByText("Accounts, Spending, Recurring, Statements, Categories")).toBeVisible();
     expect(await problems(page)).toEqual([]);
-    await menu.getByRole("link", { name: "Fixed deposits" }).tap();
-    await expect(page.getByRole("heading", { level: 1, name: "Fixed deposits" })).toBeVisible();
+    await menu.getByRole("link", { name: /^Investments/ }).tap();
     await expect(menu).toHaveCount(0);
+    await page.getByRole("navigation", { name: "Investments" }).getByRole("link", { name: "Other assets" }).tap();
+    await page.getByRole("navigation", { name: "Other assets" }).getByRole("link", { name: "Fixed deposits" }).tap();
+    await expect(page.getByRole("heading", { level: 1, name: "Fixed deposits" })).toBeVisible();
+    expect(await problems(page)).toEqual([]);
   });
 
   test("a row opens to show the rest of it", async ({ page }) => {
@@ -123,7 +125,7 @@ test.describe("on a phone", () => {
   test("everything to press is large enough for a finger", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Only Chromium pretends to have a coarse pointer");
     await open(page, "/spending");
-    const small = await page.locator(".button, .icon-button, .segments button, .bar-item, input").evaluateAll((all) =>
+    const small = await page.locator(".button, .icon-button, .segments :is(button, a), .bar-item, input").evaluateAll((all) =>
       all
         .filter((one) => one.checkVisibility({ visibilityProperty: true }) && !one.matches("[type=checkbox], [type=radio]"))
         .filter((one) => one.getBoundingClientRect().height < 44)
@@ -145,11 +147,11 @@ test("nothing lies under the hinge of a phone with two screens", async ({ page, 
     mobile: true,
     displayFeature: { orientation: "vertical", offset: 540, maskLength: 34 },
   });
-  for (const path of ["", "/spending", "/portfolio", "/transactions"]) {
+  for (const path of ["", "/spending", "/portfolio", "/assets", "/transactions"]) {
     await open(page, path);
     expect(await page.evaluate(() => matchMedia("(horizontal-viewport-segments: 2)").matches)).toBe(true);
     const hidden = () =>
-      page.locator(".page-body .card, .page-body button, .topbar button, h1").evaluateAll((all) =>
+      page.locator(".page-body .card, .page-body button, .topbar button, .page-tabs a, h1").evaluateAll((all) =>
         all
           .filter((one) => one.checkVisibility({ visibilityProperty: true }))
           .filter((one) => one.getBoundingClientRect().left < 574 && one.getBoundingClientRect().right > 540)
@@ -171,19 +173,22 @@ test("the bar to undo stays in view on a phone", async ({ page }) => {
   expect(await problems(page)).toEqual([]);
 });
 
-test("the menu marks the type that is open, and stays the way it was left", async ({ page }) => {
+test("the menu marks the section, and the tabs mark the page and the type that is open", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "/assets/kinds/epf");
   const menu = page.getByRole("navigation", { name: "Main" });
-  await expect(menu.getByRole("link", { name: "EPF" })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: "Other assets" })).not.toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: "EPF" })).toBeInViewport({ ratio: 1 });
-  await menu.getByRole("button", { name: "Hide what is in Other assets" }).click();
-  await page.reload();
-  await expect(menu.getByRole("button", { name: "Show what is in Other assets" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "EPF" })).toHaveCount(0);
-  await menu.getByRole("link", { name: "Other assets" }).click();
-  await expect(menu.getByRole("link", { name: "EPF" })).toBeVisible();
+  await expect(menu.getByRole("link")).toHaveCount(5);
+  await expect(menu.getByRole("link", { name: "Investments" })).toHaveAttribute("aria-current", "true");
+  await expect(menu.getByRole("link", { name: "Money" })).not.toHaveAttribute("aria-current");
+  const tabs = page.getByRole("navigation", { name: "Investments" });
+  const types = page.getByRole("navigation", { name: "Other assets" });
+  await expect(tabs.getByRole("link", { name: "Other assets" })).toHaveAttribute("aria-current", "page");
+  await expect(types.getByRole("link", { name: "EPF" })).toHaveAttribute("aria-current", "page");
+  await types.getByRole("link", { name: "All" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Other assets" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Mutual funds" }).click();
+  await expect(types).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Investments" })).toHaveClass(/active/);
 });
 
 test("the tabs of the portfolio stay where they are when another one is opened", async ({ page }) => {
