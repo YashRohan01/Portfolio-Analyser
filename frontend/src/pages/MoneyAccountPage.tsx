@@ -15,12 +15,12 @@ import { DueDate } from "../components/DueDate";
 import { HoldButton } from "../components/HoldButton";
 import { Page } from "../components/Layout";
 import { LineChart } from "../components/LineChart";
-import { useEntryActions } from "../components/MoneyTable";
 import { usePages } from "../components/Pager";
 import { usePeriod } from "../components/PeriodPicker";
 import { useRange } from "../components/RangePicker";
 import { Handoff, useKnown } from "../components/Skeleton";
 import { Against, SpendingRing } from "../components/SpendingRing";
+import { useStatementActions } from "../components/StatementActions";
 import { Table } from "../components/Table";
 import { Button, Empty, Ending, ErrorNote, Fold, Title } from "../components/ui";
 import { accountDetails, balanceText, colorName, colorOf, showsLeft } from "../lib/accounts";
@@ -252,7 +252,7 @@ function Spent({ account }: { account: Account }) {
 }
 
 function Statement({ account }: { account: Account }) {
-  const { actions, form } = useEntryActions();
+  const { actions, form } = useStatementActions();
   const page = usePages(["statement", account.id], (filter) => accountsApi.statement(account.id, filter));
   if (page.error) return <ErrorNote error={page.error} />;
   return (
@@ -329,7 +329,7 @@ function Statement({ account }: { account: Account }) {
                   cell: (line) => `${Number(line.amount) > 0 ? "+" : ""}${rupeesExact(line.amount)}`,
                 },
                 { label: "Balance", kind: "number", cell: (line) => balanceText({ ...account, balance: line.balance }) },
-                { label: "Actions", kind: "actions", cell: (line) => line.entry && actions(line.entry) },
+                { label: "Actions", kind: "actions", cell: actions },
               ]}
             />
             {page.pager}

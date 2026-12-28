@@ -1,7 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import { useKept } from "../lib/place";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { type FundDetail, type FundFacts, fundsApi } from "../api/funds";
 import { type FundHolding, portfolioApi } from "../api/portfolio";
 import { AddTransaction } from "../components/AddTransaction";
@@ -31,7 +31,8 @@ export function FundPage() {
 }
 
 function Fund({ scheme }: { scheme: string }) {
-  const [tab, setTab] = useKept<Tab>("tab", "overview");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useKept<Tab>("tab", params.get("tab") === "history" ? "history" : "overview");
   // Fails with "not found" when the fund isn't held, which is fine
   const mine = useQuery({ queryKey: ["fund", scheme], queryFn: () => portfolioApi.fund(scheme), retry: false });
   const details = useQuery({

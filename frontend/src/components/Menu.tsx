@@ -9,6 +9,8 @@ export type MenuItem = {
   onSelect: () => void;
   /** Has to be held down, for anything that deletes. */
   hold?: boolean;
+  /** Looks like something that deletes, and leads to a dialog that asks first. */
+  danger?: boolean;
   disabled?: boolean;
 };
 
@@ -102,7 +104,7 @@ export function Menu({ label, items, busy }: Props) {
       {open &&
         createPortal(
           <div ref={menu} className="menu" role="menu" aria-label={label} onKeyDown={onKeyDown}>
-            {shown.map(({ label: text, icon: Icon, onSelect, hold, disabled }) => {
+            {shown.map(({ label: text, icon: Icon, onSelect, hold, danger, disabled }) => {
               const content = (
                 <>
                   <Icon size={16} aria-hidden />
@@ -118,7 +120,14 @@ export function Menu({ label, items, busy }: Props) {
                   {content}
                 </HoldButton>
               ) : (
-                <button key={text} type="button" role="menuitem" className="menu-item" disabled={disabled} onClick={select}>
+                <button
+                  key={text}
+                  type="button"
+                  role="menuitem"
+                  className={`menu-item ${danger ? "menu-danger" : ""}`}
+                  disabled={disabled}
+                  onClick={select}
+                >
                   {content}
                 </button>
               );

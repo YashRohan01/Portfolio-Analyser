@@ -16,6 +16,8 @@ from app.calculations.sampling import sample_dates
 from app.core.errors import Conflict
 from app.models import Accounts
 from app.schemas.accounts import AccountOut, BalancePoint, BalanceTrend, StatementLine, StatementPage
+from app.schemas.ids import RowId
+from app.schemas.in_the_way import InTheWay
 from app.services import account_service, entry_service, investment_service, stock_service, transaction_service
 from app.services.contracts import AccountMovement
 from app.services.transaction_service import lock_user
@@ -122,6 +124,13 @@ def account(db: Session, user_id: int, account_id: int) -> AccountOut:
     return _out(book(db, user_id), owned, entry_service.last_account(db, user_id))
 
 
+def _trade(item: AccountMovement) -> InTheWay | None:
+    if item.trade is None:
+        return None
+    table, number, kind = item.trade
+    return InTheWay(id=RowId.of(table, number), kind=kind, on=item.on)
+
+
 def statement(db: Session, user_id: int, account_id: int, limit: int, offset: int) -> StatementPage:
     """Every movement of an account with the balance after it, newest first."""
     owned = account_service.find(db, user_id, account_id)
@@ -145,6 +154,7 @@ def statement(db: Session, user_id: int, account_id: int, limit: int, offset: in
                 source=item.source,
                 ref=item.ref,
                 entry=entries.get(item.entry_id),
+                trade=_trade(item),
                 is_recurring=item.is_recurring,
             )
             for item, after in shown

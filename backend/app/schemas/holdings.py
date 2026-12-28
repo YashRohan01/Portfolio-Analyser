@@ -64,3 +64,11 @@ class FundHoldingOut(FundHoldingTotals):
 
     open_lots: list[OpenLotOut]
     sales: list[SaleOut]
+
+
+class HoldingContents(BaseModel):
+    """What there is of one fund, stock or ETF. All of it goes when the holding is deleted."""
+
+    purchases: int
+    sales: int
+    sips: int

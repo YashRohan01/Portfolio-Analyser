@@ -191,11 +191,20 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
             label: str,
             order: int,
             is_recurring: bool = False,
+            trade: tuple[str, int, str] | None = None,
             stock: Stocks = stock,
         ) -> None:
             result.append(
                 AccountMovement(
-                    account_id, on, amount, label, ASSET_TYPE, stock.symbol, order, is_recurring=is_recurring
+                    account_id,
+                    on,
+                    amount,
+                    label,
+                    ASSET_TYPE,
+                    stock.symbol,
+                    order,
+                    is_recurring=is_recurring,
+                    trade=trade,
                 )
             )
 
@@ -204,7 +213,8 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
                 is_buy = txn.txn_type == "BUY"
                 amount = -amount_of(txn) if is_buy else amount_of(txn)
                 what = "SIP in" if txn.sip_id else "Bought" if is_buy else "Sold"
-                move(txn.account_id, txn.trade_date, amount, f"{what} {stock.name}", txn.id, txn.sip_id is not None)
+                label, trade = f"{what} {stock.name}", (StockTransactions.__tablename__, txn.id, _tab(stock))
+                move(txn.account_id, txn.trade_date, amount, label, txn.id, txn.sip_id is not None, trade)
         for item in _holding(transactions, market[key]).dividends:
             into = [txn.account_id for txn in transactions if txn.account_id is not None and txn.trade_date <= item.on]
             if into:
@@ -228,6 +238,11 @@ def quote(db: Session, symbol: str, on: date, when: PriceTime = AT_CLOSE) -> Sto
     return StockQuote(price=price, price_date=day, price_at=traded.instead.get(day, when.at))
 
 
+def _tab(stock: Stocks) -> str:
+    """Where the transactions page lists its trades."""
+    return "etfs" if stock.kind == "ETF" else "stocks"
+
+
 def _count(shares: Decimal) -> str:
     return f"{shares:.3f}".rstrip("0").rstrip(".")
 
@@ -239,11 +254,15 @@ def check_sales(db: Session, user_id: int, stock_id: int) -> None:
     try:
         _replay(transactions_in(db, user_id, stock_id), splits)
     except NotEnoughUnits as exc:
-        kind = "etfs" if db.get(Stocks, stock_id).kind == "ETF" else "stocks"
+        kind = _tab(db.get(Stocks, stock_id))
         raise Conflict(
             f"This would leave the sale on {exc.on:%d %b %Y} short: it sells {_count(exc.wanted)} shares, "
             f"but only {_count(exc.held)} are held by then.",
-            InTheWay(id=RowId.of(StockTransactions.__tablename__, exc.trade_id), kind=kind, on=exc.on),
+            InTheWay(
+                id=RowId.of(StockTransactions.__tablename__, exc.trade_id),
+                kind=kind,
+                on=exc.on,
+            ),
         ) from exc
 
 

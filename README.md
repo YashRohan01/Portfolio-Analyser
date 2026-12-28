@@ -94,6 +94,10 @@ The history starts with the upgrade that added it. For a new table with rows of 
 2. In `activity_words.py`: its words, and whether it belongs to `INVESTMENTS` or `MONEY`. A test fails until both are done.
 3. A job that changes rows on its own does it inside `activity_recorder.by_app(db, user_id, "name.of_the_job")`.
 
+**Editing and deleting from a list:** every row ends in a three-dot menu, `RowActions`. A new list of things that are held takes it from
+`useHoldingActions`, SIPs from `useSipActions` and lines of an account from `useStatementActions`. Deleting a fund or stock takes its purchases, sales
+and SIPs along (`holding_removal_service.py`), after the user saw how many there are.
+
 **Finding transactions:** the tabs of the transactions page share one set of filters, `Narrowed` in `narrowing.py`. Every word typed has to
 be in the row's names, note, category or account, and a number can also be its amount. Nothing is guessed. A new list of transactions takes
 the same filters through `narrowing_service.py` and adds its number to `transaction_count_service.py`. The transaction history on a fund's page

@@ -224,12 +224,22 @@ export type Inside = {
 export type OwnerFund = { scheme_code: number; name: string; weight: number; month: string; yours: string | null };
 export type Owners = Paged<OwnerFund> & { mine: OwnerFund[]; funds_checked: number; credit: string; credit_url: string };
 
+/** What there is of one fund, stock or ETF. All of it goes when the holding is deleted. */
+export type HoldingContents = { purchases: number; sales: number; sips: number };
+
+const fundAt = (scheme: string) => `/portfolio/mutual-funds/${scheme}`;
+const stockAt = (symbol: string) => `/portfolio/stocks/${encodeURIComponent(symbol)}`;
+
 export const portfolioApi = {
   insights: () => request<Insights>("/portfolio/insights"),
   summary: (asset_type?: AssetType) => request<Summary>(`/portfolio/summary${toQuery({ asset_type })}`),
   holdings: (filter: HoldingFilter) => request<HoldingPage>(`/portfolio/holdings${toQuery(filter)}`),
   upcoming: (page: PageFilter) => request<Paged<UpcomingEvent> & { soon: number; overdue: number }>(`/portfolio/upcoming${toQuery(page)}`),
-  fund: (scheme: string) => request<FundHolding>(`/portfolio/mutual-funds/${scheme}`),
+  fund: (scheme: string) => request<FundHolding>(fundAt(scheme)),
+  fundContents: (scheme: string) => request<HoldingContents>(`${fundAt(scheme)}/contents`),
+  removeFund: (scheme: string) => request<void>(fundAt(scheme), { method: "DELETE" }),
+  stockContents: (symbol: string) => request<HoldingContents>(`${stockAt(symbol)}/contents`),
+  removeStock: (symbol: string) => request<void>(stockAt(symbol), { method: "DELETE" }),
   fundLots: (scheme: string, page: PageFilter) => request<Paged<OpenLot>>(`/portfolio/mutual-funds/${scheme}/lots${toQuery(page)}`),
   fundSales: (scheme: string, page: PageFilter) => request<Paged<Sale>>(`/portfolio/mutual-funds/${scheme}/sales${toQuery(page)}`),
   allocation: (filter: Chosen & { asset_type?: AssetType } = {}) =>

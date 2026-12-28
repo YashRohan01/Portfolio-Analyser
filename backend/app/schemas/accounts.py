@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 
 from app.schemas.entries import EntryOut
 from app.schemas.ids import AccountId, CategoryId, Ref
+from app.schemas.in_the_way import InTheWay
 from app.schemas.numbers import Rupees
 from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
@@ -93,6 +94,7 @@ class StatementLine(BaseModel):
     source: str
     ref: Ref
     entry: EntryOut | None = None
+    trade: InTheWay | None = None  # the purchase or sale of a fund, stock or ETF behind it
     is_recurring: bool = False  # a SIP, a recurring payment or a deposit that repeats
 
 

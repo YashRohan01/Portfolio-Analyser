@@ -8,6 +8,7 @@ import { AddTransaction } from "../components/AddTransaction";
 import { ShareBars } from "../components/Allocation";
 import { useAssetTypes } from "../components/AssetForm";
 import { DueDate } from "../components/DueDate";
+import { useHoldingActions } from "../components/HoldingActions";
 import { HoldingLines } from "../components/HoldingLines";
 import { Page } from "../components/Layout";
 import { WithLogo } from "../components/Logo";
@@ -184,11 +185,12 @@ function detailsOf(kind: AssetKind, item: AssetRow): string {
   return [item.institution, ...answers].filter((text) => text && !item.name.includes(text)).join(", ");
 }
 
-const MANY = 6; // columns that need the whole width of a large screen
+const MANY = 7; // columns that need the whole width of a large screen
 
 /** One row for each, with the columns that say something for this type. */
 function Rows({ kind }: { kind: AssetKind }) {
   const rows = usePages(["asset-rows", kind.key], (page) => assetsApi.list({ kind: [kind.key], ...page }));
+  const { actions, dialogs } = useHoldingActions();
   if (rows.error) return <ErrorNote error={rows.error} />;
   const { method } = kind;
   const unit = kind.unit ?? "unit";
@@ -252,10 +254,12 @@ function Rows({ kind }: { kind: AssetKind }) {
               kind: "number",
               cell: (item) => (item.closed_on ? "–" : rupees(item.maturity_value)),
             },
+          { label: "Actions", kind: "actions", cell: (item) => actions({ asset_type: INVESTMENT, ref: item.id, name: item.name }) },
         ];
         return (
           <section className="card">
             <Title icon={Layers}>Each one</Title>
+            {dialogs}
             <Table
               size={columns.filter(Boolean).length > MANY ? "large" : "medium"}
               rows={items}

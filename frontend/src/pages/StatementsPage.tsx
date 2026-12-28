@@ -1,22 +1,30 @@
-import { FileText } from "lucide-react";
-import { Link } from "react-router-dom";
+import { FileText, List, ListChecks } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { type StatementImport, statementsApi } from "../api/statements";
 import { AccountName } from "../components/AccountCards";
 import { ImportStatement } from "../components/ImportStatement";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
+import { RowActions } from "../components/RowActions";
 import { Handoff } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Empty, ErrorNote, Title } from "../components/ui";
 import { longDate, rupees } from "../lib/format";
 import { counted } from "../lib/parts";
 import { statementsOutline } from "../lib/outlines";
+import { useSave } from "../lib/useSave";
 
 export const periodOf = ({ since, until }: Pick<StatementImport, "since" | "until">) =>
   since === until ? longDate(since) : `${longDate(since)} to ${longDate(until)}`;
 
 export function StatementsPage() {
   const page = usePages(["statements"], statementsApi.list);
+  const navigate = useNavigate();
+  const remove = useSave(
+    (item: StatementImport) => statementsApi.remove(item.id),
+    undefined,
+    (item) => (item.status === "REVIEW" ? "Statement removed" : "Import undone"),
+  );
   return (
     <Page
       title="Statements"
@@ -41,6 +49,7 @@ export function StatementsPage() {
           ) : (
             <section className="card">
               <Title icon={FileText}>Imported</Title>
+              <ErrorNote reveal error={remove.error} />
               <Table
                 size="medium"
                 rows={items}
@@ -68,6 +77,26 @@ export function StatementsPage() {
                       ) : (
                         <span className="chip chip-wait">{item.asks ? `${counted(item.asks, "payee")} to sort` : "Ready to add"}</span>
                       ),
+                  },
+                  {
+                    label: "Actions",
+                    kind: "actions",
+                    cell: (item) => {
+                      const inReview = item.status === "REVIEW";
+                      return (
+                        <RowActions
+                          of={`the statement of ${periodOf(item)}`}
+                          more={[
+                            inReview
+                              ? { label: "Sort and add", icon: ListChecks, onSelect: () => navigate(`/statements/${item.id}`) }
+                              : { label: "See transactions", icon: List, onSelect: () => navigate(`/accounts/${item.account_id}`) },
+                          ]}
+                          deleteLabel={inReview ? "Hold to delete" : "Hold to delete with its transactions"}
+                          onDelete={() => remove.mutate(item)}
+                          busy={remove.isPending}
+                        />
+                      );
+                    },
                   },
                 ]}
               />
