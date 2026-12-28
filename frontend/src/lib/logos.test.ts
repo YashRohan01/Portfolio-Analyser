@@ -64,6 +64,12 @@ test("a second place is asked for Nippon India and Motilal Oswal", () => {
   expect(logoAddresses("Reliance Power Limited", null, "id")).toEqual([]);
 });
 
+test("Nippon India has the icon of its own website first, also without a client ID", () => {
+  const icon = "https://mf.nipponindiaim.com/SiteCollectionImages/SiteImages/favicon.ico";
+  expect(logoAddresses("Nippon India Large Cap Fund - Direct Plan - Growth Option", "INF204K01XI3", "id")[0]).toBe(icon);
+  expect(logoAddresses("Nippon India Large Cap Fund")).toEqual([icon]);
+});
+
 test("words that only look like a company have no logo", () => {
   for (const name of ["Rent", "Gym of my choice", "Primary school"]) expect(logoAddresses(name, null, "id")).toEqual([]);
   expect(logoAddresses("Jio BlackRock Nifty 50 Index Fund")).toEqual([]);
