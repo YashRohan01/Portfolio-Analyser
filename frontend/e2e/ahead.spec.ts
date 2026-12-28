@@ -77,18 +77,16 @@ test("a page whose file is gone is loaded again with the new version", async ({ 
   await useRecording(page);
   let isGone = true;
   await page.route(/GoalsPage-.*\.js/, (route) => (isGone ? route.fulfill({ status: 404 }) : route.continue()));
+  const triedAhead = page.waitForResponse(/GoalsPage-.*\.js/);
   await open(page, "/account");
-  await page.waitForTimeout(3000); // loading it ahead fails without anybody noticing
+  await triedAhead; // which fails without anybody noticing
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const reloaded = page.waitForEvent("load");
-  isGone = false;
-  await page.unroute(/GoalsPage-.*\.js/);
-  await page.route(/GoalsPage-.*\.js/, async (route) => {
-    await page.unroute(/GoalsPage-.*\.js/);
-    await route.fulfill({ status: 404 });
+
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) isGone = false; // everything is loaded again, now from the new version
   });
   await page.locator('nav[aria-label=Main] a[href$="/goals"]').click();
-  await reloaded;
-  await expect(page).toHaveURL(/\/goals$/);
   await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
+  await expect(page).toHaveURL(/\/goals$/);
+  expect(isGone).toBe(false);
 });
