@@ -11,6 +11,7 @@ from app.calculations import market
 from app.calculations.price_series import PriceSeries
 from app.core.config import settings
 from app.main import app
+from app.services.rate_limiter import guest_limiter
 from tests.helpers import TODAY, D, rows, weekday_navs, write_navs
 
 ACME = "ACME.NS"
@@ -318,4 +319,5 @@ def test_everything_needs_a_login(client):
     for path in paths:
         url = re.sub(r"\{.*?\}", "1", path)
         method = next(iter(app.openapi()["paths"][path]))
+        guest_limiter.reset()  # there are more of them than a guest may ask for in a minute
         assert client.request(method.upper(), url).status_code == 401, path

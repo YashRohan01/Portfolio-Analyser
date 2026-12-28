@@ -449,6 +449,11 @@ def everything_a_user_can_do(api, add_account, add_entry):
     yield lambda: plan_sip(api)
     second = f"/sips/{api.get('/sips').json()['items'][0]['id']}"
     yield lambda: ok(api.delete(second, params={"with_transactions": True}))
+    goal = {"kind": "HOUSE", "name": "Flat", "target_amount": "900000", "target_date": "2030-01-01", "inflation": "6"}
+    link = {"asset_type": "MUTUAL_FUND", "ref": "100", "share": "50"}
+    yield lambda: plan_sip(api)
+    yield lambda: ok(api.post("/goals", json={**goal, "links": [link]}))
+    yield lambda: ok(api.delete("/portfolio/mutual-funds/100"))
     csv = "Date,Narration,Debit,Credit,Balance\n05/12/23,UPI/1/TEA STALL/x,20,,980\n06/12/23,UPI/2/ACME/x,,50,1030\n"
     file = {"file": ("dec.csv", csv.encode(), "text/csv")}
     yield lambda: ok(api.post("/statements", data={"account_id": icici["id"]}, files=file))
