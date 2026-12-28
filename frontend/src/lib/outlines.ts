@@ -668,6 +668,7 @@ export const activityOutline = listOf<Activity>(
     undone_on: look.undone ? today() : null,
     can_undo: !(look.undone || look.app || look.back),
     can_put_back: !!look.back,
+    place: null,
   }),
   (item) => ({
     title: long(item.title),

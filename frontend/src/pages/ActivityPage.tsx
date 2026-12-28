@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { type About, type Activity, activityApi, type Area, MOST_AT_ONCE } from "../api/activity";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
@@ -25,6 +26,7 @@ import { Handoff } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Empty, ErrorNote, Title } from "../components/ui";
 import { UndoDialog } from "../components/UndoDialog";
+import { placeLink } from "../lib/activityPlace";
 import { clockTime, dayOf, nearDate } from "../lib/format";
 import { activityOutline, of } from "../lib/outlines";
 import { useKept } from "../lib/place";
@@ -65,7 +67,7 @@ export function ActivityPage() {
   const [undoing, setUndoing] = useState(false);
   const putBack = useSave(activityApi.putBack, undefined, "Put back as it was");
   return (
-    <Page title="Activity" lead="Everything you added, changed and deleted. Tick what you want to undo.">
+    <Page title="Activity" lead="Everything you added, changed and deleted. Press one to see where it happened, or tick what you want to undo.">
       <Segments label="Which activity" options={AREAS} value={area} onChange={setArea} />
       <ErrorNote error={page.error ?? putBack.error} />
       <Handoff data={page.data} outline={of(activityOutline, area)} error={page.error} what="your activity">
@@ -162,10 +164,10 @@ type WhatProps = { item: Activity; chosen: boolean; onToggle: (event: React.Mous
 function What({ item, chosen, onToggle }: WhatProps) {
   const Icon = ICONS[item.about];
   const text = (
-    <span>
+    <>
       {item.title}
       {item.detail && <span className="sub">{item.detail}</span>}
-    </span>
+    </>
   );
   return (
     <span className="activity">
@@ -181,7 +183,7 @@ function What({ item, chosen, onToggle }: WhatProps) {
         )}
       </span>
       <Icon size={18} aria-hidden />
-      {text}
+      {item.place ? <Link to={placeLink(item.place)}>{text}</Link> : <span>{text}</span>}
     </span>
   );
 }

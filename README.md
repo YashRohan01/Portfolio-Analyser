@@ -112,8 +112,8 @@ address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`), 12
 statements an hour. nginx stops an address that asks more than 30 times a second before that. All server processes count
 together in Redis. A refusal is a 429 that says how long to wait, and every answer says how many requests are left.
 
-**The menu:** one entry per section, and the pages of a section are tabs above the page (`NAV` in `frontend/src/App.tsx`). A new page goes into the
-section it belongs to, not into the menu.
+**The menu:** a few sections (`NAV` in `frontend/src/App.tsx`). A section opens its first entry and has the others in a drop-down, and pages that
+belong closely together are tabs of one entry. A new page goes into one of these, not into the menu itself.
 
 **Speed:** a kept answer costs one trip to the database instead of up to forty.
 
@@ -190,6 +190,7 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/statement_sorter.py` | Suggests a category for each line, and finds what is in the app already. |
 | `backend/app/services/statement_service.py` | The review of a statement, saving it and undoing it. |
 | `backend/app/services/activity_recorder.py` | Tells the database who is acting, so their changes are written down. |
+| `backend/app/services/activity_places.py` | Finds the page that an action in the history leads to. |
 | `backend/app/services/activity_undo.py` | Takes recorded changes back, and finds what builds on them. |
 | `backend/app/services/activity_words.py` | Says in words what each action was. |
 | `backend/app/services/public_id_service.py` | Turns public ids into row numbers, only for rows the user owns. |

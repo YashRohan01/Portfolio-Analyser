@@ -1,9 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.ids import ActivityId
+from app.schemas.ids import ActivityId, Ref
 from app.schemas.in_the_way import InTheWay
 from app.schemas.pages import Page
 
@@ -26,6 +26,29 @@ About = Literal[
 Area = Literal["INVESTMENTS", "MONEY"]
 
 
+class Place(BaseModel):
+    """The page where something happened."""
+
+    page: Literal[
+        "FUND",
+        "STOCK",
+        "SIP",
+        "ASSET",
+        "ACCOUNT",
+        "GOAL",
+        "STATEMENT",
+        "PAYMENTS",
+        "RECURRING",
+        "LOANS",
+        "GOALS",
+        "CATEGORIES",
+        "FAMILY",
+    ]
+    ref: Ref | None = None  # whose page: a scheme code, a symbol or an id
+    show: Ref | None = None  # the transaction on it, if it is still there
+    on: date | None = None  # the day of that transaction
+
+
 class ActivityOut(BaseModel):
     id: ActivityId
     about: About
@@ -36,6 +59,7 @@ class ActivityOut(BaseModel):
     undone_on: datetime | None
     can_undo: bool
     can_put_back: bool
+    place: Place | None = None  # empty when there is nothing left to look at
 
 
 class ActivityPage(Page[ActivityOut]):

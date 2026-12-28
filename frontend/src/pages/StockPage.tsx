@@ -321,6 +321,7 @@ function Events({ data }: { data: StockDetail }) {
 
 function Mine({ data }: { data: StockHolding }) {
   const { symbol } = data;
+  const [params] = useSearchParams(); // a link can lead to one transaction
   const dividends = usePages(["dividends", symbol], (page) => stocksApi.dividends(symbol, page));
   return (
     <>
@@ -350,7 +351,7 @@ function Mine({ data }: { data: StockHolding }) {
           )
         }
       </Handoff>
-      <StockTransactions symbol={symbol} />
+      <StockTransactions symbol={symbol} marked={params.get("show") ?? undefined} />
     </>
   );
 }

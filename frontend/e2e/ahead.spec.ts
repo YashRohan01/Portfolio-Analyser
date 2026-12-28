@@ -50,16 +50,22 @@ test("every page of the menu is ready before it is opened", async ({ page }) => 
     await page.waitForTimeout(300);
     if (asked.length) late[href] = [...asked];
   };
-  let opened = 0;
-  const menu = ".side nav";
+  const seen = new Set<string>();
+  const menu = ":is(.side nav, .side .nest-head) >"; // the sections, not what is in them
   const tabs = ".page-tabs nav:first-child";
   for (const section of await hrefs(menu)) {
     await press(menu, section);
-    const others = (await hrefs(tabs)).filter((href) => href !== section);
-    for (const href of others) await press(tabs, href);
-    opened += 1 + others.length;
+    const inside = await hrefs(".side .nest-list");
+    for (const href of inside.length ? inside : [section]) {
+      if (inside.length) await press(".side .nest-list", href);
+      seen.add(href);
+      for (const tab of (await hrefs(tabs)).filter((other) => other !== href)) {
+        await press(tabs, tab);
+        seen.add(tab);
+      }
+    }
   }
-  expect(opened).toBe(16);
+  expect(seen.size).toBe(16);
   expect(late).toEqual({});
 });
 
@@ -67,7 +73,7 @@ test("a page is loaded as soon as the mouse stops on a link to it", async ({ pag
   await useRecording(page);
   const asked = listen(page);
   await open(page, "/wealth");
-  await page.locator('.page-tabs a[href$="/goals"]').hover();
+  await page.locator('.nest-list a[href$="/goals"]').hover();
   await expect.poll(() => asked).toContain("/goals?limit=30&offset=0");
   await expect(page).toHaveURL(/\/wealth$/);
 });
@@ -102,7 +108,7 @@ test("a page of an older version is loaded again with the new one", async ({ pag
     if (!route.request().url().endsWith(".js")) return route.fulfill({ response: answer });
     await route.fulfill({ response: answer, body: (await answer.text()).replaceAll("static/", "static-new/") });
   });
-  await page.locator('.page-tabs a[href$="/goals"]').click();
+  await page.locator('.nest-list a[href$="/goals"]').click();
   await expect.poll(() => isNew).toBe(true);
   await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
   await expect(page).toHaveURL(/\/goals$/);
@@ -114,7 +120,7 @@ test("a page that can't be loaded says so, and doesn't load again and again", as
   let loads = 0;
   page.on("load", () => loads++);
   await open(page, "/wealth");
-  await page.locator('.page-tabs a[href$="/goals"]').click();
+  await page.locator('.nest-list a[href$="/goals"]').click();
   await expect(page.getByRole("heading", { level: 1, name: "This page can't open yet" })).toBeVisible();
   await expect(page.locator("main").getByRole("button", { name: "Try again" })).toBeVisible();
   expect(loads).toBe(2);

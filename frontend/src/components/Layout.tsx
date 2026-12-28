@@ -1,11 +1,12 @@
-import { ArrowLeft, Check, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, ChevronDown, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
+import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Backdrop } from "./Backdrop";
 import { Ghost, Unknown } from "./Skeleton";
 import { useCameFrom, useScrollMemory } from "../lib/place";
 import { useSpring } from "../lib/spring";
 import { Logo, type LogoProps } from "./Logo";
+import { Menu } from "./Menu";
 import { PhoneBar } from "./PhoneBar";
 import { Search } from "./Search";
 import { PageTabs } from "./Segments";
@@ -22,11 +23,14 @@ export type NavPage = {
   inside?: { to: string; label: string; waiting?: boolean }[];
 };
 
-/** One entry of the menu. It opens its first page, and the others are tabs above that. */
+/** A line in the drop-down of a section. Its pages are tabs above the page. */
+export type Entry = { label: string; icon: LucideIcon; pages: NavPage[] };
+
+/** One entry of the menu. It opens the first of its entries, and the others are in a drop-down below it. */
 export type Section = {
   label: string;
   icon: LucideIcon;
-  pages: NavPage[];
+  entries: Entry[];
   /** At the bottom of the menu. */ last?: boolean;
 };
 
@@ -75,11 +79,13 @@ function useFolded() {
   };
 }
 
-/** The other pages of the section that is open. A page further down, such as that of one fund, has a way back instead. */
+const hasOpen = ({ pages }: Entry, pathname: string) => pages.some((page) => isIn(page, pathname));
+
+/** The pages that belong together with the one that is open. A page further down, such as that of one fund, has a way back instead. */
 function Tabs({ sections }: { sections: Section[] }) {
   const { pathname } = useLocation();
   const isOpen = ({ to, inside = [] }: NavPage) => to === pathname || inside.some((page) => page.to === pathname);
-  const section = sections.find(({ pages }) => pages.some(isOpen));
+  const section = sections.flatMap(({ entries }) => entries).find(({ pages }) => pages.some(isOpen));
   const open = section?.pages.find(isOpen);
   if (!section || !open || section.pages.length < 2) return null;
   const { inside = [] } = open;
@@ -105,38 +111,119 @@ function Tabs({ sections }: { sections: Section[] }) {
   );
 }
 
+type SideProps = {
+  section: Section;
+  folded: boolean;
+  /** All drop-downs are open, where there is room for that. */
+  allOpen?: boolean;
+  leave?: () => void;
+};
+
+function SideSection({ section, folded, allOpen, leave }: SideProps) {
+  const { label, icon: Icon, entries } = section;
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const id = useId();
+  const here = entries.some((entry) => hasOpen(entry, pathname));
+  // It opens by itself with its pages and closes after them. What the user chose counts until then
+  const [own, setOwn] = useState<boolean | null>(null);
+  useEffect(() => setOwn(null), [here]);
+  const isOpen = allOpen || (own ?? here);
+  const first = entries[0].pages[0].to;
+  const isNest = entries.length > 1;
+  const tabsOf = (entry: Entry) => entry.pages.length > 1 && <span className="side-in">{entry.pages.map((page) => page.label).join(", ")}</span>;
+  if (isNest && folded && !allOpen)
+    return (
+      <Menu
+        label={label}
+        icon={Icon}
+        beside
+        className={here ? "side-link active" : "side-link"}
+        items={entries.map((entry) => ({
+          label: entry.label,
+          icon: entry.icon,
+          chosen: hasOpen(entry, pathname),
+          onSelect: () => navigate(entry.pages[0].to),
+        }))}
+      />
+    );
+  const link = (
+    <Link
+      to={first}
+      className={here && !(isNest && isOpen) ? "side-link active" : "side-link"}
+      aria-current={!isNest && pathname === first ? "page" : here || undefined}
+      title={folded ? label : undefined}
+      onClick={() => {
+        setOwn(null);
+        leave?.();
+      }}
+    >
+      <Icon size={18} aria-hidden />
+      <span className="side-text">
+        {label}
+        {!isNest && tabsOf(entries[0])}
+      </span>
+      <Check size={16} className="side-check" aria-hidden />
+    </Link>
+  );
+  if (!isNest) return link;
+  return (
+    <div>
+      <div className="nest-head">
+        {link}
+        {!allOpen && (
+          <button
+            type="button"
+            className="icon-button nest-toggle"
+            aria-label={`${isOpen ? "Hide" : "Show"} what is in ${label}`}
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? id : undefined}
+            onClick={() => setOwn(!isOpen)}
+          >
+            <ChevronDown size={16} aria-hidden />
+          </button>
+        )}
+      </div>
+      {isOpen && (
+        <ul id={id} className="nest-list">
+          {entries.map((entry) => {
+            const { to } = entry.pages[0];
+            const isHere = hasOpen(entry, pathname);
+            return (
+              <li key={to}>
+                <Link
+                  to={to}
+                  className={isHere ? "side-link active" : "side-link"}
+                  aria-current={pathname === to ? "page" : isHere || undefined}
+                  onClick={leave}
+                >
+                  <span className="side-text">
+                    {entry.label}
+                    {tabsOf(entry)}
+                  </span>
+                  <Check size={16} className="side-check" aria-hidden />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Layout({ sections }: { sections: Section[] }) {
   const { folded, toggle, leave } = useFolded();
   const { user, logout } = useAuth();
-  const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   const names = [user?.first_name, user?.last_name].filter(Boolean) as string[];
   const initials = (names.length ? names.map((name) => name[0]).join("") : (user?.email[0] ?? "")).toUpperCase();
-  const links = (last: boolean) =>
+  const links = (last: boolean, allOpen = false) =>
     sections
       .filter((section) => !!section.last === last)
-      .map(({ label, icon: Icon, pages }) => {
-        const here = pages.some((page) => isIn(page, pathname));
-        return (
-          <Link
-            key={label}
-            to={pages[0].to}
-            className={here ? "side-link active" : "side-link"}
-            aria-current={pathname === pages[0].to ? "page" : here || undefined}
-            title={folded ? label : undefined}
-            onClick={leave}
-          >
-            <Icon size={18} aria-hidden />
-            <span className="side-text">
-              {label}
-              {pages.length > 1 && <span className="side-in">{pages.map((page) => page.label).join(", ")}</span>}
-            </span>
-            <Check size={16} className="side-check" aria-hidden />
-          </Link>
-        );
-      });
+      .map((section) => <SideSection key={section.label} section={section} folded={folded} allOpen={allOpen} leave={leave} />);
   const quick = sections
-    .flatMap(({ pages }) => pages)
+    .flatMap(({ entries }) => entries.flatMap(({ pages }) => pages))
     .filter((page) => page.bar)
     .sort((a, b) => a.bar! - b.bar!);
   const logOut = (
@@ -193,8 +280,8 @@ export function Layout({ sections }: { sections: Section[] }) {
         items={quick}
         menu={
           <>
-            {links(false)}
-            {links(true)}
+            {links(false, true)}
+            {links(true, true)}
             {logOut}
           </>
         }

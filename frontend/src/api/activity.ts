@@ -17,6 +17,28 @@ export type About =
   | "OTHER";
 export type Area = "INVESTMENTS" | "MONEY";
 
+export type Place = {
+  page:
+    | "FUND"
+    | "STOCK"
+    | "SIP"
+    | "ASSET"
+    | "ACCOUNT"
+    | "GOAL"
+    | "STATEMENT"
+    | "PAYMENTS"
+    | "RECURRING"
+    | "LOANS"
+    | "GOALS"
+    | "CATEGORIES"
+    | "FAMILY";
+  /** Whose page: a scheme code, a symbol or an id. */
+  ref: string | null;
+  /** The transaction on it, if it is still there, and its day. */
+  show: Id | null;
+  on: string | null;
+};
+
 export type Activity = {
   id: Id;
   about: About;
@@ -28,6 +50,8 @@ export type Activity = {
   undone_on: string | null;
   can_undo: boolean;
   can_put_back: boolean;
+  /** Where it happened. Empty when nothing of it is left. */
+  place: Place | null;
 };
 
 export type UndoPlan = {

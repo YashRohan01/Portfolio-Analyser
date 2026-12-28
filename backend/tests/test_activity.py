@@ -106,6 +106,51 @@ def plan_sip(api, **fields) -> dict:
     return response.json()
 
 
+# ---------- Where it happened ----------
+
+
+PAGES = {"SIP": "sips", "ASSET": "investments", "ACCOUNT": "accounts", "GOAL": "goals", "STATEMENT": "statements"}
+
+
+def test_a_transaction_leads_to_where_it_happened(api, trade, history, add_account, add_entry):
+    bought = trade()
+    hdfc = add_account()
+    spent = add_entry(hdfc, "250", payee="Tea Stall")
+    [tea, account, purchase] = [item["place"] for item in history()]
+    assert purchase == {"page": "FUND", "ref": "100", "show": bought["id"], "on": "2024-01-10"}
+    assert account == {"page": "ACCOUNT", "ref": hdfc["id"], "show": None, "on": None}
+    assert tea == {"page": "PAYMENTS", "ref": None, "show": spent["id"], "on": "2024-01-31"}
+
+
+def test_it_leads_to_the_day_the_transaction_is_on_now(api, trade, history):
+    bought = trade()
+    moved = {"scheme_code": 100, "txn_type": "BUY", "txn_date": "2024-01-11", "amount": "1000"}
+    assert api.put(f"/transactions/{bought['id']}", json=moved).status_code == 200
+    assert [item["place"]["on"] for item in history()] == ["2024-01-11", "2024-01-11"]
+
+
+def test_what_is_gone_leads_to_what_it_belonged_to(api, trade, history, undo, add_account, add_entry):
+    api.delete(f"/transactions/{trade()['id']}")
+    assert [item["place"] for item in history()] == [{"page": "FUND", "ref": "100", "show": None, "on": None}] * 2
+    hdfc = add_account()
+    api.delete(f"/entries/{add_entry(hdfc, '250')['id']}")
+    assert history()[0]["place"] == {"page": "ACCOUNT", "ref": hdfc["id"], "show": None, "on": None}
+    undo(next(item for item in history() if item["about"] == "ACCOUNT"))
+    assert [item["place"] for item in history()][:4] == [None] * 4  # the undo, and all three that went with it
+
+
+def test_every_place_can_be_opened(api, fund, add_account, add_entry):
+    seen = set()
+    for action in everything_a_user_can_do(api, add_account, add_entry):
+        entry_throttle.reset()
+        action()
+        place = api.get("/activity").json()["items"][0]["place"]
+        if place and place["page"] in PAGES:
+            assert api.get(f"/{PAGES[place['page']]}/{place['ref']}").status_code == 200, place
+        seen.add(place and place["page"])
+    assert seen >= {"FUND", "PAYMENTS", "LOANS", "RECURRING", "CATEGORIES", *PAGES}
+
+
 # ---------- What is recorded ----------
 
 

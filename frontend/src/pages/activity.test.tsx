@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { Activity, UndoPlan } from "../api/activity";
+import type { Activity, Place, UndoPlan } from "../api/activity";
 import { Toasts } from "../components/Toasts";
+import { placeLink } from "../lib/activityPlace";
 import { fakeApi, show } from "../test/render";
 import { ActivityPage } from "./ActivityPage";
 
@@ -16,11 +17,12 @@ const BOUGHT: Activity = {
   undone_on: null,
   can_undo: true,
   can_put_back: false,
+  place: { page: "FUND", ref: "100", show: "t1", on: "2024-01-10" },
 };
 const SOLD = { ...BOUGHT, id: "b", title: "Sold Flexi Cap Fund" };
 const BY_SIP = { ...BOUGHT, id: "c", about: "SIP" as const, title: "Your SIP bought Flexi Cap Fund", by_app: true, can_undo: false };
 const GONE = { ...BOUGHT, id: "d", title: "Bought Small Cap Fund", undone_on: "2024-01-31T11:00:00Z", can_undo: false };
-const UNDID = { ...BOUGHT, id: "e", about: "UNDO" as const, title: "Undid 1 action", detail: GONE.title, can_undo: false, can_put_back: true };
+const UNDID = { ...BOUGHT, id: "e", about: "UNDO" as const, title: "Undid 1 action", detail: GONE.title, can_undo: false, can_put_back: true, place: null };
 const PLAN: UndoPlan = { later_count: 0, later: [], problem: null, in_the_way: null };
 
 const open = (items: Activity[], plan: unknown = PLAN) => {
@@ -123,4 +125,23 @@ test("an area asks only for its own actions, and an empty list teaches", async (
   await userEvent.click(button("Money"));
   expect(await screen.findByText("Nothing of this kind yet")).toBeVisible();
   expect(sent.at(-1)?.url).toContain("area=MONEY");
+});
+
+test("an action leads to where it happened, unless nothing is left of it", async () => {
+  open([BOUGHT, { ...GONE, place: { page: "FUND", ref: "7", show: null, on: null } }, UNDID]);
+  expect(await screen.findByRole("link", { name: /^Bought Flexi/ })).toHaveAttribute(
+    "href",
+    "/funds/100?tab=history&on=2024-01-10&show=t1",
+  );
+  expect(screen.getByRole("link", { name: /^Bought Small Cap/ })).toHaveAttribute("href", "/funds/7");
+  expect(screen.getAllByRole("link")).toHaveLength(2);
+});
+
+test("each kind of place has its page", () => {
+  const link = (page: Place["page"], ref: string | null = null, show: string | null = null) =>
+    placeLink({ page, ref, show, on: show && "2024-01-10" });
+  expect(link("PAYMENTS", null, "p1")).toBe("/transactions?kind=bank&on=2024-01-10&show=p1");
+  expect(link("STOCK", "M&M.NS", "s1")).toBe("/stocks/M%26M.NS?tab=mine&on=2024-01-10&show=s1");
+  expect(link("SIP", "abc")).toBe("/sips/abc");
+  expect(link("LOANS")).toBe("/wealth");
 });

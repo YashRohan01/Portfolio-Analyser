@@ -74,11 +74,12 @@ test.describe("on a phone", () => {
     await open(page, "");
     await page.locator(".phone-bar").getByRole("button", { name: "More" }).tap();
     const menu = page.getByRole("dialog");
-    await expect(menu.getByText("Accounts, Spending, Recurring, Statements, Categories")).toBeVisible();
+    await expect(menu.getByText("Accounts, Recurring, Statements, Categories")).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Family portfolio" })).toBeVisible();
     expect(await problems(page)).toEqual([]);
-    await menu.getByRole("link", { name: /^Investments/ }).tap();
+    await menu.getByRole("link", { name: /^My portfolio/ }).tap();
     await expect(menu).toHaveCount(0);
-    await page.getByRole("navigation", { name: "Investments" }).getByRole("link", { name: "Other assets" }).tap();
+    await page.getByRole("navigation", { name: "My portfolio" }).getByRole("link", { name: "Other assets" }).tap();
     await page.getByRole("navigation", { name: "Other assets" }).getByRole("link", { name: "Fixed deposits" }).tap();
     await expect(page.getByRole("heading", { level: 1, name: "Fixed deposits" })).toBeVisible();
     expect(await problems(page)).toEqual([]);
@@ -173,22 +174,55 @@ test("the bar to undo stays in view on a phone", async ({ page }) => {
   expect(await problems(page)).toEqual([]);
 });
 
-test("the menu marks the section, and the tabs mark the page and the type that is open", async ({ page }) => {
+test("the menu opens to the pages of a section, and the tabs mark the page and the type that is open", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "/assets/kinds/epf");
   const menu = page.getByRole("navigation", { name: "Main" });
-  await expect(menu.getByRole("link")).toHaveCount(5);
-  await expect(menu.getByRole("link", { name: "Investments" })).toHaveAttribute("aria-current", "true");
-  await expect(menu.getByRole("link", { name: "Money" })).not.toHaveAttribute("aria-current");
-  const tabs = page.getByRole("navigation", { name: "Investments" });
+  const link = (name: string) => menu.getByRole("link", { name });
+  await expect(link("My portfolio")).toHaveAttribute("aria-current", "true");
+  await expect(link("Wealth")).toHaveCount(0);
+  const tabs = page.getByRole("navigation", { name: "My portfolio" });
   const types = page.getByRole("navigation", { name: "Other assets" });
   await expect(tabs.getByRole("link", { name: "Other assets" })).toHaveAttribute("aria-current", "page");
   await expect(types.getByRole("link", { name: "EPF" })).toHaveAttribute("aria-current", "page");
   await types.getByRole("link", { name: "All" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Other assets" })).toBeVisible();
-  await tabs.getByRole("link", { name: "Mutual funds" }).click();
-  await expect(types).toHaveCount(0);
-  await expect(menu.getByRole("link", { name: "Investments" })).toHaveClass(/active/);
+
+  await link("Family portfolio").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Family portfolio" })).toBeVisible();
+  await expect(tabs).toHaveCount(0);
+  await link("Investments").click();
+  await expect(page.getByRole("heading", { level: 1, name: "My portfolio" })).toBeVisible();
+
+  await menu.getByRole("button", { name: "Show what is in Overview" }).click();
+  await link("Spending").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Spending" })).toBeVisible();
+  await expect(link("Family portfolio")).toHaveCount(0); // closes when its section is left
+  await link("Overview").click();
+  await expect(link("Dashboard")).toHaveAttribute("aria-current", "page");
+  await menu.getByRole("button", { name: "Hide what is in Overview" }).click();
+  await expect(link("Goals")).toHaveCount(0);
+  await expect(link("Overview")).toHaveClass(/active/);
+});
+
+test("a folded menu opens a section beside its icon", async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await open(page, "/accounts");
+  await page.locator(".side").getByRole("button", { name: "Overview" }).click();
+  const list = page.getByRole("menu", { name: "Overview" });
+  await expect(list).toBeInViewport({ ratio: 1 });
+  expect((await list.boundingBox())!.x).toBeGreaterThan(56);
+  await list.getByRole("menuitem", { name: "Goals" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
+});
+
+test("an action leads to its transaction, framed and in view", async ({ page }) => {
+  await open(page, "/activity");
+  await page.locator('.activity a[href*="show="]').click();
+  await expect(page.getByRole("tab", { name: "Transaction history" })).toHaveAttribute("aria-selected", "true");
+  const row = page.locator('tr[aria-current="true"]');
+  await expect(row).toContainText("26 Nov 2026");
+  await expect(row).toBeInViewport();
 });
 
 test("the tabs of the portfolio stay where they are when another one is opened", async ({ page }) => {

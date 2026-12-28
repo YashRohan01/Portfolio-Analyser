@@ -1,4 +1,4 @@
-import { Ellipsis, type LucideIcon } from "lucide-react";
+import { Check, Ellipsis, type LucideIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HoldButton } from "./HoldButton";
@@ -12,9 +12,20 @@ export type MenuItem = {
   /** Looks like something that deletes, and leads to a dialog that asks first. */
   danger?: boolean;
   disabled?: boolean;
+  /** The one that is open now, where the items are pages. */
+  chosen?: boolean;
 };
 
-type Props = { label: string; items: (MenuItem | false | null | undefined)[]; busy?: boolean };
+type Props = {
+  label: string;
+  items: (MenuItem | false | null | undefined)[];
+  busy?: boolean;
+  /** Three dots unless it is something else. */
+  icon?: LucideIcon;
+  className?: string;
+  /** Opens to the right of its button instead of below it. */
+  beside?: boolean;
+};
 
 const GAP = 6;
 const EDGE = 8;
@@ -29,7 +40,7 @@ export function placeMenu(button: DOMRect, menu: { width: number; height: number
 }
 
 /** The actions of one row behind a single button. The menu opens out of the button that was pressed. */
-export function Menu({ label, items, busy }: Props) {
+export function Menu({ label, items, busy, icon: Icon = Ellipsis, className = "icon-button", beside }: Props) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -42,11 +53,16 @@ export function Menu({ label, items, busy }: Props) {
 
   useLayoutEffect(() => {
     if (!open || !menu.current || !button.current) return;
+    const around = button.current.getBoundingClientRect();
     const place = placeMenu(
-      button.current.getBoundingClientRect(),
+      around,
       { width: menu.current.offsetWidth, height: menu.current.offsetHeight },
       { width: document.documentElement.clientWidth, height: window.innerHeight },
     );
+    if (beside) {
+      const top = Math.max(EDGE, Math.min(around.top, window.innerHeight - menu.current.offsetHeight - EDGE));
+      Object.assign(place, { left: around.right + GAP, top, origin: `${-GAP}px ${around.top + around.height / 2 - top}px` });
+    }
     Object.assign(menu.current.style, { left: `${place.left}px`, top: `${place.top}px`, transformOrigin: place.origin });
     menu.current.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
   }, [open]);
@@ -92,23 +108,25 @@ export function Menu({ label, items, busy }: Props) {
       <button
         ref={button}
         type="button"
-        className="icon-button"
+        className={className}
         aria-label={label}
+        title={className === "icon-button" ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={busy}
         onClick={() => setOpen(!open)}
       >
-        <Ellipsis size={18} aria-hidden />
+        <Icon size={18} aria-hidden />
       </button>
       {open &&
         createPortal(
           <div ref={menu} className="menu" role="menu" aria-label={label} onKeyDown={onKeyDown}>
-            {shown.map(({ label: text, icon: Icon, onSelect, hold, danger, disabled }) => {
+            {shown.map(({ label: text, icon: Icon, onSelect, hold, danger, disabled, chosen }) => {
               const content = (
                 <>
                   <Icon size={16} aria-hidden />
                   {text}
+                  {chosen && <Check size={16} className="side-check" aria-hidden />}
                 </>
               );
               const select = () => {
@@ -125,6 +143,7 @@ export function Menu({ label, items, busy }: Props) {
                   type="button"
                   role="menuitem"
                   className={`menu-item ${danger ? "menu-danger" : ""}`}
+                  aria-current={chosen ? "page" : undefined}
                   disabled={disabled}
                   onClick={select}
                 >
