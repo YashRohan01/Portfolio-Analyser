@@ -180,6 +180,7 @@ test("the menu opens to the pages of a section, and the tabs mark the page and t
   const menu = page.getByRole("navigation", { name: "Main" });
   const link = (name: string) => menu.getByRole("link", { name });
   await expect(link("My portfolio")).toHaveAttribute("aria-current", "true");
+  await expect(link("My portfolio").locator("svg")).toHaveCount(1); // its own icon, and no tick
   await expect(link("Wealth")).toHaveCount(0);
   const tabs = page.getByRole("navigation", { name: "My portfolio" });
   const types = page.getByRole("navigation", { name: "Other assets" });
@@ -197,7 +198,9 @@ test("the menu opens to the pages of a section, and the tabs mark the page and t
   await menu.getByRole("button", { name: "Show what is in Overview" }).click();
   await link("Spending").click();
   await expect(page.getByRole("heading", { level: 1, name: "Spending" })).toBeVisible();
-  await expect(link("Family portfolio")).toHaveCount(0); // closes when its section is left
+  await expect(link("Family portfolio")).toBeVisible(); // stays open until it is closed by hand
+  await menu.getByRole("button", { name: "Hide what is in Investments" }).click();
+  await expect(link("Family portfolio")).toHaveCount(0);
   await link("Overview").click();
   await expect(link("Dashboard")).toHaveAttribute("aria-current", "page");
   await menu.getByRole("button", { name: "Hide what is in Overview" }).click();
@@ -211,6 +214,7 @@ test("a folded menu opens a section beside its icon", async ({ page }) => {
   await page.locator(".side").getByRole("button", { name: "Overview" }).click();
   const list = page.getByRole("menu", { name: "Overview" });
   await expect(list).toBeInViewport({ ratio: 1 });
+  await expect(list.locator("[aria-current]")).toHaveCount(0);
   expect((await list.boundingBox())!.x).toBeGreaterThan(56);
   await list.getByRole("menuitem", { name: "Goals" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();

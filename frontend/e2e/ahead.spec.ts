@@ -55,9 +55,10 @@ test("every page of the menu is ready before it is opened", async ({ page }) => 
   const tabs = ".page-tabs nav:first-child";
   for (const section of await hrefs(menu)) {
     await press(menu, section);
-    const inside = await hrefs(".side .nest-list");
+    const list = `.side .nest-head:has(a[href="${section}"]) + .nest-list`; // the others stay open too
+    const inside = await hrefs(list);
     for (const href of inside.length ? inside : [section]) {
-      if (inside.length) await press(".side .nest-list", href);
+      if (inside.length) await press(list, href);
       seen.add(href);
       for (const tab of (await hrefs(tabs)).filter((other) => other !== href)) {
         await press(tabs, tab);
