@@ -1450,6 +1450,9 @@ th[aria-sort] .sort {
 .sub.down {
   color: var(--down-ink);
 }
+.sub.plain {
+  color: var(--ink);
+}
 .row-actions {
   white-space: nowrap;
   text-align: right;

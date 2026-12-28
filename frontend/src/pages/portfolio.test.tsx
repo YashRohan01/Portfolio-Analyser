@@ -111,7 +111,7 @@ test("the list of funds says how each one is doing and what it costs", async () 
           invested: "4000",
           value: "5000",
           day_change: "-50",
-          day_change_ratio: "-0.01",
+          day_change_ratio: "-0.0095",
           yearly_return: 0.12,
         },
         { ref: "2", name: "Beta Fund", invested: "4000", value: "3000", day_change: null, day_change_ratio: null, yearly_return: null },
@@ -127,13 +127,15 @@ test("the list of funds says how each one is doing and what it costs", async () 
   });
   const table = within((await screen.findByRole("link", { name: "Alpha Fund" })).closest("table")!);
   expect(table.getAllByRole("columnheader").map((head) => head.textContent)).toEqual(
-    expect.arrayContaining(["Fund", "Invested", "Current value", "1 day change", "XIRR", "Expense ratio"]),
+    expect.arrayContaining(["Fund", "Current (invested)", "Returns", "1 day change", "XIRR", "Expense ratio"]),
   );
   const [, alpha, beta] = table.getAllByRole("row");
-  expect(within(alpha).getByText("₹4,000")).toBeInTheDocument();
+  expect(within(alpha).getByText("(₹4,000)").closest("td")).toHaveTextContent("₹5,000(₹4,000)");
+  expect(within(alpha).getByText("+₹1,000").closest("td")).toHaveTextContent("+25.00%");
+  expect(within(beta).getByText("−₹1,000").closest("td")).toHaveClass("down");
   expect(within(alpha).getByText("₹5,000").closest("td")).toHaveClass("up");
-  expect(within(alpha).getByText("−1.0%")).toHaveClass("down");
-  expect(alpha).toHaveTextContent("+12.0%");
+  expect(within(alpha).getByText("−0.95%")).toHaveClass("down");
+  expect(alpha).toHaveTextContent("+12.00%");
   expect(await within(alpha).findByText("0.75%")).toBeInTheDocument();
   expect(within(beta).getByText("₹3,000").closest("td")).toHaveClass("down");
   expect(screen.getByText("Alpha and Beta").closest("li")).toHaveTextContent("42%");

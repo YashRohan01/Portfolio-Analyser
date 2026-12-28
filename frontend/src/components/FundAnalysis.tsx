@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { type FundAnalysis as Data, type FundCheck, type FundCosts, portfolioApi } from "../api/portfolio";
 import { holdingLink, MUTUAL_FUND } from "../lib/assets";
-import { decimal, percent, rupees, share, signedRupees, tone } from "../lib/format";
+import { decimal, percentExact, rupees, share, signedRupees, tone } from "../lib/format";
 import { fundAnalysisOutline, fundCostsOutline } from "../lib/outlines";
 import { toSlices } from "../lib/parts";
 import { Donut } from "./Donut";
@@ -67,6 +67,9 @@ export function FundAnalysis() {
   );
 }
 
+/** On the units still held, so it is what the current value and the invested amount beside it differ by. */
+const gainOf = (fund: FundCheck) => Number(fund.value) - Number(fund.invested);
+
 function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
   const ratios = new Map(costs?.funds.map((fund) => [fund.ref, fund.expense_ratio]));
   return (
@@ -86,13 +89,30 @@ function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
               </WithLogo>
             ),
           },
-          { label: "Invested", kind: "number", cell: (fund) => rupees(fund.invested) },
           {
-            label: "Current value",
+            label: "Current (invested)",
             brief: "value",
             kind: "number",
-            tone: (fund) => tone(Number(fund.value) - Number(fund.invested)),
-            cell: (fund) => rupees(fund.value),
+            tone: (fund) => tone(gainOf(fund)),
+            cell: (fund) => (
+              <>
+                {rupees(fund.value)}
+                <span className="sub plain">({rupees(fund.invested)})</span>
+              </>
+            ),
+          },
+          {
+            label: "Returns",
+            kind: "number",
+            tone: (fund) => tone(gainOf(fund)),
+            cell: (fund) => (
+              <>
+                {signedRupees(gainOf(fund))}
+                <span className={`sub ${tone(gainOf(fund))}`}>
+                  {percentExact(Number(fund.invested) ? gainOf(fund) / Number(fund.invested) : null)}
+                </span>
+              </>
+            ),
           },
           {
             label: "1 day change",
@@ -102,11 +122,11 @@ function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
             cell: (fund) => (
               <>
                 {signedRupees(fund.day_change)}
-                <span className={`sub ${tone(fund.day_change)}`}>{percent(fund.day_change_ratio)}</span>
+                <span className={`sub ${tone(fund.day_change)}`}>{percentExact(fund.day_change_ratio)}</span>
               </>
             ),
           },
-          { label: "XIRR", kind: "number", cell: (fund) => percent(fund.yearly_return) },
+          { label: "XIRR", kind: "number", cell: (fund) => percentExact(fund.yearly_return) },
           {
             label: "Expense ratio",
             kind: "number",
@@ -115,8 +135,8 @@ function Checks({ funds, costs }: { funds: FundCheck[]; costs?: FundCosts }) {
         ]}
       />
       <p className="hint">
-        The current value is green when it is above what you invested, and red when it is below. The 1 day change is between the last two
-        published NAVs.
+        Returns are the current value less what you invested. XIRR is what that comes to in a year, counting when you put money in. The 1
+        day change is between the last two published NAVs.
       </p>
     </section>
   );
