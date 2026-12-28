@@ -20,6 +20,7 @@ import { NoteField } from "./NoteField";
 import { Segments } from "./Segments";
 import { Choose } from "./Choose";
 import { Dialog, ErrorNote, Field, Loading } from "./ui";
+import { Heard } from "./Heard";
 import { NumberInput } from "./NumberInput";
 
 export const ENTRY_KINDS = [
@@ -59,9 +60,7 @@ export function MoneyForm({ existing, ...props }: Props) {
     <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={props.onClose} steady>
       <ErrorNote error={accounts.error} />
       {accounts.isPending && <Loading what="your accounts" />}
-      {usable && !usable.length && (
-        <p>Add a bank account, card, wallet or cash first. Then you can add what you spend from it.</p>
-      )}
+      {usable && !usable.length && <p>Add a bank account, card, wallet or cash first. Then you can add what you spend from it.</p>}
       {!!usable?.length && <Fields existing={existing} accounts={usable} {...props} />}
     </Dialog>
   );
@@ -85,8 +84,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
   const [answer, setAnswer] = useState<Remember | null>(null);
   // A field that was pointed out is fine once the user has changed it
   const [seen, setSeen] = useState<VoiceField[]>([]);
-  const check = (field: VoiceField) =>
-    seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text;
+  const check = (field: VoiceField) => (seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text);
   const changed = (field: VoiceField) => spoken && setSeen((fields) => [...fields, field]);
 
   const isTransfer = kind === "TRANSFER";
@@ -198,13 +196,7 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
       }}
     >
       {top}
-      {spoken && (
-        <div className="heard">
-          <p>
-            <span className="hint">Heard</span> “{spoken.transcript}”
-          </p>
-        </div>
-      )}
+      {spoken && <Heard words={spoken.transcript} />}
       <Segments label="Type" options={ENTRY_KINDS} value={kind} onChange={pickKind} />
       <Field label="Amount (₹)" check={check("amount")}>
         {(field) => (

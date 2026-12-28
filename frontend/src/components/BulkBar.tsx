@@ -15,11 +15,11 @@ type Props = {
   busy?: boolean;
 };
 
-/** Changes for all selected purchases at once. Always in place, so selecting a row moves nothing. */
+/** Changes for all selected purchases at once. It is only there once several are selected, below them so that they stay in place. */
 export function BulkBar({ by, count, onSize, onPrice, onSkip, onInclude, busy }: Props) {
   const [size, setSize] = useState("");
   const [price, setPrice] = useState("");
-  const off = !count || !!busy;
+  const off = !!busy;
   const isAmount = by === "amount";
   const fits = isAmount ? Number(size) >= 1 : Number(size) > 0;
   const applySize = () => {
@@ -39,7 +39,7 @@ export function BulkBar({ by, count, onSize, onPrice, onSkip, onInclude, busy }:
   };
   return (
     <div className="bulk" data-aside role="group" aria-label="Change selected purchases">
-      <strong aria-live="polite">{count ? `${count} selected` : "Select purchases to change them together"}</strong>
+      <strong aria-live="polite">{count} selected</strong>
       <span className="bulk-part">
         <Field label={isAmount ? "New amount (₹)" : "New quantity"}>
           {(field) => (

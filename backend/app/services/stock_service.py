@@ -62,12 +62,16 @@ class Holding:
         return self.prices.on_or_before(today()) or (None, self.ledger.average_cost)
 
 
-def _replay(transactions: list[StockTransactions], splits: dict[date, Decimal]) -> Ledger:
+def trades_of(transactions: list[StockTransactions], splits: dict[date, Decimal]) -> list[Trade]:
     """Every trade in today's shares, so units from before and after a split can be added up."""
-    return replay(
+    return [
         Trade(t.id, t.txn_type, t.trade_date, t.quantity * split_factor(splits, t.trade_date), amount_of(t))
         for t in transactions
-    )
+    ]
+
+
+def _replay(transactions: list[StockTransactions], splits: dict[date, Decimal]) -> Ledger:
+    return replay(trades_of(transactions, splits))
 
 
 def _holding(transactions: list[StockTransactions], market: MarketData) -> Holding:
@@ -118,7 +122,7 @@ def build_position(stock: Stocks, transactions: list[StockTransactions], market:
     )
 
 
-def _of_stock(db: Session, user_id: int, stock_id: int) -> list[StockTransactions]:
+def transactions_in(db: Session, user_id: int, stock_id: int) -> list[StockTransactions]:
     return list(
         db.scalars(
             select(StockTransactions).where(
@@ -130,12 +134,12 @@ def _of_stock(db: Session, user_id: int, stock_id: int) -> list[StockTransaction
 
 def of_stock(db: Session, user_id: int, stock_id: int) -> Holding:
     """Everything the user has in one stock or ETF, whichever way it was bought. Empty if they have nothing."""
-    return _holding(_of_stock(db, user_id, stock_id), stock_price_service.load(db, [stock_id])[stock_id])
+    return _holding(transactions_in(db, user_id, stock_id), stock_price_service.load(db, [stock_id])[stock_id])
 
 
 def detail(db: Session, user_id: int, symbol: str) -> StockHoldingOut:
     stock = stock_price_service.find(db, symbol)
-    transactions = _of_stock(db, user_id, stock.id) if stock else []
+    transactions = transactions_in(db, user_id, stock.id) if stock else []
     if not transactions:
         raise NotFound("You don't hold this stock")
     market = stock_price_service.load(db, [stock.id])[stock.id]
@@ -233,7 +237,7 @@ def check_sales(db: Session, user_id: int, stock_id: int) -> None:
     db.flush()
     splits = stock_price_service.load(db, [stock_id])[stock_id].splits
     try:
-        _replay(_of_stock(db, user_id, stock_id), splits)
+        _replay(transactions_in(db, user_id, stock_id), splits)
     except NotEnoughUnits as exc:
         kind = "etfs" if db.get(Stocks, stock_id).kind == "ETF" else "stocks"
         raise Conflict(

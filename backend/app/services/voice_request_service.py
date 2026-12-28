@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, TooManyAttempts
 from app.models import VoiceRequests
+from app.schemas.spoken_investments import InvestmentDraft
 from app.schemas.voice import VoiceDraft
 from app.utils.dates import INDIA, today
 
@@ -26,7 +27,9 @@ def start(db: Session, user_id: int, button: str | None) -> int:
     return request.id
 
 
-def finish(db: Session, request_id: int, status: str, transcript: str | None, draft: VoiceDraft | None) -> None:
+def finish(
+    db: Session, request_id: int, status: str, transcript: str | None, draft: VoiceDraft | InvestmentDraft | None
+) -> None:
     request = db.get(VoiceRequests, request_id)
     request.status, request.transcript = status, transcript
     request.fields = draft and to_jsonable_python(draft.model_dump(exclude={"transcript"}))

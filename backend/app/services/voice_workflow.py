@@ -1,18 +1,22 @@
 """The fixed steps from a recording to a filled-in form: speech to text, find the details, check them.
+There are two forms: one for money, and one for a SIP or trades.
 
 There is one AI call for the details and it chooses nothing about the steps. The recording and the words are data:
 the most that anything said can do is fill in a form that the user reads before saving.
 """
 
 import re
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
+from pydantic import BaseModel
 
+from app.schemas.spoken_investments import HeardInvestment, InvestmentDraft
 from app.schemas.voice import Heard, VoiceDraft
-from app.services import voice_checks, voice_models
+from app.services import spoken_investments, voice_checks, voice_models
 from app.services.voice_checks import Situation
 
 INSTRUCTIONS = """\
@@ -55,8 +59,8 @@ BUTTONS = {"EXPENSE": "Add expense", "INCOME": "Add income", "TRANSFER": "Transf
 class Steps(TypedDict, total=False):
     audio: bytes
     transcript: str
-    heard: Heard
-    draft: VoiceDraft
+    heard: Heard | HeardInvestment
+    draft: VoiceDraft | InvestmentDraft
 
 
 def instructions(now: Situation) -> str:
@@ -76,23 +80,21 @@ def _transcribe(state: Steps) -> Steps:
     return {"transcript": voice_models.transcribe(state["audio"])}
 
 
-def _extract(state: Steps, runtime: Runtime[Situation]) -> Steps:
-    return {"heard": voice_models.extract(instructions(runtime.context), state["transcript"])}
-
-
-def _check(state: Steps, runtime: Runtime[Situation]) -> Steps:
-    return {"draft": voice_checks.check(state["heard"], state["transcript"], runtime.context)}
-
-
 def _heard_words(state: Steps) -> Literal["extract", "__end__"]:
     return "extract" if any(char.isalnum() for char in state["transcript"]) else END
 
 
-def _build():
+def _build(form: type[BaseModel], instruct: Callable[[Situation], str], check: Callable):
+    def extract(state: Steps, runtime: Runtime[Situation]) -> Steps:
+        return {"heard": voice_models.extract(instruct(runtime.context), state["transcript"], form)}
+
+    def check_details(state: Steps, runtime: Runtime[Situation]) -> Steps:
+        return {"draft": check(state["heard"], state["transcript"], runtime.context)}
+
     graph = StateGraph(Steps, context_schema=Situation)
     graph.add_node("transcribe", _transcribe)
-    graph.add_node("extract", _extract)
-    graph.add_node("check", _check)
+    graph.add_node("extract", extract)
+    graph.add_node("check", check_details)
     graph.add_edge(START, "transcribe")
     graph.add_conditional_edges("transcribe", _heard_words)
     graph.add_edge("extract", "check")
@@ -100,9 +102,15 @@ def _build():
     return graph.compile()
 
 
-workflow = _build()
+workflow = _build(Heard, instructions, voice_checks.check)
+investment_workflow = _build(HeardInvestment, spoken_investments.instructions, spoken_investments.check)
 
 
 def run(audio: bytes, now: Situation) -> VoiceDraft | None:
     """None when no words were heard."""
     return workflow.invoke({"audio": audio}, context=now).get("draft")
+
+
+def run_investment(audio: bytes, now: Situation) -> InvestmentDraft | None:
+    """None when no words were heard."""
+    return investment_workflow.invoke({"audio": audio}, context=now).get("draft")

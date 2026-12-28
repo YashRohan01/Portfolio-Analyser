@@ -1,13 +1,16 @@
 import type { Id } from "../api/client";
-import { useMutation } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
-import { useState } from "react";
-import { type Sip, type SipPlan, type SipPreview, sipsApi } from "../api/sips";
+import { useEffect, useRef, useState } from "react";
+import type { InvestmentDraft } from "../api/voice";
+import { type NewSip, type Sip, type SipPlan, type SipPreview, sipsApi, type ToldDates } from "../api/sips";
 import { mayHaveLoad, usualLoad } from "../lib/entryLoad";
 import { longDate, today, weekday } from "../lib/format";
 import type { PriceTime } from "../lib/priceTime";
-import { firstPurchase, MONTHLY, recurrenceText, repeatOnFor } from "../lib/recurrence";
+import { firstPurchase, MONTHLY, type Recurrence, recurrenceText, repeatOnFor } from "../lib/recurrence";
 import { repriced } from "../lib/repriced";
+import { tradeOf, toTrade } from "../lib/trades";
+import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { EntryLoadField } from "./EntryLoadField";
@@ -15,9 +18,10 @@ import { FindOrderTime } from "./FindOrderTime";
 import { FundPicker, type PickedFund } from "./FundPicker";
 import { PriceTimeFields } from "./PriceTimeFields";
 import { RecurrenceDialog } from "./RecurrenceDialog";
-import { countSelected, NO_EDITS, overspent, SipDates, toRequest } from "./SipDates";
+import { countSelected, NO_EDITS, SipDates, type SipEdits, toRequest, wrongIn } from "./SipDates";
 import { Segments } from "./Segments";
 import { useSipSize } from "./SipSize";
+import { Heard } from "./Heard";
 import { MakeSip } from "./MakeSip";
 import { type PickedStock, StockPicker } from "./StockPicker";
 import { Form, Progress } from "./Form";
@@ -47,8 +51,24 @@ const KINDS = [
   { value: "stock", label: "Stock or ETF" },
 ] as const;
 
+/** What has to be clear before the dates can be worked out without asking. */
+const ASKED_FIRST = ["name", "amount", "start_date", "account_id"];
+
+const recurrenceOf = (sip: InvestmentDraft["sip"]): Recurrence =>
+  sip
+    ? {
+        ...MONTHLY,
+        unit: sip.interval_unit,
+        count: sip.interval_count,
+        ...(sip.end_date ? { end: "date", endDate: sip.end_date } : {}),
+        ...(sip.installment_count ? { end: "count", times: sip.installment_count } : {}),
+      }
+    : MONTHLY;
+
 type Props = {
   start?: SipStart;
+  /** A SIP that was told, with what went differently and what was sold. */
+  spoken?: InvestmentDraft;
   /** Back to a single transaction. */
   onUndo?: () => void;
   onClose: () => void;
@@ -56,17 +76,17 @@ type Props = {
 };
 
 /** Two steps: describe the plan, then check the full list of purchase dates before anything is saved. */
-export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
-  const [kind, setKind] = useState<"fund" | "stock">(given && given.stock !== undefined ? "stock" : "fund");
-  const [fund, setFund] = useState<PickedFund | null>(given?.fund ?? null);
-  const [stock, setStock] = useState<PickedStock | null>(given?.stock ?? null);
+export function SipForm({ start: given, spoken, onUndo, onClose, onCreated }: Props) {
+  const [kind, setKind] = useState<"fund" | "stock">(given?.stock !== undefined || spoken?.kind === "STOCK" ? "stock" : "fund");
+  const [fund, setFund] = useState<PickedFund | null>(given?.fund ?? spoken?.fund ?? null);
+  const [stock, setStock] = useState<PickedStock | null>(given?.stock ?? spoken?.stock ?? null);
   // Shares are bought by number, so that is what goes on
   const size = useSipSize(
-    { amount: given?.amount, quantity: given?.units },
-    given?.units && (given.stock !== undefined || !given.amount) ? "quantity" : "amount",
+    { amount: given?.amount ?? spoken?.sip?.amount, quantity: given?.units ?? spoken?.sip?.quantity },
+    (given?.units && (given.stock !== undefined || !given.amount)) || spoken?.sip?.quantity ? "quantity" : "amount",
   );
-  const [start, setStart] = useState(given?.date ?? "");
-  const [recurrence, setRecurrence] = useState(MONTHLY);
+  const [start, setStart] = useState(given?.date ?? spoken?.sip?.start_date ?? "");
+  const [recurrence, setRecurrence] = useState(() => recurrenceOf(spoken?.sip ?? null));
   const first = firstPurchase(recurrence, start);
   const [time, setTime] = useState<PriceTime>(
     given?.time && (given.time.price_at !== "CUSTOM" || given.time.price_time) ? given.time : { price_at: "OPEN", price_time: null },
@@ -74,11 +94,12 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
   const [typedLoad, setTypedLoad] = useState<string | null>(null);
   const hasLoad = kind === "fund" && mayHaveLoad(first);
   const load = typedLoad ?? usualLoad(fund?.category);
-  const account = useAccountChoice({ start: given?.account_id ?? undefined });
+  const account = useAccountChoice({ start: given?.account_id ?? spoken?.account_id ?? undefined });
   const [choosing, setChoosing] = useState(false);
   const [finding, setFinding] = useState(false);
   const [preview, setPreview] = useState<SipPreview | null>(null);
   const [edits, setEdits] = useState(NO_EDITS);
+  const [missed, setMissed] = useState<string[]>([]);
 
   const plan = (): SipPlan => ({
     ...(kind === "stock"
@@ -98,15 +119,24 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
   const changeTime = async (price_time: string) => {
     const next: PriceTime = { price_at: "CUSTOM", price_time };
     const nextPlan = { ...plan(), ...next };
-    const [first, priced] = await Promise.all([sipsApi.preview(nextPlan), repriced(edits, nextPlan)]);
+    const [first, priced] = await Promise.all([sipsApi.preview(nextPlan), repriced(edits, nextPlan, preview!.total)]);
     setTime(next);
     setPreview(first);
     setEdits(priced);
   };
 
   const look = useMutation({
-    mutationFn: () => sipsApi.preview(plan()),
-    onSuccess: (result) => {
+    mutationFn: async () => {
+      const [result, told] = await Promise.all([sipsApi.preview(plan()), spoken && sipsApi.told(whatWasTold(spoken, plan()))]);
+      return { result, told };
+    },
+    onSuccess: ({ result, told }) => {
+      if (told) {
+        setPreview(result);
+        setEdits(editsOf(told));
+        setMissed(told.missed);
+        return;
+      }
       const isSame = kind === "stock" ? given?.stock?.symbol === stock?.symbol : given?.fund?.scheme_code === fund?.scheme_code;
       const own = given?.date === first && result.first.is_past && isSame ? given : null;
       setPreview(result);
@@ -121,8 +151,30 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
       setEdits(row && (row.own_nav || row.own_units || row.own_invested) ? { ...NO_EDITS, changed: { 0: { planned, row } } } : NO_EDITS);
     },
   });
+  // Everything was said clearly, so the dates come at once
+  const isClear =
+    !!spoken?.sip?.start_date && (!!spoken.fund || !!spoken.stock) && !spoken.notes.some((item) => ASKED_FIRST.includes(item.field));
+  const hasLooked = useRef(false);
+  useEffect(() => {
+    if (!isClear || hasLooked.current) return;
+    hasLooked.current = true;
+    look.mutate();
+  }, [isClear, look.mutate]);
+
+  // As text, so that it only counts as changed when something in it did
+  // A sale that isn't finished yet is left out, so the figures stay
+  const isReady = !!preview && !wrongIn({ ...edits, sales: [] }, preview, plan()) && countSelected(edits, preview, plan()).included > 0;
+  const asked = useDebounced(isReady ? JSON.stringify({ ...plan(), ...toRequest(edits) }) : "");
+  const totals = useQuery({
+    queryKey: ["sip-totals", asked],
+    queryFn: () => sipsApi.totals(JSON.parse(asked) as NewSip),
+    enabled: !!asked,
+    placeholderData: keepPreviousData,
+  });
+  const problem = isReady && !totals.isPlaceholderData && totals.data?.problem;
+
   const save = useSave(
-    () => sipsApi.create({ ...plan(), ...toRequest(edits), account_id: account.id }),
+    () => sipsApi.create({ ...plan(), ...toRequest(edits), account_id: account.id, voice_request_id: spoken?.request_id }),
     (sip) => {
       onClose();
       onCreated?.(sip);
@@ -147,16 +199,25 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
           onBack={() => setPreview(null)}
           busy={save.isPending}
           blocked={
-            (!countSelected(edits, preview, plan()).included && "Include at least one purchase") || overspent(edits, preview, plan())
+            (!countSelected(edits, preview, plan()).included && "Include at least one purchase") ||
+            wrongIn(edits, preview, plan()) ||
+            problem
           }
           error={save.error}
         >
           <Progress titles={STEPS} at={1} />
+          {spoken && (
+            <Heard
+              words={spoken.transcript}
+              notes={[...spoken.notes.filter((item) => !ASKED_FIRST.includes(item.field)).map((item) => item.text), ...missed]}
+            />
+          )}
           <SipDates
             name={(kind === "stock" ? stock!.name : fund!.scheme_name) ?? "Fund"}
             plan={plan()}
             preview={preview}
             edits={edits}
+            totals={isReady ? totals.data : undefined}
             onChange={setEdits}
             onTime={changeTime}
           />
@@ -169,6 +230,7 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
     <Dialog title="Set up a SIP" onClose={onClose} steady>
       <Form submit="Continue" busyText="Working out the dates…" onSubmit={() => look.mutate()} busy={look.isPending} error={look.error}>
         <Progress titles={STEPS} at={0} />
+        {spoken && <Heard words={spoken.transcript} notes={spoken.notes.map((item) => item.text)} />}
         {onUndo && <MakeSip checked onChange={onUndo} />}
         <Segments label="Investment" options={KINDS} value={kind} onChange={setKind} />
         {kind === "stock" ? <StockPicker value={stock} onChange={setStock} /> : <FundPicker value={fund} onChange={setFund} />}
@@ -202,3 +264,15 @@ export function SipForm({ start: given, onUndo, onClose, onCreated }: Props) {
     </Dialog>
   );
 }
+
+const whatWasTold = (spoken: InvestmentDraft, plan: SipPlan) => ({
+  plan,
+  changes: spoken.changes,
+  trades: spoken.trades.map((item, id) => toTrade(tradeOf(id, item.kind, item.date, item))),
+});
+
+const editsOf = (told: ToldDates): SipEdits => ({
+  changed: Object.fromEntries(told.changed.map((item) => [item.planned.sequence, item])),
+  added: told.added,
+  sales: told.sales.map((item, index) => ({ ...tradeOf(index + 1, "SELL", item.date, item), after: item.after })),
+});

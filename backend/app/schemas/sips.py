@@ -6,12 +6,13 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.calculations.entry_load import BEGUN_BEFORE
-from app.schemas.ids import AccountId, InstallmentId, Ref, SipId
+from app.schemas.ids import AccountId, InstallmentId, Ref, SipId, VoiceRequestId
 from app.schemas.numbers import Price, Rupees, Units
 from app.schemas.pages import Page
 from app.schemas.price_time import PriceAt, TradingTime
 from app.schemas.schedule import EARLIEST, LATEST, IntervalUnit, RepeatOn, Schedule, rule_for
 from app.schemas.stocks import Symbol
+from app.schemas.trades import SaleIn
 
 # What the user may type instead of the plan's amount, the published NAV and the units worked out from them
 OwnAmount = Annotated[Decimal, Field(ge=1, max_digits=15, decimal_places=2)]
@@ -90,7 +91,7 @@ class PlannedDate(BaseModel):
 
 
 class SipPreview(Page[PlannedDate]):
-    """One page of the purchases up to today, oldest first. Later ones are only counted."""
+    """One page of the purchases up to today, newest first. Later ones are only counted."""
 
     frequency: str
     first: PlannedDate  # where the plan starts, which can be still to come
@@ -102,8 +103,8 @@ class SipPreview(Page[PlannedDate]):
     past_invested: Rupees  # what is left of that after stamp duty
     last_past_date: date | None
     last_date: date
-    before: date | None  # the planned dates next to this page
-    after: date | None
+    before: date | None  # the planned dates next to this page: the older one
+    after: date | None  # and the newer one
     first_nav_date: date | None
     warning: str | None = None
 
@@ -132,7 +133,9 @@ class SipCreate(SipPlan):
 
     changed: list[ChangedDate] = Field(default=[], max_length=3000)
     added: list[AddedDate] = Field(default=[], max_length=500)
-    account_id: AccountId | None = None  # paid from
+    sales: list[SaleIn] = Field(default=[], max_length=100)  # what was sold of it since
+    account_id: AccountId | None = None  # paid from, and sales go into it
+    voice_request_id: VoiceRequestId | None = None
 
     @model_validator(mode="after")
     def one_change_per_date(self):

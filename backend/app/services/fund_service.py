@@ -27,7 +27,7 @@ def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _words(name: str) -> list[str]:
+def words_of(name: str) -> list[str]:
     """Lower case words, with "mid cap" and "mid-cap" written as "midcap"."""
     text = re.sub(r"\b(large|mid|small|multi|flexi|micro)[\s-]+cap\b", r"\1cap", name.lower())
     return re.findall(r"[a-z0-9%]+", text)
@@ -35,21 +35,21 @@ def _words(name: str) -> list[str]:
 
 def scheme_words(name: str) -> list[str]:
     """The name without its plan and option, to tell which funds are the same scheme."""
-    return [word for word in _words(name) if word not in PLAN_WORDS]
+    return [word for word in words_of(name) if word not in PLAN_WORDS]
 
 
 def is_direct(fund: Mutual_Funds) -> bool:
-    return "direct" in _words(fund.full_name)
+    return "direct" in words_of(fund.full_name)
 
 
 def is_growth(fund: Mutual_Funds) -> bool:
-    return "growth" in _words(fund.full_name)
+    return "growth" in words_of(fund.full_name)
 
 
 def _closeness(fund: Mutual_Funds, wanted: list[str], newest) -> tuple:
     """Smaller sorts first. The best match has the fewest words that nobody asked for."""
     name = fund.full_name
-    words = _words(name)
+    words = words_of(name)
     scheme = scheme_words(name)
     whole = sum(word in words for word in wanted)
     starts = sum(any(word.startswith(part) for word in words) for part in wanted)
@@ -70,7 +70,7 @@ def _closeness(fund: Mutual_Funds, wanted: list[str], newest) -> tuple:
 
 def _by_name(fund: Mutual_Funds, newest) -> tuple:
     """For everything one fund house offers: from A to Z, the plan most people compare first."""
-    words = _words(fund.full_name)
+    words = words_of(fund.full_name)
     is_old = fund.latest_nav_date is None or newest is None or newest - fund.latest_nav_date > STALE_AFTER
     scheme = " ".join(scheme_words(fund.full_name))
     return is_old, scheme, "direct" not in words, "growth" not in words, fund.full_name, fund.scheme_code
@@ -78,7 +78,7 @@ def _by_name(fund: Mutual_Funds, newest) -> tuple:
 
 def houses(db: Session, query: str, limit: int = 3) -> list[FundHouse]:
     """Fund houses that the words so far can still mean. One word too many, such as "small", means a fund."""
-    wanted = [word for word in _words(query) if word not in HOUSE_WORDS]
+    wanted = [word for word in words_of(query) if word not in HOUSE_WORDS]
     if not wanted:
         return []
     counts = db.execute(
@@ -89,8 +89,8 @@ def houses(db: Session, query: str, limit: int = 3) -> list[FundHouse]:
     found = [
         FundHouse(name=name, count=count)
         for name, count in counts
-        if _words(name)[0].startswith(wanted[0])
-        and all(any(word.startswith(part) for word in _words(name)) for part in wanted)
+        if words_of(name)[0].startswith(wanted[0])
+        and all(any(word.startswith(part) for word in words_of(name)) for part in wanted)
     ]
     return sorted(found, key=lambda house: -house.count)[:limit]
 
@@ -105,7 +105,7 @@ def search(
     """
     if not query.split() and not house:
         return Page(total=0, items=[])
-    wanted = _words(query)
+    wanted = words_of(query)
     # Compared without spaces and hyphens, so "midcap" also finds "Mid Cap"
     name = func.concat(Mutual_Funds.scheme_name, Mutual_Funds.variant)
     packed = func.replace(func.replace(name, " ", ""), "-", "")

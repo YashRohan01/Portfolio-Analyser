@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
     NAV_BUCKET: str = "nav-csv"
 
-    # --- Voice, through the hosted models of Groq and NVIDIA. Each is the other's backup, so one key is enough.
+    # --- Voice, through the hosted models of Groq, NVIDIA and Google. They back each other up, so one key is enough.
     # Without any the microphone is hidden and typing still works. ---
     NVIDIA_API_KEY: SecretStr = SecretStr("")
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     )
     NVIDIA_SPEECH_LANGUAGE: str = "en-US"
     VOICE_MAX_SECONDS: int = 30
+    VOICE_INVESTMENT_SECONDS: int = 90  # a SIP with its skipped and changed purchases takes longer to tell
     VOICE_PER_DAY: int = 50  # for each user
     # For all users together. The free key allows about 40 a minute and one recording takes two.
     NVIDIA_REQUESTS_PER_MINUTE: int = 36
@@ -87,6 +88,12 @@ class Settings(BaseSettings):
     GROQ_CHAT_MODEL: str = "openai/gpt-oss-120b"
     # For all users together. The free key allows 10 a minute for each model, and one recording takes one of each.
     GROQ_REQUESTS_PER_MINUTE: int = 18
+
+    GEMINI_API_KEY: SecretStr = SecretStr("")
+    GEMINI_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
+    GEMINI_MODEL: str = "gemini-3.8-flash"  # for the speech and for the details
+    # For all users together. Google shows the limit of each key in AI Studio.
+    GEMINI_REQUESTS_PER_MINUTE: int = 8
 
     # --- Email, for family invites and to confirm new accounts. Any SMTP service works: Gmail, Brevo, Amazon SES.
     # Without it nothing is sent, and while ENVIRONMENT is dev the text of each email is written to the log. ---
@@ -149,7 +156,7 @@ class Settings(BaseSettings):
 
     @property
     def voice_enabled(self) -> bool:
-        return bool(self.NVIDIA_API_KEY.get_secret_value() or self.GROQ_API_KEY.get_secret_value())
+        return any(key.get_secret_value() for key in (self.NVIDIA_API_KEY, self.GROQ_API_KEY, self.GEMINI_API_KEY))
 
     @property
     def email_sender(self) -> str:

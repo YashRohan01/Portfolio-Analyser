@@ -2,6 +2,8 @@ import { type Id, type Paged, type PageFilter, request, toQuery } from "./client
 import type { PriceAt } from "./stocks";
 import type { HoldingLine, Timeline } from "./portfolio";
 import type { Later } from "./recurring";
+import type { SaleIn, TradeIn, TradeTotals } from "./trades";
+import type { SpokenChange } from "./voice";
 
 export type IntervalUnit = "DAY" | "WEEK" | "MONTH" | "YEAR";
 
@@ -46,7 +48,7 @@ export type PlannedDate = {
 export type AddedDate = { date: string; amount?: string; invested?: string; nav?: string; units?: string };
 export type ChangedDate = AddedDate & { sequence: number; selected: boolean };
 
-/** One page of the purchases up to today, oldest first. `selected` also counts the later ones. */
+/** One page of the purchases up to today, newest first. `selected` also counts the later ones. */
 export type SipPreview = Paged<PlannedDate> & {
   frequency: string;
   /** Where the plan starts. */
@@ -68,6 +70,18 @@ export type SipPreview = Paged<PlannedDate> & {
   after: string | null;
   first_nav_date: string | null;
   warning: string | null;
+};
+
+/** What is sent for a new SIP: the plan, and what differs from its own schedule. */
+export type NewSip = SipPlan & { changed: ChangedDate[]; added: AddedDate[]; sales: SaleIn[] };
+
+/** Where the things somebody told belong in the plan. `after` is a place in the plan, or -1. */
+export type ToldDates = {
+  changed: { planned: PlannedDate; row: PlannedDate }[];
+  added: (PlannedDate & { after: number })[];
+  sales: { date: string; amount: string | null; units: string | null; everything: boolean; after: number }[];
+  /** What didn't fit the plan, in words. */
+  missed: string[];
 };
 
 export type Sip = {
@@ -177,8 +191,11 @@ type SipFilter = { sip_id?: Id; benchmark?: string[]; since?: string; until?: st
 
 export const sipsApi = {
   preview: (plan: SipPlan, offset = 0) => request<SipPreview>(`/sips/preview${toQuery({ offset })}`, { method: "POST", body: plan }),
-  create: (plan: SipPlan & { changed: ChangedDate[]; added: AddedDate[]; account_id: Id | null }) =>
-    request<Sip>("/sips", { method: "POST", body: plan }),
+  told: (body: { plan: SipPlan; changes: SpokenChange[]; trades: TradeIn[] }) =>
+    request<ToldDates>("/sips/preview/told", { method: "POST", body }),
+  /** What is invested and held once it is created. */
+  totals: (body: NewSip) => request<TradeTotals>("/sips/totals", { method: "POST", body }),
+  create: (plan: NewSip & { account_id: Id | null; voice_request_id?: Id }) => request<Sip>("/sips", { method: "POST", body: plan }),
   list: (page: PageFilter) => request<Paged<Sip> & { any_bought: boolean }>(`/sips${toQuery(page)}`),
   get: (id: string) => request<SipDetail>(`/sips/${id}`),
   change: (id: Id, body: SipChange) => request<Sip>(`/sips/${id}`, { method: "PATCH", body }),

@@ -20,7 +20,9 @@ from app.schemas.sips import (
     SipPlan,
     SipPreview,
 )
-from app.services import fund_portfolio_service, sip_service
+from app.schemas.spoken_investments import ToldDates, ToldPlan
+from app.schemas.trades import TradeTotals
+from app.services import fund_portfolio_service, sip_service, told_dates_service
 
 router = APIRouter(prefix="/sips", tags=["SIPs"], route_class=PublicIdRoute)
 
@@ -29,6 +31,18 @@ router = APIRouter(prefix="/sips", tags=["SIPs"], route_class=PublicIdRoute)
 def preview_sip(plan: SipPlan, user: CurrentUser, db: DbSession, paging: Paging):
     """The purchase dates, page by page, before anything is saved."""
     return sip_service.preview(db, plan, paging)
+
+
+@router.post("/preview/told", response_model=ToldDates)
+def fit_told_dates(told: ToldPlan, user: CurrentUser, db: DbSession):
+    """Finds the planned purchases that somebody said went differently, and the place of what they bought and sold."""
+    return told_dates_service.fit(db, told)
+
+
+@router.post("/totals", response_model=TradeTotals)
+def get_sip_totals(details: SipCreate, user: CurrentUser, db: DbSession):
+    """What would be invested and held after creating it. Saves nothing."""
+    return sip_service.totals(db, user.id, details)
 
 
 @router.post("", response_model=SipOut, status_code=201)

@@ -2,11 +2,13 @@ import type { Id } from "../api/client";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { VoiceDraft } from "../api/voice";
+import type { InvestmentDraft, VoiceDraft } from "../api/voice";
 import { toWav } from "../lib/recorder";
 import { saveTurn, voiceTurn } from "../lib/turn";
 import { fakeApi, show } from "../test/render";
 import { AddMoney } from "./AddMoney";
+import { AddSip } from "./AddSip";
+import { AddTransaction } from "./AddTransaction";
 import { choose } from "../test/choose";
 
 const recorder = vi.hoisted(() => ({ record: vi.fn(), canRecord: vi.fn() }));
@@ -37,7 +39,7 @@ const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
 });
 
 const answers = (more: Record<string, unknown> = {}) => ({
-  "GET /voice": { enabled: true, max_seconds: 30, sent_to: ["NVIDIA", "Groq"] },
+  "GET /voice": { enabled: true, max_seconds: 30, investment_seconds: 90, sent_to: ["NVIDIA", "Groq"] },
   "GET /accounts": [account("1", "HDFC"), account("2", "ICICI", { last_used: true })],
   "GET /categories": [{ id: "1", key: "FOOD", parent_id: null, kind: "EXPENSE", name: "Food", is_hidden: false }],
   "GET /entries/payees": [],
@@ -196,12 +198,170 @@ test("stops by itself after 30 seconds", async () => {
   await waitFor(() => expect(sent.filter((item) => item.call === "POST /voice/transactions")).toHaveLength(1));
 });
 
+const FUND = { scheme_code: 100, scheme_name: "Alpha Mid Cap Fund" };
+const told = (more: Partial<InvestmentDraft> = {}): InvestmentDraft => ({
+  request_id: "12",
+  transcript: "SIP of 1,000 in Alpha Mid Cap",
+  kind: "FUND",
+  name: "Alpha Mid Cap",
+  fund: FUND,
+  stock: null,
+  sip: {
+    amount: "1000",
+    quantity: null,
+    interval_count: 1,
+    interval_unit: "MONTH",
+    start_date: "2024-01-17",
+    end_date: "2024-03-17",
+    installment_count: null,
+  },
+  changes: [{ from_date: "2024-02-17", to_date: "2024-02-17", skipped: false, amount: null, times: "1.5", moved_to: "2024-02-05" }],
+  trades: [{ kind: "SELL", date: "2024-03-25", amount: "700", units: null, everything: false }],
+  account_id: "1",
+  notes: [],
+  ...more,
+});
+
+const planned = (sequence: number, date: string) => ({
+  sequence,
+  date,
+  selected: true,
+  is_past: true,
+  note: null,
+  nav: "10",
+  nav_date: date,
+  units: "100",
+});
+const DATES = [planned(2, "2024-03-17"), planned(1, "2024-02-17"), planned(0, "2024-01-17")];
+const TOTALS = { invested: "2800", units: "280", sold: "700", with_earlier: false, problem: null };
+const SALE = { nav: "10", nav_date: "2024-03-26", amount: "700", units: "70", note: null };
+
+const investing = (more: Record<string, unknown> = {}) =>
+  answers({
+    "POST /voice/investments": told(),
+    "POST /sips/preview": {
+      frequency: "Every month",
+      first_nav_date: "2020-01-01",
+      warning: null,
+      total: 3,
+      selected: 3,
+      selected_past: 3,
+      past_amount: "3000",
+      past_invested: "3000",
+      quantity: null,
+      last_date: "2024-03-17",
+      last_past_date: "2024-03-17",
+      next_date: null,
+      before: null,
+      after: null,
+      first: DATES[2],
+      items: DATES,
+    },
+    "POST /sips/preview/told": {
+      changed: [{ planned: DATES[1], row: { ...DATES[1], date: "2024-02-05", nav_date: "2024-02-05", own_amount: "1500" } }],
+      added: [],
+      sales: [{ date: "2024-03-25", amount: "700", units: null, everything: false, after: 2 }],
+      missed: ["No purchase was planned on 3 Jun 2024, so it couldn't be skipped."],
+    },
+    "POST /sips/totals": { ...TOTALS, trades: [SALE] },
+    "POST /sips": { id: "7" },
+    ...more,
+  });
+
+test("a spoken SIP goes straight to its list, the latest first, with what was moved and sold", async () => {
+  const sent = fakeApi(investing());
+  show(<AddSip />);
+  await speak("Speak a SIP, purchase or sale");
+  expect(await screen.findByText("Received from sales")).toBeInTheDocument();
+  const dates = screen.getAllByLabelText(/^Date of/).map((box) => (box as HTMLInputElement).value);
+  expect(dates).toEqual(["2024-03-25", "2024-03-17", "2024-02-05", "2024-01-17"]);
+  expect(screen.getByLabelText("Amount of purchase 2")).toHaveValue("1,500");
+  expect(screen.getByLabelText("Units of the sale on 25 March 24")).toHaveValue("70");
+  expect(screen.getByText(/No purchase was planned on 3 Jun 2024/)).toBeInTheDocument();
+  expect(sent.find((item) => item.call === "POST /sips/preview")?.body).toMatchObject({ end_date: "2024-03-17", interval_unit: "MONTH" });
+  expect(sent.some((item) => item.call === "POST /sips")).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Create SIP" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /sips")?.body).toMatchObject({
+      scheme_code: 100,
+      voice_request_id: "12",
+      account_id: "1",
+      changed: [{ sequence: 1, date: "2024-02-05", amount: "1500" }],
+      sales: [{ date: "2024-03-25", amount: "700" }],
+    }),
+  );
+});
+
+test("a SIP with something unclear stops at the first step and says what", async () => {
+  const notes = [{ field: "name", text: "No fund was found for “Alfa”. Choose it." }];
+  const sent = fakeApi(investing({ "POST /voice/investments": told({ fund: null, notes }) }));
+  show(<AddSip />);
+  await speak("Speak a SIP, purchase or sale");
+  expect(await screen.findByText(/No fund was found for/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Amount each time (₹)")).toHaveValue("1,000");
+  expect(screen.getByLabelText("First purchase")).toHaveValue("2024-01-17");
+  expect(sent.some((item) => item.call === "POST /sips/preview")).toBe(false);
+});
+
+test("spoken purchases and sales are checked together, on the fund of the page", async () => {
+  const trades: InvestmentDraft["trades"] = [
+    { kind: "BUY", date: "2024-01-17", amount: "5000", units: null, everything: false },
+    { kind: "SELL", date: "2024-03-25", amount: "700", units: null, everything: false },
+  ];
+  const sent = fakeApi(
+    investing({
+      "POST /voice/investments": told({ fund: null, name: null, sip: null, changes: [], trades }),
+      "POST /trades/totals": { ...TOTALS, trades: [SALE, { ...SALE, amount: "5000", units: "500" }] },
+      "POST /trades": null,
+    }),
+  );
+  show(<AddTransaction fund={FUND} />);
+  await speak("Speak a SIP, purchase or sale");
+  expect(await screen.findByLabelText("Fund")).toHaveValue("Alpha Mid Cap Fund");
+  const dates = screen.getAllByLabelText(/^Date of/).map((box) => (box as HTMLInputElement).value);
+  expect(dates).toEqual(["2024-03-25", "2024-01-17"]);
+  await waitFor(() => expect(screen.getByLabelText("Units of the purchase on 17 January 24")).toHaveValue("500"));
+  expect(screen.getByText("Units you have now").closest("div")).toHaveTextContent("280");
+  await userEvent.click(screen.getByRole("button", { name: "Add a purchase" }));
+  expect(screen.getByRole("button", { name: "Save 3 transactions" })).toHaveAccessibleDescription(
+    /Enter the amount or the units of the purchase/,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Remove purchase 3" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save 2 transactions" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "POST /trades")?.body).toEqual({
+      scheme_code: 100,
+      account_id: "1",
+      voice_request_id: "12",
+      trades: [
+        { kind: "SELL", date: "2024-03-25", amount: "700" },
+        { kind: "BUY", date: "2024-01-17", amount: "5000" },
+      ],
+    }),
+  );
+});
+
+test("switching to investments starts over, with more time and other examples", async () => {
+  const sent = fakeApi(investing());
+  show(<AddMoney />);
+  await userEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
+  await screen.findByText("Listening");
+  await userEvent.click(screen.getByRole("button", { name: "Investments" }));
+  expect(cancel).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(recorder.record).toHaveBeenCalledTimes(2));
+  expect(screen.getByText(/I sold 22,000 worth/)).toBeInTheDocument();
+  await screen.findByText("Listening");
+  await userEvent.click(screen.getByRole("button", { name: "Done speaking" }));
+  await screen.findByText("Received from sales");
+  expect(sent.some((item) => item.call === "POST /voice/transactions")).toBe(false);
+});
+
 test.each([
   ["voice isn't set up", false, true],
   ["the browser can't record", true, false],
 ])("hides the microphones when %s", async (_, enabled, canRecord) => {
   recorder.canRecord.mockReturnValue(canRecord);
-  const sent = fakeApi(answers({ "GET /voice": { enabled, max_seconds: 30, sent_to: ["NVIDIA", "Groq"] } }));
+  const sent = fakeApi(answers({ "GET /voice": { enabled, max_seconds: 30, investment_seconds: 90, sent_to: ["NVIDIA", "Groq"] } }));
   show(<AddMoney />);
   await waitFor(() => expect(sent).toHaveLength(1));
   await act(async () => {});

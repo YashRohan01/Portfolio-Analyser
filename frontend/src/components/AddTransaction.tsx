@@ -5,6 +5,7 @@ import { AssetForm } from "./AssetForm";
 import type { PickedFund } from "./FundPicker";
 import { Segments } from "./Segments";
 import { SipForm, type SipStart } from "./SipForm";
+import { Speak } from "./Speak";
 import { StockForm } from "./StockForm";
 import type { PickedStock } from "./StockPicker";
 import { TransactionForm } from "./TransactionForm";
@@ -55,10 +56,15 @@ export function AddTransaction({ start = "fund", fund, stock, assetType, look = 
   const choice = !fund && !stock && <Segments label="Investment" options={KINDS} value={kind} onChange={pick} />;
   return (
     <>
-      <Button kind={look} onClick={() => setOpen(true)}>
-        <Plus size={16} aria-hidden />
-        {label ?? (start === "asset" ? "Add asset" : "Add transaction")}
-      </Button>
+      <span className="button-pair of-page">
+        <Button kind={look} onClick={() => setOpen(true)}>
+          <Plus size={16} aria-hidden />
+          {label ?? (start === "asset" ? "Add asset" : "Add transaction")}
+        </Button>
+        {start !== "asset" && (
+          <Speak about="INVESTMENT" look={look} fund={fund} stock={stock} onType={() => setOpen(true)} onDone={onDone} />
+        )}
+      </span>
       {open && kind === "fund" && !recurring && (
         <TransactionForm fund={fund} onClose={close} top={choice} draft={draft} onRecurring={toSip} />
       )}
