@@ -2,13 +2,16 @@
 
 import re
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event, text
+from sqlalchemy import create_engine, event, text
 
 from app.calculations.price_series import PriceSeries
+from app.core.config import settings
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
 from app.main import app
@@ -335,3 +338,31 @@ def test_prices_are_read_once_for_everybody(db):
     assert asked == [{"a"}, {"b"}, {"a"}]
     kept_reads.for_everybody(db, "test", {"a"}, load)  # a job reads for itself
     assert asked[-1] == {"a"} and len(asked) == 4
+
+
+def test_waiting_for_a_turn_never_blocks_the_connection_it_needs():
+    """Whoever works something out needs a connection. The only one is taken by somebody who waits for the same."""
+    small = create_engine(settings.sqlalchemy_url, pool_size=1, max_overflow=0, pool_timeout=3)
+    read = kept_reads.kept(lambda db, user_id: db.scalar(text("SELECT 1")))
+    asks = threading.Event()
+    first, second = (SessionLocal(bind=small) for _ in range(2))
+    for db in (first, second):
+        kept_reads.begin(db, 1, 1, 1, "0")
+    first.connection()
+
+    def other():
+        asks.set()
+        return read(second, 1)
+
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            answer = pool.submit(other)
+            asks.wait()
+            time.sleep(0.3)  # now it waits for the connection
+            assert read(first, 1) == 1
+            first.close()
+            assert answer.result() == 1
+    finally:
+        first.close()
+        second.close()
+        small.dispose()
