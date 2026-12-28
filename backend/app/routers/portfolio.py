@@ -23,6 +23,7 @@ from app.schemas.portfolio import (
     TimelineOut,
     UpcomingPage,
 )
+from app.schemas.sips import SipKind
 from app.schemas.stocks import DividendOut, StockHoldingTotals, Symbol
 from app.services import (
     analysis_service,
@@ -256,11 +257,18 @@ def get_sip_timeline(
     benchmark: Annotated[list[str] | None, Query()] = None,
     since: date | None = None,
     until: date | None = None,
+    kind: SipKind | None = None,
 ):
-    """One SIP, or all SIPs together."""
-    return portfolio_service.sip_timeline(db, user.id, sip_id, benchmark, since, until)
+    """One SIP, or all SIPs together, or those of one kind."""
+    return portfolio_service.sip_timeline(db, user.id, sip_id, benchmark, since, until, kind)
 
 
 @router.get("/sips/timeline/by-holding", response_model=list[HoldingLine])
-def get_sip_timeline_by_holding(user: CurrentUser, db: DbSession, since: date | None = None, until: date | None = None):
-    return portfolio_service.sip_lines(db, user.id, since, until)
+def get_sip_timeline_by_holding(
+    user: CurrentUser,
+    db: DbSession,
+    since: date | None = None,
+    until: date | None = None,
+    kind: SipKind | None = None,
+):
+    return portfolio_service.sip_lines(db, user.id, since, until, kind)

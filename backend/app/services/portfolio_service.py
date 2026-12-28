@@ -32,6 +32,7 @@ from app.schemas.portfolio import (
     UpcomingOut,
     UpcomingPage,
 )
+from app.schemas.sips import SipKind
 from app.services import benchmark_service, holding_service, investment_service, sip_service, stock_service
 from app.services.benchmark_service import BENCHMARKS
 from app.services.contracts import CashFlow, Chosen, Position
@@ -445,6 +446,10 @@ def _compared_point(item: Position, day: date) -> ComparedPoint:
 LUMP_SUM = "LUMP_SUM"
 
 
+def _sips(db: Session, user_id: int, kind: SipKind | None) -> list[Position]:
+    return [item for item in sip_service.positions(db, user_id) if kind in (None, item.groups["kind"])]
+
+
 def sip_timeline(
     db: Session,
     user_id: int,
@@ -452,9 +457,10 @@ def sip_timeline(
     benchmarks: list[str] | None = None,
     since: date | None = None,
     until: date | None = None,
+    kind: SipKind | None = None,
 ) -> TimelineOut:
-    """One SIP, or all of them together, next to each index and to investing it all on day one."""
-    items = sip_service.positions(db, user_id, sip_id)
+    """One SIP, or all of them (of one kind) together, next to each index and to investing it all on day one."""
+    items = _sips(db, user_id, kind) if sip_id is None else sip_service.positions(db, user_id, sip_id)
     result = compare(items, benchmarks or [], since, until)
     copies = [_lump_sum(item) for item in items]
     if not result.points or not copies or None in copies:
@@ -489,5 +495,7 @@ def _lump_sum(item: Position) -> benchmark_service.IndexCopy | None:
     return benchmark_service.IndexCopy(flows, prices)
 
 
-def sip_lines(db: Session, user_id: int, since: date | None = None, until: date | None = None) -> list[dict]:
-    return _lines(sip_service.positions(db, user_id), since, until)
+def sip_lines(
+    db: Session, user_id: int, since: date | None = None, until: date | None = None, kind: SipKind | None = None
+) -> list[dict]:
+    return _lines(_sips(db, user_id, kind), since, until)

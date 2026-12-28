@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from app.models import SIPS, FundHoldings, FundPortfolios, SipInstallments, StockPrices, Stocks, StockTransactions
 from app.services import daily_service, kept_answers, sip_service, stock_price_service
-from tests.helpers import TODAY, D, rows
+from tests.helpers import TODAY, D, rows, write_navs
 from tests.test_stocks import ACME, chart, chart_url, trade, weekdays, yahoo  # noqa: F401
 
 DAYS = ("2023-11-10", "2023-12-10", "2024-01-10", "2024-02-10")
@@ -207,6 +207,31 @@ def test_an_etf_says_so(api, network):
     network.get(chart_url("ACMEETF.NS"), json=chart({date(2023, 1, 2): 10.0, TODAY: 10.0}, instrumentType="ETF"))
     sip = create(api, symbol="ACMEETF.NS", start_date="2024-01-31", installment_count=1)
     assert (sip["kind"], sip["posted_count"], sip["units"]) == ("ETF", 1, "104.000000")
+
+
+def test_each_kind_can_be_looked_at_alone(api, network, make_fund):
+    network.get(chart_url("ACMEETF.NS"), json=chart({date(2023, 1, 2): 10.0, TODAY: 10.0}, instrumentType="ETF"))
+    make_fund(100, nav="20", on=TODAY)
+    write_navs(100, {"2024-01-30": "20", "2024-01-31": "20"})
+    once = {"start_date": "2024-01-30", "installment_count": 1}
+    stock, etf = create(api, **once), create(api, symbol="ACMEETF.NS", **once)
+    fund = create(api, symbol=None, scheme_code=100, amount="5000", **once)
+    for kind, sip in (("STOCK", stock), ("ETF", etf), ("FUND", fund)):
+        found = api.get("/sips", params={"kind": kind}).json()
+        assert ([item["id"] for item in found["items"]], found["total"], found["any_bought"]) == ([sip["id"]], 1, True)
+        lines = api.get("/portfolio/sips/timeline/by-holding", params={"kind": kind}).json()
+        assert [line["ref"] for line in lines] == [sip["id"]]
+        timeline = api.get("/portfolio/sips/timeline", params={"kind": kind}).json()
+        assert timeline["points"][-1]["value"] == pytest.approx(float(sip["value"]))
+    assert api.get("/sips").json()["total"] == 3
+    assert api.get("/sips", params={"kind": "GOLD"}).status_code == 422
+
+
+def test_a_kind_without_a_sip_is_empty(api):
+    create(api)
+    found = api.get("/sips", params={"kind": "ETF"}).json()
+    assert (found["total"], found["items"], found["any_bought"]) == (0, [], False)
+    assert api.get("/portfolio/sips/timeline", params={"kind": "ETF"}).json()["points"] == []
 
 
 def test_an_amount_never_buys_more_than_it_covers(api):

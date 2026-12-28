@@ -499,6 +499,7 @@ def _fund_positions(db: Session, user_id: int, sip_id: int | None) -> dict[int, 
     for key, (fund, transactions) in _by_sip(db, query, Transactions, user_id, sip_id).items():
         result[key] = holding_service.build_position(fund, transactions)
         result[key].prices = nav_service.history_or_empty(fund.scheme_code)
+        result[key].groups["kind"] = Fund.kind
     return result
 
 
@@ -510,4 +511,5 @@ def _share_positions(db: Session, user_id: int, sip_id: int | None) -> dict[int,
     for key, (stock, transactions) in groups.items():
         result[key] = stock_service.build_position(stock, transactions, market[stock.id])
         result[key].prices = market[stock.id].prices
+        result[key].groups["kind"] = stock.kind
     return result
