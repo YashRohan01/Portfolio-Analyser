@@ -112,7 +112,7 @@ test("a shared fund says who holds how much, and only funds and stocks have a li
 });
 
 test("the privacy tab holds the own choices, without the choice of a person", async () => {
-  api(FAMILY, { "GET /family/privacy": { total: 0, held: 0, shown: "0", hidden: "0", left_out: "0", items: [] } });
+  api(FAMILY, { "GET /family/privacy": { total: 0, held: 0, kinds: [], shown: "0", hidden: "0", left_out: "0", items: [] } });
   show(<FamilyPage />);
   await openTab(/Privacy/);
   expect(await screen.findByText("You decide what your family sees")).toBeInTheDocument();
