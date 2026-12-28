@@ -28,6 +28,8 @@ os.environ.update(
     SMTP_USER="",
     SMTP_PASSWORD="",
     EMAIL_FROM="",
+    REDIS_URL="",
+    WRITES_PER_MINUTE="100000",  # tests are quicker than people
     YAHOO_BASE_URL="https://query1.finance.yahoo.com",
 )
 
@@ -47,6 +49,8 @@ from app.models import Mutual_Funds, Users  # noqa: E402
 from app.services import (  # noqa: E402
     fund_facts_service,
     fund_portfolio_service,
+    kept_answers,
+    kept_reads,
     nav_service,
     rate_limiter,
     stock_detail_service,
@@ -77,6 +81,8 @@ def clean_state(schema):
     for limiter in rate_limiter.LIMITERS:
         limiter.reset()
     username_service.known.forget()
+    kept_answers.forget()
+    kept_reads.forget()
     entry_throttle.reset()
     voice_throttle.reset()
     voice_models.reset()
@@ -85,6 +91,8 @@ def clean_state(schema):
 # Every module that asks for today's date. Fixing it keeps results the same on any day.
 USES_TODAY = [
     "app.schemas.transactions",
+    "app.routers.public_ids",
+    "app.services.kept_reads",
     "app.services.account_service",
     "app.services.balance_service",
     "app.services.entry_check_service",

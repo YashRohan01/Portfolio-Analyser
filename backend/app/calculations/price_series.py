@@ -36,5 +36,8 @@ class PriceSeries:
         return (self.dates[index], self.prices[index]) if index >= 0 else None
 
     def with_points(self, points: Iterable[tuple[date, Decimal]]) -> "PriceSeries":
-        """A copy with extra points added where a date is missing."""
-        return PriceSeries([*points, *zip(self.dates, self.prices, strict=True)])
+        """With extra points added where a date is missing. Most often none is, and a history has thousands of days."""
+        missing = {day: price for day, price in points if (known := self.on_or_before(day)) is None or known[0] != day}
+        if not missing:
+            return self
+        return PriceSeries([*missing.items(), *zip(self.dates, self.prices, strict=True)])

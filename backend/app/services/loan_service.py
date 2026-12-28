@@ -13,6 +13,7 @@ from app.core.errors import NotFound
 from app.models import LoanBalances, Loans
 from app.schemas.loans import LoanChange, LoanIn, LoanOut, OwedIn
 from app.services import account_service
+from app.services.kept_reads import kept_assets
 from app.utils.dates import monthly_on, today
 
 ZERO = Decimal(0)
@@ -36,6 +37,7 @@ class Loan:
         return monthly_on(self.details.emi_day, today()) if self.details.emi_day and self.owed else None
 
 
+@kept_assets
 def all_of(db: Session, user_id: int) -> list[Loan]:
     loans = db.scalars(select(Loans).where(Loans.user_id == user_id).order_by(Loans.id)).all()
     balances = defaultdict(list)

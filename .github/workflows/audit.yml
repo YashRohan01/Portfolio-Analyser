@@ -1,0 +1,33 @@
+# Looks for known security holes in the packages Kosh uses: every Monday, and when the packages change.
+name: Check packages for security holes
+
+on:
+  schedule:
+    - cron: "30 3 * * 1" # 9 am IST
+  pull_request:
+    paths: ["backend/requirements*.txt", "frontend/package*.json", ".github/workflows/audit.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # This one is about ImageMath of Pillow, which reads PDFs here and never calls it. There is no fixed version yet.
+      - run: pipx run pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: frontend

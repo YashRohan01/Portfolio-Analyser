@@ -16,6 +16,7 @@ from app.clients import yahoo_client
 from app.core.errors import AppError, NotFound
 from app.db.session import MARKET
 from app.models import SIPS, StockEvents, StockPrices, Stocks, StockTransactions
+from app.services import kept_answers, kept_reads
 
 log = logging.getLogger(__name__)
 
@@ -105,6 +106,7 @@ def _save(db: Session, stock: Stocks, history: yahoo_client.History) -> None:
             )
         )
     stock.checked_at = datetime.now(UTC)
+    kept_answers.prices_changed()
 
 
 def refresh(db: Session, stock: Stocks) -> bool:
@@ -177,7 +179,7 @@ def load(db: Session, stock_ids: Iterable[int]) -> dict[int, MarketData]:
     ids = set(stock_ids)
     kept = db.info.get(MARKET, {})
     found = {stock_id: kept[stock_id] for stock_id in ids if stock_id in kept}
-    fresh = _read(db, ids - found.keys())
+    fresh = kept_reads.for_everybody(db, "stocks", ids - found.keys(), lambda missing: _read(db, missing))
     if MARKET in db.info:
         kept.update(fresh)
     return found | fresh

@@ -13,6 +13,7 @@ from app.models import SIPS, Mutual_Funds, Transactions
 from app.services import (
     fund_portfolio_service,
     fund_service,
+    kept_answers,
     nav_service,
     recurring_service,
     sip_service,
@@ -61,6 +62,7 @@ def run() -> None:
         posted = sip_service.run_all(db)
         _optional(db, "plan names", fund_service.name_plans)
         portfolios = _optional(db, "fund holdings", fund_portfolio_service.refresh)
+    kept_answers.prices_changed()  # now that all of it is saved
     log.info(
         "Daily job: %s recurring payments made, %s NAVs and %s stocks updated, %s SIP purchases posted, "
         "holdings of %s funds stored",

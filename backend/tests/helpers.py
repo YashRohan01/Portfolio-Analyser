@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from app.core.config import settings
+from app.services import kept_answers
 
 TODAY = date(2024, 1, 31)  # a Wednesday; every test runs on this day
 
@@ -15,6 +16,7 @@ def D(value) -> Decimal:
 def write_navs(scheme_code: int, points: dict[str, str]) -> None:
     lines = [f"{scheme_code},{day},{nav}\n" for day, nav in sorted(points.items())]
     (settings.NAV_HISTORY_DIR / f"{scheme_code}.csv").write_text("scheme_code,date,nav\n" + "".join(lines))
+    kept_answers.prices_changed()
 
 
 def rows(api, url, **params) -> list[dict]:

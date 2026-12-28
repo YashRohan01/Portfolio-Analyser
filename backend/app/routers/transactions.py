@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, BackgroundTasks, Query
 
 from app.dependencies import CurrentUser, DbSession
-from app.routers.public_ids import PublicIdRoute
+from app.routers.public_ids import PublicIdRoute, always_fresh
 from app.schemas.ids import SipId, TransactionId
 from app.schemas.narrowing import Narrowed
 from app.schemas.pages import Paging
@@ -47,6 +47,7 @@ def add_transaction(details: TransactionIn, user: CurrentUser, db: DbSession, ba
 
 
 @router.get("/nav", response_model=NavQuote)
+@always_fresh
 def quote_nav(user: CurrentUser, db: DbSession, scheme_code: int, on: date):
     """The NAV a transaction on this date would get. The form shows it before saving."""
     fund_service.get(db, scheme_code)

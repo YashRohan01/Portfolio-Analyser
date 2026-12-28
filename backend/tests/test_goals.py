@@ -8,6 +8,7 @@ from app.calculations import goals as sums
 from app.calculations.goals import Fixed, Lump, Monthly, Target
 from app.calculations.price_series import PriceSeries
 from app.models import GoalLinks
+from app.services import kept_reads
 from tests.helpers import TODAY, D, rows, weekday_navs, write_navs
 from tests.test_recurring import PPF
 from tests.test_round_trips import trips  # noqa: F401
@@ -402,7 +403,9 @@ def test_goals_are_in_the_history_and_can_be_undone(api, add, buy):
 def test_many_goals_take_as_many_trips_as_one(api, trips, add, buy):  # noqa: F811
     buy()
     add(links=[{**FUND, "share": "10"}])
+    kept_reads.forget()  # nothing is known yet, both times
     one = trips(lambda: api.get("/goals"))
     for number in range(3):
         add(name=f"Goal {number}", links=[{**FUND, "share": "10"}])
+    kept_reads.forget()
     assert trips(lambda: api.get("/goals")) == one < 30

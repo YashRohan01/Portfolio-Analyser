@@ -2,6 +2,7 @@
 
 from app.models.accounts import AccountEntries, Accounts, Categories, PayeeRules
 from app.models.activities import Activities, ActivityChanges
+from app.models.data_versions import DataVersions
 from app.models.families import Families, FamilyInvites, FamilyMembers, FamilyPrivacy
 from app.models.fund_portfolios import FundHoldings, FundPortfolioLinks, FundPortfolios
 from app.models.goals import GoalLinks, Goals, ReturnAssumptions
@@ -25,6 +26,7 @@ __all__ = [
     "Activities",
     "ActivityChanges",
     "Categories",
+    "DataVersions",
     "Families",
     "FamilyInvites",
     "FamilyMembers",

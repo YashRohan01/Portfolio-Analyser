@@ -9,7 +9,8 @@ import { Toasts } from "./components/Toasts";
 import { recovery } from "./lib/recovery";
 import "./styles.css";
 
-const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, ...recovery } } });
+// A page opened again within half an hour shows what it had at once, while it asks whether anything changed
+const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, gcTime: 30 * 60_000, ...recovery } } });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

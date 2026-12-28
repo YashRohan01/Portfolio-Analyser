@@ -18,15 +18,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import TokenError, decode_access_token, verify_admin_token
-from app.db.session import get_db
-from app.models import Users
+from app.db.session import DATA_VERSION, REQUESTS, ask_once, get_db
+from app.models import DataVersions, Users
 from app.schemas.ids import AccountId
 from app.services.contracts import Chosen
 
 # The login endpoint must exist at this path and accept form data.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
-DbSession = Annotated[Session, Depends(get_db)]
+# One limit for all routes, because they all use this same object. "function" hands the connection back before the
+# answer is sent, not after.
+DbSession = Annotated[Session, Depends(get_db, scope="function", max_concurrency=REQUESTS)]
 
 # Repeat it for several accounts: ?account_id=…&account_id=…
 AccountIds = Annotated[list[AccountId] | None, Query(max_length=100)]
@@ -43,9 +45,16 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSessio
     except (TokenError, KeyError) as exc:
         raise credentials_error from exc
 
-    user = db.scalar(select(Users).where(Users.public_id == public_id))
-    if user is None:
+    asked = (
+        select(Users, DataVersions.version, DataVersions.assets_version)
+        .outerjoin(DataVersions, DataVersions.user_id == Users.id)
+        .where(Users.public_id == public_id)
+    )
+    found = ask_once(db, lambda db: db.execute(asked).first())
+    if found is None:
         raise credentials_error
+    user, version, assets_version = found
+    db.info[DATA_VERSION] = (version or 0, assets_version or 0)
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
     return user

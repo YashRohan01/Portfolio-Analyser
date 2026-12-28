@@ -18,6 +18,7 @@ NOT_TRACKED = {
     "activity_changes": "the history itself",
     "holdings": "worked out from the transactions",
     "users": "the login",
+    "data_versions": "a count of the changes",
     "refresh_tokens": "the login",
     "families": "belongs to several people",
     "family_members": "belongs to several people",

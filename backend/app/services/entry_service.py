@@ -14,6 +14,7 @@ from app.schemas.entries import EntryIn, EntryOut, EntryPage, PayeeOut
 from app.schemas.narrowing import Narrowing
 from app.services import account_service, category_service, narrowing_service, voice_request_service
 from app.services.contracts import AccountMovement
+from app.services.kept_reads import kept
 from app.utils.dates import now
 
 SOURCE = "ENTRY"
@@ -234,6 +235,7 @@ def last_account(db: Session, user_id: int) -> int | None:
     )
 
 
+@kept
 def movements(db: Session, user_id: int) -> list[AccountMovement]:
     """Every entry as money into or out of an account. A transfer is one of each."""
     result = []

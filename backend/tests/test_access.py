@@ -7,6 +7,7 @@ from app.main import app
 
 OPEN = {
     ("GET", "/health"),
+    ("GET", "/ready"),
     ("GET", "/auth/config"),
     ("POST", "/auth/login"),
     ("POST", "/auth/refresh"),

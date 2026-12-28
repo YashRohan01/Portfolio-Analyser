@@ -107,8 +107,31 @@ the same filters through `narrowing_service.py` and adds its number to `transact
 uses them too, without the search.
 
 **Limits:** 5 wrong passwords in 15 minutes for an account from one address, 300 requests a minute for a user and 60 for an
-address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`). They are counted in memory, so each server
-process counts for itself.
+address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`), 120 changes a minute (`WRITES_PER_MINUTE`) and 30 bank
+statements an hour. nginx stops an address that asks more than 30 times a second before that. All server processes count
+together in Redis. A refusal is a 429 that says how long to wait, and every answer says how many requests are left.
+
+**Speed:** a kept answer costs one trip to the database instead of up to forty.
+
+- **Answers are kept** for five minutes in Redis (`kept_answers.py`), under the version of the user's data. Triggers in the database raise that
+  version in the same transaction as any change, so an old answer is never shown, whoever made the change. New prices drop all of them.
+  `X-Cache: HIT` marks a kept answer.
+- **What a request has read** is shared with the user's other requests until the version changes (`kept_reads.py`), so a page
+  that asks nine things works out the portfolio once.
+- **Pages are loaded ahead** (`frontend/src/lib/ahead.ts`): those in the menu once the open page is done, and any other when the mouse stops on its
+  link. Each page is a file of its own.
+- **Without Redis** everything goes on, but then there can only be one process.
+
+Three rules keep it right. A new table with rows of a user needs `SELECT count_changes('its_name')` in its migration, as in
+`a3b5c7d9e1f2_data_versions.py`. A new GET that depends on more than the user's own rows and the prices gets `@always_fresh`. And a page of the menu that
+asks for something new needs it in `ahead.ts` too.
+
+**Watching it:** `/health` says that the process runs, `/ready` that it reaches the database, and `/metrics` has numbers for Prometheus: how long each kind
+of request took, its trips to the database and how many answers were found ready. It needs the header `X-Admin-Token`. Every request is a line in the
+log, as JSON once `ENVIRONMENT=prod`, with an id that the answer has as `X-Request-ID`. One that took over a second is a warning.
+The Timing tab of a browser shows where the time went.
+
+**Load test:** [loadtest/README.md](loadtest/README.md).
 
 ## Work on it
 
@@ -167,6 +190,9 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/public_id_service.py` | Turns public ids into row numbers, only for rows the user owns. |
 | `backend/app/services/username_service.py` | Which usernames are allowed and free. |
 | `backend/app/services/rate_limiter.py` | All limits on tries and requests. |
+| `backend/app/services/kept_answers.py`, `kept_reads.py` | What is kept so that it needn't be worked out again. |
+| `backend/app/core/shared.py` | Redis, and going on without it. |
+| `backend/app/core/watching.py` | The log of requests and the numbers at `/metrics`. |
 | `backend/app/core/protection.py` | What every request passes first: the limits and the private headers. |
 | `backend/app/calculations/official_rates.py` | PPF, EPF and small savings rates. Add a line when a new rate is announced. |
 | `backend/app/services/analysis_service.py` | Looks through the funds: what the money is really in, and which funds hold a stock. |

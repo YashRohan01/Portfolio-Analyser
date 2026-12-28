@@ -39,6 +39,7 @@ from app.schemas.sips import (
 from app.schemas.trades import TradeTotals
 from app.services import account_service, activity_recorder, sip_assets, trade_service, voice_request_service
 from app.services.contracts import DuePayment, Position
+from app.services.kept_reads import kept_assets
 from app.services.sip_assets import Asset, Bought
 from app.services.transaction_service import lock_user
 from app.utils.dates import today
@@ -425,6 +426,7 @@ def _find(db: Session, user_id: int, sip_id: int) -> SIPS:
     return sip
 
 
+@kept_assets
 def positions(db: Session, user_id: int, sip_id: int | None = None) -> list[Position]:
     """Each SIP on its own, as if nothing was sold. A sale can't be tied to one SIP."""
     if sip_id is not None:
@@ -438,6 +440,7 @@ def positions(db: Session, user_id: int, sip_id: int | None = None) -> list[Posi
     return result
 
 
+@kept_assets
 def list_all(db: Session, user_id: int) -> list[SipOut]:
     """Every SIP, the newest first."""
     sips = db.scalars(select(SIPS).where(SIPS.user_id == user_id).order_by(SIPS.id.desc())).all()
@@ -475,12 +478,31 @@ def _summaries(db: Session, sips: Sequence[SIPS], held: list[Position]) -> list[
         if status == "SCHEDULED" and upcoming is not None:
             next_dates[key] = upcoming
     result = []
+    in_reach = _read_together(db, sips)
     for sip in sips:
         shown = _summary(db, sip, counts[sip.id], next_dates.get(sip.id), by_ref.get(sip.public_id))
         # After a new schedule, the SIP still began with its first purchase
         shown["start_date"] = min(sip.start_date, first_dates.get(sip.id, sip.start_date))
         result.append(SipOut(**shown))
+    del in_reach
     return result
+
+
+def _read_together(db: Session, sips: Sequence[SIPS]) -> list:
+    """What the SIPs buy and the accounts that pay them, in one query each. While this list exists, db.get finds
+    them without a trip."""
+    funds = {sip.scheme_code for sip in sips} - {None}
+    shares = {sip.stock_id for sip in sips} - {None}
+    payers = {sip.account_id for sip in sips} - {None}
+    found = []
+    for table, column, wanted in (
+        (Mutual_Funds, Mutual_Funds.scheme_code, funds),
+        (Stocks, Stocks.id, shares),
+        (Accounts, Accounts.id, payers),
+    ):
+        if wanted:
+            found += db.scalars(select(table).where(column.in_(wanted)))
+    return found
 
 
 def _summary(db: Session, sip: SIPS, counts: dict[str, int], next_date: date | None, held: Position | None) -> dict:

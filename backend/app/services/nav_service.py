@@ -18,6 +18,7 @@ from app.calculations.price_series import PriceSeries
 from app.clients import mfapi_client
 from app.core.config import settings
 from app.core.errors import Conflict, InvalidRequest, SourceUnavailable
+from app.services import kept_answers
 
 RETRY_AFTER_SECONDS = 3 * 3600
 RETRY_AFTER_ERROR_SECONDS = 60
@@ -67,6 +68,7 @@ def _save(scheme_code: int, series: PriceSeries) -> None:
         file.write("scheme_code,date,nav\n")
         file.writelines(f"{scheme_code},{day},{nav}\n" for day, nav in zip(series.dates, series.prices, strict=True))
     os.replace(temporary, _path(scheme_code))
+    kept_answers.prices_changed()
 
 
 def _fetch(scheme_code: int) -> PriceSeries:
