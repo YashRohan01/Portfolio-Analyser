@@ -42,7 +42,7 @@ function ImportForm({ accountId, onClose }: { accountId?: Id; onClose: () => voi
     () => statementsApi.read({ account_id: chosen!, file: file!, password }),
     (statement) => {
       onClose();
-      go(`/statements/${statement.id}`);
+      go(`/statements/${statement.id}`, { state: { isNew: true } });
     },
   );
   const send = () =>

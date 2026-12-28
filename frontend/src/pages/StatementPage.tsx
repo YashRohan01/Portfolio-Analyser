@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { PAGE } from "../api/client";
 import { type Part, type PrintedLine, type StatementGroup, type StatementImport, statementsApi } from "../api/statements";
 import { AccountName } from "../components/AccountCards";
@@ -12,6 +12,7 @@ import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
 import { Segments } from "../components/Segments";
 import { Handoff, useKnown } from "../components/Skeleton";
+import { DuplicateWarning, StatementDuplicates } from "../components/StatementDuplicates";
 import { StatementQuestion } from "../components/StatementQuestion";
 import { Table } from "../components/Table";
 import { Button, Dialog, Ending, ErrorNote, Fold, Title } from "../components/ui";
@@ -30,6 +31,10 @@ export function StatementPage() {
   const id = useParams().id!;
   const found = useQuery({ queryKey: ["statement-import", id], queryFn: () => statementsApi.get(id) });
   const [saving, setSaving] = useState(false);
+  const go = useNavigate();
+  // Someone who just gave the file is asked about duplicates at once
+  const isNew = !!useLocation().state?.isNew;
+  const [checking, setChecking] = useState(isNew);
   const outline = importOutline(id);
   const known = useKnown(found.data, outline);
   if (found.error && !found.data) {
@@ -63,12 +68,22 @@ export function StatementPage() {
         {(statement) => (
           <>
             <Checks statement={statement} />
+            <DuplicateWarning statement={statement} onOpen={() => setChecking(true)} />
             <Sums statement={statement} toAdd={toAdd} />
             <Lines statement={statement} />
             <Throwing statement={statement} />
           </>
         )}
       </Handoff>
+      {checking && found.data?.status === "REVIEW" && found.data.duplicates > 0 && (
+        <StatementDuplicates
+          statement={found.data}
+          onClose={() => {
+            setChecking(false);
+            if (isNew) go(".", { replace: true, state: null }); // loading the page again doesn't ask again
+          }}
+        />
+      )}
       {saving && found.data && <SaveForm statement={found.data} toAdd={toAdd} onClose={() => setSaving(false)} />}
     </Page>
   );
@@ -143,9 +158,9 @@ const PARTS: { value: Part; label: string; about: string; empty: string }[] = [
   },
   {
     value: "KNOWN",
-    label: "In Kosh already",
-    about: "You added these before, or an investment did. They aren't added a second time.",
-    empty: "Nothing in this statement was in Kosh before.",
+    label: "Duplicates",
+    about: "Kosh has a transaction with the same date and amount already. These aren't added a second time.",
+    empty: "No duplicates are left out.",
   },
   { value: "LEFT_OUT", label: "Left out", about: "These don't come into Kosh.", empty: "Nothing is left out." },
 ];
@@ -348,11 +363,16 @@ function LineState({ line, isOpen }: { line: PrintedLine; isOpen: boolean }) {
   if (line.part === "KNOWN")
     return (
       <>
-        In Kosh already
+        Duplicate, not added
         <span className="sub">Same as {line.same_as}</span>
       </>
     );
-  return <CountsAs group={{ ...line, is_mixed: false }} />;
+  return (
+    <>
+      <CountsAs group={{ ...line, is_mixed: false }} />
+      {line.same_as && <span className="sub">Duplicate of {line.same_as}, added anyway</span>}
+    </>
+  );
 }
 
 /** One part of the statement by payee. */
@@ -480,8 +500,7 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
           )}
           {known > 0 && (
             <li>
-              {counted(known, "line")} {known === 1 ? "is" : "are"} in Kosh already, so {known === 1 ? "it isn't" : "they aren't"} added
-              again.
+              {counted(known, "duplicate")} {known === 1 ? "isn't" : "aren't"} added, because Kosh has {known === 1 ? "it" : "them"} already.
             </li>
           )}
           <li>You can undo all of this later from this page.</li>

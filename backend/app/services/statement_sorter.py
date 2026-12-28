@@ -6,9 +6,9 @@ Nothing here is a decision. The user sees every guess before it is saved, and is
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date
+from decimal import Decimal
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.calculations.narrations import (
@@ -19,7 +19,7 @@ from app.calculations.narrations import (
     read_narration,
 )
 from app.calculations.payees import plain
-from app.models import Accounts, StatementImports, StatementLines
+from app.models import Accounts, StatementLines
 from app.services import (
     account_service,
     balance_service,
@@ -37,9 +37,6 @@ OWN_ACCOUNT = "OWN_ACCOUNT"  # the reason for a transfer
 BANK_TYPES = ("SAVINGS", "SALARY", "CURRENT")
 
 MERCHANT_NAMES = {plain(name): name for item, _, _ in ALL for name in item.merchants}
-
-TYPED_NEAR = timedelta(days=3)  # a card payment can reach the bank days later
-OTHER_NEAR = timedelta(days=5)  # transfers, SIPs and other investments
 
 
 @dataclass
@@ -100,63 +97,61 @@ def sorter(db: Session, user_id: int, account: Accounts) -> Sorter:
 
 # ---------- What the app has already ----------
 
-
-def _imported(db: Session, account_id: int) -> set[int]:
-    """Transactions that came from this account's own statements. Those have exactly the bank's date."""
-    return set(
-        db.scalars(
-            select(StatementLines.entry_id)
-            .join(StatementImports, StatementImports.id == StatementLines.import_id)
-            .where(StatementImports.account_id == account_id, StatementLines.entry_id.is_not(None))
-        )
-    )
+Day = tuple[date, Decimal]  # a day and an amount, less than zero when it went out
+Recorded = dict[Day, list[AccountMovement]]
 
 
-def _is_same(line: StatementLines, item: AccountMovement, imported: set[int]) -> bool:
-    """The amount is the same already. This looks at the dates, and at the names when the dates differ."""
-    apart = abs(item.on - line.line_date)
-    if item.source == entry_service.SOURCE and not item.is_recurring:
-        if item.entry_id in imported:
-            return not apart
-        if item.label.startswith("Transfer "):
-            return apart <= OTHER_NEAR
-        shared = set(plain(item.label).split()) & set(plain(line.payee).split())
-        return not apart or (apart <= TYPED_NEAR and bool(shared))
-    return apart <= OTHER_NEAR
+def day_of(line: StatementLines) -> Day:
+    """What makes two transactions duplicates: the same date and the same amount. Nothing else is looked at."""
+    return line.line_date, line.amount
 
 
-def mark_known(db: Session, user_id: int, account: Accounts, lines: Sequence[StatementLines]) -> int:
-    """Leaves out lines that are in the app already. Each transaction there stands for one line at most."""
+def recorded(db: Session, user_id: int, account: Accounts, lines: Sequence[StatementLines]) -> Recorded:
+    """What the account has on the days of these lines, with what a SIP or a recurring payment will add there."""
+    found: Recorded = defaultdict(list)
     if not lines:
-        return 0
+        return found
     first, last = min(item.line_date for item in lines), max(item.line_date for item in lines)
-    known: dict[object, list[AccountMovement]] = defaultdict(list)
     for item in balance_service.movements(db, user_id):
-        if item.account_id == account.id and item.label != entry_service.CORRECTED:
-            known[item.amount].append(item)
+        if item.account_id == account.id and first <= item.on <= last and item.label != entry_service.CORRECTED:
+            found[item.on, item.amount].append(item)
     for what, waiting in (("SIP in ", sip_service), ("", recurring_service)):
-        for due in waiting.due_until(db, user_id, last + OTHER_NEAR, first - OTHER_NEAR):
+        for due in waiting.due_until(db, user_id, last, first):
             if due.account_id == account.id:
                 label = f"{what}{due.name}, which is added by itself"
-                known[-due.amount].append(AccountMovement(account.id, due.on, -due.amount, label, "SIP", due.ref))
-
-    imported = _imported(db, account.id)
-    pairs = sorted(
-        (
-            (abs(item.on - line.line_date), index, number)
-            for index, line in enumerate(lines)
-            for number, item in enumerate(known[line.amount])
-            if _is_same(line, item, imported)
-        ),
-    )
-    used: set[tuple[object, int]] = set()
-    found = 0
-    for _, index, number in pairs:
-        line = lines[index]
-        if line.same_as is not None or (line.amount, number) in used:
-            continue
-        used.add((line.amount, number))
-        item = known[line.amount][number]
-        line.same_as, line.is_left_out = f"{item.label}, {item.on:%d %b %Y}", True
-        found += 1
+                found[due.on, -due.amount].append(
+                    AccountMovement(account.id, due.on, -due.amount, label, "SIP", due.ref)
+                )
     return found
+
+
+def pairs(lines: Sequence[StatementLines], items: Sequence[AccountMovement]) -> list[tuple[StatementLines, str]]:
+    """Each line with the transaction it repeats, those with a word in common first. Each is used once."""
+
+    def differ(line: StatementLines, item: AccountMovement) -> bool:
+        return not set(plain(item.label).split()) & set(plain(line.payee).split())
+
+    order = sorted(
+        (differ(line, item), index, number) for index, line in enumerate(lines) for number, item in enumerate(items)
+    )
+    result, used_lines, used_items = [], set(), set()
+    for _, index, number in order:
+        if index not in used_lines and number not in used_items:
+            used_lines.add(index)
+            used_items.add(number)
+            result.append((lines[index], f"{items[number].label}, {items[number].on:%d %b %Y}"))
+    return result
+
+
+def mark_duplicates(db: Session, user_id: int, account: Accounts, lines: Sequence[StatementLines]) -> None:
+    """Leaves out duplicates until the user says otherwise. Each transaction in the app stands for one line at most."""
+    found = recorded(db, user_id, account, lines)
+    by_day: dict[Day, list[StatementLines]] = defaultdict(list)
+    for line in lines:
+        by_day[day_of(line)].append(line)
+    for day, same in by_day.items():
+        fresh = [line for line in same if line.same_as is None and not line.is_left_out]
+        free = len(found.get(day, ())) - sum(line.same_as is not None for line in same)
+        if fresh and free > 0:
+            for line, same_as in pairs(fresh, found[day])[:free]:
+                line.same_as, line.is_left_out = same_as, True

@@ -72,7 +72,8 @@ that same Gmail address or one of its confirmed aliases.
 **Bank and card statements:** press "Import statement" and give a PDF, Excel or CSV file, with its password if it has one. The
 file is read on the server by fixed rules, and nothing in it goes to an AI model or anywhere else. Neither the file nor its password is
 kept. The columns are found by their headings, so most banks work without a setting of their own. To support a new way of writing a
-payee, add an example to `test_statements.py` and adjust `narrations.py`.
+payee, add an example to `test_statements.py` and adjust `narrations.py`. A line is a duplicate when the account already has a
+transaction with the same date and amount, whatever its time or name. The user is asked how many of them to keep.
 
 **One transaction every 5 seconds** for each user, typed or spoken (lines of a statement don't count), and 50 spoken ones a day (`VOICE_PER_DAY`). All users
 together stay under `NVIDIA_REQUESTS_PER_MINUTE`, `GROQ_REQUESTS_PER_MINUTE` and `GEMINI_REQUESTS_PER_MINUTE`.

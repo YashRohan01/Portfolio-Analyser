@@ -7,6 +7,8 @@ from app.routers.public_ids import PublicIdRoute
 from app.schemas.ids import AccountId, StatementId
 from app.schemas.pages import Page, Paging
 from app.schemas.statements import (
+    DuplicateOut,
+    DuplicatesIn,
     LineChoice,
     Part,
     PrintedLineOut,
@@ -67,6 +69,19 @@ def list_lines(
 @router.patch("/{statement_id}/lines")
 def choose_for_lines(statement_id: StatementId, choice: LineChoice, user: CurrentUser, db: DbSession) -> dict[str, int]:
     return {"changed": statement_service.choose(db, user.id, statement_id, choice)}
+
+
+@router.get("/{statement_id}/duplicates", response_model=Page[DuplicateOut])
+def list_duplicates(statement_id: StatementId, user: CurrentUser, db: DbSession, paging: Paging):
+    """Lines with the date and amount of a transaction the account has already."""
+    return statement_service.duplicates(db, user.id, statement_id, paging)
+
+
+@router.patch("/{statement_id}/duplicates")
+def choose_for_duplicates(
+    statement_id: StatementId, details: DuplicatesIn, user: CurrentUser, db: DbSession
+) -> dict[str, int]:
+    return {"left_out": statement_service.choose_duplicates(db, user.id, statement_id, details)}
 
 
 @router.post("/{statement_id}/save", response_model=StatementOut)

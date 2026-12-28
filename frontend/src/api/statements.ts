@@ -27,6 +27,8 @@ export type StatementImport = {
   /** Payees without an answer. */
   asks: number;
   counts: Record<Part, number>;
+  /** Lines that are in Kosh already, also those that are added anyway. */
+  duplicates: number;
   can_start_here: boolean;
   starts_here: boolean;
   account_starts: string;
@@ -87,6 +89,25 @@ export type LineChoice = {
   remember?: boolean;
 };
 
+/** Of transactions with the same date and amount: only those in Kosh, as many as the statement has, or every one. */
+export type Keep = "RECORDED" | "STATEMENT" | "ALL";
+
+/** One day and amount that is in Kosh already and in the statement again. */
+export type Duplicate = {
+  line_date: string;
+  amount: string;
+  recorded: string[];
+  lines: { id: Id; payee: string | null; description: string }[];
+  /** Empty when the lines were chosen one by one. */
+  keep: Keep | null;
+};
+
+export type DuplicateAnswers = {
+  /** For all that aren't among the choices. */
+  everything: Keep | null;
+  choices: { line_date: string; amount: string; keep: Keep }[];
+};
+
 /** The answer of the server when a file is locked. */
 export const LOCKED = 423;
 
@@ -108,6 +129,9 @@ export const statementsApi = {
   lines: (id: Id, filter: PageFilter & { part: Part; key: string; is_in: boolean }) =>
     request<Paged<BankLine>>(`${at(id)}/lines${toQuery(filter)}`),
   choose: (id: Id, choice: LineChoice) => request<{ changed: number }>(`${at(id)}/lines`, { method: "PATCH", body: choice }),
+  duplicates: (id: Id, filter: PageFilter) => request<Paged<Duplicate>>(`${at(id)}/duplicates${toQuery(filter)}`),
+  chooseDuplicates: (id: Id, answers: DuplicateAnswers) =>
+    request<{ left_out: number }>(`${at(id)}/duplicates`, { method: "PATCH", body: answers }),
   save: (id: Id, start_here: boolean) => request<StatementImport>(`${at(id)}/save`, { method: "POST", body: { start_here } }),
   remove: (id: Id) => request<void>(at(id), { method: "DELETE" }),
   download: (account_id: Id, period: { since?: string; until?: string }) =>
