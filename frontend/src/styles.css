@@ -84,9 +84,16 @@
 }
 
 html {
-  /* Only the page gives when it is pulled past its end (lib/spring.ts), not the menu beside it */
-  overscroll-behavior-y: none;
   scroll-padding-top: 6rem; /* so the top bar never covers what has the focus */
+}
+/* Only the page gives when it is pulled past its end (lib/spring.ts), not the menu beside it. Safari can stop scrolling
+   altogether with this, so it keeps its own spring there, which a menu with a fixed place doesn't follow (below). */
+@supports not (-webkit-hyphens: none) {
+  @media (min-width: 37.5rem) {
+    html {
+      overscroll-behavior-y: none;
+    }
+  }
 }
 /* Behind an open dialog nothing scrolls: not the page, and not a dialog that opened this one */
 html:has(dialog[open]),
@@ -412,10 +419,19 @@ button.record,
   box-shadow: inset -1px 0 0 var(--line);
   overflow: hidden auto;
 }
+@supports (-webkit-hyphens: none) {
+  .side {
+    position: fixed;
+    width: var(--side-width);
+  }
+  .shell > .page {
+    grid-column: 2;
+  }
+}
 /* The menu is longer than the window here, and does not spring at its own ends either */
 @media (max-height: 36rem) {
   .side {
-    overscroll-behavior: none;
+    overscroll-behavior: contain;
   }
 }
 .brand {
@@ -4648,9 +4664,6 @@ input[type="file"]::file-selector-button {
 }
 
 @media (max-width: 37.49rem) {
-  html {
-    overscroll-behavior-y: auto; /* no menu at the side, so the browser's own spring is fine */
-  }
   .page-tabs {
     padding: 0.75rem 1rem 0;
   }

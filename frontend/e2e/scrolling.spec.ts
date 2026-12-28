@@ -88,7 +88,8 @@ test.describe("past the end of a page", () => {
     return page.evaluate(() => (window as unknown as { most: { page: number; menu: number; height: number } }).most);
   }
 
-  test("the page gives like a spring at both ends, and the menu stays", async ({ page }) => {
+  test("the page gives like a spring at both ends, and the menu stays", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", "Safari has its own spring, which can't be seen from inside a page");
     await useRecording(page);
     await open(page, "/spending");
     await page.mouse.move(800, 300);

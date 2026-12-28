@@ -40,7 +40,7 @@ export function useSpring(ref: RefObject<HTMLElement | null>) {
     let from: number | null = null;
     let finger = 0;
 
-    /** On a phone there is no menu beside the page, and the browser's own spring is on. */
+    /** Not on a phone, where no menu is beside the page, and not in Safari. The browser's own spring is on there. */
     const isOurs = () => getComputedStyle(root).overscrollBehaviorY === "none" && !isStill();
     /** Whether there is nothing more to scroll to. `down` is above 0 towards the end of the page. */
     const isAtEnd = (down: number) =>
