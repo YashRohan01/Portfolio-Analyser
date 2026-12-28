@@ -11,7 +11,7 @@ from itertools import groupby
 from sqlalchemy import Row, text
 from sqlalchemy.dialects.postgresql import array_agg
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql import func, select
 
 from app.core.errors import Conflict, NotFound
@@ -24,6 +24,8 @@ from app.models import (
     InvestmentEntries,
     Investments,
     RecurringPayments,
+    StatementImports,
+    StatementLines,
     StockTransactions,
     Transactions,
 )
@@ -216,6 +218,23 @@ def _settle(db: Session, user_id: int, activity_ids: Sequence[int]) -> None:
         goal_service.check(db, user_id)
     if _values(db, activity_ids, Accounts.__tablename__, "id"):
         _refuse_twins(db, user_id)
+    if statements := _values(db, activity_ids, StatementImports.__tablename__, "id"):
+        _refuse_repeated(db, statements)
+
+
+def _refuse_repeated(db: Session, statement_ids: set[int]) -> None:
+    """A saved statement leaves out what another one added. Without that one, those days would be missing."""
+    line, other, later = StatementLines, aliased(StatementLines), aliased(StatementImports)
+    name = db.scalar(
+        select(later.file_name)
+        .join(line, line.import_id == later.id)
+        .join(other, other.id == line.repeats_id)
+        .join(StatementImports, StatementImports.id == other.import_id)
+        .where(StatementImports.id.in_(statement_ids), StatementImports.status != "SAVED", later.status == "SAVED")
+        .limit(1)
+    )
+    if name:
+        raise Conflict(f"{name} covers some of the same days and counts on this statement. Undo that one too.")
 
 
 def _refuse_twins(db: Session, user_id: int) -> None:

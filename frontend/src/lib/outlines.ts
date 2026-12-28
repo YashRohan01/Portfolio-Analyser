@@ -596,7 +596,7 @@ const imported = (index: number): StatementImport => ({
   money_in: SOME,
   money_out: SOME,
   asks: 0,
-  counts: { ASK: 0, SORTED: 10, KNOWN: 10, LEFT_OUT: 0 },
+  counts: { ASK: 0, SORTED: 10, KNOWN: 10, IMPORTED: 0, LEFT_OUT: 0 },
   can_start_here: false,
   starts_here: false,
   account_starts: today(),
@@ -615,7 +615,7 @@ export const importOutline = (id: string): Outline<StatementImport> => ({
     status: review ? "REVIEW" : "SAVED",
     asks,
     has_balance: !!balance,
-    counts: { ASK: asks, SORTED: 10, KNOWN: 10, LEFT_OUT: 0 },
+    counts: { ASK: asks, SORTED: 10, KNOWN: 10, IMPORTED: 0, LEFT_OUT: 0 },
     duplicates: 0,
   }),
 });

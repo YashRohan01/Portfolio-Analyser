@@ -1,8 +1,8 @@
 import type { EntryKind } from "./entries";
 import { type Id, type Paged, type PageFilter, request, requestFile, toQuery } from "./client";
 
-/** What still needs an answer, what is sorted, what Kosh has already, and what the user leaves out. */
-export type Part = "ASK" | "SORTED" | "KNOWN" | "LEFT_OUT";
+/** What still needs an answer, what is sorted, what Kosh has already, what came with another statement, and what the user leaves out. */
+export type Part = "ASK" | "SORTED" | "KNOWN" | "IMPORTED" | "LEFT_OUT";
 
 export type StatementImport = {
   id: Id;
@@ -27,7 +27,7 @@ export type StatementImport = {
   /** Payees without an answer. */
   asks: number;
   counts: Record<Part, number>;
-  /** Lines that are in Kosh already, also those that are added anyway. */
+  /** Lines that are in Kosh already, also those that are added anyway. Not those of another statement. */
   duplicates: number;
   can_start_here: boolean;
   starts_here: boolean;

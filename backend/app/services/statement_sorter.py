@@ -4,11 +4,12 @@ Nothing here is a decision. The user sees every guess before it is saved, and is
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.calculations.narrations import (
@@ -19,7 +20,7 @@ from app.calculations.narrations import (
     read_narration,
 )
 from app.calculations.payees import plain
-from app.models import Accounts, StatementLines
+from app.models import Accounts, StatementImports, StatementLines
 from app.services import (
     account_service,
     balance_service,
@@ -106,14 +107,57 @@ def day_of(line: StatementLines) -> Day:
     return line.line_date, line.amount
 
 
-def recorded(db: Session, user_id: int, account: Accounts, lines: Sequence[StatementLines]) -> Recorded:
-    """What the account has on the days of these lines, with what a SIP or a recurring payment will add there."""
+@dataclass
+class Earlier:
+    """What the saved statements of an account have on some days."""
+
+    by_day: dict[Day, list[StatementLines]]  # the lines of the statement that has the most of them
+    names: dict[int, str]  # the file each statement came from
+    entry_ids: set[int]  # the transactions these statements added
+
+
+def earlier(db: Session, account: Accounts, lines: Sequence[StatementLines]) -> Earlier:
+    result = Earlier({}, {}, set())
+    if not lines:
+        return result
+    first, last = min(item.line_date for item in lines), max(item.line_date for item in lines)
+    rows = db.execute(
+        select(StatementLines, StatementImports.file_name)
+        .join(StatementImports, StatementImports.id == StatementLines.import_id)
+        .where(
+            StatementImports.account_id == account.id,
+            StatementImports.status == "SAVED",
+            StatementLines.line_date.between(first, last),
+        )
+        .order_by(StatementImports.saved_at, StatementImports.id, StatementLines.position)
+    ).all()
+    copies: dict[Day, dict[int, list[StatementLines]]] = defaultdict(lambda: defaultdict(list))
+    for line, name in rows:
+        copies[day_of(line)][line.import_id].append(line)
+        result.names[line.import_id] = name
+        if line.entry_id is not None:
+            result.entry_ids.add(line.entry_id)
+    # Each statement shows the same account, so two that overlap don't make two payments out of one. A statement that
+    # was downloaded during its last day can have fewer than a later one.
+    result.by_day = {day: max(statements.values(), key=len) for day, statements in copies.items()}
+    return result
+
+
+def recorded(
+    db: Session, user_id: int, account: Accounts, lines: Sequence[StatementLines], known: Earlier | None = None
+) -> Recorded:
+    """What the account has on the days of these lines, with what a SIP or a recurring payment will add there.
+
+    What came with a statement isn't in it, nor what an earlier statement was found to repeat.
+    """
     found: Recorded = defaultdict(list)
     if not lines:
         return found
+    known = known or earlier(db, account, lines)
     first, last = min(item.line_date for item in lines), max(item.line_date for item in lines)
     for item in balance_service.movements(db, user_id):
-        if item.account_id == account.id and first <= item.on <= last and item.label != entry_service.CORRECTED:
+        is_here = item.account_id == account.id and first <= item.on <= last
+        if is_here and item.label != entry_service.CORRECTED and item.entry_id not in known.entry_ids:
             found[item.on, item.amount].append(item)
     for what, waiting in (("SIP in ", sip_service), ("", recurring_service)):
         for due in waiting.due_until(db, user_id, last, first):
@@ -122,15 +166,25 @@ def recorded(db: Session, user_id: int, account: Accounts, lines: Sequence[State
                 found[due.on, -due.amount].append(
                     AccountMovement(account.id, due.on, -due.amount, label, "SIP", due.ref)
                 )
+    for day, same in known.by_day.items():
+        taken = [line.same_as for line in same if line.same_as is not None and line.repeats_id is None]
+        if taken and day in found:
+            left = sorted(found[day], key=lambda item: _says(item) not in taken)[len(taken) :]
+            if left:
+                found[day] = left
+            else:
+                del found[day]
     return found
 
 
-def pairs(lines: Sequence[StatementLines], items: Sequence[AccountMovement]) -> list[tuple[StatementLines, str]]:
-    """Each line with the transaction it repeats, those with a word in common first. Each is used once."""
+def _says(item: AccountMovement) -> str:
+    return f"{item.label}, {item.on:%d %b %Y}"
 
-    def differ(line: StatementLines, item: AccountMovement) -> bool:
-        return not set(plain(item.label).split()) & set(plain(line.payee).split())
 
+def _match[Item](
+    lines: Sequence[StatementLines], items: Sequence[Item], differ: Callable[[StatementLines, Item], object]
+) -> list[tuple[StatementLines, Item]]:
+    """Puts each line with one item, those that differ least first. Each is used once."""
     order = sorted(
         (differ(line, item), index, number) for index, line in enumerate(lines) for number, item in enumerate(items)
     )
@@ -139,17 +193,42 @@ def pairs(lines: Sequence[StatementLines], items: Sequence[AccountMovement]) -> 
         if index not in used_lines and number not in used_items:
             used_lines.add(index)
             used_items.add(number)
-            result.append((lines[index], f"{items[number].label}, {items[number].on:%d %b %Y}"))
+            result.append((lines[index], items[number]))
     return result
+
+
+def pairs(lines: Sequence[StatementLines], items: Sequence[AccountMovement]) -> list[tuple[StatementLines, str]]:
+    """Each line with the transaction it repeats, those with a word in common first."""
+
+    def differ(line: StatementLines, item: AccountMovement) -> bool:
+        return not set(plain(item.label).split()) & set(plain(line.payee).split())
+
+    return [(line, _says(item)) for line, item in _match(lines, items, differ)]
+
+
+def _mark_repeats(by_day: dict[Day, list[StatementLines]], known: Earlier) -> None:
+    """Leaves out what another saved statement of the account has too. The user can't add these a second time."""
+    for day, same in by_day.items():
+        linked = {line.repeats_id for line in same if line.repeats_id is not None}
+        there = [line for line in known.by_day.get(day, ()) if (line.repeats_id or line.id) not in linked]
+        fresh = [line for line in same if line.repeats_id is None]
+        for line, other in _match(
+            fresh, there, lambda line, item: (line.description != item.description, line.payee_key != item.payee_key)
+        ):
+            line.repeats_id = other.repeats_id or other.id
+            line.same_as, line.is_left_out = known.names[other.import_id], True
 
 
 def mark_duplicates(db: Session, user_id: int, account: Accounts, lines: Sequence[StatementLines]) -> None:
     """Leaves out duplicates until the user says otherwise. Each transaction in the app stands for one line at most."""
-    found = recorded(db, user_id, account, lines)
+    known = earlier(db, account, lines)
     by_day: dict[Day, list[StatementLines]] = defaultdict(list)
     for line in lines:
         by_day[day_of(line)].append(line)
-    for day, same in by_day.items():
+    _mark_repeats(by_day, known)
+    found = recorded(db, user_id, account, lines, known)
+    for day, every in by_day.items():
+        same = [line for line in every if line.repeats_id is None]
         fresh = [line for line in same if line.same_as is None and not line.is_left_out]
         free = len(found.get(day, ())) - sum(line.same_as is not None for line in same)
         if fresh and free > 0:

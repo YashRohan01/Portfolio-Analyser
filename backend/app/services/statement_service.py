@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import case, delete, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.calculations.narrations import mentions
 from app.core.errors import Conflict, InvalidRequest, NotFound
@@ -45,7 +45,7 @@ from app.utils.dates import today
 ZERO = Decimal(0)
 DAY = timedelta(days=1)
 REVIEW, SAVED = "REVIEW", "SAVED"
-ASK, SORTED, KNOWN, LEFT_OUT = "ASK", "SORTED", "KNOWN", "LEFT_OUT"
+ASK, SORTED, KNOWN, IMPORTED, LEFT_OUT = "ASK", "SORTED", "KNOWN", "IMPORTED", "LEFT_OUT"
 CHOSEN = "CHOSEN"  # the reason of what the user picked
 
 
@@ -118,6 +118,8 @@ def _lines(db: Session, statement_ids: Iterable[int]) -> Sequence[StatementLines
 
 
 def _part(line: StatementLines) -> str:
+    if line.repeats_id is not None:
+        return IMPORTED
     if line.is_left_out:
         return KNOWN if line.same_as else LEFT_OUT
     answer = line.other_account_id if line.kind == TRANSFER else line.category_id
@@ -145,7 +147,7 @@ def _can_start_here(statement: StatementImports, account: Accounts) -> bool:
 def _out(
     statement: StatementImports, account: Accounts, lines: Sequence[StatementLines], in_kosh: Decimal | None
 ) -> StatementOut:
-    counts = dict.fromkeys((ASK, SORTED, KNOWN, LEFT_OUT), 0)
+    counts = dict.fromkeys((ASK, SORTED, KNOWN, IMPORTED, LEFT_OUT), 0)
     for line in lines:
         counts[_part(line)] += 1
     return StatementOut(
@@ -167,7 +169,7 @@ def _out(
         money_out=-sum((line.amount for line in lines if line.amount < 0), ZERO),
         asks=sum(1 for part, _, _ in _groups(lines) if part == ASK),
         counts=counts,
-        duplicates=sum(1 for line in lines if line.same_as is not None),
+        duplicates=sum(1 for line in lines if line.same_as is not None and line.repeats_id is None),
         can_start_here=_can_start_here(statement, account),
         starts_here=statement.old_opened_on is not None,
         account_starts=account.opened_on,
@@ -295,6 +297,8 @@ def as_printed(db: Session, user_id: int, statement_id: int, paging: PageRequest
 def choose(db: Session, user_id: int, statement_id: int, choice: LineChoice) -> int:
     """Keep what the user says about a group or some of its lines. Answers with how many lines changed."""
     statement = _in_review(db, user_id, statement_id)
+    if choice.part == IMPORTED:
+        raise Conflict("These came with another statement already, so they can't be added a second time.")
     lines = _groups(_lines(db, [statement.id])).get((choice.part, choice.key, choice.is_in), [])
     if choice.line_ids is not None:
         lines = [line for line in lines if line.id in choice.line_ids]
@@ -337,7 +341,7 @@ def _same_days(lines: Iterable[StatementLines], found: Recorded) -> dict[Day, li
     result: dict[Day, list[StatementLines]] = {}
     for line in sorted(lines, key=lambda line: (line.line_date, line.position)):
         day = statement_sorter.day_of(line)
-        if day in found:
+        if day in found and line.repeats_id is None:
             result.setdefault(day, []).append(line)
     return result
 
@@ -557,13 +561,57 @@ def save(db: Session, user_id: int, statement_id: int, start_here: bool) -> Stat
     return get(db, user_id, statement.id)
 
 
+def _pass_on(db: Session, statement: StatementImports) -> set[int | None]:
+    """What another saved statement has too stays, and belongs to that one from now on. Answers with those entries.
+
+    A few statements for all lines together, because the database can be far away.
+    """
+    gone, other = aliased(StatementLines), aliased(StatementLines)
+    ids = select(gone.id).where(gone.import_id == statement.id)
+    heirs = (
+        select(other.repeats_id.label("gone_id"), func.min(other.id).label("id"))
+        .join(StatementImports, StatementImports.id == other.import_id)
+        .where(StatementImports.status == SAVED, other.repeats_id.in_(ids))
+        .group_by(other.repeats_id)
+        .subquery()
+    )
+    heir_file = (
+        select(StatementImports.file_name)
+        .join(other, other.import_id == StatementImports.id)
+        .where(other.id == heirs.c.id)
+        .scalar_subquery()
+    )
+    line = StatementLines
+    without_sync = {"synchronize_session": False}
+    db.execute(
+        update(line)
+        .where(line.repeats_id == heirs.c.gone_id, line.id != heirs.c.id)
+        .values(repeats_id=heirs.c.id, same_as=heir_file),
+        execution_options=without_sync,
+    )
+    taken = ("entry_id", "is_left_out", "same_as", "kind", "payee", "payee_key", "category_id", "reason", "note")
+    passed_on = db.scalars(
+        update(line)
+        .where(line.id == heirs.c.id, gone.id == heirs.c.gone_id)
+        .values({name: getattr(gone, name) for name in (*taken, "other_account_id")} | {"repeats_id": None})
+        .returning(line.entry_id),
+        execution_options=without_sync,
+    ).all()
+    db.execute(  # reviews that nothing else covers any more
+        update(line).where(line.repeats_id.in_(ids)).values(repeats_id=None, same_as=None, is_left_out=False),
+        execution_options=without_sync,
+    )
+    return {None, *passed_on}
+
+
 def remove(db: Session, user_id: int, statement_id: int) -> None:
-    """Throws away a review, or takes back everything that a saved statement added."""
+    """Throws away a review, or takes back what only this saved statement has."""
     lock_user(db, user_id)
     statement = _find(db, user_id, statement_id)
     account = account_service.find(db, user_id, statement.account_id)
     anchors = _anchors(db, user_id, account.id)
-    added = [line.entry_id for line in _lines(db, [statement.id]) if line.entry_id is not None]
+    passed_on = _pass_on(db, statement)
+    added = [line.entry_id for line in _lines(db, [statement.id]) if line.entry_id not in passed_on]
     added.append(statement.correction_id)
     if statement.old_opened_on is not None:
         starts = (statement.since, statement.opening_balance)
