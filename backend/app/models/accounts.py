@@ -72,7 +72,8 @@ class Categories(HasPublicId, Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     parent_id = Column(Integer, ForeignKey("categories.id"))
     key = Column(String)
-    kind = Column(String, nullable=False)
+    # From when expenses and income had their own categories. They share all of them now, so nothing reads it.
+    kind = Column(String, nullable=False, default="EXPENSE")
     name = Column(String, nullable=False)
     is_hidden = Column(Boolean, nullable=False, server_default="false", default=False)
 

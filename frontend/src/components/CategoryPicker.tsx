@@ -1,14 +1,15 @@
 import { ChevronDown } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import type { Category, CategoryKind } from "../api/categories";
+import type { Category, PaymentKind } from "../api/categories";
 import type { Id } from "../api/client";
 import { findCategories } from "../lib/findCategories";
 import { CategoryMark, nameWithMain } from "./CategoryChoices";
+import { inOrderFor } from "./CategoryFields";
 import { Field } from "./ui";
 
 type Props = {
   categories: Category[];
-  kind: CategoryKind;
+  kind: PaymentKind;
   /** A subcategory, or a main category when no subcategory is chosen. */
   value: Id | null;
   onChange: (id: Id | null) => void;
@@ -36,7 +37,7 @@ export function CategoryPicker({ categories, kind, value, onChange, none, hint, 
   const chosen = categories.find((item) => item.id === value);
   const mainId = chosen?.parent_id ?? chosen?.id ?? null;
   const search = typed?.trim() ?? "";
-  const usable = categories.filter((item) => item.kind === kind && (!item.is_hidden || item.id === value || item.id === mainId));
+  const usable = inOrderFor(kind, categories).filter((item) => !item.is_hidden || item.id === value || item.id === mainId);
   const groups = findCategories(usable, search);
   const rows: Row[] = [
     ...(none && !search ? [{ key: null, label: none, level: "none" as const }] : []),
@@ -178,7 +179,7 @@ export function CategoryPicker({ categories, kind, value, onChange, none, hint, 
             <div className="combobox-list category-list">
               {!rows.length && (
                 <p className="hint" role="status">
-                  No category has “{search}” in it. Try fewer letters, or add it under Categories and rules.
+                  No category has “{search}” in it. Try fewer letters, or add it on the Categories page.
                 </p>
               )}
               <ul ref={list} id={`${id}-list`} role="listbox" aria-label="Categories">

@@ -158,7 +158,7 @@ def _fill(db: Session, user_id: int, plan: RecurringPayments, details: Recurring
     if details.investment_id is not None:
         plan.category_id = None  # an investment is not spending
     elif details.category_id is not None:
-        category_service.find(db, user_id, details.category_id, "EXPENSE")
+        category_service.find(db, user_id, details.category_id)
         plan.category_id = details.category_id
     elif "category_id" in details.model_fields_set:
         plan.category_id = None

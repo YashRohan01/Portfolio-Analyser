@@ -55,7 +55,6 @@ function sameNamed(category: Category | undefined, categories: Category[]): Cate
     (item) =>
       item.id === category.id ||
       (item.parent_id !== null &&
-        item.kind === category.kind &&
         item.name.toLowerCase() === category.name.toLowerCase() &&
         !isHidden(item)),
   );

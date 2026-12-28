@@ -1,5 +1,8 @@
 """The built-in categories and subcategories, and the merchants and words that belong to each. Add new ones here.
 
+Expenses and income share all of them. The `kind` only says which payments the words of a category are looked for in,
+so that "rent" is a home expense when it is paid, and rental income when it comes in.
+
 This list can be changed at any time, and everybody's own categories follow by themselves. A key is what ties a line
 here to the category every user already has:
 - A new line appears for everybody. Past payments that were only in its main category move into it where they fit.

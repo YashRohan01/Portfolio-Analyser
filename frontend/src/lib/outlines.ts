@@ -542,47 +542,33 @@ export const rulesOutline = listOf<Rule>("rules", 0, (index) => ({
   used: 10,
 }));
 
-const KINDS_OF_CATEGORY = ["EXPENSE", "INCOME"] as const;
 export const categoriesOutline: Outline<Category[]> = {
   name: "categories",
-  first: { EXPENSE: 24, INCOME: 8 },
-  measure: (data) =>
-    Object.assign(
-      {},
-      ...KINDS_OF_CATEGORY.map((kind) => {
-        const mains = data.filter((item) => !item.parent_id && !item.is_hidden && item.kind === kind);
-        const insideOf = (main: Category) => data.filter((item) => item.parent_id === main.id && !item.is_hidden);
-        const look = (main: Category) => ({
-          name: long(main.name),
-          parts: long(
-            insideOf(main)
-              .map((item) => item.name)
-              .join(", "),
-          ),
-        });
-        return { [kind]: mains.length, ...looksOf(mains, look, kind) };
-      }),
-    ),
+  first: { count: 24 },
+  measure: (data) => {
+    const mains = data.filter((item) => !item.parent_id && !item.is_hidden);
+    const insideOf = (main: Category) => data.filter((item) => item.parent_id === main.id && !item.is_hidden);
+    const look = (main: Category) => ({
+      name: long(main.name),
+      parts: long(
+        insideOf(main)
+          .map((item) => item.name)
+          .join(", "),
+      ),
+    });
+    return { count: mains.length, ...looksOf(mains, look) };
+  },
   make: (shape) =>
-    KINDS_OF_CATEGORY.flatMap((kind) =>
-      many(
-        shape[kind],
-        (index) => {
-          const look = only(`${kind}${index}`, shape);
-          const main = {
-            id: `${kind} ${index}`,
-            parent_id: null,
-            key: null,
-            kind,
-            name: named(look, index, word(index)),
-            is_hidden: false,
-          };
-          const parts = look.name ? look.parts : 45;
-          return [main, ...(parts ? [{ ...main, id: `${main.id} 0`, parent_id: main.id, name: words(parts) }] : [])];
-        },
-        MOST,
-      ).flat(),
-    ),
+    many(
+      shape.count,
+      (index) => {
+        const look = only(`${index}`, shape);
+        const main = { id: `${index}`, parent_id: null, key: null, name: named(look, index, word(index)), is_hidden: false };
+        const parts = look.name ? look.parts : 45;
+        return [main, ...(parts ? [{ ...main, id: `${index} 0`, parent_id: main.id, name: words(parts) }] : [])];
+      },
+      MOST,
+    ).flat(),
 };
 
 const imported = (index: number): StatementImport => ({

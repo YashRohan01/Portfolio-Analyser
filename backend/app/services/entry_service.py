@@ -78,7 +78,7 @@ def _fill(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) ->
         _account(db, user_id, details.to_account_id, before)
     category_id = details.category_id
     if category_id is not None:
-        category_service.find(db, user_id, category_id, details.kind)
+        category_service.find(db, user_id, category_id)
     elif "category_id" not in details.model_fields_set and details.kind != "TRANSFER":
         category_id = (
             category_service.suggester(db, user_id).suggest(details.kind, details.payee, details.note).category_id
