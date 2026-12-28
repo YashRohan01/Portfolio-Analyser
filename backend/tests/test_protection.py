@@ -11,7 +11,7 @@ from app.core.errors import TooManyAttempts
 from app.main import app
 from app.models import AccountEntries, Users
 from app.services import rate_limiter
-from app.services.rate_limiter import RateLimiter
+from app.services.rate_limiter import Counter, RateLimiter
 from tests.conftest import PASSWORD
 from tests.test_auth import NEW_USER, login
 
@@ -51,12 +51,12 @@ def test_a_limit_gives_way_as_time_passes(clock):
 
 
 def test_old_keys_are_forgotten_so_they_can_not_fill_the_memory(clock, monkeypatch):
-    monkeypatch.setattr(RateLimiter, "MANY_KEYS", 10)
+    monkeypatch.setattr(Counter, "MANY_KEYS", 10)
     limiter = RateLimiter(5, 60)
     for number in range(50):
         limiter.record(f"key{number}")
         clock(10)
-    assert len(limiter._times) <= 11
+    assert len(limiter._counter._times) <= 11
 
 
 # ---------- Wrong passwords ----------

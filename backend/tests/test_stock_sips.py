@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models import SIPS, FundHoldings, FundPortfolios, SipInstallments, StockPrices, Stocks, StockTransactions
-from app.services import daily_service, sip_service, stock_price_service
+from app.services import daily_service, kept_answers, sip_service, stock_price_service
 from tests.helpers import TODAY, D, rows
 from tests.test_stocks import ACME, chart, chart_url, trade, weekdays, yahoo  # noqa: F401
 
@@ -315,4 +315,5 @@ def test_the_isin_of_a_company_is_known_wherever_it_needs_a_logo(api, db, add_ac
     for position, (asset, isin) in enumerate([("Debt", "BOND"), ("Equity", "INE1"), ("Equity", None)]):
         db.add(FundHoldings(portfolio_id=portfolio.id, position=position, name=name, isin=isin, asset=asset, weight=1))
     db.commit()
+    kept_answers.prices_changed()  # as fund_portfolio_service does when it saves one
     assert known() == {"INE1"}
