@@ -72,3 +72,23 @@ test("somebody who saves data gets only what they open", async ({ page }) => {
   await page.waitForTimeout(3000);
   expect(asked).toEqual([]);
 });
+
+test("a page whose file is gone is loaded again with the new version", async ({ page }) => {
+  await useRecording(page);
+  let isGone = true;
+  await page.route(/GoalsPage-.*\.js/, (route) => (isGone ? route.fulfill({ status: 404 }) : route.continue()));
+  await open(page, "/account");
+  await page.waitForTimeout(3000); // loading it ahead fails without anybody noticing
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const reloaded = page.waitForEvent("load");
+  isGone = false;
+  await page.unroute(/GoalsPage-.*\.js/);
+  await page.route(/GoalsPage-.*\.js/, async (route) => {
+    await page.unroute(/GoalsPage-.*\.js/);
+    await route.fulfill({ status: 404 });
+  });
+  await page.locator('nav[aria-label=Main] a[href$="/goals"]').click();
+  await reloaded;
+  await expect(page).toHaveURL(/\/goals$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Goals" })).toBeVisible();
+});

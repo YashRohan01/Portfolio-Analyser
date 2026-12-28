@@ -1,12 +1,19 @@
 """What runs the app rather than what it shows: checks, numbers, logs, and several server processes together."""
 
+import asyncio
 import json
 import logging
 import os
+import time
+from typing import Annotated
 
+import httpx
 import pytest
 import redis
+from anyio.to_thread import current_default_thread_limiter
+from fastapi import Depends, FastAPI
 from pydantic import ValidationError
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as NoConnection
 
@@ -14,7 +21,8 @@ from app.core import shared, watching
 from app.core.config import Settings, settings
 from app.core.errors import TooManyAttempts
 from app.core.scheduler import Scheduler
-from app.db.session import engine
+from app.db.session import MOST, THREADS, ask_once, engine
+from app.dependencies import DbSession
 from app.services import kept_answers
 from app.services.rate_limiter import RateLimiter, SharedLimit, Throttle
 
@@ -203,3 +211,26 @@ def test_without_redis_everything_goes_on(api, client, monkeypatch, add_account)
         assert Scheduler(lambda: None, 3600)._is_ours()
     finally:
         shared.forget()
+
+
+def asks_first(db: DbSession) -> int:
+    return ask_once(db, lambda db: db.scalar(text("SELECT 1")))
+
+
+def test_a_crowd_never_keeps_done_requests_from_answering():
+    """Those who wait for a connection must not take the threads that those who have one need to write their answer."""
+    small = FastAPI()
+
+    @small.get("/")
+    def answer(user: Annotated[int, Depends(asks_first)], db: DbSession) -> list[int]:
+        return [user, db.scalar(text("SELECT 1 FROM pg_sleep(0.01)"))]  # still has its connection
+
+    async def crowd() -> list[int]:
+        current_default_thread_limiter().total_tokens = THREADS
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(small), base_url="http://test") as client:
+            answers = await asyncio.gather(*(client.get("/", timeout=None) for _ in range(20 * MOST)))
+        return [answer.status_code for answer in answers]
+
+    begin = time.monotonic()
+    assert set(asyncio.run(crowd())) == {200}
+    assert time.monotonic() - begin < 8  # waiting for a connection ends after 10
