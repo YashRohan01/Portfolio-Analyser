@@ -1,6 +1,6 @@
 import { Eye, EyeOff, ListChecks, Users } from "lucide-react";
 import { type MouseEvent, type ReactNode, useState } from "react";
-import { type Level, privacyApi, type PrivateHolding, type PrivateTransaction } from "../api/family";
+import { ALL_PRIVACY, type Level, type Member, type MemberLevel, privacyApi, type PrivateHolding, type PrivateTransaction } from "../api/family";
 import { longDate, rupees, units } from "../lib/format";
 import { of, privacyOutline, privateTransactionsOutline } from "../lib/outlines";
 import { useKept } from "../lib/place";
@@ -10,6 +10,7 @@ import { useSelection } from "../lib/useSelection";
 import { type Choice, Choose } from "./Choose";
 import { WithLogo } from "./Logo";
 import { usePages } from "./Pager";
+import { Segments } from "./Segments";
 import { Handoff } from "./Skeleton";
 import { Table } from "./Table";
 import { Figure } from "./Totals";
@@ -20,27 +21,66 @@ const LEVELS: Choice<Level>[] = [
   { value: "HIDDEN", label: "Hidden", sub: "The amount counts, without a name" },
   { value: "LEFT_OUT", label: "Left out", sub: "Neither the name nor the amount" },
 ];
-const SAVED: Record<Level, string> = {
-  SHOWN: "Your family sees it",
-  HIDDEN: "Hidden, and its amount still counts",
-  LEFT_OUT: "Hidden, and its amount is left out",
+const NAMES = Object.fromEntries(LEVELS.map(({ value, label }) => [value, label])) as Record<Level, string>;
+const saved = (level: Level, person?: Member) => {
+  const from = person ? ` from ${person.name}` : "";
+  if (level === "SHOWN") return `${person?.name ?? "Your family"} sees it`;
+  return level === "HIDDEN" ? `Hidden${from}, and its amount still counts` : `Hidden${from}, and its amount is left out`;
 };
 
 const keyOf = (item: PrivateHolding) => `${item.asset_type}:${item.ref}`;
 
-/** What the family sees of each of the user's own investments. */
-export function FamilyPrivacy() {
+/** Whose view is being chosen: one person's, or everybody's when there is none. */
+type For = { person?: Member; others: Member[] };
+
+/** What the family sees of each of the user's own investments. It can differ for each of the others. */
+export function FamilyPrivacy({ others = [] }: { others?: Member[] }) {
+  const [picked, setPicked] = useKept("privacy for", "");
+  const person = others.find((item) => item.id === picked); // they may have left since
+  return (
+    <>
+      {others.length > 0 && (
+        <div className="toolbar">
+          <Field label="Choose for">
+            {(field) => (
+              <Choose
+                {...field}
+                value={person?.id ?? ""}
+                choices={[
+                  { value: "", label: "Everybody", sub: "Also people who join later" },
+                  ...others.map(({ id, name, username }) => ({ value: id, label: name, sub: username ? `@${username}` : undefined })),
+                ]}
+                onChange={setPicked}
+              />
+            )}
+          </Field>
+          <span className="hint">
+            {person
+              ? `Only ${person.name} is affected. Where you choose nothing here, ${person.name} sees the same as everybody.`
+              : "This counts for each person until you choose something else for them. Your own part of the family portfolio is shown to you like this too."}
+          </span>
+        </div>
+      )}
+      <Choices key={person?.id ?? ""} person={person} others={others} />
+    </>
+  );
+}
+
+function Choices({ person, others }: For) {
+  const member = person?.id ?? "";
+  const sees = `What ${person?.name ?? "your family"} sees`;
+  const [kind, setKind] = useKept("privacy kind", "");
   const [text, setText] = useKept("privacy filter", "");
   const [level, setLevel] = useKept<Level | "">("privacy level", "");
-  const filter = { q: useDebounced(text.trim()), level };
+  const filter = { q: useDebounced(text.trim()), level, kind, member };
   const page = usePages(["family-privacy", filter], (paging) => privacyApi.holdings({ ...filter, ...paging }));
   const items = page.data?.items ?? [];
   const [opened, setOpened] = useState<PrivateHolding | null>(null);
   const selection = useSelection(items.map(keyOf));
   const save = useSave(
-    ({ rows, level }: { rows: PrivateHolding[]; level: Level }) => privacyApi.setHoldings(rows, level),
+    ({ rows, level }: { rows: PrivateHolding[]; level: Level }) => privacyApi.setHoldings(rows, level, member),
     selection.clear,
-    ({ level }) => SAVED[level],
+    ({ level }) => saved(level, person),
   );
   const now = (item: PrivateHolding) => (save.isPending && save.variables.rows.includes(item) ? save.variables.level : item.level);
 
@@ -49,7 +89,7 @@ export function FamilyPrivacy() {
       <ErrorNote error={page.error} />
       <Handoff data={page.data} outline={of(privacyOutline, filter)} error={page.error} what="what your family sees">
         {(data) =>
-          data.held === 0 ? (
+          data.kinds.length === 0 ? (
             <Empty icon={EyeOff} title="You decide what your family sees">
               <p>As soon as you add a fund, stock, deposit or other asset, you can hide it here. So far you have none.</p>
             </Empty>
@@ -67,9 +107,21 @@ export function FamilyPrivacy() {
                 </Figure>
               </dl>
               <section className="card">
+                {data.kinds.length > 1 && (
+                  <Segments
+                    tabs
+                    label="Kinds of investments"
+                    value={kind}
+                    onChange={(next) => {
+                      setKind(next);
+                      selection.clear();
+                    }}
+                    options={[{ value: "", label: "All" }, ...data.kinds.map(({ key, name }) => ({ value: key, label: name }))]}
+                  />
+                )}
                 <div className="section-head">
                   <div>
-                    <Title icon={Eye}>What your family sees</Title>
+                    <Title icon={Eye}>{sees}</Title>
                     <span className="hint">Your own portfolio stays as it is. Only you see these choices.</span>
                   </div>
                   <div className="toolbar">
@@ -130,13 +182,16 @@ export function FamilyPrivacy() {
                         },
                         { label: "Worth", kind: "number", brief: "value", cell: (item) => <Worth item={item} /> },
                         {
-                          label: "Your family sees",
+                          label: `${person?.name ?? "Your family"} sees`,
                           brief: "under",
                           cell: (item) => (
                             <LevelChoice
-                              label={`What your family sees of ${item.name}`}
+                              label={`${sees} of ${item.name}`}
+                              item={item}
                               value={now(item)}
                               onChange={(level) => save.mutate({ rows: [item], level })}
+                              person={person}
+                              others={others}
                             />
                           ),
                         },
@@ -162,12 +217,17 @@ export function FamilyPrivacy() {
                   </>
                 ) : (
                   <div className="stack">
-                    <p>None of your {data.held} investments fits. Try fewer letters, or look at all of them.</p>
+                    <p>
+                      {data.held
+                        ? `None of your ${data.held} investments here fits. Try fewer letters, or look at all of them.`
+                        : "You have nothing of this kind any more. Look at all of them."}
+                    </p>
                     <div>
                       <Button
                         onClick={() => {
                           setText("");
                           setLevel("");
+                          if (!data.held) setKind("");
                         }}
                       >
                         Clear the filter
@@ -180,13 +240,40 @@ export function FamilyPrivacy() {
           )
         }
       </Handoff>
-      {opened && <Transactions holding={opened} onClose={() => setOpened(null)} />}
+      {opened && <Transactions holding={opened} person={person} others={others} onClose={() => setOpened(null)} />}
     </>
   );
 }
 
-function LevelChoice({ label, value, onChange }: { label: string; value: Level; onChange: (level: Level) => void }) {
-  return <Choose aria-label={label} value={value} choices={LEVELS} onChange={onChange} />;
+type LevelChoiceProps = For & {
+  label: string;
+  item: { level_for_all: Level; differs: MemberLevel[] };
+  value: Level;
+  onChange: (level: Level) => void;
+};
+
+/** The choice, and below it how it differs: from everybody's for one person, or for whom it does. */
+function LevelChoice({ label, item, value, onChange, person, others }: LevelChoiceProps) {
+  const { level_for_all: forAll, differs } = item;
+  const choices = person ? LEVELS.map((one) => (one.value === forAll ? { ...one, sub: `${one.sub}. The same as everybody` } : one)) : LEVELS;
+  const notes = person
+    ? value === forAll
+      ? []
+      : [`Everybody: ${NAMES[forAll]}`]
+    : differs.map(({ member_id, level }) => {
+        const name = others.find(({ id }) => id === member_id)?.name ?? "Somebody";
+        return level === value ? `${name}: other transactions` : `${name}: ${NAMES[level]}`;
+      });
+  return (
+    <>
+      <Choose aria-label={label} value={value} choices={choices} onChange={onChange} />
+      {notes.map((note, index) => (
+        <span key={index} className="sub">
+          {note}
+        </span>
+      ))}
+    </>
+  );
 }
 
 type TickProps = { name: string; chosen: boolean; onToggle: (event: MouseEvent) => void; children: ReactNode };
@@ -247,19 +334,23 @@ function Worth({ item }: { item: PrivateHolding }) {
   );
 }
 
-function Transactions({ holding, onClose }: { holding: PrivateHolding; onClose: () => void }) {
+function Transactions({ holding, person, others, onClose }: For & { holding: PrivateHolding; onClose: () => void }) {
   const { asset_type, ref } = holding;
-  const page = usePages(["family-privacy-transactions", asset_type, ref], (paging) => privacyApi.transactions({ asset_type, ref, ...paging }));
+  const member = person?.id ?? "";
+  const page = usePages(["family-privacy-transactions", asset_type, ref, member], (paging) =>
+    privacyApi.transactions({ asset_type, ref, member, ...paging }),
+  );
   const selection = useSelection((page.data?.items ?? []).map((item) => item.id));
   const save = useSave(
-    ({ ids, level }: { ids: string[]; level: Level }) => privacyApi.setTransactions(asset_type, ids, level),
+    ({ ids, level }: { ids: string[]; level: Level }) => privacyApi.setTransactions(asset_type, ids, level, member),
     selection.clear,
-    ({ level }) => SAVED[level],
+    ({ level }) => saved(level, person),
   );
   const now = (item: PrivateTransaction) => (save.isPending && save.variables.ids.includes(item.id) ? save.variables.level : item.level);
   return (
     <Dialog title={holding.name} onClose={onClose} wide>
       <div className="stack">
+        {person && <p>This is what only {person.name} sees.</p>}
         <p>
           A purchase you hide takes its units and their growth along. A sale you hide takes along what it sold, so nobody sees that you had it.
         </p>
@@ -319,11 +410,14 @@ function Transactions({ holding, onClose }: { holding: PrivateHolding; onClose: 
                     ),
                   },
                   {
-                    label: "Your family sees",
+                    label: `${person?.name ?? "Your family"} sees`,
                     brief: "under",
                     cell: (item) => (
                       <LevelChoice
-                        label={`What your family sees of ${describe(item)} on ${longDate(item.on)}`}
+                        label={`What ${person?.name ?? "your family"} sees of ${describe(item)} on ${longDate(item.on)}`}
+                        item={item}
+                        person={person}
+                        others={others}
                         value={now(item)}
                         onChange={(level) => save.mutate({ ids: [item.id], level })}
                       />
@@ -347,7 +441,7 @@ function Transactions({ holding, onClose }: { holding: PrivateHolding; onClose: 
 
 /** For somebody without a family yet: they can decide before they start one or accept an invite. */
 export function PrivacyBefore() {
-  const page = usePages(["family-privacy", { q: "", level: "" }], (paging) => privacyApi.holdings({ q: "", level: "", ...paging }));
+  const page = usePages(["family-privacy", ALL_PRIVACY], (paging) => privacyApi.holdings({ ...ALL_PRIVACY, ...paging }));
   const [open, setOpen] = useState(false);
   if (open) return <FamilyPrivacy />;
   if (!page.data?.held) return null;
