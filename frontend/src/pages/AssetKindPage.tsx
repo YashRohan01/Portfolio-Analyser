@@ -54,7 +54,6 @@ function OneKind({ type }: { type: string }) {
     <Page
       title={short}
       lead={about}
-      parent={PARENT}
       waiting={!data && !error && "Other assets"}
       actions={retired ? undefined : <AddTransaction start="asset" assetType={type} />}
     >

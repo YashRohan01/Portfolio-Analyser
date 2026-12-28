@@ -111,6 +111,9 @@ address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`), 12
 statements an hour. nginx stops an address that asks more than 30 times a second before that. All server processes count
 together in Redis. A refusal is a 429 that says how long to wait, and every answer says how many requests are left.
 
+**The menu:** one entry per section, and the pages of a section are tabs above the page (`NAV` in `frontend/src/App.tsx`). A new page goes into the
+section it belongs to, not into the menu.
+
 **Speed:** a kept answer costs one trip to the database instead of up to forty.
 
 - **Answers are kept** for five minutes in Redis (`kept_answers.py`), under the version of the user's data. Triggers in the database raise that

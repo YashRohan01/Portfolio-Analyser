@@ -86,6 +86,15 @@
 html {
   scroll-padding-top: 6rem; /* so the top bar never covers what has the focus */
 }
+/* Only the page gives when it is pulled past its end (lib/spring.ts), not the menu beside it. Safari can stop scrolling
+   altogether with this, so it keeps its own spring there, which a menu with a fixed place doesn't follow (below). */
+@supports not (-webkit-hyphens: none) {
+  @media (min-width: 37.5rem) {
+    html {
+      overscroll-behavior-y: none;
+    }
+  }
+}
 /* Behind an open dialog nothing scrolls: not the page, and not a dialog that opened this one */
 html:has(dialog[open]),
 .dialog:has(dialog[open]) {
@@ -300,7 +309,7 @@ samp {
 .icon-button,
 .menu-item,
 .side-link,
-.segments button,
+.segments :is(button, a),
 .sort {
   transition:
     background-color 120ms ease-out,
@@ -320,7 +329,7 @@ samp {
 button.progress-step,
 button.record,
 .choose-button,
-.segments button {
+.segments :is(button, a) {
   &:active:not(:disabled, [aria-disabled="true"]) {
     scale: 0.97;
     transition-duration: 120ms, 120ms, 60ms;
@@ -370,6 +379,7 @@ button.record,
   display: grid;
   grid-template-columns: var(--side-width) minmax(0, 1fr);
   min-height: 100svh;
+  overflow-y: clip; /* a page pulled down doesn't make the window longer */
   background: linear-gradient(90deg, var(--side) var(--side-width), transparent var(--side-width));
 }
 .shell.folded {
@@ -409,6 +419,21 @@ button.record,
   box-shadow: inset -1px 0 0 var(--line);
   overflow: hidden auto;
 }
+@supports (-webkit-hyphens: none) {
+  .side {
+    position: fixed;
+    width: var(--side-width);
+  }
+  .shell > .page {
+    grid-column: 2;
+  }
+}
+/* The menu is longer than the window here, and does not spring at its own ends either */
+@media (max-height: 36rem) {
+  .side {
+    overscroll-behavior: contain;
+  }
+}
 .brand {
   display: flex;
   align-items: center;
@@ -427,21 +452,11 @@ button.record,
 }
 .side nav {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.25rem;
   margin-top: 0.75rem;
 }
-.side-group {
-  display: grid;
-  gap: 0.15rem;
-}
-.folded .side-group-name {
+.side-in {
   display: none;
-}
-.side-group-name {
-  padding: 0.25rem 0.75rem;
-  color: var(--ink-soft);
-  font-size: var(--smallest);
-  font-weight: 600;
 }
 .side-link {
   display: flex;
@@ -460,6 +475,9 @@ button.record,
   white-space: nowrap;
   cursor: pointer;
 }
+.side-link > svg {
+  flex: none;
+}
 .side-link:hover {
   background: var(--raised);
   color: var(--ink);
@@ -476,56 +494,6 @@ button.record,
 .side-link:not(.active) .side-check,
 .folded .side-check {
   display: none;
-}
-/* A page of the menu with others below it */
-.nest-head {
-  position: relative;
-}
-.nest-head .side-link {
-  padding-right: 2.75rem;
-}
-.nest-head .side-check {
-  display: none !important; /* the arrow is in its place */
-}
-.nest-toggle {
-  position: absolute;
-  inset: 0 0.15rem 0 auto;
-  margin: auto;
-}
-.nest-toggle svg {
-  transition: rotate 200ms var(--ease);
-}
-.nest-toggle[aria-expanded="true"] svg {
-  rotate: 180deg;
-}
-.nest-list {
-  display: grid;
-  gap: 0.15rem;
-  margin: 0.15rem 0 0;
-  padding: 0;
-  list-style: none;
-  animation: nest-open 200ms var(--ease);
-}
-.nest-list .side-link {
-  padding-left: calc(1.5rem + 18px); /* below the name, not the icon */
-  scroll-margin: 0.5rem; /* the list moves down a little while it opens, and all of the open page should be in view */
-}
-.nest-list .side-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@keyframes nest-open {
-  from {
-    opacity: 0;
-    transform: translateY(-0.35rem);
-  }
-}
-.folded .nest-toggle,
-.folded .nest-list {
-  display: none;
-}
-.folded .nest-head .side-link {
-  padding-right: 0;
 }
 .side :focus-visible {
   outline-offset: -2px;
@@ -575,6 +543,13 @@ button.record,
 .page {
   container: page / inline-size;
   min-width: 0;
+}
+/* The pages of a section, above the one that is open */
+.page-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 1rem max(2rem, (100% - 116rem) / 2) 0;
 }
 .topbar-title {
   flex: 1 1 10rem;
@@ -1303,7 +1278,7 @@ p,
 .pill-line {
   background: var(--chosen-edge);
 }
-.segments button {
+.segments :is(button, a) {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1319,11 +1294,11 @@ p,
   white-space: nowrap;
   cursor: pointer;
 }
-.segments button:hover,
-.segments button[data-chosen] {
+.segments :is(button, a):hover,
+.segments :is(button, a)[data-chosen] {
   color: var(--ink);
 }
-.tabs button {
+.tabs :is(button, a) {
   padding: 0.5rem 1rem;
   font-size: var(--small);
 }
@@ -4483,7 +4458,8 @@ summary > svg {
     width: 15rem;
     box-shadow: 0 0 2rem rgb(0 0 0 / 0.8);
   }
-  .topbar {
+  .topbar,
+  .page-tabs {
     padding-inline: 1.5rem;
   }
   .page-body {
@@ -4654,25 +4630,21 @@ input[type="file"]::file-selector-button {
   display: grid;
   gap: 0.75rem;
 }
+.phone-menu {
+  gap: 0.25rem;
+}
 .phone-menu .side-text {
   display: revert;
-}
-.phone-menu .side-group-name {
-  display: block;
 }
 .phone-menu .side-link {
   justify-content: flex-start;
   padding-inline: 0.75rem;
 }
-.phone-menu .nest-toggle,
-.phone-menu .nest-list {
-  display: grid;
-}
-.phone-menu .nest-head .side-link {
-  padding-right: 3.25rem;
-}
-.phone-menu .nest-list .side-link {
-  padding-left: calc(1.5rem + 18px);
+/* Here is room to say what is behind each entry */
+.phone-menu .side-in {
+  display: block;
+  color: var(--ink-soft);
+  white-space: normal;
 }
 .phone-menu .side-link.active .side-check {
   display: block;
@@ -4692,6 +4664,12 @@ input[type="file"]::file-selector-button {
 }
 
 @media (max-width: 37.49rem) {
+  .page-tabs {
+    padding: 0.75rem 1rem 0;
+  }
+  .page-tabs a {
+    padding-inline: 0.65rem;
+  }
   .shell,
   .shell.folded {
     --bar: calc(4rem + env(safe-area-inset-bottom));
@@ -4862,7 +4840,7 @@ input[type="file"]::file-selector-button {
 @media (pointer: coarse) {
   .button,
   .row-actions .button,
-  .segments button,
+  .segments :is(button, a),
   .side-link,
   .menu-item,
   .choose-list > li,
@@ -4954,6 +4932,9 @@ input[type="file"]::file-selector-button {
     display: grid;
     grid-template-columns: calc(var(--hinge-start) - var(--side-width) - 6rem) 3rem minmax(0, 1fr);
     column-gap: 0;
+  }
+  .page-tabs {
+    max-width: calc(var(--hinge-start) - var(--side-width));
   }
   .topbar .actions {
     margin-left: calc(var(--hinge-end) - var(--hinge-start) + 2.5rem);
