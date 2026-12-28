@@ -34,30 +34,30 @@ export function Pager({ offset, size = PAGE, total: known, onChange }: Props) {
   );
 }
 
-type Options = { enabled?: boolean; staleTime?: number; retry?: boolean };
+type Options = { enabled?: boolean; staleTime?: number; retry?: boolean; size?: number };
 
 /** A list that is fetched page by page. A new key, such as another filter, starts at the first page again. */
-export function usePages<Data extends Paged<unknown>>(key: unknown[], load: (page: PageFilter) => Promise<Data>, options: Options = {}) {
+export function usePages<Data extends Paged<unknown>>(key: unknown[], load: (page: PageFilter) => Promise<Data>, { size = PAGE, ...options }: Options = {}) {
   const id = JSON.stringify(key);
   const [place, setPlace] = useKept(`page ${JSON.stringify(key[0])}`, { id, offset: 0 });
   const offset = place.id === id ? place.offset : 0;
   const { data, error, isPending, isFetching } = useQuery({
     queryKey: [...key, "page", offset],
-    queryFn: () => load({ limit: PAGE, offset }),
+    queryFn: () => load({ limit: size, offset }),
     placeholderData: keepPreviousData,
     ...options,
   });
   const total = data?.total;
   useEffect(() => {
     // The last row of the last page was deleted
-    if (total !== undefined && offset > 0 && offset >= total) setPlace({ id, offset: Math.max(0, Math.ceil(total / PAGE) - 1) * PAGE });
-  }, [id, offset, total]);
+    if (total !== undefined && offset > 0 && offset >= total) setPlace({ id, offset: Math.max(0, Math.ceil(total / size) - 1) * size });
+  }, [id, offset, total, size]);
   return {
     data,
     error,
     isPending,
     isFetching,
     offset,
-    pager: <Pager offset={offset} total={total ?? 0} onChange={(next) => setPlace({ id, offset: next })} />,
+    pager: <Pager offset={offset} size={size} total={total ?? 0} onChange={(next) => setPlace({ id, offset: next })} />,
   };
 }

@@ -22,11 +22,11 @@ function rowsOf(now: Diversity, then: Diversity): Row[] {
   const names = new Map([...now.parts, ...then.parts].map((part) => [part.key, part.name]));
   const scoreOf = (data: Diversity, key: string) => data.parts.find((part) => part.key === key)?.score ?? null;
   return [
-    { name: "Diversity score", now: now.score, then: then.score, say: points },
+    { name: "Score", now: now.score, then: then.score, say: points },
     ...[...names].map(([key, name]) => ({ name, now: scoreOf(now, key), then: scoreOf(then, key), say: points })),
-    { name: "Companies", now: now.company_count, then: then.company_count, say: whole },
+    { name: "Stocks", now: now.company_count, then: then.company_count, say: whole },
     { name: "Average overlap", now: now.average_overlap, then: then.average_overlap, say: share },
-    { name: "Largest company", now: Number(now.largest[0]?.share ?? 0), then: Number(then.largest[0]?.share ?? 0), say: share },
+    { name: "Largest stock", now: Number(now.largest[0]?.share ?? 0), then: Number(then.largest[0]?.share ?? 0), say: share },
   ];
 }
 
@@ -60,7 +60,7 @@ export function WhatIf({ onReport }: { onReport: (comparison: Comparison) => voi
   return (
     <>
       <section className="card">
-        <Title icon={FlaskConical}>Put money in a fund, only to try it</Title>
+        <Title icon={FlaskConical}>Try a fund</Title>
         <div className="choose-things">
           <FundPicker value={fund} onChange={setFund} />
           <Field label="Amount (₹)" hint="Nothing is bought or saved">
@@ -95,8 +95,8 @@ export function WhatIf({ onReport }: { onReport: (comparison: Comparison) => voi
           {({ now, then }) => (
             <section className="card">
               <div className="section-head">
-                <Title icon={Scale}>Your whole portfolio, before and after</Title>
-                <Button onClick={() => onReport(trying(amount))}>Open the full report</Button>
+                <Title icon={Scale}>Before and after</Title>
+                <Button onClick={() => onReport(trying(amount))}>See the stocks</Button>
               </div>
               <Table
                 size="small"
@@ -110,15 +110,15 @@ export function WhatIf({ onReport }: { onReport: (comparison: Comparison) => voi
                 ]}
               />
               <p className="hint">
-                {isUnknown && "The companies inside this fund are not known, so it counts only by kind. "}
-                This shows what would change. It is not a suggestion to buy.
+                {isUnknown && "The stocks in this fund are not known yet, so only its type counts. "}
+                This is not a suggestion to buy.
               </p>
             </section>
           )}
         </Handoff>
       ) : (
         <Empty icon={FlaskConical} title="See what one more fund would change">
-          <p>Pick any mutual fund and an amount. You then see your diversity score before and after, side by side.</p>
+          <p>Pick any mutual fund and an amount. You then see your score before and after.</p>
         </Empty>
       )}
     </>

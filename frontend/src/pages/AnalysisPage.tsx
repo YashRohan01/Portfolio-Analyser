@@ -12,15 +12,10 @@ import { useKept } from "../lib/place";
 type Tool = "diversity" | "what-if" | "own" | "risk";
 
 const TOOLS: { value: Tool; label: string; icon: LucideIcon; lead: string }[] = [
-  {
-    value: "diversity",
-    label: "Diversity calculator",
-    icon: Waypoints,
-    lead: "Pick anything you own and any other fund, and see how well they spread your money.",
-  },
-  { value: "what-if", label: "What if", icon: FlaskConical, lead: "Try a fund and an amount, and see what it would change." },
-  { value: "own", label: "What you own", icon: ChartPie, lead: "Looks through your funds and ETFs to the stocks and bonds inside them." },
-  { value: "risk", label: "Risk and cost", icon: CircleGauge, lead: "How much your results go up and down, and what your funds cost." },
+  { value: "diversity", label: "Overlap", icon: Waypoints, lead: "See the stocks in your funds and how much they overlap." },
+  { value: "what-if", label: "Try a fund", icon: FlaskConical, lead: "See what one more fund would change." },
+  { value: "own", label: "Everything I own", icon: ChartPie, lead: "Every stock, bond and deposit you own, also inside your funds." },
+  { value: "risk", label: "Risk and cost", icon: CircleGauge, lead: "How much your returns move, and what your funds cost." },
 ];
 
 /** The tools that look into the portfolio. A link can open one of them, such as /analysis?tool=own. */

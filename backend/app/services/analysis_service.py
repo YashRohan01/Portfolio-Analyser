@@ -200,6 +200,11 @@ def _size(cap: str | None) -> Size:
     return cap if cap in SIZES else "Other"
 
 
+def _company_name(name: str) -> str:
+    """Without what a fund house puts around it: "EQ - ICICI Bank Ltd", "Tata Steel Ltd. (Covered Call) $$"."""
+    return re.sub(r"^EQ\s*-\s*|(\s*\(covered call\))?[\s$£#*@^~]*$", "", name, flags=re.IGNORECASE)
+
+
 def _add_fund(inside: _Inside, item: Position, stored: StoredPortfolio) -> None:
     """Divide the money in a fund like the fund divides its own. Weights that add up to more than 100 are scaled."""
     rows = [row for row in stored.holdings if row.asset != NOT_MONEY and row.weight > 0]
@@ -212,7 +217,7 @@ def _add_fund(inside: _Inside, item: Position, stored: StoredPortfolio) -> None:
             CASH if kind == CASH else row.isin or f"{kind}: {row.name.lower()}",
             value,
             item.invested * row.weight / whole,
-            name="Cash in funds" if kind == CASH else row.name,
+            name="Cash in funds" if kind == CASH else _company_name(row.name) if kind == EQUITY else row.name,
             kind=kind,
             isin=None if kind == CASH else row.isin,
             detail=None if kind == CASH else row.industry,

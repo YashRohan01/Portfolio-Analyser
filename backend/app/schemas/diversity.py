@@ -67,6 +67,7 @@ class DiversityOut(BaseModel):
 
 
 class Holder(BaseModel):
+    key: str
     name: str
     weight: float  # the part of its money that is in this company
 
@@ -77,6 +78,7 @@ class DiversityCompany(BaseModel):
     industry: str | None
     amount: Rupees
     share: Ratio  # of everything that was chosen
+    overlap: float  # how much of it is the same in two investments. Over all companies this makes the average overlap
     holders: list[Holder]  # those with the largest part first
     holder_count: int
 
