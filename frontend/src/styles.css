@@ -4553,6 +4553,32 @@ input[type="file"]::file-selector-button {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.duplicate {
+  margin-top: 0.75rem;
+}
+.duplicate legend {
+  padding: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.duplicate dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.5rem;
+}
+.duplicate dt {
+  color: var(--ink-soft);
+}
+.duplicate dd {
+  margin: 0;
+}
+.duplicate-line {
+  display: block;
+}
+.duplicate-line + .duplicate-line {
+  margin-top: 0.35rem;
+}
 .check-good {
   display: flex;
   align-items: flex-start;

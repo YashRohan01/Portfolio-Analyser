@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { StatementGroup, StatementImport } from "../api/statements";
+import type { Duplicate, StatementGroup, StatementImport } from "../api/statements";
 import { DownloadStatement } from "../components/DownloadStatement";
 import { ImportStatement } from "../components/ImportStatement";
 import { StatementQuestion } from "../components/StatementQuestion";
@@ -38,6 +38,7 @@ const STATEMENT: StatementImport = {
   money_out: "2450.00",
   asks: 2,
   counts: { ASK: 3, SORTED: 2, KNOWN: 1, LEFT_OUT: 0 },
+  duplicates: 1,
   can_start_here: false,
   starts_here: false,
   account_starts: "2024-01-01",
@@ -364,6 +365,92 @@ test("money between own accounts asks for the other account", async () => {
   });
 });
 
+const DUPLICATES: Duplicate[] = [
+  {
+    line_date: "2024-01-05",
+    amount: "-450.00",
+    recorded: ["Dinner"],
+    lines: [{ id: "90", payee: "Swiggy", description: "UPI-SWIGGY" }],
+    keep: "RECORDED",
+  },
+  {
+    line_date: "2024-01-08",
+    amount: "-20.00",
+    recorded: ["Tea"],
+    lines: [
+      { id: "91", payee: "Tea", description: "UPI/1/TEA" },
+      { id: "92", payee: "Tea", description: "UPI/2/TEA" },
+    ],
+    keep: "STATEMENT",
+  },
+];
+const withDuplicates = {
+  "GET /statements/5/duplicates": { total: 2, items: DUPLICATES },
+  "PATCH /statements/5/duplicates": { left_out: 1 },
+};
+const answers = (sent: ReturnType<typeof page>) => sent.find((item) => item.call === "PATCH /statements/5/duplicates")?.body;
+
+test("duplicates are warned about, and one, both or all can be kept", async () => {
+  const sent = page({ duplicates: 2, counts: { ...STATEMENT.counts, KNOWN: 2 } }, undefined, withDuplicates);
+  expect(await screen.findByText(/2 possible duplicates: the same date and amount are in Kosh already. 2 won't be added\./)).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Check duplicates" }));
+  const dinner = await screen.findByRole("group", { name: /5 Jan 2024/ });
+  expect(dinner).toHaveTextContent("Dinner");
+  expect(dinner).toHaveTextContent("UPI-SWIGGY");
+  expect(within(dinner).getAllByRole("radio")).toHaveLength(2);
+  expect(within(dinner).getByRole("radio", { name: /Keep one/ })).toBeChecked();
+  const tea = screen.getByRole("group", { name: /8 Jan 2024/ });
+  expect(within(tea).getByRole("radio", { name: /Keep 2/ })).toBeChecked();
+  expect(within(tea).getByRole("radio", { name: /Keep all 3/ })).toBeInTheDocument();
+  await userEvent.click(within(dinner).getByRole("radio", { name: /Keep both/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Save choice" }));
+  await waitFor(() =>
+    expect(answers(sent)).toEqual({ everything: null, choices: [{ line_date: "2024-01-05", amount: "-450.00", keep: "ALL" }] }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("one press answers for all duplicates, and single ones can still differ", async () => {
+  const sent = page({ duplicates: 2 }, undefined, withDuplicates);
+  await userEvent.click(await screen.findByRole("button", { name: "Check duplicates" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Keep all" }));
+  const tea = screen.getByRole("group", { name: /8 Jan 2024/ });
+  expect(within(tea).getByRole("radio", { name: /Keep all 3/ })).toBeChecked();
+  await userEvent.click(within(tea).getByRole("radio", { name: /Keep one/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Save choice" }));
+  await waitFor(() =>
+    expect(answers(sent)).toEqual({ everything: "ALL", choices: [{ line_date: "2024-01-08", amount: "-20.00", keep: "RECORDED" }] }),
+  );
+});
+
+test("a file that was just read asks about its duplicates at once", async () => {
+  fakeApi({
+    ...BASE,
+    ...withDuplicates,
+    "POST /statements": STATEMENT,
+    "GET /statements/5": STATEMENT,
+    "GET /statements/5/groups": { total: 1, items: [GROUP] },
+  });
+  show(
+    <Routes>
+      <Route path="/" element={<ImportStatement accountId="1" />} />
+      <Route path="/statements/:id" element={<StatementPage />} />
+    </Routes>,
+  );
+  await giveFile();
+  expect(await screen.findByRole("dialog", { name: "Possible duplicates" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Check duplicates" })).toBeInTheDocument();
+});
+
+test("without duplicates nothing is asked", async () => {
+  page({ duplicates: 0, counts: { ...STATEMENT.counts, KNOWN: 0 } });
+  await screen.findByText(/Every line was read/);
+  expect(screen.queryByRole("button", { name: "Check duplicates" })).not.toBeInTheDocument();
+});
+
 test("adding says what happens to open lines, and lets the account start earlier", async () => {
   const sent = page({ can_start_here: true, account_starts: "2024-01-20" }, undefined, {
     "POST /statements/5/save": { ...STATEMENT, status: "SAVED" },
@@ -371,7 +458,7 @@ test("adding says what happens to open lines, and lets the account start earlier
   await userEvent.click(await screen.findByRole("button", { name: "Add 5 transactions" }));
   const dialog = screen.getByRole("dialog");
   expect(dialog).toHaveTextContent("3 lines are still open. They are added without a category");
-  expect(dialog).toHaveTextContent("1 line is in Kosh already");
+  expect(dialog).toHaveTextContent("1 duplicate isn't added, because Kosh has it already");
   expect(within(dialog).getByRole("checkbox")).toBeChecked();
   await userEvent.click(within(dialog).getByRole("button", { name: "Add 5 transactions" }));
   await waitFor(() => expect(sent.find((item) => item.call === "POST /statements/5/save")?.body).toEqual({ start_here: true }));

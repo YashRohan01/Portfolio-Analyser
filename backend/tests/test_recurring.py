@@ -418,7 +418,7 @@ def test_what_cannot_be_right_is_refused(api, add_account, fields, status):
 
 
 def test_a_statement_knows_a_recurring_payment_by_amount_and_date(api, add_account, add, db, run_on):
-    """Banks write the name in their own way, and take it a day early or late."""
+    """Banks write the name in their own way. Another day is another payment, also when it is only one day apart."""
     from app.models import Accounts, StatementLines
     from app.services import statement_sorter
 
@@ -428,11 +428,11 @@ def test_a_statement_knows_a_recurring_payment_by_amount_and_date(api, add_accou
     run_on("2024-02-06")
     owned = db.query(Accounts).one()
     lines = [
-        StatementLines(line_date=date(2024, 2, 4), amount=D(-500), payee="NFLX DIGITAL", is_left_out=False),
-        StatementLines(line_date=date(2024, 2, 6), amount=D(-700), payee="R KUMAR", is_left_out=False),
+        StatementLines(line_date=date(2024, 2, 5), amount=D(-500), payee="NFLX DIGITAL", is_left_out=False),
+        StatementLines(line_date=date(2024, 2, 7), amount=D(-700), payee="R KUMAR", is_left_out=False),
         StatementLines(line_date=date(2024, 2, 6), amount=D(-500), payee="SHOP", is_left_out=False),
     ]
-    assert statement_sorter.mark_known(db, owned.user_id, owned, lines) == 2
+    statement_sorter.mark_duplicates(db, owned.user_id, owned, lines)
     assert [line.same_as for line in lines] == [
         "Netflix, 05 Feb 2024",
         "Rent, which is added by itself, 07 Feb 2024",

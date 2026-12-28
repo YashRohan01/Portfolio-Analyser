@@ -593,6 +593,7 @@ const imported = (index: number): StatementImport => ({
   can_start_here: false,
   starts_here: false,
   account_starts: today(),
+  duplicates: 0,
   kosh_balance: null,
 });
 export const statementsOutline = listOf("statements", 3, imported);
@@ -608,6 +609,7 @@ export const importOutline = (id: string): Outline<StatementImport> => ({
     asks,
     has_balance: !!balance,
     counts: { ASK: asks, SORTED: 10, KNOWN: 10, LEFT_OUT: 0 },
+    duplicates: 0,
   }),
 });
 

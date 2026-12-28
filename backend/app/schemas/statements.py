@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -31,6 +32,7 @@ class StatementOut(BaseModel):
     money_out: Rupees
     asks: int  # groups that have no answer yet
     counts: dict[Part, int]  # lines in each part
+    duplicates: int  # lines that are in the app already, also those that are added anyway
     can_start_here: bool  # the account can start with this statement, so its past balances are right
     starts_here: bool
     account_starts: date
@@ -110,6 +112,37 @@ class LineChoice(BaseModel):
         if self.remember and self.category_id is None:
             raise ValueError("Choose the category to remember")
         return self
+
+
+# Of transactions with the same date and amount: only those in the app, as many as the statement has, or every one
+Keep = Literal["RECORDED", "STATEMENT", "ALL"]
+
+
+class DuplicateLine(BaseModel):
+    id: StatementLineId
+    payee: str | None
+    description: str
+
+
+class DuplicateOut(BaseModel):
+    """One day and amount that is in the app already and in the statement again."""
+
+    line_date: date
+    amount: Rupees
+    recorded: list[str]  # what the app has
+    lines: list[DuplicateLine]
+    keep: Keep | None  # empty when the lines were chosen one by one
+
+
+class DuplicateChoice(BaseModel):
+    line_date: date
+    amount: Decimal
+    keep: Keep
+
+
+class DuplicatesIn(BaseModel):
+    everything: Keep | None = None  # for all that aren't among the choices
+    choices: Annotated[list[DuplicateChoice], Field(max_length=2000)] = []
 
 
 class StatementSaveIn(BaseModel):

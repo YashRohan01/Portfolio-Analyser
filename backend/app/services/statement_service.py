@@ -17,7 +17,17 @@ from app.calculations.narrations import mentions
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import AccountEntries, Accounts, StatementImports, StatementLines
 from app.schemas.pages import Page, PageRequest, cut
-from app.schemas.statements import LineChoice, PrintedLineOut, StatementGroup, StatementLineOut, StatementOut
+from app.schemas.statements import (
+    DuplicateLine,
+    DuplicateOut,
+    DuplicatesIn,
+    Keep,
+    LineChoice,
+    PrintedLineOut,
+    StatementGroup,
+    StatementLineOut,
+    StatementOut,
+)
 from app.services import (
     account_service,
     activity_recorder,
@@ -28,7 +38,7 @@ from app.services import (
 )
 from app.services.account_service import CARD
 from app.services.contracts import AccountMovement
-from app.services.statement_sorter import EXPENSE, INCOME, TRANSFER
+from app.services.statement_sorter import EXPENSE, INCOME, TRANSFER, Day, Recorded
 from app.services.transaction_service import lock_user
 from app.utils.dates import today
 
@@ -76,7 +86,7 @@ def add(db: Session, user_id: int, account_id: int, name: str, content: bytes, p
         )
         sorter.sort(line)
         lines.append(line)
-    statement_sorter.mark_known(db, user_id, account, lines)
+    statement_sorter.mark_duplicates(db, user_id, account, lines)
     db.add_all(lines)
     db.commit()
     return get(db, user_id, statement.id)
@@ -157,6 +167,7 @@ def _out(
         money_out=-sum((line.amount for line in lines if line.amount < 0), ZERO),
         asks=sum(1 for part, _, _ in _groups(lines) if part == ASK),
         counts=counts,
+        duplicates=sum(1 for line in lines if line.same_as is not None),
         can_start_here=_can_start_here(statement, account),
         starts_here=statement.old_opened_on is not None,
         account_starts=account.opened_on,
@@ -321,6 +332,74 @@ def choose(db: Session, user_id: int, statement_id: int, choice: LineChoice) -> 
     return len(lines)
 
 
+def _same_days(lines: Iterable[StatementLines], found: Recorded) -> dict[Day, list[StatementLines]]:
+    """The lines that have a duplicate in the app, by day and amount, the earliest first."""
+    result: dict[Day, list[StatementLines]] = {}
+    for line in sorted(lines, key=lambda line: (line.line_date, line.position)):
+        day = statement_sorter.day_of(line)
+        if day in found:
+            result.setdefault(day, []).append(line)
+    return result
+
+
+def _kept(lines: Sequence[StatementLines], already: int) -> Keep | None:
+    added = sum(not line.is_left_out for line in lines)
+    ways: dict[int, Keep] = {len(lines) - already: "STATEMENT", len(lines): "ALL", 0: "RECORDED"}
+    return ways.get(added)
+
+
+def duplicates(db: Session, user_id: int, statement_id: int, paging: PageRequest) -> Page[DuplicateOut]:
+    """Lines whose date and amount are in the app already, next to what is there."""
+    statement = _in_review(db, user_id, statement_id)
+    account = account_service.find(db, user_id, statement.account_id)
+    lines = _lines(db, [statement.id])
+    found = statement_sorter.recorded(db, user_id, account, lines)
+    result = [
+        DuplicateOut(
+            line_date=day[0],
+            amount=day[1],
+            recorded=[item.label for item in found[day]],
+            lines=[DuplicateLine(id=line.id, payee=line.payee, description=line.description) for line in same],
+            keep=_kept(same, len(found[day])),
+        )
+        for day, same in _same_days(lines, found).items()
+    ]
+    return cut(result, paging)
+
+
+def choose_duplicates(db: Session, user_id: int, statement_id: int, details: DuplicatesIn) -> int:
+    """Keep what the user says about duplicates. Answers with how many lines will be left out."""
+    statement = _in_review(db, user_id, statement_id)
+    account = account_service.find(db, user_id, statement.account_id)
+    activity_recorder.stop(db)  # this only matters once the statement is saved
+    lines = _lines(db, [statement.id])
+    found = statement_sorter.recorded(db, user_id, account, lines)
+    chosen = {(item.line_date, item.amount): item.keep for item in details.choices}
+    left_out: dict[int, bool] = {}
+    same_as: dict[int, str] = {}
+    for day, same in _same_days(lines, found).items():
+        keep = chosen.get(day, details.everything)
+        if keep is None:
+            continue
+        # The lines that repeat something come first, so another payment of that day is the one that is added
+        paired = {line.id: text for line, text in statement_sorter.pairs(same, found[day])}
+        order = sorted(same, key=lambda line: line.id not in paired)
+        drop = {"RECORDED": len(same), "STATEMENT": len(paired), "ALL": 0}[keep]
+        for number, line in enumerate(order):
+            left_out[line.id] = number < drop
+            same_as[line.id] = paired.get(line.id) or next(iter(paired.values()))
+    if left_out:
+        # One statement for all of them, because the database can be far away
+        db.execute(
+            update(StatementLines)
+            .where(StatementLines.id.in_(left_out))
+            .values(is_left_out=case(left_out, value=StatementLines.id), same_as=case(same_as, value=StatementLines.id))
+            .execution_options(synchronize_session=False)
+        )
+        db.commit()
+    return sum(left_out.values())
+
+
 def _remember(db: Session, user_id: int, line: StatementLines, choice: LineChoice) -> None:
     if not line.payee_key:
         raise InvalidRequest("The bank names no payee here, so there is nothing to remember")
@@ -447,9 +526,8 @@ def save(db: Session, user_id: int, statement_id: int, start_here: bool) -> Stat
     if start_here and not _can_start_here(statement, account):
         raise Conflict(f"{account.name} can't start with this statement")
     lines = _lines(db, [statement.id])
-    # Something may have been added since the file was read. What the user chose to add anyway stays.
-    open_lines = [line for line in lines if not line.is_left_out and line.same_as is None]
-    statement_sorter.mark_known(db, user_id, account, open_lines)
+    # Something may have been added since the file was read. What the user chose about duplicates stays.
+    statement_sorter.mark_duplicates(db, user_id, account, lines)
 
     anchors = _anchors(db, user_id, account.id)
     if start_here:

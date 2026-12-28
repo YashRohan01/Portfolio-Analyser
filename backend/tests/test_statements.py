@@ -402,11 +402,11 @@ def test_saving_adds_everything_and_unanswered_lines_have_no_category(api, add_a
 def test_what_is_in_the_app_already_is_left_out(api, add_account, add_entry, read):
     account = add_account(balance="50000")
     add_entry(account, "450", payee="Dinner", entry_date="2024-01-01")  # another name, the same day
-    add_entry(account, "2000", payee="Rahul", entry_date="2024-01-06")  # typed two days earlier
-    add_entry(account, "350", payee="Books", entry_date="2024-01-04")  # another day and another name
+    add_entry(account, "2000", payee="Rahul", entry_date="2024-01-08", entry_time="21:15")  # the time doesn't matter
+    add_entry(account, "350", payee="Swiggy", entry_date="2024-01-04")  # the same shop and amount, another day
     statement = read(account, files.hdfc())
     assert statement["counts"]["KNOWN"] == 2
-    assert part(api, statement, "KNOWN")["rahul sharma"]["same_as"] == "Rahul, 06 Jan 2024"
+    assert part(api, statement, "KNOWN")["rahul sharma"]["same_as"] == "Rahul, 08 Jan 2024"
     save(api, statement)
     assert len(rows(api, "/entries")) == 3 + 3
 
@@ -445,6 +445,76 @@ def test_two_equal_payments_on_one_day_stay_two(api, add_account, add_entry, rea
     assert (statement["counts"]["KNOWN"], statement["lines"]) == (1, 2)
 
 
+TEAS = "Date,Narration,Debit,Credit\n05/01/24,UPI/1/LUNCH/x,20,\n05/01/24,UPI/2/TEA/x,20,\n06/01/24,UPI/3/TEA/x,20,\n"
+
+
+def duplicates(api, statement):
+    return rows(api, f"/statements/{statement['id']}/duplicates")
+
+
+def keep(api, statement, **details):
+    return api.patch(f"/statements/{statement['id']}/duplicates", json=details)
+
+
+def test_duplicates_are_shown_next_to_what_is_recorded(api, add_account, add_entry, read):
+    account = add_account()
+    add_entry(account, "20", payee="Tea", entry_date="2024-01-05")
+    statement = read(account, TEAS.encode())
+    [found] = duplicates(api, statement)  # not the tea of the next day
+    assert (found["line_date"], found["amount"], found["recorded"]) == ("2024-01-05", "-20.00", ["Tea"])
+    assert [line["payee"] for line in found["lines"]] == ["Lunch", "Tea"]
+    # The bank has two, so one of them is new: the one with another name
+    assert (statement["duplicates"], statement["counts"]["KNOWN"], found["keep"]) == (1, 1, "STATEMENT")
+    assert list(part(api, statement, "KNOWN")) == ["tea"]
+
+
+@pytest.mark.parametrize(("way", "total"), [("RECORDED", 1), ("STATEMENT", 2), ("ALL", 3)])
+def test_the_user_says_how_many_of_the_same_transactions_stay(api, add_account, add_entry, read, way, total):
+    account = add_account()
+    add_entry(account, "20", payee="Tea", entry_date="2024-01-05")
+    statement = read(account, TEAS.encode())
+    choice = {"line_date": "2024-01-05", "amount": "-20", "keep": way}
+    assert keep(api, statement, choices=[choice]).json() == {"left_out": 3 - total}
+    assert duplicates(api, statement)[0]["keep"] == way
+    save(api, statement)  # looks for duplicates again, and leaves the answer alone
+    days = [item["entry_date"] for item in rows(api, "/entries")]
+    assert (days.count("2024-01-05"), days.count("2024-01-06")) == (total, 1)
+
+
+def test_one_answer_can_cover_all_duplicates_but_a_few(api, add_account, read):
+    account = add_account(balance="50000")
+    save(api, read(account, files.hdfc()))
+    second = read(account, files.hdfc())
+    assert (second["duplicates"], len(duplicates(api, second))) == (5, 5)
+    one = {"line_date": "2024-01-01", "amount": "-450.00", "keep": "RECORDED"}
+    assert keep(api, second, everything="ALL", choices=[one]).json() == {"left_out": 1}
+    now = api.get(f"/statements/{second['id']}").json()
+    assert (now["duplicates"], now["counts"]["KNOWN"]) == (5, 1)  # those that are added stay marked
+    save(api, second)
+    assert len(rows(api, "/entries")) == 5 + 4
+
+
+def test_money_in_is_no_duplicate_of_money_out(api, add_account, add_entry, read):
+    account = add_account()
+    add_entry(account, "20", payee="Tea", entry_date="2024-01-05")
+    statement = read(account, b"Date,Narration,Debit,Credit\n05/01/24,TEA REFUND,,20\n")
+    assert (statement["duplicates"], duplicates(api, statement)) == (0, [])
+
+
+def test_a_transaction_typed_during_the_review_is_noticed_when_saving(api, add_account, add_entry, read):
+    account = add_account()
+    statement = read(account, TEAS.encode())
+    assert statement["duplicates"] == 0
+    add_entry(account, "20", payee="Tea", entry_date="2024-01-06")
+    assert save(api, statement)["duplicates"] == 1
+    assert len(rows(api, "/entries")) == 3
+
+
+def test_duplicates_are_only_chosen_during_the_review(api, add_account, read):
+    saved = save(api, read(add_account(), TEAS.encode()))
+    assert keep(api, saved, everything="ALL").status_code == 409
+
+
 def test_a_fund_bought_from_the_account_is_not_counted_as_spending(api, add_account, make_fund, read):
     from tests.helpers import weekday_navs, write_navs
 
@@ -459,7 +529,7 @@ def test_a_fund_bought_from_the_account_is_not_counted_as_spending(api, add_acco
         "account_id": account["id"],
     }
     assert api.post("/transactions", json=bought).status_code == 201
-    text = "Date,Narration,Debit,Credit\n05/01/24,ACH D- INDIAN CLEARING CORP-0001,5000,\n"
+    text = "Date,Narration,Debit,Credit\n03/01/24,ACH D- INDIAN CLEARING CORP-0001,5000,\n"
     statement = read(account, text.encode())
     assert statement["counts"]["KNOWN"] == 1
 
