@@ -206,7 +206,7 @@ def test_a_lost_database_is_said_in_words(api, monkeypatch, pgcode, status):
     def fail(*_, **__):
         raise OperationalError("SELECT 1", {}, _Refused("could not translate host name", pgcode))
 
-    monkeypatch.setattr(Session, "scalar", fail)
+    monkeypatch.setattr(Session, "scalars", fail)  # how the list of SIPs is read
     response = TestClient(app, headers=api.headers, raise_server_exceptions=False).get("/sips")
     assert response.status_code == status
     if status == 503:

@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { MUTUAL_FUND } from "../lib/assets";
 import {
   analysisOutline,
+  assetRowsOutline,
   fundAnalysisOutline,
   holdingsOutline,
   insightsOutline,
@@ -59,6 +60,37 @@ test("SIPs are a tab of the portfolio, with an address of their own", async () =
   await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
   expect(screen.queryByRole("heading", { name: "Your SIPs" })).not.toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "Add transaction" })).toBeInTheDocument();
+});
+
+test("SIPs are separated by kind, with the recurring deposits beside them", async () => {
+  const deposits = assetRowsOutline.make({ total: 1 });
+  const sent = go("/portfolio?tab=sips", <PortfolioPage />, {
+    "GET /sips": (_: unknown, url: URL) =>
+      url.searchParams.get("kind") === "ETF" ? { total: 0, items: [], any_bought: false } : ANSWERS["GET /sips"],
+    "GET /investments": {
+      total: 1,
+      items: [
+        { ...deposits.items[0], name: "Car deposit", instalment: "5000", rate: "6.75", closed_on: null, maturity_date: "2099-01-01" },
+      ],
+    },
+  });
+  const parts = within(await screen.findByRole("tablist", { name: "Kinds of SIPs" }));
+  expect(parts.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "All SIPs",
+    "Mutual funds",
+    "Stocks",
+    "ETFs",
+    "Recurring deposits",
+  ]);
+  await userEvent.click(parts.getByRole("tab", { name: "Mutual funds" }));
+  expect(await screen.findByRole("heading", { name: "SIPs in mutual funds" })).toBeInTheDocument();
+  await userEvent.click(parts.getByRole("tab", { name: "ETFs" }));
+  expect(await screen.findByText("No SIP in an ETF yet")).toBeInTheDocument();
+  await userEvent.click(parts.getByRole("tab", { name: "Recurring deposits" }));
+  const row = (await screen.findByRole("link", { name: "Car deposit" })).closest("tr")!;
+  expect(row).toHaveTextContent("₹5,000 every month, 6.75%");
+  expect(row).toHaveTextContent("Running");
+  expect(sent.some(({ url }) => /\/investments\?kind=BANK_RD&kind=PO_RD/.test(url))).toBe(true);
 });
 
 test("the warning stays beside the tabs, whichever is open", async () => {
