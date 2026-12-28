@@ -31,7 +31,7 @@ const part = (key: string, name: string, score: number) => ({
 });
 const REPORT = {
   score: 65,
-  parts: [part("companies", "Spread across companies", 90), part("overlap", "Little overlap", 40)],
+  parts: [part("companies", "Number of stocks", 90), part("overlap", "Overlap", 40)],
   amount: "2000",
   items: [item(ALPHA), item(BETA), item(GAMMA)],
   item_count: 3,
@@ -52,28 +52,29 @@ const REPORT = {
   credit: "Capital Friends",
   credit_url: "https://example.com",
 };
-const company = (name: string, holders: { name: string; weight: number }[]) => ({
+const company = (name: string, holders: { key: string; name: string; weight: number }[]) => ({
   name,
   isin: name,
   industry: "Banks",
   amount: "800",
   share: "0.4",
+  overlap: holders.length > 1 ? 0.4 : 0,
   holders,
   holder_count: holders.length,
 });
+const SHARED = company("HDFC Bank", [
+  { ...ALPHA, weight: 0.5 },
+  { ...BETA, weight: 0.4 },
+]);
+const SINGLE = company("Infosys", [{ ...BETA, weight: 0.3 }]);
 const serve = (report: (url: URL) => unknown = () => REPORT) =>
   fakeApi({
     "GET /portfolio/diversity": (_: unknown, url: URL) => report(url),
     "GET /portfolio/diversity/companies": (_: unknown, url: URL) => ({
       total: 1,
-      items: [
-        url.searchParams.get("shared") === "true"
-          ? company("HDFC Bank", [
-              { name: ALPHA.name, weight: 0.5 },
-              { name: BETA.name, weight: 0.4 },
-            ])
-          : company("Infosys", [{ name: BETA.name, weight: 0.3 }]),
-      ],
+      items: [SHARED, SINGLE].filter(
+        ({ holders }) => url.searchParams.get("held") === "all" || (url.searchParams.get("held") === "shared") === holders.length > 1,
+      ),
     }),
     "GET /portfolio/holdings": {
       total: 1,
@@ -92,21 +93,22 @@ const serve = (report: (url: URL) => unknown = () => REPORT) =>
   });
 const card = (title: string) => within(screen.getByRole("heading", { name: title }).closest("section")!);
 
-test("the whole portfolio is judged first, with what is good and what is not", async () => {
+test("the whole portfolio is scored first, with a word on each part", async () => {
   const sent = serve();
   show(<AnalysisPage />);
   expect(await screen.findByText("65")).toBeInTheDocument();
-  expect(card("What spreads it well").getByText("Detail of companies")).toBeInTheDocument();
-  expect(card("What holds it back").getByText("Detail of overlap")).toBeInTheDocument();
+  const [stocks, overlap] = card("Diversity score").getAllByRole("listitem");
+  expect(stocks).toHaveTextContent(/Number of stocks.*Good.*90.*Detail of companies/);
+  expect(overlap).toHaveTextContent(/Overlap.*Weak.*40.*Detail of overlap/);
   expect(sent.find(({ call }) => call === "GET /portfolio/diversity")!.url).toMatch(/diversity$/);
 });
 
 test("the i button says how a part is worked out, also by keyboard", async () => {
   serve();
   show(<AnalysisPage />);
-  const info = await screen.findByRole("button", { name: "How this is worked out: Little overlap" });
-  expect(info).toHaveAccessibleDescription("How overlap works");
-  const box = screen.getByText("How overlap works");
+  const info = await screen.findByRole("button", { name: "How this is worked out: Overlap" });
+  expect(info).toHaveAccessibleDescription("How overlap works Counts for 50% of the score.");
+  const box = screen.getByText(/^How overlap works/);
   const showPopover = vi.fn();
   box.showPopover = showPopover;
   box.hidePopover = vi.fn();
@@ -121,14 +123,14 @@ test("one holding can be compared with a fund that isn't owned, for any amount",
   const sent = serve();
   show(<AnalysisPage />);
   await screen.findByText("65");
-  await userEvent.click(screen.getByRole("button", { name: "I choose" }));
-  expect(screen.getByRole("heading", { name: "Pick what to compare" })).toBeInTheDocument();
-  const search = screen.getByRole("combobox", { name: "Add an investment or fund" });
+  await userEvent.click(screen.getByRole("button", { name: "Pick" }));
+  expect(screen.getByRole("heading", { name: "Pick your investments" })).toBeInTheDocument();
+  const search = screen.getByRole("combobox", { name: "Add investments or funds" });
   await userEvent.type(search, "fund");
   await userEvent.click(await screen.findByRole("option", { name: /Alpha Fund.*Yours/ }));
   await userEvent.type(search, "fund");
   await userEvent.click(await screen.findByRole("option", { name: /Gamma Fund/ }));
-  const amount = screen.getByRole("textbox", { name: /Amount to count/ });
+  const amount = screen.getByRole("textbox", { name: /^Amount/ });
   await userEvent.clear(amount);
   await userEvent.type(amount, "50000");
   await waitFor(() => {
@@ -136,41 +138,63 @@ test("one holding can be compared with a fund that isn't owned, for any amount",
     expect(Object.fromEntries(url.searchParams)).toEqual({ own: "CHOSEN", holding: "MUTUAL_FUND:100", fund: "300:50000" });
   });
   await userEvent.click(screen.getByRole("button", { name: `Remove ${GAMMA.name}` }));
-  expect(screen.queryByRole("textbox", { name: /Amount to count/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: /^Amount/ })).not.toBeInTheDocument();
 });
 
-test("a pair can be looked at alone", async () => {
+test("the stocks two funds share open beside the page, with how much each overlaps", async () => {
   const sent = serve();
   show(<AnalysisPage />);
-  await userEvent.click(await screen.findByRole("button", { name: /Compare only these two/ }));
-  await waitFor(() => expect(sent.at(-1)!.url).toContain("holding=MUTUAL_FUND%3A100&holding=MUTUAL_FUND%3A200"));
-  expect(screen.getByRole("button", { name: "I choose" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(await screen.findByRole("button", { name: /See 1 shared stock/ }));
+  const box = within(await screen.findByRole("dialog", { name: "Shared stocks" }));
+  expect(await box.findByRole("listitem")).toHaveTextContent("HDFC Bank40%Alpha Fund 50%, Beta Fund 40%");
+  const url = new URL(sent.at(-1)!.url, "http://test");
+  expect(url.searchParams.getAll("holding")).toEqual([ALPHA.key, BETA.key]);
+  expect(url.searchParams.get("sort")).toBe("overlap");
+  // What was chosen on the page stays as it was
+  expect(screen.getByRole("button", { name: "Pick", hidden: true })).toHaveAttribute("aria-pressed", "false");
 });
 
-test("shows the companies they share and those that only one holds", async () => {
-  serve();
+const rowOf = (name: RegExp) => screen.findByRole("row", { name });
+const lastStocks = (sent: ReturnType<typeof serve>) =>
+  new URL(sent.filter(({ call }) => call === "GET /portfolio/diversity/companies").at(-1)!.url, "http://test").searchParams;
+
+test("lists every stock by value, who holds it and how much overlaps", async () => {
+  const sent = serve();
   show(<AnalysisPage />);
-  expect(await screen.findByText("Alpha Fund (50% of it), Beta Fund (40% of it)")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "In only one" }));
-  expect(await screen.findByText("Beta Fund (30% of it)")).toBeInTheDocument();
+  expect(await rowOf(/HDFC Bank/)).toHaveTextContent("Alpha Fund 50%, Beta Fund 40%");
+  expect(await rowOf(/Infosys/)).toHaveTextContent("Beta Fund 30%");
+  expect(lastStocks(sent).get("sort")).toBe("amount");
+  expect(screen.getByRole("columnheader", { name: "Value" })).toHaveAttribute("aria-sort", "descending");
+  await userEvent.click(screen.getByRole("button", { name: "Overlap" }));
+  await waitFor(() => expect(lastStocks(sent).get("sort")).toBe("overlap"));
+  await userEvent.click(screen.getByRole("button", { name: "In only 1" }));
+  await waitFor(() => expect(screen.queryByRole("row", { name: /HDFC Bank/ })).not.toBeInTheDocument());
+});
+
+test("two funds stand side by side", async () => {
+  serve(() => ({ ...REPORT, items: [item(ALPHA), item(BETA)], item_count: 2 }));
+  show(<AnalysisPage />);
+  expect(await screen.findByRole("columnheader", { name: "In Alpha Fund" })).toBeInTheDocument();
+  const row = await rowOf(/Infosys/);
+  expect(within(row).getAllByRole("cell").slice(2, 5).map((cell) => cell.textContent)).toEqual(["–", "30%", "–"]);
 });
 
 test("without shares there is no score, and it says why", async () => {
   serve(() => ({ ...REPORT, score: null, parts: [], company_count: 0, item_count: 1, items: [item(ALPHA)], pairs: [], largest: [] }));
   show(<AnalysisPage />);
-  expect(await screen.findByText(/The score needs at least one stock/)).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "Same and different companies" })).not.toBeInTheDocument();
+  expect(await screen.findByText(/to get a score/)).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Stocks" })).not.toBeInTheDocument();
 });
 
-test("what if shows the score before and after, and leads to the report", async () => {
+test("trying a fund shows the score before and after, and leads to the stocks", async () => {
   serve((url) => (url.searchParams.has("fund") ? { ...REPORT, score: 70 } : REPORT));
   show(<AnalysisPage />);
-  await userEvent.click(screen.getByRole("tab", { name: "What if" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Try a fund" }));
   await userEvent.type(screen.getByRole("combobox", { name: "Fund" }), "gamma");
   await userEvent.click(await screen.findByRole("option", { name: /Gamma Fund/ }));
-  const row = await screen.findByRole("row", { name: /Diversity score/ });
-  expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Diversity score", "65", "70", "+5"]);
-  await userEvent.click(screen.getByRole("button", { name: "Open the full report" }));
+  const row = await screen.findByRole("row", { name: /Score/ });
+  expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Score", "65", "70", "+5"]);
+  await userEvent.click(screen.getByRole("button", { name: "See the stocks" }));
   await waitFor(() => expect(card("Diversity score").getByText("70")).toBeInTheDocument());
   expect(screen.getByText(GAMMA.name, { selector: ".things *" })).toBeInTheDocument();
 });
