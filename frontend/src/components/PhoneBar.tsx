@@ -7,12 +7,12 @@ import { AddMoney } from "./AddMoney";
 import { AddRecurring } from "./AddRecurring";
 import { AddSip } from "./AddSip";
 import { AddTransaction } from "./AddTransaction";
-import type { NavItem } from "./Layout";
+import type { NavPage } from "./Layout";
 import { Button, Dialog, ErrorNote, Loading } from "./ui";
 
 type Props = {
   /** The pages with a place of their own in the bar: two before the Add button and one after it. */
-  items: NavItem[];
+  items: NavPage[];
   /** The whole menu, for everything else. */
   menu: ReactNode;
 };
@@ -23,7 +23,7 @@ export function PhoneBar({ items, menu }: Props) {
   const { key, pathname } = useLocation();
   useEffect(() => setOpen(null), [key]);
   const close = () => setOpen(null);
-  const link = ({ to, label, short, icon: Icon, also }: NavItem) => (
+  const link = ({ to, label, short, icon: Icon, also }: NavPage) => (
     <NavLink key={to} to={to} end={to === "/"} className={also && pathname.startsWith(`${also}/`) ? "bar-item active" : "bar-item"}>
       <Icon size={20} aria-hidden />
       <span>{short ?? label}</span>

@@ -21,7 +21,7 @@ import { Navigate, Route, Routes, useHref, useLocation } from "react-router-dom"
 import { GoHome } from "./auth/UserPages";
 import { rememberPlace } from "./auth/addresses";
 import { useAuth } from "./auth/AuthContext";
-import { Layout, type NavItem } from "./components/Layout";
+import { Layout, type Section } from "./components/Layout";
 import { useAhead } from "./lib/ahead";
 import { kindLink } from "./lib/assets";
 import { useOwnedKinds } from "./lib/ownedKinds";
@@ -56,32 +56,64 @@ import {
   WealthPage,
 } from "./pages/lazy";
 
-const NAV: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, group: "Overview", bar: 1, short: "Home" },
-  { to: "/wealth", label: "Wealth", icon: Wallet, group: "Overview" },
-  { to: "/goals", label: "Goals", icon: Target, group: "Overview" },
-  { to: "/accounts", label: "Accounts", icon: CreditCard, group: "Money" },
-  { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, group: "Money", bar: 2 },
-  { to: "/recurring", label: "Recurring payments", icon: Repeat, group: "Money" },
-  { to: "/statements", label: "Statements", icon: FileText, group: "Money" },
-  { to: "/rules", label: "Categories", icon: Tags, group: "Money" },
-  { to: "/portfolio", label: "My portfolio", icon: ChartPie, group: "Investments", bar: 3, short: "Portfolio", also: "/sips" },
-  { to: "/family", label: "Family portfolio", icon: Users, group: "Investments" },
-  { to: "/funds", label: "Mutual funds", icon: Coins, group: "Investments" },
-  { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick, group: "Investments" },
-  { to: "/assets", label: "Other assets", icon: PiggyBank, group: "Investments" },
-  { to: "/analysis", label: "Holdings analysis", icon: ChartNoAxesCombined, group: "Analysis" },
-  { to: "/transactions", label: "Transactions", icon: ArrowLeftRight, group: "Records" },
-  { to: "/activity", label: "Activity", icon: History, group: "Records" },
-  { to: "/account", label: "Settings", icon: Settings },
+const NAV: Section[] = [
+  {
+    label: "Overview",
+    icon: LayoutDashboard,
+    pages: [
+      { to: "/", label: "Dashboard", icon: LayoutDashboard, bar: 1, short: "Home" },
+      { to: "/wealth", label: "Wealth", icon: Wallet },
+      { to: "/goals", label: "Goals", icon: Target },
+    ],
+  },
+  {
+    label: "Money",
+    icon: CreditCard,
+    pages: [
+      { to: "/accounts", label: "Accounts", icon: CreditCard },
+      { to: "/spending", label: "Spending", icon: ReceiptIndianRupee, bar: 2 },
+      { to: "/recurring", label: "Recurring", icon: Repeat },
+      { to: "/statements", label: "Statements", icon: FileText },
+      { to: "/rules", label: "Categories", icon: Tags },
+    ],
+  },
+  {
+    label: "Investments",
+    icon: ChartPie,
+    pages: [
+      { to: "/portfolio", label: "My portfolio", icon: ChartPie, bar: 3, short: "Portfolio", also: "/sips" },
+      { to: "/funds", label: "Mutual funds", icon: Coins },
+      { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
+      { to: "/assets", label: "Other assets", icon: PiggyBank },
+      { to: "/family", label: "Family", icon: Users },
+    ],
+  },
+  {
+    label: "Holdings analysis",
+    icon: ChartNoAxesCombined,
+    pages: [{ to: "/analysis", label: "Holdings analysis", icon: ChartNoAxesCombined }],
+  },
+  {
+    label: "Transactions",
+    icon: ArrowLeftRight,
+    pages: [
+      { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+      { to: "/activity", label: "Activity", icon: History },
+    ],
+  },
+  { label: "Settings", icon: Settings, pages: [{ to: "/account", label: "Settings", icon: Settings }], last: true },
 ];
 
-/** The menu lists the types of other assets the user has. */
+/** The types of other assets the user has are tabs of that page. */
 function Frame() {
   const { kinds, waiting } = useOwnedKinds();
   useAhead();
   const inside = kinds.map(({ key, name }) => ({ to: kindLink(key), label: name, waiting }));
-  return <Layout items={NAV.map((item) => (item.to === "/assets" ? { ...item, inside } : item))} />;
+  const sections = NAV.map((section) => ({
+    ...section,
+    pages: section.pages.map((page) => (page.to === "/assets" ? { ...page, inside } : page)),
+  }));
+  return <Layout sections={sections} />;
 }
 
 function LoggedIn() {

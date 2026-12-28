@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import { type Edges, glideFrames, toClip } from "../lib/glide";
 
 type Props<Value extends string> = {
@@ -9,12 +10,18 @@ type Props<Value extends string> = {
   /** Tabs switch what is shown below. A group changes a setting. */
   tabs?: boolean;
 };
+type LinksProps = {
+  label: string;
+  /** Pages, by their address. */
+  options: readonly { value: string; label: ReactNode }[];
+  value: string;
+};
 
 const DURATION = 340;
 const BORDER = 1;
 
-/** A row of choices. The pill glides to the chosen one: its front edge first, then its back edge. */
-export function Segments<Value extends string>({ label, options, value, onChange, tabs }: Props<Value>) {
+/** The pill glides to what is chosen: its front edge first, then its back edge. */
+function usePill(value: string) {
   const track = useRef<HTMLDivElement>(null);
   // Two layers glide together: a grey one, and one a pixel smaller on top of it. What shows between them is the border.
   const line = useRef<HTMLSpanElement>(null);
@@ -69,10 +76,21 @@ export function Segments<Value extends string>({ label, options, value, onChange
     return () => observer.disconnect();
   }, []);
 
-  return (
-    <div ref={track} className={tabs ? "segments tabs" : "segments"} role={tabs ? "tablist" : "group"} aria-label={label}>
+  const layers = (
+    <>
       <span ref={line} className="pill pill-line" aria-hidden />
       <span ref={pill} className="pill" aria-hidden />
+    </>
+  );
+  return { track, layers };
+}
+
+/** A row of choices. */
+export function Segments<Value extends string>({ label, options, value, onChange, tabs }: Props<Value>) {
+  const { track, layers } = usePill(value);
+  return (
+    <div ref={track} className={tabs ? "segments tabs" : "segments"} role={tabs ? "tablist" : "group"} aria-label={label}>
+      {layers}
       {options.map((option) => {
         const chosen = option.value === value;
         return (
@@ -90,5 +108,23 @@ export function Segments<Value extends string>({ label, options, value, onChange
         );
       })}
     </div>
+  );
+}
+
+/** The same row, where each choice is a page with an address of its own. */
+export function PageTabs({ label, options, value }: LinksProps) {
+  const { track, layers } = usePill(value);
+  return (
+    <nav ref={track} className="segments tabs" aria-label={label}>
+      {layers}
+      {options.map((option) => {
+        const chosen = option.value === value;
+        return (
+          <Link key={option.value} to={option.value} aria-current={chosen ? "page" : undefined} data-chosen={chosen || undefined}>
+            {option.label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

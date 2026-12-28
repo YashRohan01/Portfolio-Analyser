@@ -70,7 +70,7 @@ export function AssetsPage() {
               steps={[
                 "Press “Add asset” and pick one of 48 types, such as fixed deposit, PPF or gold coin.",
                 "Enter what your receipt or passbook says. Interest is worked out from the rate and the dates.",
-                "Each type you add gets its own page in the menu, and this page adds them all up.",
+                "Each type you add gets its own tab at the top, and this page adds them all up.",
               ]}
             />
           ) : (
