@@ -6,7 +6,6 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
-    UniqueConstraint,
     func,
     text,
 )
@@ -70,26 +69,44 @@ class FamilyInvites(HasPublicId, Base):
     answered_at = Column(DateTime(timezone=True))
 
 
+def _one_choice(*columns: str) -> Index:
+    """Of a user, about one thing, for one person or for everybody."""
+    name = columns[-1]
+    where = text(f"{name} IS NOT NULL")
+    return Index(
+        f"uq_family_privacy_{name}", *columns, text("coalesce(viewer_id, 0)"), unique=True, postgresql_where=where
+    )
+
+
 class FamilyPrivacy(Base):
-    """What a user keeps from their family: a whole investment, or one transaction. No row means it is shown."""
+    """What a user keeps from their family: a whole investment, or one transaction. No row means it is shown.
+
+    A row with a viewer is for that person only, and counts instead of the one for everybody. It is about the person and
+    not their place in the family, so somebody who leaves and comes back sees no more than before.
+    """
 
     __tablename__ = "family_privacy"
     __table_args__ = (
-        CheckConstraint("level IN ('HIDDEN', 'LEFT_OUT')", name="ck_family_privacy_level"),
+        CheckConstraint(
+            "level IN ('HIDDEN', 'LEFT_OUT') OR (level = 'SHOWN' AND viewer_id IS NOT NULL)",
+            name="ck_family_privacy_level",
+        ),
         CheckConstraint(
             "num_nonnulls(scheme_code, stock_id, investment_id, transaction_id, stock_transaction_id, entry_id) = 1",
             name="ck_family_privacy_one_thing",
         ),
-        UniqueConstraint("user_id", "scheme_code", name="uq_family_privacy_scheme_code"),
-        UniqueConstraint("user_id", "stock_id", name="uq_family_privacy_stock_id"),
-        UniqueConstraint("investment_id", name="uq_family_privacy_investment_id"),
-        UniqueConstraint("transaction_id", name="uq_family_privacy_transaction_id"),
-        UniqueConstraint("stock_transaction_id", name="uq_family_privacy_stock_transaction_id"),
-        UniqueConstraint("entry_id", name="uq_family_privacy_entry_id"),
+        CheckConstraint("viewer_id <> user_id", name="ck_family_privacy_viewer"),
+        _one_choice("user_id", "scheme_code"),
+        _one_choice("user_id", "stock_id"),
+        _one_choice("investment_id"),
+        _one_choice("transaction_id"),
+        _one_choice("stock_transaction_id"),
+        _one_choice("entry_id"),
     )
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    viewer_id = Column(Integer, ForeignKey("users.id"))  # none for everybody
     level = Column(String, nullable=False)  # HIDDEN: its amount still counts. LEFT_OUT: that doesn't either
     scheme_code = Column(Integer, ForeignKey("mutual_funds.scheme_code"))  # everything in this fund, also later
     stock_id = Column(Integer, ForeignKey("stocks.id"))
