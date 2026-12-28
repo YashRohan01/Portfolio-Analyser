@@ -4370,6 +4370,14 @@ summary > svg {
     flex: 1 1 0;
   }
 }
+@media (max-width: 37.49rem) {
+  .level-bar {
+    flex-wrap: wrap;
+  }
+  .level-bar strong {
+    flex-basis: 100%;
+  }
+}
 .undo {
   display: grid;
   gap: 1rem;

@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { LayoutDashboard, List, Trophy, UserPlus, Users } from "lucide-react";
+import { Eye, LayoutDashboard, List, Trophy, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { type Family, familyApi, type FamilySummary } from "../api/family";
 import { Allocation } from "../components/Allocation";
 import { ChooseMany } from "../components/Choose";
 import { Donut } from "../components/Donut";
 import { Avatar, FamilyMembers, FamilyName, InviteDialog, NoEmail } from "../components/FamilyMembers";
+import { FamilyPrivacy, PrivacyBefore } from "../components/FamilyPrivacy";
 import { Form } from "../components/Form";
 import { Holders, HoldingName, HoldingsTable, holdingKey } from "../components/HoldingsTable";
 import { Page } from "../components/Layout";
@@ -21,7 +22,7 @@ import { useKept } from "../lib/place";
 import { useSave } from "../lib/useSave";
 import { familyOutline, familySummaryOutline, holdingsOutline, of } from "../lib/outlines";
 
-type Tab = "overview" | "holdings" | "members";
+type Tab = "overview" | "holdings" | "members" | "privacy";
 
 /** The holdings of everybody in the family as one portfolio. The own ones alone are under My portfolio. */
 export function FamilyPage() {
@@ -34,7 +35,7 @@ export function FamilyPage() {
       lead={
         family ? (
           <>
-            The holdings of <Unknown waiting={!state.data}>{family.name}</Unknown>, added up.
+            The holdings of <Unknown waiting={!state.data}>{family.name}</Unknown>, added up. Everybody sees the same.
           </>
         ) : (
           "The holdings of your whole family in one place."
@@ -59,7 +60,12 @@ export function FamilyPage() {
                 we sent you to read it and answer.
               </p>
             )}
-            {family ? <Together key={family.id} family={family} onInvite={() => setInviting(true)} emailReady={email_ready} /> : <Start />}
+            {family ? <Together key={family.id} family={family} onInvite={() => setInviting(true)} emailReady={email_ready} /> : (
+              <>
+                <Start />
+                <PrivacyBefore />
+              </>
+            )}
           </>
         )}
       </Handoff>
@@ -78,7 +84,7 @@ function Start() {
       steps={[
         "Give your family a name.",
         "Invite people by their Kosh username or email. They get an email with a link.",
-        "Once they accept, everybody sees each other's investments here, added up. Bank accounts, spending and loans stay private.",
+        "Once they accept, everybody sees each other's investments here, added up. Bank accounts, spending and loans stay private, and you can hide any investment.",
       ]}
       action={
         <Form
@@ -147,9 +153,18 @@ function Together({ family, onInvite, emailReady }: { family: Family; onInvite: 
                 </>
               ),
             },
+            {
+              value: "privacy",
+              label: (
+                <>
+                  <Eye size={16} aria-hidden />
+                  Privacy
+                </>
+              ),
+            },
           ]}
         />
-        {tab !== "members" && family.members.length > 1 && (
+        {(tab === "overview" || tab === "holdings") && family.members.length > 1 && (
           <div className="toolbar">
             <Field label="Show">
               {(field) => (
@@ -165,7 +180,9 @@ function Together({ family, onInvite, emailReady }: { family: Family; onInvite: 
           </div>
         )}
       </div>
-      {tab === "members" ? (
+      {tab === "privacy" ? (
+        <FamilyPrivacy />
+      ) : tab === "members" ? (
         <>
           {family.is_owner && !emailReady && <NoEmail />}
           <FamilyMembers family={family} />
@@ -175,7 +192,7 @@ function Together({ family, onInvite, emailReady }: { family: Family; onInvite: 
           <ErrorNote error={summary.error} />
           {family.members.length === 1 && (
             <p className="notice">
-              {family.is_owner ? "You are the only one here so far, so these are your own holdings." : "Nobody else is in this family now."}{" "}
+              {family.is_owner ? "You are the only one here so far, so these are your own holdings, as the others will see them." : "Nobody else is in this family now."}{" "}
               {family.is_owner && (
                 <button type="button" className="text-button" onClick={onInvite}>
                   Invite somebody

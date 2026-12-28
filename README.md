@@ -59,7 +59,9 @@ their ranges are at the top of `goal_progress_service.py`, and from where a goal
 
 **Families:** under Family portfolio somebody starts a family and invites others by their full username or email. They get an email
 with a link and join only when they accept, logged in with the account that was invited. From then on everybody in the family sees each
-other's holdings, added up. Accounts, spending, statements and loans are never shared. A person is in one family at a time, a family has
+other's holdings, added up. Accounts, spending, statements and loans are never shared. Under Privacy each member chooses for every
+investment and every transaction whether it is shown, hidden with its amount still counted as "Private investments", or left out with its
+amount. Only they see these choices, and the family view leaves the items out on the server. A person is in one family at a time, a family has
 up to ten people, and an invite ends after 7 days.
 
 **Email:** set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in `backend/.env`. Gmail with an app password
@@ -139,6 +141,7 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/family_service.py` | Who is in a family, and leaving it. Every view of a family starts here. |
 | `backend/app/services/family_invite_service.py` | Finding somebody, sending an invite and its answer. |
 | `backend/app/services/family_portfolio_service.py` | The holdings of a family as one portfolio. |
+| `backend/app/services/family_privacy_service.py` | What each member hides from it, and `calculations/parting.py` divides a holding by that. |
 | `backend/app/services/email_service.py` | Writes the emails. `clients/smtp_client.py` sends them. |
 | `backend/app/services/insight_service.py` | Diversification, overlap, risk and the health score. |
 | `backend/app/services/investment_types.py` | The list of deposits, bonds, metals and other types. The form is drawn from it. |

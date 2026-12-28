@@ -7,6 +7,7 @@ export const ASSET_NAMES: Record<string, string> = {
   [MUTUAL_FUND]: "Mutual funds",
   [STOCK]: "Stocks and ETFs",
   [INVESTMENT]: "Other assets",
+  PRIVATE: "Private investments", // what a family member hides but still counts
 };
 
 /** Where a holding's own page is, if it has one. */

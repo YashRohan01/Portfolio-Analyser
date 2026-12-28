@@ -1,7 +1,8 @@
 """The holdings of everybody in a family as one portfolio.
 
 A fund or stock that several people hold becomes one holding, with what each of them has. Accounts, spending, loans and
-single transactions are never part of it.
+single transactions are never part of it. Everybody sees the same, also of themselves: what a member hides is left out
+or counts without a name, as they chose in family_privacy_service.py.
 """
 
 from collections import defaultdict
@@ -16,28 +17,58 @@ from app.models import Users
 from app.schemas.families import FamilyHoldingOut, FamilyHoldingPage, FamilySummary, HolderOut, MemberTotals
 from app.schemas.pages import PageRequest
 from app.schemas.portfolio import AllocationOut, TimelineOut
-from app.services import family_service, investment_service, portfolio_service
-from app.services.contracts import Position, Snapshot
+from app.services import family_privacy_service, family_service, holding_service, portfolio_service, stock_service
+from app.services.contracts import Position, Snapshot, Visibility
 from app.services.family_service import Member
 
 ZERO = Decimal(0)
 SAME_FIELDS = FamilyHoldingOut.model_fields.keys() - {"ref", "holders"}
 Owned = list[tuple[Member, Position]]
+PRIVATE = "PRIVATE"
+PRIVATE_NAME = "Private investments"
+HAS_PAGE = (holding_service.ASSET_TYPE, stock_service.ASSET_TYPE)  # pages that everybody can open
 
 
 def _owned(db: Session, user: Users, member_ids: list[str] | None, asset_type: str | None = None) -> Owned:
-    """What everybody holds, or only the members that were picked."""
+    """What everybody shows of what they hold, or only the members that were picked.
+
+    Every view of the family's money is made from this, so what is hidden here can't show up anywhere.
+    """
     people = family_service.of_user(db, user.id)
     if member_ids:
         wanted = set(member_ids)
         people = [member for member in people if member.row.public_id in wanted]
         if len(people) != len(wanted):
             raise NotFound("This person is not in your family")
-    return [
-        (member, position)
-        for member in people
-        for position in portfolio_service.positions(db, member.user.id, asset_type)
-    ]
+    choices = family_privacy_service.choices_of(db, [member.user.id for member in people])
+    owned = []
+    for member in people:
+        unnamed = []
+        for position in portfolio_service.positions(db, member.user.id, asset_type):
+            divided = family_privacy_service.parts(position, choices.get(member.user.id, {}))
+            if Visibility.SHOWN in divided:
+                owned.append((member, divided[Visibility.SHOWN]))
+            if Visibility.HIDDEN in divided:
+                unnamed.append(divided[Visibility.HIDDEN])
+        if unnamed and asset_type is None:  # it would say what kind they are
+            owned.append((member, _unnamed(unnamed)))
+    return owned
+
+
+def _unnamed(items: list[Position]) -> Position:
+    """All that one person hides but still counts, as a single amount that doesn't say what or how many it is."""
+    return replace(
+        _together(items),
+        asset_type=PRIVATE,
+        ref=PRIVATE,
+        name=PRIVATE_NAME,
+        units=None,
+        price=None,
+        price_date=None,
+        price_before=None,
+        groups={"asset_type": PRIVATE_NAME, "category": "Private", "issuer": PRIVATE_NAME},
+        parted=None,
+    )
 
 
 def _together(items: list[Position]) -> Position:
@@ -52,11 +83,12 @@ def _together(items: list[Position]) -> Position:
 
     return replace(
         first,
+        parted=None,
         invested=sum((item.invested for item in items), ZERO),
         value=sum((item.value for item in items), ZERO),
         realised=sum((item.realised for item in items), ZERO),
         income=sum((item.income for item in items), ZERO),
-        units=sum((item.units or ZERO for item in items), ZERO),
+        units=None if first.asset_type == PRIVATE else sum((item.units or ZERO for item in items), ZERO),
         flows=[flow for item in items for flow in item.flows],
         snapshot_on=snapshot_on,
     )
@@ -117,7 +149,7 @@ def holdings(
         items=[
             FamilyHoldingOut(
                 **{name: getattr(item, name) for name in SAME_FIELDS},
-                ref=None if item.asset_type == investment_service.ASSET_TYPE else item.ref,
+                ref=item.ref if item.asset_type in HAS_PAGE else None,
                 holders=[
                     HolderOut(
                         member_id=member.row.public_id,

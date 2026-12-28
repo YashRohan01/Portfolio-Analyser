@@ -14,6 +14,7 @@ import {
   Tags,
   Target,
   Undo2,
+  Users,
 } from "lucide-react";
 import { useState } from "react";
 import { type About, type Activity, activityApi, type Area, MOST_AT_ONCE } from "../api/activity";
@@ -46,6 +47,7 @@ const ICONS: Record<About, LucideIcon> = {
   PAYMENT: ReceiptIndianRupee,
   RECURRING: Repeat,
   GOAL: Target,
+  FAMILY: Users,
   CATEGORY: Tags,
   STATEMENT: FileText,
   UNDO: Undo2,

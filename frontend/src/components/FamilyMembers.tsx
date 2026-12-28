@@ -232,8 +232,8 @@ export function InviteDialog({ emailReady, onClose }: { emailReady: boolean; onC
             </div>
           </div>
           <p className="hint">
-            They get an email with a link that works for 7 days. Once they accept, everybody in the family sees each other's holdings.
-            Until then nothing is shared.
+            They get an email with a link that works for 7 days. Once they accept, everybody in the family sees each other's holdings,
+            except what somebody hides under Privacy. Until then nothing is shared.
           </p>
           {!emailReady && <NoEmail />}
         </Form>

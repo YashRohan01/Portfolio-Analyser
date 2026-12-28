@@ -87,10 +87,14 @@ class Ledger:
         """Paid for each unit that is still held."""
         return self.cost / self.units if self.units else ZERO
 
+    def held_on(self, day: date) -> tuple[Decimal, Decimal]:
+        """The units at the end of a day, and what they cost."""
+        index = bisect_right(self.steps, day, key=lambda step: step.on) - 1
+        return (self.steps[index].units, self.steps[index].cost) if index >= 0 else (ZERO, ZERO)
+
     def units_on(self, day: date) -> Decimal:
         """What was held at the end of a day."""
-        index = bisect_right(self.steps, day, key=lambda step: step.on) - 1
-        return self.steps[index].units if index >= 0 else ZERO
+        return self.held_on(day)[0]
 
     @property
     def open_lots(self) -> list[Lot]:

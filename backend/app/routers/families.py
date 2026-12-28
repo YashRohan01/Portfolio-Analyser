@@ -14,13 +14,17 @@ from app.schemas.families import (
     FamilySummary,
     InviteOut,
     InviteView,
+    Level,
     PersonIn,
     PersonOut,
+    PrivacyIn,
+    PrivacyPage,
+    PrivateTransactionPage,
     TokenIn,
 )
 from app.schemas.pages import Paging
 from app.schemas.portfolio import AllocationOut, TimelineOut
-from app.services import family_invite_service, family_portfolio_service, family_service
+from app.services import family_invite_service, family_portfolio_service, family_privacy_service, family_service
 
 router = APIRouter(prefix="/family", tags=["Family"], route_class=PublicIdRoute)
 
@@ -90,6 +94,38 @@ def send_invite_again(invite_id: str, user: CurrentUser, db: DbSession):
 @router.delete("/invites/{invite_id}", status_code=204)
 def cancel_invite(invite_id: str, user: CurrentUser, db: DbSession):
     family_invite_service.cancel(db, user, invite_id)
+
+
+# ---------- What the user keeps from the family. It can be chosen before joining one ----------
+
+
+@router.get("/privacy", response_model=PrivacyPage)
+def list_own_privacy(
+    user: CurrentUser,
+    db: DbSession,
+    paging: Paging,
+    q: Annotated[str, Query(max_length=100)] = "",
+    level: Level | None = None,
+):
+    """The user's own investments, and what the family sees of each."""
+    return family_privacy_service.holdings(db, user.id, paging, q, level)
+
+
+@router.get("/privacy/transactions", response_model=PrivateTransactionPage)
+def list_own_transaction_privacy(
+    user: CurrentUser,
+    db: DbSession,
+    paging: Paging,
+    asset_type: Annotated[str, Query(max_length=20)],
+    ref: Annotated[str, Query(max_length=40)],
+):
+    return family_privacy_service.transactions(db, user.id, asset_type, ref, paging)
+
+
+@router.put("/privacy", status_code=204)
+def choose_privacy(details: PrivacyIn, user: CurrentUser, db: DbSession):
+    """Show, hide or leave out investments and transactions."""
+    family_privacy_service.choose(db, user.id, details)
 
 
 # ---------- The holdings of everybody together ----------

@@ -111,6 +111,10 @@ function Answer({ data, token }: { data: InviteView | undefined; token: string }
                 People who join later see yours too.
               </p>
               <p>
+                <b>What you can hide:</b> any investment or single transaction, with or without its amount. You can choose under Family
+                portfolio before you accept, or at any time after.
+              </p>
+              <p>
                 <b>What stays private:</b> your bank accounts, spending, statements and loans.
               </p>
               <p>

@@ -111,6 +111,23 @@ test("a shared fund says who holds how much, and only funds and stocks have a li
   expect(screen.queryByRole("link", { name: "HDFC deposit" })).not.toBeInTheDocument();
 });
 
+test("the privacy tab holds the own choices, without the choice of a person", async () => {
+  api(FAMILY, { "GET /family/privacy": { total: 0, held: 0, shown: "0", hidden: "0", left_out: "0", items: [] } });
+  show(<FamilyPage />);
+  await openTab(/Privacy/);
+  expect(await screen.findByText("You decide what your family sees")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Show")).not.toBeInTheDocument();
+});
+
+test("what somebody hides has an amount and no link", async () => {
+  const hidden = { asset_type: "PRIVATE", ref: null, category: "Private", value: "700", units: null, price: null, holders: [by(RAVI, "700")] };
+  api(FAMILY, { "GET /family/holdings": { total: 1, held: 1, categories: ["Private"], items: [holding("Private investments", hidden)] } });
+  show(<FamilyPage />);
+  await openTab(/Holdings/);
+  expect(await screen.findByText("Private investments")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Private investments" })).not.toBeInTheDocument();
+});
+
 test("picking one person asks for their holdings only", async () => {
   const sent = api();
   show(<FamilyPage />);

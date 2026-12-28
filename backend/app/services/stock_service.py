@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.calculations.corporate_actions import Dividend, dividends_received, split_factor
 from app.calculations.holding_history import HoldingHistory
 from app.calculations.ledger import Ledger, NotEnoughUnits, Trade, replay
+from app.calculations.parting import part
 from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import Accounts, SipInstallments, Stocks, StockTransactions
@@ -74,11 +75,19 @@ def _replay(transactions: list[StockTransactions], splits: dict[date, Decimal]) 
     return replay(trades_of(transactions, splits))
 
 
-def _holding(transactions: list[StockTransactions], market: MarketData) -> Holding:
-    ledger = _replay(transactions, market.splits)
-    # Trade prices fill the days without a closing price
+def _prices(transactions: list[StockTransactions], market: MarketData) -> PriceSeries:
+    """Trade prices fill the days without a closing price."""
     known = [(t.trade_date, t.price / split_factor(market.splits, t.trade_date)) for t in transactions]
-    return Holding(ledger, market.prices.with_points(known), dividends_received(ledger, market.dividends, today()))
+    return market.prices.with_points(known)
+
+
+def _held(trades: list[Trade], prices: PriceSeries, market: MarketData) -> Holding:
+    ledger = replay(trades)
+    return Holding(ledger, prices, dividends_received(ledger, market.dividends, today()))
+
+
+def _holding(transactions: list[StockTransactions], market: MarketData) -> Holding:
+    return _held(trades_of(transactions, market.splits), _prices(transactions, market), market)
 
 
 def positions(db: Session, user_id: int) -> list[Position]:
@@ -96,7 +105,11 @@ def positions(db: Session, user_id: int) -> list[Position]:
 
 
 def build_position(stock: Stocks, transactions: list[StockTransactions], market: MarketData) -> Position:
-    holding = _holding(transactions, market)
+    return _position(stock, trades_of(transactions, market.splits), _prices(transactions, market), market)
+
+
+def _position(stock: Stocks, trades: list[Trade], prices: PriceSeries, market: MarketData) -> Position:
+    holding = _held(trades, prices, market)
     history = HoldingHistory(holding.ledger, holding.prices)
     price_date, price = holding.price
     return Position(
@@ -111,13 +124,16 @@ def build_position(stock: Stocks, transactions: list[StockTransactions], market:
         price=price,
         price_date=price_date,
         flows=[
-            *(CashFlow(t.trade_date, amount_of(t) if t.txn_type == "BUY" else -amount_of(t)) for t in transactions),
+            *(CashFlow(t.on, t.amount if t.kind == "BUY" else -t.amount) for t in trades),
             *(CashFlow(item.on, -item.amount) for item in holding.dividends),
         ],
         snapshot_on=lambda day: Snapshot(*history.on(day)),
         groups={
             "category": ETFS if stock.kind == "ETF" else (stock.sector or "Stocks"),
             "issuer": stock.name,
+        },
+        parted=lambda level_of: {
+            level: _position(stock, some, prices, market) for level, some in part(trades, level_of).items()
         },
     )
 

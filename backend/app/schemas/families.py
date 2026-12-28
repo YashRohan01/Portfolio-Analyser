@@ -1,8 +1,9 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
+from app.schemas.ids import InvestmentEntryId, InvestmentId, Ref, StockTransactionId, TransactionId
 from app.schemas.numbers import Price, Ratio, Rupees, Units
 from app.schemas.pages import Page
 from app.schemas.portfolio import SummaryOut, TotalsOut
@@ -91,7 +92,7 @@ class HolderOut(BaseModel):
 
 class FamilyHoldingOut(BaseModel):
     asset_type: str
-    ref: str | None  # a scheme code or symbol. Empty for other assets, whose pages only their owner can open
+    ref: str | None  # a scheme code or symbol. Empty for what only its owner can open
     name: str
     category: str | None
     issuer: str | None
@@ -124,3 +125,68 @@ class MemberTotals(BaseModel):
 
 class FamilySummary(SummaryOut):
     members: list[MemberTotals]
+
+
+# ---------- What a user keeps from their family ----------
+
+Level = Literal["SHOWN", "HIDDEN", "LEFT_OUT"]
+
+
+class PrivacyIn(BaseModel):
+    """The same level for any number of investments and transactions. SHOWN takes an earlier choice back."""
+
+    level: Level
+    scheme_codes: list[Annotated[int, Field(gt=0, lt=2**31)]] = []
+    symbols: list[str] = []
+    investment_ids: list[InvestmentId] = []
+    transaction_ids: list[TransactionId] = []
+    stock_transaction_ids: list[StockTransactionId] = []
+    entry_ids: list[InvestmentEntryId] = []
+
+    @model_validator(mode="after")
+    def _some(self) -> "PrivacyIn":
+        count = sum(len(value) for name, value in self if name != "level")
+        if not 1 <= count <= 100:
+            raise ValueError("Choose between 1 and 100 at once")
+        return self
+
+
+class PrivateHolding(BaseModel):
+    """One of the user's own investments, and what the family sees of it."""
+
+    asset_type: str
+    ref: Ref
+    name: str
+    category: str | None
+    issuer: str | None
+    is_open: bool
+    value: Rupees
+    level: Level  # of the investment as a whole
+    shown: Rupees  # how the value is divided, with the levels of its transactions
+    hidden: Rupees
+    left_out: Rupees
+    kept_transactions: int  # that have a level of their own
+    by_transaction: bool  # false for a deposit, which is a single thing
+
+
+class PrivacyPage(Page[PrivateHolding]):
+    held: int  # before searching and filtering
+    shown: Rupees  # of everything the user has
+    hidden: Rupees
+    left_out: Rupees
+
+
+class PrivateTransaction(BaseModel):
+    id: Ref
+    what: str  # BUY, SELL, DEPOSIT, WITHDRAW or INCOME
+    on: date
+    amount: Rupees
+    units: Units | None
+    label: str | None
+    is_sip: bool
+    monthly: bool  # repeats every month, and all of it has one level
+    level: Level
+
+
+class PrivateTransactionPage(Page[PrivateTransaction]):
+    level: Level  # of the investment, which counts for every transaction that isn't stricter

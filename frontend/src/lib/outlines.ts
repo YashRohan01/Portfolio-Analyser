@@ -19,7 +19,7 @@ import type {
 import type { Category, Rule } from "../api/categories";
 import type { Paged } from "../api/client";
 import type { Entry, Spending, SpendingPart } from "../api/entries";
-import type { FamilyState, FamilySummary, InviteView } from "../api/family";
+import type { FamilyState, FamilySummary, InviteView, Level, PrivacyPage, PrivateTransaction } from "../api/family";
 import type { Fund, FundDetail, FundFacts, FundHoldingRow, FundPortfolio, RelatedFund } from "../api/funds";
 import type { Goal, GoalDetail, GoalKind, GoalLink, GoalList, GoalOf, GoalStatus } from "../api/goals";
 import type { Loan } from "../api/loans";
@@ -1770,6 +1770,74 @@ export const familySummaryOutline: Outline<FamilySummary> = {
       share: "0.5",
       totals,
     })),
+  }),
+};
+
+export const privacyOutline: Outline<PrivacyPage> = {
+  name: "family-privacy",
+  first: { total: 5, held: 5 },
+  measure: ({ total, held, items }) => ({
+    total,
+    held,
+    ...looksOf(items, (row) => ({
+      ...byName(row),
+      category: long(row.category),
+      kept: row.kept_transactions,
+      whole: flag(!row.by_transaction),
+    })),
+  }),
+  make: ({ total, held, ...shape }) => ({
+    total,
+    held,
+    shown: SOME,
+    hidden: SOME,
+    left_out: SOME,
+    items: many(total, (index) => {
+      const look = only(`${index}`, shape);
+      return {
+        asset_type: MUTUAL_FUND,
+        ref: `${index}`,
+        name: named(look, index, fund(index)),
+        category: look.category ? words(look.category) : "Flexi Cap Fund",
+        issuer: "Fund",
+        is_open: true,
+        value: SOME,
+        level: "SHOWN",
+        shown: SOME,
+        hidden: "0",
+        left_out: "0",
+        kept_transactions: look.kept ?? 0,
+        by_transaction: !look.whole,
+      };
+    }),
+  }),
+};
+
+export const privateTransactionsOutline: Outline<Paged<PrivateTransaction> & { level: Level }> = {
+  name: "family-privacy-transactions",
+  first: { total: 3, shown: 1 },
+  measure: ({ total, level, items }) => ({
+    total,
+    shown: flag(level === "SHOWN"),
+    ...looksOf(items, (row) => ({ units: flag(row.units), label: long(row.label), monthly: flag(row.monthly) })),
+  }),
+  make: ({ total, shown, ...shape }) => ({
+    total,
+    level: shown ? "SHOWN" : "HIDDEN",
+    items: many(total, (index) => {
+      const look = only(`${index}`, shape);
+      return {
+        id: `${index}`,
+        what: "BUY",
+        on: today(),
+        amount: SOME,
+        units: look.units === 0 ? null : "12.345",
+        label: look.label ? words(look.label) : null,
+        is_sip: false,
+        monthly: !!look.monthly,
+        level: "SHOWN",
+      };
+    }),
   }),
 };
 
