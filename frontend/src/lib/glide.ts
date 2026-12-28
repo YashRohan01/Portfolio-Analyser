@@ -22,6 +22,6 @@ export function glideFrames(from: Edges, to: Edges): Edges[] {
   });
 }
 
-/** The shape of the pill as a clip path. `line` pixels smaller all round, it is what lies inside its border. */
+/** The shape of the pill as a clip path. `line` pixels smaller all round, it is what lies inside its border. Its ends are half circles. */
 export const toClip = ({ top, right, bottom, left }: Edges, line = 0) =>
-  `inset(${top + line}px ${right + line}px ${bottom + line}px ${left + line}px round ${6 - line}px)`;
+  `inset(${top + line}px ${right + line}px ${bottom + line}px ${left + line}px round 99px)`;

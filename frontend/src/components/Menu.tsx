@@ -1,4 +1,4 @@
-import { Check, Ellipsis, type LucideIcon } from "lucide-react";
+import { Ellipsis, type LucideIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HoldButton } from "./HoldButton";
@@ -126,7 +126,6 @@ export function Menu({ label, items, busy, icon: Icon = Ellipsis, className = "i
                 <>
                   <Icon size={16} aria-hidden />
                   {text}
-                  {chosen && <Check size={16} className="side-check" aria-hidden />}
                 </>
               );
               const select = () => {

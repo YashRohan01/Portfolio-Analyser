@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ChevronDown, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronDown, LogOut, PanelLeft, type LucideIcon } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Backdrop } from "./Backdrop";
@@ -95,7 +95,15 @@ function Tabs({ sections }: { sections: Section[] }) {
         key={section.label}
         label={section.label}
         value={open.to}
-        options={section.pages.map(({ to, label }) => ({ value: to, label }))}
+        options={section.pages.map(({ to, label, icon: Icon }) => ({
+          value: to,
+          label: (
+            <>
+              <Icon size={16} aria-hidden />
+              {label}
+            </>
+          ),
+        }))}
       />
       {inside.length > 0 && (
         <PageTabs
@@ -125,10 +133,12 @@ function SideSection({ section, folded, allOpen, leave }: SideProps) {
   const navigate = useNavigate();
   const id = useId();
   const here = entries.some((entry) => hasOpen(entry, pathname));
-  // It opens by itself with its pages and closes after them. What the user chose counts until then
-  const [own, setOwn] = useState<boolean | null>(null);
-  useEffect(() => setOwn(null), [here]);
-  const isOpen = allOpen || (own ?? here);
+  // It opens by itself with its pages, and only the user closes it
+  const [isUnfolded, setUnfolded] = useState(here);
+  useEffect(() => {
+    if (here) setUnfolded(true);
+  }, [here]);
+  const isOpen = allOpen || isUnfolded;
   const first = entries[0].pages[0].to;
   const isNest = entries.length > 1;
   const tabsOf = (entry: Entry) => entry.pages.length > 1 && <span className="side-in">{entry.pages.map((page) => page.label).join(", ")}</span>;
@@ -154,7 +164,7 @@ function SideSection({ section, folded, allOpen, leave }: SideProps) {
       aria-current={!isNest && pathname === first ? "page" : here || undefined}
       title={folded ? label : undefined}
       onClick={() => {
-        setOwn(null);
+        setUnfolded(true);
         leave?.();
       }}
     >
@@ -163,7 +173,6 @@ function SideSection({ section, folded, allOpen, leave }: SideProps) {
         {label}
         {!isNest && tabsOf(entries[0])}
       </span>
-      <Check size={16} className="side-check" aria-hidden />
     </Link>
   );
   if (!isNest) return link;
@@ -178,7 +187,7 @@ function SideSection({ section, folded, allOpen, leave }: SideProps) {
             aria-label={`${isOpen ? "Hide" : "Show"} what is in ${label}`}
             aria-expanded={isOpen}
             aria-controls={isOpen ? id : undefined}
-            onClick={() => setOwn(!isOpen)}
+            onClick={() => setUnfolded(!isOpen)}
           >
             <ChevronDown size={16} aria-hidden />
           </button>
@@ -197,11 +206,11 @@ function SideSection({ section, folded, allOpen, leave }: SideProps) {
                   aria-current={pathname === to ? "page" : isHere || undefined}
                   onClick={leave}
                 >
+                  <entry.icon size={16} aria-hidden />
                   <span className="side-text">
                     {entry.label}
                     {tabsOf(entry)}
                   </span>
-                  <Check size={16} className="side-check" aria-hidden />
                 </Link>
               </li>
             );

@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  BriefcaseBusiness,
   ChartCandlestick,
   ChartNoAxesCombined,
   ChartPie,
@@ -7,6 +8,7 @@ import {
   CreditCard,
   FileText,
   History,
+  House,
   LayoutDashboard,
   PiggyBank,
   ReceiptIndianRupee,
@@ -64,7 +66,7 @@ const NAV: Section[] = [
     label: "Overview",
     icon: LayoutDashboard,
     entries: [
-      only({ to: "/", label: "Dashboard", icon: LayoutDashboard, bar: 1, short: "Home" }),
+      only({ to: "/", label: "Dashboard", icon: House, bar: 1, short: "Home" }),
       only({ to: "/wealth", label: "Wealth", icon: Wallet }),
       only({ to: "/goals", label: "Goals", icon: Target }),
       only({ to: "/spending", label: "Spending", icon: ReceiptIndianRupee, bar: 2 }),
@@ -92,9 +94,9 @@ const NAV: Section[] = [
     entries: [
       {
         label: "My portfolio",
-        icon: ChartPie,
+        icon: BriefcaseBusiness,
         pages: [
-          { to: "/portfolio", label: "My portfolio", icon: ChartPie, bar: 3, short: "Portfolio", also: "/sips" },
+          { to: "/portfolio", label: "My portfolio", icon: BriefcaseBusiness, bar: 3, short: "Portfolio", also: "/sips" },
           { to: "/funds", label: "Mutual funds", icon: Coins },
           { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
           { to: "/assets", label: "Other assets", icon: PiggyBank },
