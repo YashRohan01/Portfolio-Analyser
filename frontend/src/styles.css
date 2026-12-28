@@ -411,7 +411,12 @@ button.record,
   background: var(--side);
   box-shadow: inset -1px 0 0 var(--line);
   overflow: hidden auto;
-  overscroll-behavior: none;
+}
+/* The menu is longer than the window here, and does not spring at its own ends either */
+@media (max-height: 36rem) {
+  .side {
+    overscroll-behavior: none;
+  }
 }
 .brand {
   display: flex;

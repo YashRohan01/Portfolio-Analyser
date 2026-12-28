@@ -103,11 +103,13 @@ test.describe("past the end of a page", () => {
     expect(below).toMatchObject({ menu: 0, height: 0 });
   });
 
-  test("turning the wheel over the menu moves nothing", async ({ page }) => {
+  test("turning the wheel over the menu scrolls the page, and springs nothing", async ({ page }) => {
     await useRecording(page);
     await open(page, "/spending");
     await page.mouse.move(100, 300);
     expect(await pull(page, -300)).toEqual({ page: 0, menu: 0, height: 0 });
+    await wheel(page, 100);
+    await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
   });
 
   test("nothing springs for somebody who wants less motion", async ({ page }) => {
