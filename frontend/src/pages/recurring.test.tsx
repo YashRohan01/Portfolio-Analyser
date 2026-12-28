@@ -279,10 +279,10 @@ test("every recurring payment has a logo, or a picture of what it is for", async
   show(<RecurringPage />);
   const logo = async (name: string | RegExp) => (await screen.findByText(name)).closest("td, li")!.querySelector(".logo")!;
   const picture = async (name: string | RegExp) => (await logo(name)).querySelector("img")?.getAttribute("src");
-  await waitFor(async () => expect(await picture(/^Nippon India/)).toContain("/domain/nipponindiaim.com/"));
+  await waitFor(async () => expect(await picture(/^Nippon India/)).toContain("https://mf.nipponindiaim.com/"));
   // Where the first place has none, the next one is asked
   (await logo(/^Nippon India/)).querySelector("img")!.dispatchEvent(new Event("error"));
-  await waitFor(async () => expect(await picture(/^Nippon India/)).toContain("/isin/INE298J01013/"));
+  await waitFor(async () => expect(await picture(/^Nippon India/)).toContain("/domain/nipponindiaim.com/"));
   expect(await picture("ITC Limited")).toContain("/isin/INE154A01025/");
   expect(await picture("Holiday money")).toContain("/sbin/symbol.svg");
   expect(await picture("Netflix")).toContain("/netflix/default.svg");
