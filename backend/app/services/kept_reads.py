@@ -116,6 +116,12 @@ def _keeper[Value](load: Callable[[Session, int], Value], version_of: Callable[[
         if reader is None or reader.user_id != user_id or not reader.is_only_reading or any(more):
             return load(db, user_id, *more)
         key = (name, user_id, version_of(reader), today(), reader.prices)
+        found, value = _find(key)
+        if found:
+            return value
+        # Before waiting for a turn. Otherwise whoever has the turn could wait for a connection, while those who have
+        # all the connections wait for the turn.
+        db.connection()
         with _lock:
             turn = _busy.setdefault(key, threading.Lock())
         try:
