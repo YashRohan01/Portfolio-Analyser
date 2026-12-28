@@ -487,23 +487,12 @@ button.record,
   background: var(--chosen);
   color: var(--ink);
 }
-.side-link .side-check {
-  margin-left: auto;
-  color: var(--accent);
-}
-.side-link:not(.active) .side-check,
-.folded .side-check {
-  display: none;
-}
 /* A section with a drop-down of its own pages */
 .nest-head {
   position: relative;
 }
 .nest-head .side-link {
   padding-right: 2.75rem;
-}
-.nest-head .side-check {
-  display: none !important; /* the arrow is in its place */
 }
 .nest-head .side-link[aria-current] {
   color: var(--ink);
@@ -1305,7 +1294,7 @@ p,
   flex-wrap: wrap;
   gap: 0.25rem;
   padding: 0.25rem;
-  border-radius: 8px;
+  border-radius: 1.25rem; /* half of one row and no more, so several rows keep their corners */
   background: var(--raised);
   justify-self: start;
 }
@@ -1324,9 +1313,9 @@ p,
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.35rem 0.65rem;
+  padding: 0.35rem 0.85rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 99px;
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
@@ -1338,6 +1327,9 @@ p,
 .segments :is(button, a):hover,
 .segments :is(button, a)[data-chosen] {
   color: var(--ink);
+}
+.segments.tabs {
+  border-radius: 1.45rem;
 }
 .tabs :is(button, a) {
   padding: 0.5rem 1rem;
@@ -2297,13 +2289,13 @@ tbody tr.between:hover td {
   white-space: nowrap;
   cursor: pointer;
 }
-.menu-item .side-check {
-  margin-left: auto;
-  color: var(--accent);
-}
 .menu-item:hover,
 .menu-item:focus-visible {
   background: var(--raised);
+}
+.menu-item[aria-current] {
+  box-shadow: inset 0 0 0 1px var(--chosen-edge);
+  background: var(--chosen);
 }
 .menu-item:focus-visible {
   outline-offset: -2px;
@@ -2952,17 +2944,18 @@ tbody tr.between:hover td {
 .auth-switch {
   color: var(--ink-soft);
 }
-.auth-switch a,
-.auth-switch .link {
-  font-weight: 600;
-}
-.auth-switch .link {
-  padding: 0;
+.auth-switch :is(a, .link) {
+  padding: 0.15rem 0.45rem;
   border: 0;
-  background: none;
+  border-radius: 6px;
+  background: rgb(0 194 120 / 0.14);
+  color: var(--accent);
   font: inherit;
+  font-weight: 600;
   text-decoration: underline;
+  text-decoration-thickness: 2px;
   text-underline-offset: 3px;
+  white-space: nowrap;
   cursor: pointer;
 }
 .address {
@@ -4778,9 +4771,6 @@ input[type="file"]::file-selector-button {
 .phone-menu .nest-list .side-link {
   padding-left: calc(1.5rem + 18px);
 }
-.phone-menu .side-link.active .side-check {
-  display: block;
-}
 .add-sheet > h3 {
   color: var(--ink-soft);
   font-size: var(--small);
@@ -4982,6 +4972,14 @@ input[type="file"]::file-selector-button {
   .check,
   .options button {
     min-height: 3rem;
+  }
+  .segments,
+  .segments.tabs {
+    border-radius: 1.75rem;
+  }
+  .segments :is(button, a) {
+    justify-content: center;
+    min-width: 3.25rem; /* a short word stays wider than high */
   }
   .icon-button,
   .row-actions .icon-button {
