@@ -78,8 +78,8 @@ def send_family_invite(to: str, inviter: str, family: str, link: str, days: int)
         [
             f"{inviter} asks you to join the family “{family}” on Kosh.",
             "If you accept, everybody in the family can see your investments and what they are worth, and you can see "
-            "theirs. You can hide any investment. Your bank accounts, spending and loans stay private. You can leave at "
-            "any time.",
+            "theirs. You can hide any investment. Your bank accounts, spending and loans stay private. You can leave "
+            "at any time.",
         ],
         ("See the invite", link),
         [
