@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     MFAPI_BASE_URL: str = "https://api.mfapi.in/mf"
     YAHOO_BASE_URL: str = "https://query1.finance.yahoo.com"
     AMFI_NAV_URL: str = "https://portal.amfiindia.com/spages/NAVAll.txt"
+    # The past NAVs of one fund, for days that mfapi.in does not have yet
+    AMFI_HISTORY_URL: str = "https://www.amfiindia.com/api/nav-history"
     # What each fund holds: open data by Capital Friends (capitalfriends.in), CC BY 4.0
     FUND_DATA_URL: str = "https://raw.githubusercontent.com/jagadeeshkmanne/capital-friends-india-mf-data/main/docs/v1"
     # Funds nobody holds are filled in this many schemes at a time, each time the daily job runs

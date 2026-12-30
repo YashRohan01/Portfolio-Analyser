@@ -374,6 +374,16 @@ def test_daily_job_refreshes_navs_and_then_buys(api, db, client, set_today, netw
     assert db.scalar(select(Transactions.units)) == 80
 
 
+def test_daily_job_buys_at_amfis_nav_when_mfapi_is_behind(api, db, client, set_today, network):
+    create(api, start_date="2024-02-01", end_date="2024-02-01")
+    set_today(date(2024, 2, 2))
+    network.replace("GET", MFAPI, json={"data": []})
+    amfi = {"data": {"nav_groups": [{"historical_records": [{"date": "2024-02-01", "nav": 12.5}]}]}}
+    network.get("https://www.amfiindia.com/api/nav-history", json=amfi)
+    client.post("/admin/run-daily-job", headers={"X-Admin-Token": "test-admin-token"})
+    assert db.execute(select(Transactions.nav_date, Transactions.units)).one() == (date(2024, 2, 1), 80)
+
+
 def test_daily_job_survives_a_source_that_is_down(api, db, network, set_today):
     from app.services import daily_service
 
