@@ -27,7 +27,7 @@ test("required fields have a star, and the main button says under the mouse what
   expect(await star(page, "Name")).toBe(true);
   expect(await star(page, "Bank, optional")).toBe(false);
   await expect(page.locator(".reason")).toBeHidden();
-  const button = page.getByRole("button", { name: "Continue" });
+  const button = page.getByRole("button", { name: "Save account" });
   await button.hover({ force: true }); // it counts as disabled
   await expect(page.locator(".reason li")).toHaveText(["Name"]);
   await expect(page.locator(".reason")).toBeVisible();
@@ -44,7 +44,7 @@ test.describe("on a phone", () => {
 
   test("a tap on the main button says what is left, and a tap elsewhere closes it", async ({ page }) => {
     await addAccount(page);
-    await page.getByRole("button", { name: "Continue" }).tap({ force: true }); // it counts as disabled
+    await page.getByRole("button", { name: "Save account" }).tap({ force: true }); // it counts as disabled
     await expect(page.locator(".reason")).toBeVisible();
     await isOnScreen(page);
     expect(await problems(page)).toEqual([]);
