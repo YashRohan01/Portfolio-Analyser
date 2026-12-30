@@ -57,8 +57,8 @@ export function useAccountChoice({ saved, start, without }: Options) {
         </p>
       );
     }
-    const isOld = chosen && date && date < chosen.opened_on;
-    const text = isOld ? `${chosen.name} starts on ${longDate(chosen.opened_on)}, so this doesn't change its balance` : hint;
+    const isOld = chosen?.opened_on && date && date < chosen.opened_on;
+    const text = isOld ? `${chosen.name} starts on ${longDate(chosen.opened_on!)}, so this doesn't change its balance` : hint;
     return (
       <Field label={label} hint={text} check={accounts.data && id === null && !without && !required ? NO_ACCOUNT : undefined}>
         {(props) => (

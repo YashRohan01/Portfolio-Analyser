@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { type Account, type AccountType, accountsApi, type CardShows } from "../api/accounts";
 import { ACCOUNT_TYPES, colorOf, freeColor, showsLeft, useAccounts } from "../lib/accounts";
 import { rupees, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { ColorStep } from "./ColorStep";
-import { Form, type Step } from "./Form";
+import { AddMoney } from "./AddMoney";
+import { BankField } from "./BankField";
 import { Choose } from "./Choose";
+import { Form } from "./Form";
+import { ImportStatement } from "./ImportStatement";
 import { Segments } from "./Segments";
-import { Dialog, Field } from "./ui";
+import { Button, Dialog, Field, Fold } from "./ui";
 import { NumberInput } from "./NumberInput";
 
 type Values = Record<"name" | "bank" | "last4" | "upi" | "balance" | "opened" | "low" | "limit" | "statement" | "due", string>;
@@ -51,7 +55,7 @@ const startValues = (account?: Account): Values => ({
   bank: account?.bank ?? "",
   last4: account?.last4 ?? "",
   upi: account?.upi_ids.join(", ") ?? "",
-  balance: account?.card_shows === "LEFT" ? otherSide(account.opening_balance, account.credit_limit ?? 0) : plain(account?.opening_balance),
+  balance: account?.card_shows === "LEFT" ? otherSide(account.opening_balance ?? "", account.credit_limit ?? 0) : plain(account?.opening_balance),
   opened: account?.opened_on ?? today(),
   low: plain(account?.low_balance),
   limit: plain(account?.credit_limit),
@@ -65,6 +69,7 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
   const others = useAccounts();
   const [picked, setPicked] = useState<string | null>(null);
   const color = picked ?? (existing ? colorOf(existing) : freeColor(others.data ?? []));
+  const [added, setAdded] = useState<Account | null>(null);
   const isCard = type === "CREDIT_CARD";
   const isCash = type === "CASH";
   const [shows, setShows] = useState<CardShows>(existing?.card_shows ?? "OWED");
@@ -79,16 +84,16 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
         last4: values.last4 || null,
         color,
         upi_ids: values.upi.split(/[\s,]+/).filter(Boolean),
-        opening_balance: opening,
-        opened_on: values.opened,
+        opening_balance: opening || null,
+        opened_on: opening ? values.opened : null,
         low_balance: values.low || null,
         credit_limit: values.limit || null,
         statement_day: Number(values.statement) || null,
         due_day: Number(values.due) || null,
         card_shows: isLeft ? "LEFT" : "OWED",
       }),
-    onClose,
-    existing ? "Account changed" : "Account added",
+    (account) => (existing ? onClose() : setAdded(account)),
+    existing ? "Account changed" : undefined, // the next window says that a new one is there
   );
   const types = ACCOUNT_TYPES.filter((item) => !existing || (existing.type === "CREDIT_CARD") === (item.value === "CREDIT_CARD"));
 
@@ -118,45 +123,38 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
   const day = { type: "number", inputMode: "numeric", min: 1, max: 31 } as const;
 
   const names = (
-    <>
-      <div className="field-row">
-        <Field label="Type">{(field) => <Choose {...field} value={type} choices={types} onChange={setType} />}</Field>
-        {input("name", "Name", "What you call it, such as HDFC", { required: true, placeholder: "e.g. HDFC savings" })}
-      </div>
-      {!isCash && (
-        <div className="field-row">
-          {input("bank", type === "WALLET" ? "App, optional" : "Bank, optional", undefined, {
-            placeholder: type === "WALLET" ? "e.g. Paytm" : "e.g. HDFC Bank",
-          })}
-          {input("last4", "Last 4 digits, optional", "Tells two accounts at one bank apart", {
-            placeholder: "e.g. 4321",
-            inputMode: "numeric",
-            pattern: "\\d{4}",
-            maxLength: 4,
-            title: "Invalid number. Enter exactly 4 digits.",
-          })}
-        </div>
-      )}
-    </>
+    <div className="field-row">
+      <Field label="Type">{(field) => <Choose {...field} value={type} choices={types} onChange={setType} />}</Field>
+      {input("name", "Name", "What you call it", { required: true, placeholder: isCard ? "e.g. Regalia" : "e.g. HDFC savings" })}
+    </div>
   );
+  const last4 = input("last4", "Last 4 digits, optional", "Tells two accounts at one bank apart", {
+    placeholder: "e.g. 4321",
+    inputMode: "numeric",
+    pattern: "\\d{4}",
+    maxLength: 4,
+    title: "Invalid number. Enter exactly 4 digits.",
+  });
   const balance = input(
     "balance",
-    isLeft ? "Credit left (₹)" : isCard ? "Amount owed (₹)" : "Balance (₹)",
-    isCard ? `On the starting date${isLeft ? "" : ". 0 if nothing"}` : "At the start of the starting date",
+    isLeft ? "Credit left (₹), optional" : isCard ? "Amount owed (₹), optional" : "Balance (₹), optional",
+    "Leave it empty, and it follows your statements and transactions",
     {
       money: true,
-      required: true,
       // More than the card allows can only be left after paying too much, and that is said below
       min: isCard && !isLeft && !(Number(existing?.opening_balance) < 0) ? "0" : undefined,
       placeholder: isLeft ? "e.g. 142000" : isCard ? "e.g. 8000" : "e.g. 25000",
     },
   );
-  const opened = input("opened", "Starting date", "Later transactions change the balance, earlier ones don't", {
-    type: "date",
-    max: today(),
-    required: true,
-  });
-  const amounts = isCard ? (
+  // Only an amount needs a day. Without one every transaction counts.
+  const opened =
+    values.balance !== "" &&
+    input("opened", "Starting date", "The day of this amount. Earlier transactions don't change the balance", {
+      type: "date",
+      max: today(),
+      required: true,
+    });
+  const cardAmounts = (
     <>
       <div className="field">
         <span className="field-label">Show this card by</span>
@@ -181,18 +179,10 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
       </div>
       {(!isLeft || Number(values.limit) > 0) && <CardSum owed={opening} limit={values.limit} />}
       {opened}
-    </>
-  ) : (
-    <>
       <div className="field-row">
-        {balance}
-        {opened}
+        {input("statement", "Statement day, optional", "Day of the month", { ...day, placeholder: "e.g. 18" })}
+        {input("due", "Due day, optional", "Day of the month the bill is due", { ...day, placeholder: "e.g. 5" })}
       </div>
-      {input("low", "Warn below (₹), optional", "You see a note when the balance is under this", {
-        money: true,
-        min: "0",
-        placeholder: "e.g. 5000",
-      })}
     </>
   );
   const upi = input("upi", "UPI IDs, optional", "Such as name@okhdfcbank. Separate several with commas", {
@@ -201,77 +191,91 @@ export function AccountForm({ existing, onClose }: { existing?: Account; onClose
     pattern: `[\\s,]*${UPI}([\\s,]+${UPI})*[\\s,]*`,
     title: "Invalid UPI ID. Write it like name@okhdfcbank.",
   });
-  const bill = (
-    <>
-      <div className="field-row">
-        {input("statement", "Statement day, optional", "Day of the month", { ...day, placeholder: "e.g. 18" })}
-        {input("due", "Due day, optional", "Day of the month the bill is due", { ...day, placeholder: "e.g. 5" })}
-      </div>
-      {upi}
-    </>
+  const low = input("low", "Warn below (₹), optional", "You see a note when the balance is under this", {
+    money: true,
+    min: "0",
+    placeholder: "e.g. 5000",
+  });
+  const colors = (
+    <ColorStep
+      color={color}
+      onChange={setPicked}
+      preview={{
+        name: values.name,
+        type,
+        bank: isCash ? null : values.bank || null,
+        last4: isCash ? null : values.last4 || null,
+        balance: String((existing ? Number(existing.balance) : 0) || Number(opening) * (isCard ? -1 : 1)),
+        credit_limit: isCard ? values.limit || null : null,
+        card_shows: isLeft ? "LEFT" : "OWED",
+      }}
+    />
   );
-  const colors = {
-    title: "Colour",
-    content: (
-      <ColorStep
-        color={color}
-        onChange={setPicked}
-        preview={{
-          name: values.name,
-          type,
-          bank: isCash ? null : values.bank || null,
-          last4: isCash ? null : values.last4 || null,
-          balance: String((existing ? Number(existing.balance) : 0) || Number(opening) * (isCard ? -1 : 1)),
-          credit_limit: isCard ? values.limit || null : null,
-          card_shows: isLeft ? "LEFT" : "OWED",
-        }}
-      />
-    ),
-  };
-  const steps: Step[] = isCard
-    ? [
-        { title: "Card and bank", content: names },
-        { title: "Limit and balance", content: amounts },
-        { title: "Bill dates", content: bill },
-        colors,
-      ]
-    : isCash
-      ? [
-          {
-            title: "Name and balance",
-            content: (
-              <>
-                {names}
-                {amounts}
-              </>
-            ),
-          },
-          colors,
-        ]
-      : [
-          {
-            title: "Type and bank",
-            content: (
-              <>
-                {names}
-                {upi}
-              </>
-            ),
-          },
-          { title: "Balance", content: amounts },
-          colors,
-        ];
 
+  if (added) return <NextSteps account={added} onClose={onClose} />;
   return (
     <Dialog title={existing ? `Edit ${existing.name}` : "Add account"} onClose={onClose} steady form>
-      <Form
-        submit={existing ? "Save changes" : "Save account"}
-        onSubmit={() => save.mutate()}
-        busy={save.isPending}
-        error={save.error}
-        steps={steps}
-        saved={!!existing}
-      />
+      <Form submit={existing ? "Save changes" : "Save account"} onSubmit={() => save.mutate()} busy={save.isPending} error={save.error}>
+        {names}
+        {!isCash && <BankField isWallet={type === "WALLET"} value={values.bank} onChange={(bank) => setValues({ ...values, bank })} />}
+        {!isCard && (
+          <div className="field-row">
+            {balance}
+            {opened}
+          </div>
+        )}
+        <Fold
+          title="More details, optional"
+          summary={
+            isCard
+              ? "Credit limit, amount owed, bill dates, last 4 digits, colour"
+              : isCash
+                ? "Low balance warning, colour"
+                : "Last 4 digits, UPI IDs, low balance warning, colour"
+          }
+          open={!!existing}
+        >
+          {isCard && cardAmounts}
+          {!isCash && (
+            <div className="field-row">
+              {last4}
+              {upi}
+            </div>
+          )}
+          {!isCard && low}
+          {colors}
+        </Fold>
+      </Form>
+    </Dialog>
+  );
+}
+
+/** What fills a new account: its statement, or transactions by hand. */
+function NextSteps({ account, onClose }: { account: Account; onClose: () => void }) {
+  const { pathname } = useLocation();
+  const [start] = useState(pathname);
+  useEffect(() => {
+    if (pathname !== start) onClose(); // a statement that was read opens its own page
+  }, [pathname, start, onClose]);
+  const isCash = account.type === "CASH";
+  return (
+    <Dialog title={`${account.name} is added`} onClose={onClose} narrow>
+      <div className="stack">
+        <p>
+          {isCash
+            ? "Add what you spend and receive in cash, and the balance follows."
+            : account.type === "CREDIT_CARD"
+              ? "Import a statement or add transactions yourself. What you owe on it follows from them, whatever their dates."
+              : "Import a statement or add transactions yourself. The balance follows from them."}
+        </p>
+        <div className="actions">
+          {!isCash && <ImportStatement accountId={account.id} primary />}
+          <AddMoney accountId={account.id} onDone={onClose} />
+          <Button kind="quiet" onClick={onClose}>
+            Later
+          </Button>
+        </div>
+      </div>
     </Dialog>
   );
 }

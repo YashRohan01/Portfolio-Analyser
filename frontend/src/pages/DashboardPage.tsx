@@ -55,7 +55,7 @@ export function DashboardPage() {
               icon={Landmark}
               title="Start with the accounts you pay from"
               steps={[
-                "Press “Add account” at the top right for your bank account, card, wallet or cash, with what is in it now.",
+                "Press “Add account” at the top right for your bank account, card, wallet or cash. Only the name is needed.",
                 "Add what you spend and receive, typed or spoken.",
                 "Come back here to see your balance, where the money goes and what is due next.",
               ]}

@@ -46,9 +46,9 @@ export function AccountsPage() {
               icon={Landmark}
               title="Start with the account you use most"
               steps={[
-                "Press “Add account” at the top right and enter the balance your bank shows now.",
+                "Press “Add account” at the top right and give it a name. Everything else is optional.",
+                "Import its statement or add transactions, and its balance follows.",
                 "Add your cards, wallets and cash the same way, so nothing is missing from the total.",
-                "Add what you spend, by typing or speaking. Each account then shows its own statement.",
               ]}
             >
               <p>Only you enter these. The app never connects to your bank.</p>
@@ -72,6 +72,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
   const closed = accounts.filter((item) => item.closed_on);
   const money = open.filter((item) => Number(item.balance) >= 0);
   const owed = open.filter((item) => Number(item.balance) < 0);
+  const cards = owed.filter((item) => item.type === "CREDIT_CARD");
   const [nextBill] = owed
     .flatMap((item) => (item.next_due ? [{ ...item, next_due: item.next_due }] : []))
     .sort((one, other) => one.next_due.localeCompare(other.next_due));
@@ -87,8 +88,9 @@ function Accounts({ accounts }: { accounts: Account[] }) {
           <dd>Across {counted(money.length, "account")}</dd>
         </div>
         <div>
-          <dt>Owed</dt>
+          <dt>What I owe</dt>
           <dd>{owed.length ? rupees(total(owed)) : "Nothing"}</dd>
+          {!nextBill && cards.length > 0 && <dd>On {counted(cards.length, "credit card")}</dd>}
           {nextBill && (
             <dd className={isSoon(nextBill.next_due) ? "warn" : undefined}>
               {nextBill.name} is {dueText(nextBill.next_due, "due") ?? `due on ${longDate(nextBill.next_due)}`}

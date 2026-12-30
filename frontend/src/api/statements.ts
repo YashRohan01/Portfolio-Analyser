@@ -31,7 +31,8 @@ export type StatementImport = {
   duplicates: number;
   can_start_here: boolean;
   starts_here: boolean;
-  account_starts: string;
+  /** Null when the user gave no starting amount. */
+  account_starts: string | null;
   /** What Kosh has on the last day, once it is saved. */
   kosh_balance: string | null;
 };
