@@ -547,7 +547,7 @@ function SaveForm({ statement, toAdd, onClose }: { statement: StatementImport; t
             <span>
               Let {name} start on {longDate(statement.since)}
               <span className="sub">
-                It starts on {longDate(statement.account_starts)} now, so its graph has no earlier days. Today's balance stays the same.
+                It starts on {longDate(statement.account_starts!)} now, so its graph has no earlier days. Today's balance stays the same.
                 Months that are still missing show up as one correction.
               </span>
             </span>

@@ -14,9 +14,9 @@ export type AccountInput = {
   /** Picked by the user, such as #E5484D. */
   color: string | null;
   upi_ids: string[];
-  /** For a credit card, what was owed. */
-  opening_balance: string;
-  opened_on: string;
+  /** For a credit card, what was owed. Without it the account follows its statements and transactions. */
+  opening_balance: string | null;
+  opened_on: string | null;
   low_balance: string | null;
   credit_limit: string | null;
   statement_day: number | null;

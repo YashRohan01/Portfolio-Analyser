@@ -29,6 +29,9 @@ test("accounts show what is there and what is owed separately", async () => {
   fakeApi({ "GET /accounts": [ACCOUNT, CARD, { ...ACCOUNT, id: "3", name: "Old", balance: "0", closed_on: "2024-01-01" }] });
   show(<AccountsPage />);
   expect(await screen.findByText("In your accounts")).toBeInTheDocument();
+  const owed = screen.getByText("What I owe").parentElement!;
+  expect(owed).toHaveTextContent("−₹2,500");
+  expect(owed).toHaveTextContent("On 1 credit card");
   expect(screen.getAllByText("₹1,25,000")).toHaveLength(2);
   expect(screen.getAllByText("−₹2,500")).toHaveLength(2);
   expect(screen.getByText("₹1,22,500")).toBeInTheDocument();
@@ -50,13 +53,9 @@ test("a credit card is added with what is owed and its own questions", async () 
   show(<AccountForm onClose={vi.fn()} />);
   await choose(screen.getByLabelText("Type"), "Credit card");
   await userEvent.type(screen.getByLabelText("Name"), "Regalia");
-  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(screen.getByText("Step 2 of 4")).toBeInTheDocument();
-  await userEvent.type(screen.getByLabelText("Amount owed (₹)"), "2500");
+  await userEvent.type(screen.getByLabelText("Amount owed (₹), optional"), "2500");
   expect(screen.queryByLabelText(/Warn below/)).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   await userEvent.type(screen.getByLabelText("Due day, optional"), "25");
-  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
   await userEvent.click(screen.getByRole("button", { name: "Yellow" }));
   await userEvent.click(screen.getByRole("button", { name: "Save account" }));
   await waitFor(() =>
@@ -83,16 +82,16 @@ test("a wrong UPI ID or ending is explained when the box is left", async () => {
   await userEvent.tab();
   expect(await screen.findByRole("alert")).toHaveTextContent("Invalid number. Enter exactly 4 digits.");
   await userEvent.type(screen.getByLabelText("Name"), "HDFC");
-  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(screen.getByText("Step 1 of 3")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save account" }));
+  expect(screen.getByRole("dialog", { name: "Add account" })).toBeInTheDocument();
 });
 
-test("cash is asked about in one step, and the colour in the next", async () => {
+test("cash has no bank and needs only a name", async () => {
   fakeApi({});
   show(<AccountForm onClose={vi.fn()} />);
   await choose(screen.getByLabelText("Type"), "Cash");
-  expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Continue" })).toHaveAccessibleDescription("Fill in to continue: Name Balance");
+  expect(screen.queryByLabelText("Bank, optional")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save account" })).toHaveAccessibleDescription("Fill in to continue: Name");
 });
 
 test("closing and deleting an account are folded away, below its statement", async () => {

@@ -72,6 +72,9 @@ const BRAND_MARKS: [RegExp, string][] = [
   [/\bzerodha\b/i, "zerodha"],
   [/\bjio\b(?! ?(blackrock|financial))/i, "jio"],
   [/\bvodafone\b/i, "vodafone"],
+  [/\b(american express|amex)\b/i, "american-express"],
+  [/\bphonepe\b/i, "phonepe"],
+  [/\b(google pay|gpay)\b/i, "google-pay"],
   // What people pay for every month
   [/\bnetflix\b/i, "netflix"],
   [/\bspotify\b/i, "spotify"],

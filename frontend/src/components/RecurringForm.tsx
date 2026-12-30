@@ -151,7 +151,7 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
     <Field
       label="Paid from"
       hint={
-        chosen && first && !isOwn && first < chosen.opened_on
+        chosen?.opened_on && first && !isOwn && first < chosen.opened_on
           ? `${chosen.name} starts on ${longDate(chosen.opened_on)}, so earlier payments don't change its balance`
           : isOwn
             ? "Past payments without an account are taken from this one too"

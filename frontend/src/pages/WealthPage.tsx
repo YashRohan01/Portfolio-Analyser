@@ -70,7 +70,7 @@ function Everything({ wealth, hasAccounts }: { wealth: Wealth; hasAccounts: bool
           icon={Landmark}
           title="Start with what you have"
           steps={[
-            "Press “Add account” at the top right for each bank account, card, wallet and your cash, with what is in it now.",
+            "Press “Add account” at the top right for each bank account, card, wallet and your cash. Only the name is needed.",
             "Add your funds, stocks and deposits under Investments. Their value is looked up for you.",
             "Add any loan below. This page then shows your true total and how it changes.",
           ]}

@@ -49,3 +49,6 @@ export const BANKS = [
   "Utkarsh Small Finance Bank",
   "Yes Bank",
 ];
+
+/** Apps that keep money themselves. */
+export const WALLETS = ["Airtel Payments Bank", "Amazon Pay", "Freecharge", "MobiKwik", "Paytm", "PhonePe"];
