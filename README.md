@@ -26,8 +26,9 @@ remove data.
 **Google login:** put the client file from Google Cloud Console in `backend/credentials/`, or set `GOOGLE_CLIENT_ID`
 and `GOOGLE_CLIENT_SECRET`. The client's redirect address must be `http://localhost:8000/auth/google/callback`.
 
-**NAV history:** the CSV files in `backend/data/nav_history/` are used when they are there. Other funds are fetched
-from mfapi.in the first time they are needed. Days that mfapi.in does not have yet are taken from AMFI.
+**NAV history:** the CSV files in `backend/data/nav_history/` are used when they are there. New NAVs come from
+AMFI, or from mfapi.in when AMFI doesn't answer. A fund without a file gets its whole history from mfapi.in the first time it is
+needed, because AMFI takes about 40 seconds for that.
 
 **What each fund holds:** the daily job stores the newest monthly list of holdings, first for funds that somebody owns or
 has a SIP in, then for 150 other schemes each time it runs, every six hours (`FUND_DATA_PER_RUN`). The data comes from
