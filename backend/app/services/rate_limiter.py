@@ -223,8 +223,9 @@ invite_limiter = RateLimiter(10, 24 * 60 * 60, "invites today")
 inbox_limiter = RateLimiter(5, 24 * 60 * 60, "invites for this person today")
 confirm_limiter = RateLimiter(5, 24 * 60 * 60, "emails to confirm this address today")
 invite_link_limiter = RateLimiter(30, 60 * 60, "invite links")
-# Reading a statement takes the server longer than anything else
-statement_limiter = RateLimiter(30, 60 * 60, "statements")
+# Reading a statement takes the server longer than anything else. Each one is read twice: to find its
+# account, and once the user has confirmed it.
+statement_limiter = RateLimiter(100, 60 * 60, "statements")
 # All requests, and those that change something. The numbers come from the settings.
 user_limiter = RateLimiter(300, 60)
 write_limiter = RateLimiter(120, 60, "changes")

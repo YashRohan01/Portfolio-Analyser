@@ -39,6 +39,21 @@ class StatementOut(BaseModel):
     kosh_balance: Rupees | None  # on the last day, once it is saved
 
 
+class StatementLook(BaseModel):
+    """What a file says about itself, and the account it seems to be for. Nothing of it is kept."""
+
+    bank: str | None
+    is_card: bool
+    last4: str | None  # of the account or card number that is printed on it
+    since: date
+    until: date
+    lines: int
+    account_id: AccountId | None  # the account it seems to be for
+    # Why that one: its number is on the file, it is the only one at this bank, or the only one it can be
+    match: Literal["NUMBER", "BANK", "ONLY"] | None
+    possible: int  # accounts that fit equally well, when there is more than one
+
+
 class StatementGroup(BaseModel):
     """Lines with the same payee, all in or all out."""
 

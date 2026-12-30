@@ -33,6 +33,7 @@ from app.services import (
     activity_recorder,
     balance_service,
     category_service,
+    statement_matcher,
     statement_reader,
     statement_sorter,
 )
@@ -58,19 +59,25 @@ def add(db: Session, user_id: int, account_id: int, name: str, content: bytes, p
     table = found.table
     rows = [row for row in table.rows if row.on <= today()]
     if not rows:
-        raise InvalidRequest("Every date in this file is in the future. Check that it is a statement.")
+        raise InvalidRequest(statement_reader.IN_FUTURE)
+    until, closing = max(row.on for row in rows), table.closing
+    if account.type == CARD:  # it prints what is owed on its own day, and no balance after each line
+        printed_on, due = found.summary.printed_on, found.summary.due
+        closing = None if due is None else -due
+        until = max(until, printed_on) if printed_on and printed_on <= today() else until
     statement = StatementImports(
         user_id=user_id,
         account_id=account_id,
         file_name=name.strip()[-120:] or "Statement",
         since=min(row.on for row in rows),
-        until=max(row.on for row in rows),
+        until=until,
         opening_balance=table.opening,
-        closing_balance=table.closing,
+        closing_balance=closing,
         unread=table.unread + len(table.rows) - len(rows),
         breaks=table.breaks,
         names_account=mentions(found.text, account.last4) if account.last4 else None,
     )
+    statement_matcher.fill_missing(account, found, name)
     db.add(statement)
     db.flush()
     sorter = statement_sorter.sorter(db, user_id, account)
@@ -163,7 +170,7 @@ def _out(
         lines=len(lines),
         unread=statement.unread,
         breaks=statement.breaks,
-        has_balance=statement.closing_balance is not None,
+        has_balance=statement.closing_balance is not None and account.type != CARD,
         closing_balance=statement.closing_balance,
         names_account=statement.names_account,
         money_in=sum((line.amount for line in lines if line.amount > 0), ZERO),

@@ -19,10 +19,10 @@ import { Button, Dialog, Ending, ErrorNote, Fold, Title } from "../components/ui
 import { useAccounts } from "../lib/accounts";
 import { longDate, rupees, rupeesExact } from "../lib/format";
 import { counted } from "../lib/parts";
+import { periodOf } from "../lib/period";
 import { useKept } from "../lib/place";
 import { useSave } from "../lib/useSave";
 import { type Answer, type Asked, type Unsaved, useIsSorting, useSorting } from "../lib/useSorting";
-import { periodOf } from "./StatementsPage";
 import { groupsOutline, importOutline, linesOutline, of } from "../lib/outlines";
 
 const PARENT = { to: "/statements", label: "Statements" };
