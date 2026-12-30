@@ -10,6 +10,7 @@ from app.schemas.in_the_way import InTheWay
 from app.schemas.numbers import Rupees
 from app.schemas.pages import Page
 from app.schemas.transactions import not_in_future
+from app.utils.dates import today
 
 AccountType = Literal["SAVINGS", "SALARY", "CURRENT", "CREDIT_CARD", "WALLET", "CASH"]
 CardShows = Literal["OWED", "LEFT"]  # what is owed on a card, or what is left of its limit
@@ -23,7 +24,10 @@ Balance = Annotated[Decimal, Field(max_digits=15, decimal_places=2)]
 
 
 class AccountIn(BaseModel):
-    """For a credit card, the opening balance is what was owed on that day."""
+    """For a credit card, the opening balance is what was owed on that day.
+
+    Only the type and the name are needed. Without an opening balance the account follows its statements and
+    transactions, whatever their dates."""
 
     type: AccountType
     name: Name
@@ -31,18 +35,25 @@ class AccountIn(BaseModel):
     last4: Annotated[str, StringConstraints(pattern=r"^\d{4}$")] | None = None
     color: Color | None = None
     upi_ids: list[UpiId] = Field(default=[], max_length=10)
-    opening_balance: Balance
-    opened_on: date
+    opening_balance: Balance | None = None
+    opened_on: date | None = None  # today when only the balance is given
     low_balance: Annotated[Balance, Field(ge=0)] | None = None
     credit_limit: Annotated[Balance, Field(gt=0)] | None = None
     statement_day: DayOfMonth | None = None
     due_day: DayOfMonth | None = None
     card_shows: CardShows = "OWED"
 
-    _date = field_validator("opened_on")(not_in_future)
+    @field_validator("opened_on")
+    @classmethod
+    def has_begun(cls, value: date | None) -> date | None:
+        return value and not_in_future(value)
 
     @model_validator(mode="after")
     def fits_the_type(self):
+        if self.opening_balance is None:
+            self.opened_on = None
+        elif self.opened_on is None:
+            self.opened_on = today()
         if self.type == "CREDIT_CARD":
             self.low_balance = None
             if self.card_shows == "LEFT" and self.credit_limit is None:
@@ -65,8 +76,8 @@ class AccountOut(BaseModel):
     last4: str | None
     color: str  # one of ours until the user picks one
     upi_ids: list[str]
-    opening_balance: Rupees
-    opened_on: date
+    opening_balance: Rupees | None  # empty when the user gave none
+    opened_on: date | None
     low_balance: Rupees | None
     credit_limit: Rupees | None
     statement_day: int | None

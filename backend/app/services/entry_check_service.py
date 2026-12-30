@@ -28,7 +28,7 @@ def check(db: Session, user_id: int, draft: EntryDraft, entry_id: int | None = N
     editing = entry_service.find(db, user_id, entry_id) if entry_id is not None else None
     warnings = []
     for owned in (account, found.accounts.get(draft.to_account_id)):
-        if owned and draft.entry_date and draft.entry_date < owned.opened_on:
+        if owned and owned.opened_on and draft.entry_date and draft.entry_date < owned.opened_on:
             start = f"{owned.opened_on:%d %b %Y}"
             text = f"{owned.name} starts on {start}, so this earlier transaction won't change its balance."
             warnings.append(Warning(kind="DATE", text=text))

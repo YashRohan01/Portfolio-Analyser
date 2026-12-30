@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import delete as delete_rows
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -93,7 +94,7 @@ def _refuse_same_name(db: Session, user_id: int, name: str, account_id: int | No
 def _fill(account: Accounts, details: AccountIn) -> None:
     for name, value in details.model_dump().items():
         setattr(account, name, value)
-    account.opening_balance = signed(account, details.opening_balance)
+    account.opening_balance = signed(account, details.opening_balance or Decimal(0))
 
 
 def add(db: Session, user_id: int, details: AccountIn) -> int:
@@ -124,13 +125,33 @@ def add_moved(db: Session, user_id: int, name: str, bank: str | None, balance: D
 
 
 def change(db: Session, user_id: int, account_id: int, details: AccountIn) -> None:
+    """The caller commits."""
     account = find(db, user_id, account_id)
     if (account.type == CARD) != (details.type == CARD):
         raise InvalidRequest("A credit card can't become another kind of account. Add a new account instead.")
     _refuse_same_name(db, user_id, details.name, account_id)
     _fill(account, details)
-    _forget_gaps(db, account)
-    db.commit()
+    if account.opened_on is None:
+        _forget_starts(db, account)
+    else:
+        _forget_gaps(db, account)
+
+
+def _forget_starts(db: Session, account: Accounts) -> None:
+    """Without a starting day no statement moved it, and there are no months to make up for."""
+    moved = (StatementImports.account_id == account.id, StatementImports.old_opened_on.is_not(None))
+    gaps = db.scalars(select(StatementImports.correction_id).where(*moved)).all()
+    db.execute(
+        update(StatementImports)
+        .where(*moved)
+        .values(old_opened_on=None, old_opening_balance=None, correction_id=None)
+        .execution_options(synchronize_session=False)
+    )
+    db.execute(
+        delete_rows(AccountEntries)
+        .where(AccountEntries.id.in_([item for item in gaps if item is not None]))
+        .execution_options(synchronize_session=False)
+    )
 
 
 def _forget_gaps(db: Session, account: Accounts) -> None:
