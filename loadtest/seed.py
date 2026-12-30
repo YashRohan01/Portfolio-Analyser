@@ -39,6 +39,7 @@ os.environ.update(
     MFAPI_BASE_URL="http://127.0.0.1:9",
     YAHOO_BASE_URL="http://127.0.0.1:9",
     AMFI_NAV_URL="http://127.0.0.1:9",
+    AMFI_HISTORY_URL="http://127.0.0.1:9",
     FUND_DATA_URL="http://127.0.0.1:9",
     FUND_FACTS_URL="http://127.0.0.1:9",
     EXPENSE_RATIO_URL="http://127.0.0.1:9",

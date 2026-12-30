@@ -27,7 +27,7 @@ remove data.
 and `GOOGLE_CLIENT_SECRET`. The client's redirect address must be `http://localhost:8000/auth/google/callback`.
 
 **NAV history:** the CSV files in `backend/data/nav_history/` are used when they are there. Other funds are fetched
-from mfapi.in the first time they are needed.
+from mfapi.in the first time they are needed. Days that mfapi.in does not have yet are taken from AMFI.
 
 **What each fund holds:** the daily job stores the newest monthly list of holdings, first for funds that somebody owns or
 has a SIP in, then for 150 other schemes each time it runs, every six hours (`FUND_DATA_PER_RUN`). The data comes from

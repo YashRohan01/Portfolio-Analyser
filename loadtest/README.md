@@ -15,7 +15,7 @@ You need Postgres and Redis on your computer, and the app without its real setti
 createdb kosh_load
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kosh_load NAV_HISTORY_DIR=/tmp/kosh_navs ENV_FILE=/dev/null
 export JWT_SECRET=only-for-the-load-test-and-long-enough ADMIN_TOKEN=only-for-the-load-test ENABLE_SCHEDULER=false
-for name in MFAPI_BASE_URL YAHOO_BASE_URL AMFI_NAV_URL FUND_DATA_URL FUND_FACTS_URL EXPENSE_RATIO_URL; do export $name=http://127.0.0.1:9; done
+for name in MFAPI_BASE_URL YAHOO_BASE_URL AMFI_NAV_URL AMFI_HISTORY_URL FUND_DATA_URL FUND_FACTS_URL EXPENSE_RATIO_URL; do export $name=http://127.0.0.1:9; done
 
 cd backend
 alembic upgrade head

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../backend"
 
 # Nothing here may reach a server of somebody else
-export MFAPI_BASE_URL=http://127.0.0.1:9 YAHOO_BASE_URL=http://127.0.0.1:9 AMFI_NAV_URL=http://127.0.0.1:9
+export MFAPI_BASE_URL=http://127.0.0.1:9 YAHOO_BASE_URL=http://127.0.0.1:9 AMFI_NAV_URL=http://127.0.0.1:9 AMFI_HISTORY_URL=http://127.0.0.1:9
 export FUND_DATA_URL=http://127.0.0.1:9 FUND_FACTS_URL=http://127.0.0.1:9 EXPENSE_RATIO_URL=http://127.0.0.1:9
 export JWT_SECRET=only-for-the-load-test-and-long-enough ADMIN_TOKEN=only-for-the-load-test
 export ENV_FILE=/dev/null ENABLE_SCHEDULER=false REDIS_URL=redis://localhost:6379/0 WEB_CONCURRENCY=2

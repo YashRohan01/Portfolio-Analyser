@@ -1,30 +1,36 @@
 """Looks up NAVs in the nav_history CSV files, one file per fund.
 
 The files come from scripts/update_nav_history.py. A fund without a file, or whose file is too old
-for the question, is fetched from mfapi.in and saved in the same format.
+for the question, is fetched from mfapi.in and saved in the same format. Days that mfapi.in does not have
+yet come from AMFI.
 """
 
 import csv
+import logging
 import os
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
 from app.calculations.price_series import PriceSeries
-from app.clients import mfapi_client
+from app.clients import amfi_client, mfapi_client
 from app.core.config import settings
 from app.core.errors import Conflict, InvalidRequest, SourceUnavailable
 from app.services import kept_answers
+from app.utils.dates import today
+
+log = logging.getLogger(__name__)
+
+Point = tuple[date, Decimal]
 
 RETRY_AFTER_SECONDS = 3 * 3600
 RETRY_AFTER_ERROR_SECONDS = 60
 
-_last_fetch: dict[int, float] = {}
-_last_error: float | None = None  # so a dashboard of 20 funds doesn't wait for 20 timeouts
 _fetch_lock = threading.Lock()
 
 
@@ -71,34 +77,65 @@ def _save(scheme_code: int, series: PriceSeries) -> None:
     kept_answers.prices_changed()
 
 
-def _fetch(scheme_code: int) -> PriceSeries:
-    """Add mfapi's NAVs to the file, asking at most once every few hours per fund."""
-    global _last_error
-    with _fetch_lock:
-        saved = _saved(scheme_code)
-        asked = _last_fetch.get(scheme_code)
-        if asked is not None and time.monotonic() - asked < RETRY_AFTER_SECONDS:
-            return saved
-        if _last_error is not None and time.monotonic() - _last_error < RETRY_AFTER_ERROR_SECONDS:
-            raise SourceUnavailable("The NAV source (mfapi.in) is not answering. Try again in a minute.")
+class _Source:
+    """An outside source of NAVs, asked at most once every few hours per fund."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self._answered: dict[int, float] = {}
+        self._failed: float | None = None  # so a dashboard of 20 funds doesn't wait for 20 timeouts
+
+    def ask(self, scheme_code: int, fetch: Callable[[], list[Point]]) -> list[Point]:
+        """Its NAVs, or none if it gave its answer for this fund a short while ago."""
+        answered = self._answered.get(scheme_code)
+        if answered is not None and time.monotonic() - answered < RETRY_AFTER_SECONDS:
+            return []
+        if self._failed is not None and time.monotonic() - self._failed < RETRY_AFTER_ERROR_SECONDS:
+            raise SourceUnavailable(f"The NAV source ({self.name}) is not answering. Try again in a minute.")
         try:
-            points = mfapi_client.fetch_history(scheme_code)
+            points = fetch()
         except SourceUnavailable:
-            _last_error = time.monotonic()
+            self._failed = time.monotonic()
             raise
-        _last_error = None
-        _last_fetch[scheme_code] = time.monotonic()
-        merged = saved.with_points(points)
-        if len(merged.dates) > len(saved.dates):
-            _save(scheme_code, merged)
-        return merged
+        self._failed = None
+        self._answered[scheme_code] = time.monotonic()
+        return points
+
+    def forget(self) -> None:
+        self._answered.clear()
+        self._failed = None
+
+
+_mfapi, _amfi = _Source("mfapi.in"), _Source("AMFI")
+
+
+def _fetch(scheme_code: int) -> PriceSeries:
+    """Add mfapi's NAVs to the file, then the newer ones from AMFI, because mfapi can be days behind."""
+    with _fetch_lock:
+        saved = series = _saved(scheme_code)
+        problem = None
+        try:
+            series = saved.with_points(_mfapi.ask(scheme_code, lambda: mfapi_client.fetch_history(scheme_code)))
+        except SourceUnavailable as exc:
+            problem = exc
+        if series and series.last_date < today():
+            start = series.last_date + timedelta(days=1)
+            try:
+                newer = _amfi.ask(scheme_code, lambda: amfi_client.fetch_history(scheme_code, start, today()))
+                series, problem = series.with_points(newer), None
+            except SourceUnavailable as exc:
+                log.warning("No newer NAVs for %s: %s", scheme_code, exc.message)
+        if len(series.dates) > len(saved.dates):
+            _save(scheme_code, series)
+        if problem:
+            raise problem
+        return series
 
 
 def forget_fetches() -> None:
-    """Let the next lookup ask mfapi again. The daily job calls this."""
-    global _last_error
-    _last_fetch.clear()
-    _last_error = None
+    """Let the next lookup ask both sources again. The daily job calls this."""
+    _mfapi.forget()
+    _amfi.forget()
 
 
 def history(scheme_code: int, until: date | None = None) -> PriceSeries:
