@@ -90,6 +90,7 @@ def clean_state(schema):
 
 # Every module that asks for today's date. Fixing it keeps results the same on any day.
 USES_TODAY = [
+    "app.schemas.accounts",
     "app.schemas.transactions",
     "app.routers.public_ids",
     "app.services.kept_reads",
