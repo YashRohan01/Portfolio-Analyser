@@ -1,8 +1,7 @@
 """Looks up NAVs in the nav_history CSV files, one file per fund.
 
-The files come from scripts/update_nav_history.py. A fund without a file, or whose file is too old
-for the question, is fetched from mfapi.in and saved in the same format. Days that mfapi.in does not have
-yet come from AMFI.
+The files come from scripts/update_nav_history.py. A file that is too old for the question
+gets the newer NAVs from AMFI. A fund without a file gets its whole history from mfapi.in first.
 """
 
 import csv
@@ -109,26 +108,45 @@ class _Source:
 _mfapi, _amfi = _Source("mfapi.in"), _Source("AMFI")
 
 
-def _fetch(scheme_code: int) -> PriceSeries:
-    """Add mfapi's NAVs to the file, then the newer ones from AMFI, because mfapi can be days behind."""
-    with _fetch_lock:
-        saved = series = _saved(scheme_code)
-        problem = None
+def _with_amfi(scheme_code: int, series: PriceSeries) -> PriceSeries:
+    """With the NAVs AMFI published since the last one."""
+    start = series.last_date + timedelta(days=1)
+    if start > today():
+        return series
+    return series.with_points(_amfi.ask(scheme_code, lambda: amfi_client.fetch_history(scheme_code, start, today())))
+
+
+def _with_mfapi(scheme_code: int, series: PriceSeries) -> PriceSeries:
+    return series.with_points(_mfapi.ask(scheme_code, lambda: mfapi_client.fetch_history(scheme_code)))
+
+
+def _ask_sources(scheme_code: int, saved: PriceSeries) -> PriceSeries:
+    """New NAVs come from AMFI, and from mfapi only when AMFI doesn't answer.
+
+    A whole history comes from mfapi, in 2 seconds. AMFI gives less than five years at a time and needs about 40.
+    """
+    if saved and today() - saved.last_date < amfi_client.LONGEST_HISTORY:
         try:
-            series = saved.with_points(_mfapi.ask(scheme_code, lambda: mfapi_client.fetch_history(scheme_code)))
+            return _with_amfi(scheme_code, saved)
         except SourceUnavailable as exc:
-            problem = exc
-        if series and series.last_date < today():
-            start = series.last_date + timedelta(days=1)
-            try:
-                newer = _amfi.ask(scheme_code, lambda: amfi_client.fetch_history(scheme_code, start, today()))
-                series, problem = series.with_points(newer), None
-            except SourceUnavailable as exc:
-                log.warning("No newer NAVs for %s: %s", scheme_code, exc.message)
+            log.warning("Asking mfapi for the NAVs of %s: %s", scheme_code, exc.message)
+            return _with_mfapi(scheme_code, saved)
+    series = _with_mfapi(scheme_code, saved)
+    if series:
+        try:
+            return _with_amfi(scheme_code, series)
+        except SourceUnavailable as exc:
+            log.warning("No newer NAVs for %s: %s", scheme_code, exc.message)
+    return series
+
+
+def _fetch(scheme_code: int) -> PriceSeries:
+    """Add the NAVs that are missing to the file."""
+    with _fetch_lock:
+        saved = _saved(scheme_code)
+        series = _ask_sources(scheme_code, saved)
         if len(series.dates) > len(saved.dates):
             _save(scheme_code, series)
-        if problem:
-            raise problem
         return series
 
 

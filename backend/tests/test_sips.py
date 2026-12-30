@@ -374,7 +374,7 @@ def test_daily_job_refreshes_navs_and_then_buys(api, db, client, set_today, netw
     assert db.scalar(select(Transactions.units)) == 80
 
 
-def test_daily_job_buys_at_amfis_nav_when_mfapi_is_behind(api, db, client, set_today, network):
+def test_daily_job_buys_at_amfis_nav(api, db, client, set_today, network):
     create(api, start_date="2024-02-01", end_date="2024-02-01")
     set_today(date(2024, 2, 2))
     network.replace("GET", MFAPI, json={"data": []})
