@@ -39,14 +39,14 @@ def test_old_file_is_topped_up_without_changing_saved_navs(network):
     assert nav_service.history(100).prices == [9, 10, D("11.5")]
 
 
-def test_unpublished_nav_is_explained_and_each_source_is_asked_only_once(network):
+def test_unpublished_nav_is_explained_and_amfi_is_asked_only_once(network):
     write_navs(100, {"2024-01-05": "10"})
     network.get(URL, json={"data": []})
     network.get(AMFI, json={"message": "No records to display"})
     for _ in range(2):
         with pytest.raises(nav_service.NavNotPublished, match="isn't published yet.*05 Jan 2024"):
             nav_service.nav_for_purchase(100, date(2024, 1, 9))
-    assert (asked(network, URL), asked(network, AMFI)) == (1, 1)
+    assert (asked(network, URL), asked(network, AMFI)) == (0, 1)
 
 
 def test_date_before_the_fund_started_is_refused():
@@ -70,9 +70,8 @@ def asked(network, url: str) -> int:
     return sum(call.request.url.startswith(url) for call in network.calls)
 
 
-def test_a_day_mfapi_does_not_have_yet_comes_from_amfi(network, set_today, nav_folder):
+def test_a_new_fund_gets_its_history_from_mfapi_and_the_newest_days_from_amfi(network, set_today, nav_folder):
     set_today(date(2024, 1, 10))
-    write_navs(100, {"2024-01-05": "11.0"})
     network.get(URL, json=MFAPI)
     amfi_has(network, '{"date": "2024-01-09", "nav": 26.7225}, {"date": "2024-01-10", "nav": 27}')
     assert nav_service.nav_for_purchase(100, date(2024, 1, 9)) == (date(2024, 1, 9), D("26.7225"))
@@ -83,12 +82,12 @@ def test_a_day_mfapi_does_not_have_yet_comes_from_amfi(network, set_today, nav_f
     assert saved[-3:] == ["100,2024-01-08,11.5", "100,2024-01-09,26.7225", "100,2024-01-10,27"]
 
 
-def test_a_weekend_mfapi_has_nothing_after_gets_the_next_nav_from_amfi(network, set_today):
+def test_a_saved_fund_gets_new_navs_from_amfi_alone(network, set_today):
     set_today(date(2024, 1, 9))
     write_navs(100, {"2024-01-05": "10"})
-    network.get(URL, json={"data": []})
     amfi_has(network, '{"date": "2024-01-08", "nav": 11.25}')
     assert nav_service.nav_for_purchase(100, date(2024, 1, 6)) == (date(2024, 1, 8), D("11.25"))
+    assert (asked(network, URL), asked(network, AMFI)) == (0, 1)
 
 
 def test_amfi_is_not_asked_when_mfapi_is_up_to_date(network, set_today):
@@ -98,19 +97,20 @@ def test_amfi_is_not_asked_when_mfapi_is_up_to_date(network, set_today):
     assert asked(network, AMFI) == 0
 
 
-def test_amfi_is_not_asked_about_a_fund_that_closed_long_ago(network):
+def test_only_mfapi_is_asked_when_the_file_ends_before_amfis_five_years(network):
     write_navs(100, {"2015-01-05": "10"})
     network.get(URL, json={"data": []})
     assert nav_service.history(100, until=date(2024, 1, 8)).prices == [10]
     assert asked(network, AMFI) == 0
 
 
-def test_amfi_fills_in_while_mfapi_is_down(network, set_today):
+@pytest.mark.parametrize("reply", [{"body": requests.ConnectTimeout()}, {"status": 500}, {"json": []}])
+def test_mfapi_fills_in_while_amfi_is_down(network, set_today, reply):
     set_today(date(2024, 1, 8))
     write_navs(100, {"2024-01-05": "10"})
-    network.get(URL, status=500)
-    amfi_has(network, '{"date": "2024-01-08", "nav": 11.25}')
-    assert nav_service.nav_for_purchase(100, date(2024, 1, 8)) == (date(2024, 1, 8), D("11.25"))
+    network.get(AMFI, **reply)
+    network.get(URL, json=MFAPI)
+    assert nav_service.nav_for_purchase(100, date(2024, 1, 8)) == (date(2024, 1, 8), D("11.5"))
 
 
 @pytest.mark.parametrize("reply", [{"status": 500}, {"body": "<html>"}, {"json": {"data": []}}, {"json": []}])
@@ -143,8 +143,9 @@ def test_mfapi_being_down(network, reply):
     assert not nav_service.history_or_empty(100)
 
 
-def test_mfapi_being_down_still_allows_saved_navs(network):
+def test_both_sources_being_down_still_allows_saved_navs(network):
     write_navs(100, {"2024-01-05": "10"})
+    network.get(AMFI, status=500)
     network.get(URL, status=500)
     assert nav_service.history(100, until=date(2024, 1, 9)).last_date == date(2024, 1, 5)
 
