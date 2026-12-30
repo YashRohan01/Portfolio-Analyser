@@ -20,7 +20,7 @@ export function fakeApi(answers: Record<string, Answer>) {
   const sent: { call: string; url: string; body: any }[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const call = `${init.method ?? "GET"} ${url.replace(/^\/api/, "").split("?")[0]}`;
-    const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : (init.body ?? undefined);
     sent.push({ call, url, body });
     if (!(call in answers)) return new Response(JSON.stringify({ detail: `No answer for ${call}` }), { status: 404 });
     const answer = answers[call];

@@ -1,6 +1,7 @@
 """Importing bank and card statements: opening the file, sorting its lines, saving and undoing."""
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
@@ -909,3 +910,107 @@ def test_a_downloaded_statement_can_be_imported_again(api, add_account, add_entr
 
 def test_plain_names_are_what_groups_are_made_of():
     assert plain("SWIGGY ") == plain("Swiggy")
+
+
+# ---------- Which account a file is for ----------
+
+CARD_CSV = """ICICI Bank Credit Card,,,
+Card Number,4315XXXXXXXX2005,,
+Statement Date,18/01/2024,Payment Due Date,05/02/2024
+Total Amount Due,"9,362.00 Dr",Credit Limit,"1,50,000.00"
+Date,Transaction Details,Amount,Type
+04/01/2024,SWIGGY,412.00,Dr
+09/01/2024,PAYMENT RECEIVED,1000.00,Cr
+"""
+SHORT = "Date,Narration,Debit,Credit,Balance\n05/01/24,UPI/1/AXIS BANK/x,20,,980\n"
+
+
+@pytest.fixture
+def look(api):
+    def send(content, name="statement.pdf", password=None, client=api):
+        data = {"password": password} if password else {}
+        return client.post("/statements/look", data=data, files={"file": (name, content)})
+
+    return send
+
+
+@pytest.mark.parametrize(
+    ("content", "name", "bank", "last4", "is_card"),
+    [
+        (files.hdfc(), "a.pdf", "HDFC Bank", "1234", False),
+        (files.HDFC_CSV.encode(), "a.csv", "HDFC Bank", None, False),
+        (files.card(), "a.pdf", None, "9876", True),
+        (CARD_CSV.encode(), "a.csv", "ICICI Bank", "2005", True),
+        (SHORT.encode(), "KotakBank-january_2024.csv", "Kotak Mahindra Bank", None, False),
+        (SHORT.encode(), "a.csv", None, None, False),  # a bank that was paid isn't the bank of the account
+        ((SHORT + "Write to help@axisbank.com").encode(), "a.csv", "Axis Bank", None, False),
+        (("Account No: 50100012344321 01/01/24\n" + SHORT).encode(), "a.csv", None, "4321", False),
+        (("Account No: " + "x" * 5000 + "\n" + SHORT).encode(), "a.csv", None, None, False),
+        (
+            ("IFSC Code: SBIN0001234\nA/c No. : XXXXXXX4321\n" + SHORT).encode(),
+            "a.csv",
+            "State Bank of India",
+            "4321",
+            False,
+        ),
+    ],
+)
+def test_a_file_says_whose_statement_it_is(api, look, content, name, bank, last4, is_card):
+    found = look(content, name).json()
+    assert (found["bank"], found["last4"], found["is_card"]) == (bank, last4, is_card)
+    assert (found["account_id"], found["match"], found["possible"]) == (None, None, 0)
+    assert api.get("/statements").json()["total"] == 0
+
+
+def test_a_statement_is_matched_by_number_then_bank_then_what_is_left(api, add_account, look):
+    def matched(content, name="a.pdf"):
+        found = look(content, name).json()
+        return found["account_id"], found["match"], found["possible"]
+
+    first = add_account(name="Everyday")
+    assert matched(files.hdfc()) == (first["id"], "ONLY", 1)
+    axis = add_account(name="Axis salary")
+    hdfc = add_account(name="Savings", bank="HDFC Bank")
+    assert matched(files.hdfc()) == (hdfc["id"], "BANK", 1)
+    second = add_account(name="HDFC joint")
+    assert matched(files.hdfc()) == (None, None, 2)
+    numbered = add_account(name="Mine", bank="HDFC Bank", last4="1234")
+    assert matched(files.hdfc()) == (numbered["id"], "NUMBER", 1)
+    assert matched(SHORT.encode(), "axis.csv") == (axis["id"], "BANK", 1)
+    assert second["id"] != hdfc["id"]
+    # A card is never matched with a bank account
+    assert matched(files.card()) == (None, None, 0)
+    card = add_account(name="Regalia", type="CREDIT_CARD", balance="0")
+    assert matched(files.card()) == (card["id"], "ONLY", 1)
+
+
+def test_an_account_with_another_number_is_not_suggested(add_account, look):
+    add_account(bank="HDFC Bank", last4="9999")
+    assert look(files.hdfc()).json()["account_id"] is None
+
+
+def test_looking_asks_for_the_password_and_sees_only_own_accounts(add_account, other_api, look):
+    add_account(bank="HDFC Bank", last4="1234")
+    assert look(files.hdfc("Asha1990")).status_code == 423
+    assert look(files.hdfc("Asha1990"), password="guess").status_code == 423
+    assert look(files.hdfc("Asha1990"), password="Asha1990").json()["match"] == "NUMBER"
+    assert look(files.hdfc(), client=other_api).json()["account_id"] is None
+
+
+def test_a_card_statement_fills_in_what_the_user_left_empty(api, add_account, read):
+    card = add_account(name="Mine", type="CREDIT_CARD", balance="0", due_day=9)
+    statement = read(card, CARD_CSV.encode(), name="january.csv")
+    now = api.get(f"/accounts/{card['id']}").json()
+    assert (now["bank"], now["last4"], now["credit_limit"]) == ("ICICI Bank", "2005", "150000.00")
+    assert (now["statement_day"], now["due_day"]) == (18, 9)  # what was typed stays
+    assert (statement["closing_balance"], statement["until"]) == ("-9362.00", "2024-01-18")
+    assert statement["has_balance"] is False  # the total due doesn't prove that every line was read
+
+
+def test_the_summary_of_a_card_is_read_beside_or_below_its_labels():
+    below = statement_reader.read(files.card(), None).summary
+    assert (below.due, below.due_on, below.limit) == (Decimal(12450), date(2024, 2, 5), None)
+    beside = statement_reader.read(CARD_CSV.encode(), None).summary
+    assert (beside.due, beside.due_on) == (Decimal(9362), date(2024, 2, 5))
+    assert (beside.limit, beside.printed_on) == (Decimal(150000), date(2024, 1, 18))
+    assert statement_reader.read(files.hdfc(), None).summary.due is None
