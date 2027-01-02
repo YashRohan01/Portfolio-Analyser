@@ -138,6 +138,7 @@ def _can_start_here(statement: StatementImports, account: Accounts) -> bool:
         statement.status == REVIEW
         and account.type != CARD
         and account.closed_on is None
+        and account.opened_on is not None
         and statement.opening_balance is not None
         and not statement.breaks
         and statement.since < account.opened_on
@@ -181,7 +182,8 @@ def get(db: Session, user_id: int, statement_id: int) -> StatementOut:
     statement = _find(db, user_id, statement_id)
     account = account_service.find(db, user_id, statement.account_id)
     in_kosh = None
-    if statement.status == SAVED and statement.closing_balance is not None and statement.until >= account.opened_on:
+    is_counted = account.opened_on is None or statement.until >= account.opened_on
+    if statement.status == SAVED and statement.closing_balance is not None and is_counted:
         in_kosh = balance_service.book(db, user_id).balance(account.id, statement.until)
     return _out(statement, account, _lines(db, [statement.id]), in_kosh)
 
@@ -534,6 +536,7 @@ def save(db: Session, user_id: int, statement_id: int, start_here: bool) -> Stat
     statement_sorter.mark_duplicates(db, user_id, account, lines)
 
     anchors = _anchors(db, user_id, account.id)
+    said = balance_service.corrected(db, user_id, account.id)
     if start_here:
         statement.old_opening_balance, statement.old_opened_on = account.opening_balance, account.opened_on
         anchors.append(_Anchor(statement, account.opened_on - DAY, account.opening_balance))
@@ -557,6 +560,7 @@ def save(db: Session, user_id: int, statement_id: int, start_here: bool) -> Stat
         )
     statement.status, statement.saved_at = SAVED, datetime.now(timezone.utc)
     _hold(db, user_id, account.id, sorted(anchors, key=lambda item: item.on))
+    balance_service.hold(db, user_id, account.id, said)
     db.commit()
     return get(db, user_id, statement.id)
 
@@ -610,6 +614,7 @@ def remove(db: Session, user_id: int, statement_id: int) -> None:
     statement = _find(db, user_id, statement_id)
     account = account_service.find(db, user_id, statement.account_id)
     anchors = _anchors(db, user_id, account.id)
+    said = balance_service.corrected(db, user_id, account.id)
     passed_on = _pass_on(db, statement)
     added = [line.entry_id for line in _lines(db, [statement.id]) if line.entry_id not in passed_on]
     added.append(statement.correction_id)
@@ -634,6 +639,7 @@ def remove(db: Session, user_id: int, statement_id: int) -> None:
     db.execute(delete(AccountEntries).where(AccountEntries.id.in_([item for item in added if item is not None])))
     db.expire_all()
     _hold(db, user_id, account.id, [item for item in anchors if item.on >= account.opened_on])
+    balance_service.hold(db, user_id, account.id, said)
     db.commit()
 
 
@@ -660,8 +666,9 @@ def export(db: Session, user_id: int, account_id: int, since: date | None, until
     file = io.StringIO()
     writer = csv.writer(file)
     writer.writerow(["Date", "Description", "Category", "Subcategory", "Note", "Money out", "Money in", "Balance"])
-    balance = account.opening_balance
-    for item in balance_service.book(db, user_id).movements[account.id]:
+    book = balance_service.book(db, user_id)
+    balance = book.starts[account.id].balance
+    for item in book.movements[account.id]:
         balance += item.amount
         if (since and item.on < since) or (until and item.on > until):
             continue

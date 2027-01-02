@@ -45,7 +45,9 @@ class Accounts(HasPublicId, Base):
     color = Column(String(7))  # picked by the user, such as #E5484D; empty = the app picks one
     upi_ids = Column(JSON, nullable=False, server_default="[]")
     opening_balance = Column(MONEY, nullable=False)  # less than zero when it is owed, as on a credit card
-    opened_on = Column(Date, nullable=False)  # the day of the opening balance; earlier movements don't change it
+    # The day of the opening balance; earlier movements don't change it. Empty when the user gave none: then every
+    # movement counts, and balance_service works out what the account began with
+    opened_on = Column(Date)
     low_balance = Column(MONEY)  # warn below this
     credit_limit = Column(MONEY)
     card_shows = Column(String, nullable=False, server_default="OWED", default="OWED")  # or LEFT, of the limit

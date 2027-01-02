@@ -35,7 +35,7 @@ class StatementOut(BaseModel):
     duplicates: int  # lines like what was typed or comes by itself, also those that are added anyway
     can_start_here: bool  # the account can start with this statement, so its past balances are right
     starts_here: bool
-    account_starts: date
+    account_starts: date | None  # empty when the user gave no starting amount
     kosh_balance: Rupees | None  # on the last day, once it is saved
 
 

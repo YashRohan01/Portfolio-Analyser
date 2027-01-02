@@ -34,6 +34,10 @@ type Props = {
    * selected at once, and the list opens above it, because such a box comes last and a keyboard may be below it.
    */
   sentence?: number;
+  /** Whose logo stands inside the box, before what is chosen. */
+  logo?: LogoProps;
+  /** How many letters the text can have. */
+  longest?: number;
 };
 
 /** A search box with a list that opens over whatever is below it, so nothing around it moves. */
@@ -54,6 +58,8 @@ export function Combobox({
   required,
   chosen,
   sentence,
+  logo,
+  longest,
 }: Props) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -100,7 +106,7 @@ export function Combobox({
     <Field label={label} hint={hint} check={check} className={sentence ? "combobox combobox-above" : "combobox"}>
       {(field) => (
         <div
-          className="combobox-box"
+          className={logo ? "combobox-box has-logo" : "combobox-box"}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
           }}
@@ -119,7 +125,7 @@ export function Combobox({
             data-problem={missing}
             autoComplete="off"
             spellCheck={!!sentence}
-            maxLength={sentence}
+            maxLength={sentence ?? longest}
             value={text}
             onFocus={(event) => !sentence && event.target.select()}
             onClick={() => browse && setOpen(true)}
@@ -129,6 +135,7 @@ export function Combobox({
             }}
             onKeyDown={onKeyDown}
           />
+          {logo && <Logo {...logo} />}
           {!sentence && (
             <button
               type="button"

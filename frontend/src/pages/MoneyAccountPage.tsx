@@ -117,7 +117,9 @@ function Summary({ account }: { account: Account }) {
         <div>
           <dt>Started with</dt>
           <dd>
-            {account.type === "CREDIT_CARD" ? balanceText({ balance: String(0 - Number(account.opening_balance)) }) : rupees(account.opening_balance)} on {longDate(account.opened_on)}
+            {account.opened_on
+              ? `${balanceText({ balance: String(Number(account.opening_balance) * (account.type === "CREDIT_CARD" ? -1 : 1) || 0) })} on ${longDate(account.opened_on)}`
+              : "No amount given, so the balance follows its statements and transactions"}
           </dd>
         </div>
         {account.statement_day && (

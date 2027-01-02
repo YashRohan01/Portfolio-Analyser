@@ -4375,6 +4375,23 @@ summary > svg {
 .combobox-box.has-mark > input {
   padding-left: 2.4rem;
 }
+.combobox-box > .logo {
+  position: absolute;
+  top: 50%;
+  left: 0.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  translate: 0 -50%;
+  border-radius: 7px;
+  pointer-events: none;
+}
+.combobox-box > .logo img {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.combobox-box.has-logo > input {
+  padding-left: 2.85rem;
+}
 .option-title {
   display: block;
   font-weight: 500;

@@ -56,14 +56,14 @@ class Everything:
         return held + self.invested_on(day) - cards - self.owed_on(day)
 
     def first_day(self) -> date | None:
-        days = [account.opened_on for account in self.book.accounts.values()]
+        days = [start.on for start in self.book.starts.values()]
         days += [flow.on for item in self.positions for flow in item.flows]
         days += [loan.balances[0].on_date for loan in self.loans]
         return min(days, default=None)
 
     def newly_added(self, since: date) -> Decimal:
         """Accounts and loans that began in the period weren't earned or lost in it, only added to the app."""
-        accounts = (item.opening_balance for item in self.book.accounts.values() if item.opened_on >= since)
+        accounts = (start.balance for start in self.book.starts.values() if start.on >= since)
         loans = (loan.balances[0].owed for loan in self.loans if loan.balances[0].on_date >= since)
         return sum(accounts, ZERO) - sum(loans, ZERO)
 

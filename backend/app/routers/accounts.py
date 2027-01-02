@@ -60,7 +60,7 @@ def get_account(account_id: AccountId, user: CurrentUser, db: DbSession):
 
 @router.put("/{account_id}", response_model=AccountOut)
 def change_account(account_id: AccountId, details: AccountIn, user: CurrentUser, db: DbSession):
-    account_service.change(db, user.id, account_id, details)
+    balance_service.change(db, user.id, account_id, details)
     return balance_service.account(db, user.id, account_id)
 
 

@@ -73,6 +73,11 @@ is free (about 500 emails a day), and Brevo or Amazon SES need only other values
 Every email comes from this one address, never from the user who caused it, so make a mailbox for Kosh. With Gmail, `EMAIL_FROM` has to be
 that same Gmail address or one of its confirmed aliases.
 
+**Accounts and cards:** only a name is needed. An account without a starting amount ends up at the balance that its newest saved
+statement prints, plus everything after that statement, so statements can be imported in any order. Without a statement, all of its
+transactions add up from nothing. An account with a starting amount counts from its starting date, as before. The banks in the drop-down
+are in `calculations/banks.py` and `lib/banks.ts`.
+
 **Bank and card statements:** press "Import statement" and give a PDF, Excel or CSV file, with its password if it has one. The
 file is read on the server by fixed rules, and nothing in it goes to an AI model or anywhere else. Neither the file nor its password is
 kept. The columns are found by their headings, so most banks work without a setting of their own. To support a new way of writing a
