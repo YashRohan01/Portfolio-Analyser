@@ -1,6 +1,7 @@
 import { Mic, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Id, ApiError } from "../api/client";
+import { isApp } from "../app/phone";
 import { type InvestmentDraft, type VoiceDraft, type VoiceSettings, voiceApi } from "../api/voice";
 import { type Recording, record } from "../lib/recorder";
 import { useWait, voiceTurn, waitText } from "../lib/turn";
@@ -179,11 +180,14 @@ export function SpeakDialog({ about: first, accountId, settings, onMoney, onInve
   );
 }
 
+const NOT_ALLOWED = isApp
+  ? "Kosh may not use the microphone. Allow it in the phone's settings under Apps, Kosh, Permissions, then speak again."
+  : "The browser may not use the microphone. Allow it beside the address bar, then speak again.";
+
 /** What to do when the microphone can't be used. */
 export function microphoneError(problem: unknown): ApiError {
   const { name } = problem as DOMException;
-  if (name === "NotAllowedError")
-    return new ApiError(0, "The browser may not use the microphone. Allow it beside the address bar, then speak again.");
+  if (name === "NotAllowedError") return new ApiError(0, NOT_ALLOWED);
   if (name === "NotFoundError") return new ApiError(0, "No microphone was found. Plug one in, or type it instead.");
   return new ApiError(0, "The microphone could not be turned on. Close other apps that use it, or type it instead.");
 }

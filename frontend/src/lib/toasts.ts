@@ -22,6 +22,9 @@ export function toast(text: string, action?: Toast["action"]): number {
 
 export const dismiss = (id: number) => change(toasts.filter((item) => item.id !== id));
 
+/** The newest one, to show it elsewhere when this page closes. */
+export const lastToast = () => toasts.at(-1)?.text;
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);

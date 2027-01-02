@@ -66,11 +66,11 @@ function Stock({ symbol }: { symbol: string }) {
     ...(isEtf
       ? []
       : [
-          { value: "results", label: "Company results" },
-          { value: "funds", label: "Funds that own it" },
+          { value: "results", label: "Company results", short: "Results" },
+          { value: "funds", label: "Funds that own it", short: "Funds" },
         ]),
-    ...(held ? [{ value: "mine", label: "Your investment" }] : []),
-  ] as { value: Tab; label: string }[];
+    ...(held ? [{ value: "mine", label: "Your investment", short: "Yours" }] : []),
+  ] as { value: Tab; label: string; short?: string }[];
   return (
     <Page
       title={stock.name}

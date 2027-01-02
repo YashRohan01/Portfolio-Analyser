@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
+import { isApp, phone } from "../app/phone";
 import { toast } from "./toasts";
 
 /** Hears of everything that is saved below it, such as in a form that the chat has opened. */
@@ -18,6 +19,7 @@ export function useSave<Input, Output>(
     mutationFn: save,
     onSuccess: async (output, input) => {
       if (message) toast(typeof message === "string" ? message : message(input));
+      if (isApp) void phone.refreshWidgets();
       onSaved?.(output);
       tell?.();
       await queries.invalidateQueries();

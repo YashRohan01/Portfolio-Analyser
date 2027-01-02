@@ -113,8 +113,138 @@ jobs:
       - run: pip install -r backend/requirements.txt -r loadtest/requirements.txt
       - run: bash loadtest/check.sh
 
+  # The Android app: its tests, and a new person using it on an emulated phone, with a real backend
+  android:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: kosh
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kosh
+      JWT_SECRET: only-for-this-test-run-and-nowhere-else-0123456789
+      ADMIN_TOKEN: only-for-this-test-run-and-nowhere-else-9876543210
+      ENABLE_SCHEDULER: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run app
+        working-directory: frontend
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleDirect
+        working-directory: frontend/android
+      - name: The next version, to see the app update itself
+        run: |
+          mkdir -p next/download/app-999999 next/latest/download
+          cp app/build/outputs/apk/debug/app-debug.apk this.apk
+          KOSH_BUILD=999999 ./gradlew --no-daemon assembleDebug
+          mv app/build/outputs/apk/debug/app-debug.apk next/download/app-999999/kosh.apk
+          mv this.apk app/build/outputs/apk/debug/app-debug.apk
+          sum=$(sha256sum next/download/app-999999/kosh.apk | cut -d' ' -f1)
+          echo "{\"code\": 999999, \"sha256\": \"$sum\"}" > next/latest/download/version.json
+        working-directory: frontend/android
+      - run: |
+          pip install -r requirements.txt
+          alembic upgrade head
+          nohup uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/backend.log" 2>&1 &
+          curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://localhost:8000/health
+        working-directory: backend
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: # with swiftshader_indirect the emulator closes itself when a web page opens
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swangle -timezone Asia/Kolkata
+          working-directory: frontend/android
+          script: bash test-on-phone.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android
+          path: |
+            frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend/android/pictures
+            frontend/android/phone.log
+            ${{ runner.temp }}/backend.log
+          retention-days: 7
+
+  # Phones with the app look here for a newer version and install it, see Updates.kt. They only take one that is signed
+  # with the same key as theirs: deploy/signing-key.sh makes it. Without the two secrets nothing is published.
+  app:
+    if: github.ref == 'refs/heads/main'
+    needs: [backend, frontend, sizes, load, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to publish it
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEY != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+    steps:
+      - if: env.HAS_KEY != 'true'
+        run: echo "::notice::The app was not published. Run deploy/signing-key.sh once and add its two secrets."
+      - if: env.HAS_KEY == 'true'
+        uses: actions/checkout@v7
+      - if: env.HAS_KEY == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: env.HAS_KEY == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: env.HAS_KEY == 'true'
+        run: npm ci && npm run app
+        working-directory: frontend
+      - if: env.HAS_KEY == 'true'
+        working-directory: frontend/android
+        env:
+          KOSH_BUILD: ${{ github.run_number }} # goes up with every run, and a phone only takes a higher one
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_FILE: ${{ runner.temp }}/kosh.jks
+        run: |
+          echo "$ANDROID_KEY" | base64 -d > "$ANDROID_KEY_FILE"
+          ./gradlew --no-daemon assembleDirect
+          rm "$ANDROID_KEY_FILE"
+      - if: env.HAS_KEY == 'true'
+        working-directory: frontend/android/app/build/outputs/apk/direct
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ github.run_number }}
+        run: |
+          mv app-direct.apk kosh.apk
+          echo "{\"code\": $CODE, \"sha256\": \"$(sha256sum kosh.apk | cut -d' ' -f1)\"}" > version.json
+          gh release create "app-$CODE" kosh.apk version.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Kosh 5.0.$CODE for Android" --notes "Phones that have Kosh from here update by themselves. On a new phone, open kosh.apk to install it."
+
   images:
-    needs: [backend, frontend, sizes, load]
+    needs: [backend, frontend, sizes, load, android]
     runs-on: ubuntu-latest
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

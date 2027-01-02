@@ -1,3 +1,4 @@
+import { AppVersion } from "../app/Updates";
 import { CircleUser, KeyRound } from "lucide-react";
 import { Form } from "../components/Form";
 import { useMutation } from "@tanstack/react-query";
@@ -37,6 +38,7 @@ export function AccountPage() {
           <dd>{user.email}</dd>
           <dt>Google login</dt>
           <dd>{user.google_linked ? "Connected" : "Not connected"}</dd>
+          <AppVersion />
         </dl>
       </section>
       <section className="card">

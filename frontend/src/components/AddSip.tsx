@@ -20,7 +20,7 @@ export function AddSip({ look = "primary", onDone }: Props) {
   };
   return (
     <>
-      <span className="button-pair of-page">
+      <span className="button-pair">
         <Button kind={look} onClick={() => setOpen(true)}>
           <Plus size={16} aria-hidden />
           Set up a SIP

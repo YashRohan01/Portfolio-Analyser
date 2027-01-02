@@ -20,8 +20,14 @@ async function sell(page: Page) {
   });
   await page.route("**/api/portfolio/mutual-funds/122639", (route) => route.fulfill({ json: FUND }));
   await open(page, "/portfolio");
-  await page.getByRole("button", { name: "Add transaction" }).first().click();
-  const dialog = page.locator("dialog[open]");
+  const bar = page.locator(".phone-bar");
+  if (await bar.isVisible()) {
+    await bar.getByRole("button", { name: "Add" }).click();
+    await page.getByRole("button", { name: "Add purchase or sale" }).click();
+  } else {
+    await page.getByRole("button", { name: "Add transaction" }).first().click();
+  }
+  const dialog = page.locator("dialog[open]").last();
   await dialog.getByRole("button", { name: "Sold" }).click();
   return dialog;
 }

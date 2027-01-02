@@ -58,10 +58,10 @@ function Fund({ scheme }: { scheme: string }) {
   const { scheme_name: name } = fund ?? known.fund;
   const tabs = [
     { value: "overview", label: "Overview" },
-    { value: "inside", label: "What it holds" },
-    { value: "similar", label: "Similar funds" },
-    ...(held ? [{ value: "history", label: "Transaction history" }] : []),
-  ] as { value: Tab; label: string }[];
+    { value: "inside", label: "What it holds", short: "Holds" },
+    { value: "similar", label: "Similar funds", short: "Similar" },
+    ...(held ? [{ value: "history", label: "Transaction history", short: "History" }] : []),
+  ] as { value: Tab; label: string; short?: string }[];
   return (
     <Page
       title={name ?? "Fund"}
