@@ -26,7 +26,7 @@ def test_the_built_in_list_is_in_order():
     assert all(plain(name) for item, _, _ in ALL for name in (*item.merchants, *item.words))
     assert not REPLACED.keys() & PLACES.keys() and set(REPLACED.values()) <= PLACES.keys()
     for main in BUILT_IN:
-        assert len(main.parts) >= 2, main.key
+        assert len(main.parts) >= 2 or main.key == "CARD_PAYMENT", main.key
         # The same shop or word may stand in two categories, but only once in each
         assert twice(plain(name) for item in (main, *main.parts) for name in item.merchants) == []
         assert twice(plain(word) for item in (main, *main.parts) for word in item.words) == []

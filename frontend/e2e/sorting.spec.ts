@@ -47,7 +47,7 @@ const STATEMENT = {
   can_start_here: false,
   starts_here: false,
   account_starts: "2026-12-01",
-  kosh_balance: null,
+  off_by: null,
 };
 const ANSWERS: Record<string, unknown> = {
   "": STATEMENT,

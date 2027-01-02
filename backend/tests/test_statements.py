@@ -392,7 +392,7 @@ def test_single_lines_can_have_their_own_note_and_lose_it(api, add_account, read
 def test_saving_adds_everything_and_unanswered_lines_have_no_category(api, add_account, read):
     account = add_account(balance="50000")
     saved = save(api, read(account, files.hdfc()))
-    assert (saved["status"], saved["closing_balance"], saved["kosh_balance"]) == ("SAVED", "167200.00", "167200.00")
+    assert (saved["status"], saved["closing_balance"]) == ("SAVED", "167200.00")
     entries = rows(api, "/entries")
     assert len(entries) == 5 and {item["source"] for item in entries} == {"STATEMENT"}
     assert {item["payee"] for item in entries if item["category_id"] is None} == {"Infosys", "Rahul Sharma"}
@@ -565,11 +565,9 @@ def test_statements_that_overlap_count_every_payment_once(api, add_account, read
     assert again["same_as"] == "statement.pdf"
     assert choose(api, longer, again, "IMPORTED", is_left_out=False).status_code == 409
     keep(api, longer, everything="ALL")
-    saved = save(api, longer, start_here=start_here)
+    save(api, longer, start_here=start_here)
     assert spent(api) == ALL_DAYS
     assert (balance(api, account), corrections(api)) == ("9460.00", [])
-    if start_here:
-        assert saved["kosh_balance"] == saved["closing_balance"]
     third = read(account, LONGER.encode())
     assert third["counts"]["IMPORTED"] == 7
     save(api, third)
@@ -675,15 +673,15 @@ def test_card_bills_and_cash_become_transfers(api, add_account, read):
     assert statement["names_account"] is True
     assert list(part(api, statement, "KNOWN")) == ["card bill paid"]  # it is the transfer from the bank
     save(api, statement)
-    assert balance(api, card) == "9238.00"  # 9,000 paid, 1,299 given back, 412 and 649 spent
+    assert balance(api, card) == "-12450.00"  # the total due, whatever the card had before
     assert api.get("/entries/spending").json()["total"] == "1061.00"
 
 
 def test_a_transfer_without_its_other_account_is_left_out(api, add_account, read):
     card = add_account("Visa", "0", type="CREDIT_CARD")
     statement = read(card, files.card())
-    group = part(api, statement, "ASK")["card bill paid"]
-    assert (group["kind"], group["other_account_id"]) == ("TRANSFER", None)
+    group = part(api, statement, "SORTED")["card bill paid"]
+    assert choose(api, statement, group, "SORTED", kind="TRANSFER").status_code == 200
     assert save(api, statement)["counts"]["LEFT_OUT"] == 1
     assert "TRANSFER" not in {item["kind"] for item in rows(api, "/entries")}
 
@@ -762,7 +760,10 @@ def test_a_month_missing_in_between_is_filled_where_it_is_missing(api, add_accou
     late = "Date,Narration,Debit,Credit,Balance\n20/12/23,SALARY,,1000,9500\n31/12/23,RENT,500,,9000\n"
     saved = save(api, read(account, late.encode()))
     assert corrections(api) == [("2023-12-20", "7800.00")]
-    assert (saved["kosh_balance"], on_days(api, account, "2023-12-19", "2023-12-20")) == ("9000.00", [700, 9500])
+    assert (saved["closing_balance"], on_days(api, account, "2023-12-19", "2023-12-20", "2023-12-31")) == (
+        "9000.00",
+        [700, 9500, 9000],
+    )
 
 
 def test_starting_the_account_later_again_leaves_the_gap_out(api, add_account, add_entry, read):
@@ -1014,3 +1015,128 @@ def test_the_summary_of_a_card_is_read_beside_or_below_its_labels():
     assert (beside.due, beside.due_on) == (Decimal(9362), date(2024, 2, 5))
     assert (beside.limit, beside.printed_on) == (Decimal(150000), date(2024, 1, 18))
     assert statement_reader.read(files.hdfc(), None).summary.due is None
+
+
+# ---------- The bill of a card ----------
+
+
+def kotak(*lines: tuple[str, str, str], before: str | None = None, due: str, day: str) -> bytes:
+    """A card with its headings between the payments, and its loans once more below them."""
+    pdf = files.Printed()
+    pdf.row(("Credit Card Statement", 30))
+    pdf.row((f"Statement Date: {day}", 30))
+    if before is not None:
+        pdf.row(("Previous Amount Due", 30), (before, 540, "r"))
+    pdf.row(("Total Amount Due", 30), (due, 540, "r"), step=40)
+    pdf.row(("Date", 30), ("Transaction Details", 110), ("Amount (Rs.)", 540, "r"))
+    for on, text, amount in lines:
+        pdf.row(*([(on, 30)] if on else []), (text, 110 if on else 30), (amount, 540, "r"))
+    return pdf.done()
+
+
+BOUGHT = ("05/01/2024", "IBIBO GROUP PVT LTD GURGAON IN (Convert To EMI)", "9,000.00")
+SPLIT = [
+    ("17/01/2024", "ANTHROPIC* CLAUDE SUB ANTHROPIC.COM CA", "2,000.00"),
+    ("", "EMI & Loans", ""),
+    ("08/01/2024", "EMI CONV IBIBO GROUP PVT LTD G(003)", "9,000.00 Cr"),
+    ("08/01/2024", "EMI PRIN FOR IBIBO GROUP PVT (001/003)", "3,000.00"),
+    ("08/01/2024", "EMI INT-IBIBO GROUP PVT LTD (001/003)", "100.00"),
+]
+LOAN = ("08/01/2024", "IBIBO GROUP PVT LTD GURGAON IN", "9,000.00")
+OLD_LOAN = ("08/11/2023", "IBIBO GROUP PVT LTD GURGAON IN", "9,000.00")
+
+
+@pytest.mark.parametrize("before", ["1,000.00", None])
+@pytest.mark.parametrize("loan", [LOAN, OLD_LOAN])
+def test_a_purchase_on_emi_is_not_read_twice(api, add_account, read, before, loan):
+    card = add_account("Kotak", "0", type="CREDIT_CARD")
+    statement = read(card, kotak(BOUGHT, *SPLIT, loan, before=before, due="6,100.00", day="20/01/2024"))
+    assert (statement["lines"], statement["closing_balance"]) == (5, "-6100.00")
+    assert statement["off_by"] == ("0.00" if before else None)
+
+
+def test_the_bill_decides_whether_a_second_purchase_is_real(api, add_account, read):
+    card = add_account("Kotak", "0", type="CREDIT_CARD")
+    both = read(card, kotak(BOUGHT, *SPLIT, LOAN, before="1,000.00", due="15,100.00", day="20/01/2024"))
+    assert (both["lines"], both["off_by"]) == (6, "0.00")
+
+
+def test_a_payment_that_is_missing_from_a_bill_is_said(api, add_account, read):
+    card = add_account("Kotak", "0", type="CREDIT_CARD")
+    one = ("05/01/2024", "TEA STALL", "100.00")
+    assert read(card, kotak(one, before="0.00", due="600.00", day="20/01/2024"))["off_by"] == "-500.00"
+
+
+def test_headings_and_offers_are_not_part_of_a_payment(api, add_account, read):
+    card = add_account("Kotak", "0", type="CREDIT_CARD")
+    statement = read(card, kotak(BOUGHT, *SPLIT, before="1,000.00", due="6,100.00", day="20/01/2024"))
+    lines = {line["payee"]: line for line in rows(api, f"/statements/{statement['id']}/all")}
+    assert lines["Anthropic"]["description"] == "ANTHROPIC* CLAUDE SUB ANTHROPIC.COM CA"
+    assert (lines["Anthropic"]["category_name"], lines["Anthropic"]["subcategory_name"]) == (
+        "Subscriptions",
+        "AI tools",
+    )
+    bought = next(line for line in lines.values() if line["description"].startswith("IBIBO"))
+    assert bought["category_name"] != "Loan repayments"
+
+
+@pytest.mark.parametrize("text", ["BD016335BANAAAACMPUZ", "PU016301TWXT4CAL4821", "PAYMENT RECEIVED-ONLINE"])
+def test_a_card_that_is_paid_back_is_neither_income_nor_spending(api, add_account, read, text):
+    """Two accounts could have paid it, so it isn't a transfer."""
+    for name in ("HDFC", "SBI"):
+        add_account(name)
+    card = add_account("Visa", "0", type="CREDIT_CARD")
+    statement = read(card, f"Date,Description,Amount\n05/01/2024,{text},500.00 Cr\n".encode())
+    [line] = rows(api, f"/statements/{statement['id']}/all")
+    assert (line["kind"], line["category_name"], line["part"]) == ("INCOME", "Credit card payment", "SORTED")
+    save(api, statement)
+    month = api.get("/wealth").json()["month"]
+    assert (D(month["income"]), D(month["spent"])) == (0, 0)
+
+
+def test_paying_a_card_that_is_not_in_the_app_is_spending(api, add_account, add_entry):
+    bank = add_account()
+    ids = {item["key"]: item["id"] for item in api.get("/categories").json()}
+    add_entry(bank, "500", payee="CRED", category_id=ids["CARD_PAYMENT"])
+    add_entry(bank, "20", payee="Tea")
+    assert api.get("/entries/spending").json()["total"] == "520.00"
+    add_account("Visa", "0", type="CREDIT_CARD")
+    assert api.get("/entries/spending").json()["total"] == "20.00"
+
+
+# ---------- Rules and statements that wait ----------
+
+CLAUDE = "Date,Narration,Debit,Credit\n{day},ANTHROPIC CLAUDE SUB,2000,\n"
+
+
+def claude(api, read, account, *days):
+    return [read(account, CLAUDE.format(day=day).encode()) for day in days]
+
+
+def counts_as(api, statement):
+    [line] = rows(api, f"/statements/{statement['id']}/all")
+    return line["category_name"], line["subcategory_name"]
+
+
+def test_an_answer_reaches_statements_that_wait_and_earlier_guesses(api, add_account, read):
+    account = add_account(opened_on="2023-10-01")
+    first, second, third, other = claude(api, read, account, "17/11/23", "17/12/23", "17/01/24", "18/01/24")
+    save(api, first)  # with the guess of the built-in list
+    ids = {item["key"]: item["id"] for item in api.get("/categories").json()}
+    [group] = part(api, other, "SORTED").values()
+    choose(api, other, group, "SORTED", kind="EXPENSE", category_id=ids["BOOKS"])
+    [group] = part(api, second, "SORTED").values()
+    choose(api, second, group, "SORTED", kind="EXPENSE", category_id=ids["SOFTWARE"], remember=True)
+    software = ("Bills and recharges", "Apps and cloud storage")
+    assert counts_as(api, third) == software
+    assert counts_as(api, other) == ("Education", "Books and stationery")  # sorted by hand
+    [entry] = rows(api, "/entries")
+    assert entry["category_id"] == ids["SOFTWARE"]
+
+
+def test_a_rule_that_is_written_reaches_statements_that_wait(api, add_account, read):
+    [statement] = claude(api, read, add_account(opened_on="2023-10-01"), "17/01/24")
+    ids = {item["key"]: item["id"] for item in api.get("/categories").json()}
+    rule = {"kind": "EXPENSE", "match": "KEYWORD", "text": "claude", "category_id": ids["WORK"], "apply_to": "NONE"}
+    assert api.post("/rules", json=rule).status_code == 201
+    assert counts_as(api, statement) == ("Other", "Work expenses")
