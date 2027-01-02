@@ -207,6 +207,7 @@ ENTRY_SECONDS = 5
 entry_throttle = Throttle(ENTRY_SECONDS, "add a transaction")
 # Speaking has its own clock, so a spoken transaction can be saved as soon as it is checked
 voice_throttle = Throttle(ENTRY_SECONDS, "speak a transaction")
+chat_throttle = Throttle(2, "write to Kosh")
 
 QUARTER_HOUR = 15 * 60
 # Wrong passwords: for one account from one address, for one address, and for one account from everywhere. The last one

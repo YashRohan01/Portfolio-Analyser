@@ -13,7 +13,7 @@ from app.calculations import entry_load
 from app.calculations.ledger import Ledger
 from app.calculations.price_series import PriceSeries
 from app.calculations.schedule import describe, occurrence, occurrences
-from app.core.errors import Conflict, InvalidRequest, NotFound, SourceUnavailable
+from app.core.errors import Conflict, InvalidRequest, NotFound, SourceUnavailable, about
 from app.models import SIPS, Accounts, Mutual_Funds, SipInstallments, Stocks, StockTransactions, Transactions
 from app.schemas.ids import RowId
 from app.schemas.pages import PageRequest, cut
@@ -704,9 +704,54 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
     """
     lock_user(db, user_id)
     sip = _find(db, user_id, sip_id)
+    _apply(db, sip, details)
+    _post_due(db, sip)
+    return _saved(db, sip)
+
+
+def change_many(db: Session, user_id: int, wanted: dict[int, SipChange]) -> None:
+    """Changes several SIPs together. The caller has locked the user, and commits."""
+    sips = db.scalars(select(SIPS).where(SIPS.user_id == user_id, SIPS.id.in_(wanted))).all()
+    if len(sips) < len(wanted):
+        raise NotFound("SIP not found")
+    in_reach = _read_together(db, sips)
+    resized = [sip.id for sip in sips if {"amount", "quantity"} & wanted[sip.id].model_fields_set]
+    _remember_sizes(db, resized)
+    replanned = []
+    for sip in sips:
+        details = wanted[sip.id]
+        with about(sip_assets.of_sip(db, sip).name):
+            if details.model_fields_set <= {"amount", "quantity", "price_time"}:  # the dates stay
+                _refuse_stopped(sip)
+                _resize(db, sip, details, is_remembered=True)
+            else:
+                _apply(db, sip, details, is_remembered=True)
+                replanned.append(sip)
+    db.flush()
+    # Last, because fetching a price can save what was done so far
+    for sip in replanned:
+        _post_due(db, sip)
+    del in_reach
+
+
+def skip_next(db: Session, user_id: int, sip_id: int, on: date) -> None:
+    """Leaves out the next purchase, if it is still the one on this day. The caller commits."""
+    sip = _find(db, user_id, sip_id)
+    item, _ = _next_purchase(db, sip) if sip.status == "ACTIVE" else (None, [])
+    if item is None or item.purchase_date != on:
+        raise Conflict(f"Its next purchase is no longer on {on:%d %b %Y}. Look at it again first.")
+    item.status = "SKIPPED"
+
+
+def _refuse_stopped(sip: SIPS) -> None:
     if sip.status == "STOPPED":
         raise Conflict("This SIP was stopped. Create a new one instead.")
-    _resize(db, sip, details)
+
+
+def _apply(db: Session, sip: SIPS, details: SipChange, is_remembered: bool = False) -> None:
+    """Everything but making the purchases that are due."""
+    _refuse_stopped(sip)
+    _resize(db, sip, details, is_remembered)
     is_new_time = _change_time(db, sip, details)
     is_new_load = _change_load(db, sip, details)
     if "account_id" in details.model_fields_set:
@@ -720,7 +765,7 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
         if details.end_date is not None:
             db.execute(
                 delete(SipInstallments).where(
-                    SipInstallments.sip_id == sip_id,
+                    SipInstallments.sip_id == sip.id,
                     SipInstallments.status != "POSTED",
                     SipInstallments.purchase_date > details.end_date,
                 )
@@ -735,8 +780,6 @@ def change(db: Session, user_id: int, sip_id: int, details: SipChange) -> SipOut
         _price_again(db, sip)
     elif is_new_load:
         _price_again(db, sip, until=entry_load.ENDED)
-    _post_due(db, sip)
-    return _saved(db, sip)
 
 
 def _end_in_the_past(db: Session, sip: SIPS, end: date, remove_later: bool) -> None:
@@ -822,21 +865,37 @@ def _price_again(db: Session, sip: SIPS, until: date = date.max) -> None:
     _repost(db, sip, posted, InstallmentValues(), is_asked=False)
 
 
-def _resize(db: Session, sip: SIPS, details: SipChange) -> None:
-    """What was already bought remembers its size, in case it is corrected later."""
+def _resize(db: Session, sip: SIPS, details: SipChange, is_remembered: bool = False) -> None:
     if details.amount is None and details.quantity is None:
         return
     quantity = sip_assets.of_sip(db, sip).closest(details.quantity)
     if (details.amount, quantity) == (sip.amount, sip.quantity):
         return
-    posted = update(SipInstallments).where(
-        SipInstallments.sip_id == sip.id, SipInstallments.status == "POSTED", SipInstallments.amount.is_(None)
-    )
-    if sip.quantity is None:
-        db.execute(posted.values(amount=sip.amount))
-    else:
-        db.execute(posted.where(SipInstallments.custom_units.is_(None)).values(custom_units=sip.quantity))
+    if not is_remembered:
+        _remember_sizes(db, [sip.id])
     sip.amount, sip.quantity = details.amount, quantity
+
+
+def _remember_sizes(db: Session, sip_ids: list[int]) -> None:
+    """What was already bought keeps the size the SIP had, in case it is corrected later."""
+    if not sip_ids:
+        return
+    posted = (
+        update(SipInstallments)
+        .where(
+            SipInstallments.sip_id == SIPS.id,
+            SIPS.id.in_(sip_ids),
+            SipInstallments.status == "POSTED",
+            SipInstallments.amount.is_(None),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    db.execute(posted.where(SIPS.quantity.is_(None)).values(amount=SIPS.amount))
+    db.execute(
+        posted.where(SIPS.quantity.is_not(None), SipInstallments.custom_units.is_(None)).values(
+            custom_units=SIPS.quantity
+        )
+    )
 
 
 def _pay_from(db: Session, sip: SIPS, account_id: int | None) -> None:

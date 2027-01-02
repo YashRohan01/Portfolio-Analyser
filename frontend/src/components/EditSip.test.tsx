@@ -47,7 +47,12 @@ function edit(sip: Partial<Sip> = {}, answers = {}) {
   return { sent, closed, deleted, patched };
 }
 
-const saveChanges = () => userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+/** A change to the payment itself is shown beside the old one first. */
+const saveChanges = async () => {
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  const confirm = screen.queryByRole("button", { name: "Confirm" });
+  if (confirm) await userEvent.click(confirm);
+};
 
 test("a new amount leaves the schedule alone", async () => {
   const { patched, closed } = edit();

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.calculations.payees import plain
 from app.calculations.schedule import describe, occurrence, occurrences
-from app.core.errors import Conflict, InvalidRequest, NotFound
+from app.core.errors import Conflict, InvalidRequest, NotFound, about
 from app.models import AccountEntries, Accounts, InvestmentEntries, Investments, Loans, RecurringPayments
 from app.schemas.pages import PageRequest, cut
 from app.schemas.recurring import (
@@ -195,7 +195,12 @@ def add(db: Session, user_id: int, details: RecurringNew) -> None:
 def change(db: Session, user_id: int, plan_id: int, details: RecurringChange) -> None:
     """Counts from the next payment on. What was paid stays, unless it is to go because the plan ended before it."""
     lock_user(db, user_id)
-    plan = _find(db, user_id, plan_id)
+    _apply(db, _find(db, user_id, plan_id), details)
+    db.commit()
+
+
+def _apply(db: Session, plan: RecurringPayments, details: RecurringChange) -> None:
+    user_id = plan.user_id
     before = (plan.interval_count, plan.interval_unit, plan.repeat_on, next_date(plan))
     after = (details.interval_count, details.interval_unit, details.repeat_on, details.start_date)
     _fill(db, user_id, plan, details)
@@ -204,7 +209,6 @@ def change(db: Session, user_id: int, plan_id: int, details: RecurringChange) ->
         _end_early(db, plan, plan.end_date, is_same=before[:3] == after[:3] and before[3] in (None, after[3]))
         if details.remove_later:
             _remove_after(db, plan, plan.end_date)
-        db.commit()
         return
     # The same schedule keeps its first date, so one on the 31st isn't moved to the 29th by an edit in February
     if before != after:
@@ -215,7 +219,18 @@ def change(db: Session, user_id: int, plan_id: int, details: RecurringChange) ->
             raise InvalidRequest(f"It was already paid on {last:%d %b %Y}. Pick a later day for the next payment.")
         _schedule(plan, details)
     _pay_due(db, plan)
-    db.commit()
+
+
+def change_some(db: Session, user_id: int, plan_id: int, changed: dict) -> None:
+    """Changes only these fields, as they are called in RecurringChange. The caller commits."""
+    plan = _find(db, user_id, plan_id)
+    with about(plan.name):
+        if (day := next_date(plan)) is None:
+            raise Conflict("It has no payments left")
+        same = ("name", "amount", "account_id", "category_id", "note", "investment_id", "loan_id", "end_date")
+        rhythm = ("interval_count", "interval_unit", "repeat_on")
+        now = {name: getattr(plan, name) for name in (*same, *rhythm)} | {"start_date": day}
+        _apply(db, plan, RecurringChange(**(now | changed)))
 
 
 def _end_early(db: Session, plan: RecurringPayments, end: date, is_same: bool) -> None:
@@ -259,6 +274,12 @@ def _paid_on(plan: RecurringPayments) -> Subquery:
 def set_paused(db: Session, user_id: int, plan_id: int, paused: bool) -> None:
     """Nothing is paid while it is paused, and what was missed isn't made up for."""
     lock_user(db, user_id)
+    pause(db, user_id, plan_id, paused)
+    db.commit()
+
+
+def pause(db: Session, user_id: int, plan_id: int, paused: bool) -> None:
+    """The caller has locked the user, and commits."""
     plan = _find(db, user_id, plan_id)
     if paused:
         _pay_due(db, plan)  # up to today, in case the daily job hasn't run yet
@@ -270,23 +291,35 @@ def set_paused(db: Session, user_id: int, plan_id: int, paused: bool) -> None:
             plan.next_index += 1
     plan.is_paused = paused
     _pay_due(db, plan)
-    db.commit()
 
 
 def skip_next(db: Session, user_id: int, plan_id: int) -> None:
     lock_user(db, user_id)
-    plan = _find(db, user_id, plan_id)
-    if next_date(plan) is None:
-        raise Conflict("It has no payments left")
-    plan.next_index += 1
+    skip(db, user_id, plan_id)
     db.commit()
+
+
+def skip(db: Session, user_id: int, plan_id: int, on: date | None = None) -> None:
+    """Leaves out the next payment. With a day, only if it is still the one on that day. The caller commits."""
+    plan = _find(db, user_id, plan_id)
+    day = next_date(plan)
+    if day is None:
+        raise Conflict("It has no payments left")
+    if on is not None and day != on:
+        raise Conflict(f"{plan.name}: its next payment is no longer on {on:%d %b %Y}. Look at it again first.")
+    plan.next_index += 1
 
 
 def delete(db: Session, user_id: int, plan_id: int) -> None:
     """Ends it. What it paid stays in the accounts and investments."""
     lock_user(db, user_id)
-    db.delete(_find(db, user_id, plan_id))
+    remove(db, user_id, plan_id)
     db.commit()
+
+
+def remove(db: Session, user_id: int, plan_id: int) -> None:
+    """The caller commits."""
+    db.delete(_find(db, user_id, plan_id))
 
 
 # ---------- Paying ----------
@@ -384,6 +417,11 @@ def due_until(db: Session, user_id: int, until: date, since: date | None = None)
                     )
                 )
     return result
+
+
+def open_ones(db: Session, user_id: int) -> list[RecurringPayments]:
+    """Those that still have payments to make, also when they are paused."""
+    return [plan for plan in _all(db, user_id) if next_date(plan) is not None]
 
 
 def running(db: Session, user_id: int) -> list[RecurringPayments]:

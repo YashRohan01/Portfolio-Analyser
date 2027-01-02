@@ -248,6 +248,7 @@ test("a SIP from before there were accounts asks once which one pays", async () 
   const sent = showSip({ "GET /sips/9": SIP, "PATCH /sips/9": SIP });
   await userEvent.click(await screen.findByRole("button", { name: "Choose it" }));
   await userEvent.click(screen.getByRole("button", { name: "Save account" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
   await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/9")?.body).toEqual({ account_id: "1" }));
 });
 

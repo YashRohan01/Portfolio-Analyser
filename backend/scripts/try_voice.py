@@ -4,6 +4,7 @@
     python -m scripts.try_voice --company groq    the same with Groq's
     python -m scripts.try_voice --company gemini  and with Google's
     python -m scripts.try_voice --investments     SIPs, purchases and sales instead of money
+    python -m scripts.try_voice --chat            what somebody asks for in the chat, such as higher SIPs
     python -m scripts.try_voice --from 61         only the sentences from number 61
     python -m scripts.try_voice recordings        also speech to text, from recordings/1.wav, recordings/2.wav and so on
 
@@ -21,8 +22,9 @@ from pathlib import Path
 from app.clients import gemini_client, groq_client, nvidia_client
 from app.core.config import BASE_DIR, settings
 from app.core.errors import SourceUnavailable
+from app.schemas.chat import HeardChat
 from app.schemas.spoken_investments import HeardInvestment, InvestmentDraft
-from app.services import spoken_investments, voice_checks, voice_workflow
+from app.services import chat_prompt, spoken_investments, voice_checks, voice_workflow
 from app.services.voice_checks import Situation, SpokenAccount
 
 TODAY = date(2024, 1, 31)  # the sentences were written for this day
@@ -92,6 +94,31 @@ def try_investments(company: str, first: int) -> int:
     return 0 if right == len(chosen) else 1
 
 
+def try_chat(company: str, first: int) -> int:
+    client, per_minute = COMPANIES[company]
+    now = Situation("EXPENSE", ACCOUNTS, None, LAST_USED, TODAY, has_button=False)
+    chosen = sentences("chat_sentences.json")[first - 1 :]
+    right = 0
+    for number, item in enumerate(chosen, first):
+        started = time.monotonic()
+        try:
+            heard = client.extract(chat_prompt.instructions(now), item["say"], LONG_TIMEOUT, HeardChat)
+        except SourceUnavailable:
+            wrong = ["no answer"]
+        else:
+            asks = heard.model_dump()["asks"]
+            for ask in asks:
+                ask |= {key: [name.lower() for name in ask[key]] for key in ("names", "but_not")}
+            wrong = differences(asks, item["asks"])
+        right += not wrong
+        print(f"{number:2} {'wrong' if wrong else 'right'} {time.monotonic() - started:4.1f}s  {item['say']}")
+        for line in wrong:
+            print(f"     {line}")
+        time.sleep(max(0, 60 / per_minute - (time.monotonic() - started)))
+    print(f"{right} of {len(chosen)} right")
+    return 0 if right == len(chosen) else 1
+
+
 def expected(item: dict) -> dict:
     return {
         "kind": item["kind"],
@@ -151,7 +178,10 @@ if __name__ == "__main__":
     parser.add_argument("--company", choices=COMPANIES, default="nvidia")
     parser.add_argument("--from", type=int, default=1, dest="first")
     parser.add_argument("--investments", action="store_true")
+    parser.add_argument("--chat", action="store_true")
     chosen = parser.parse_args()
+    if chosen.chat:
+        sys.exit(try_chat(chosen.company, chosen.first))
     if chosen.investments:
         sys.exit(try_investments(chosen.company, chosen.first))
     sys.exit(main(chosen.recordings, chosen.company, chosen.first))

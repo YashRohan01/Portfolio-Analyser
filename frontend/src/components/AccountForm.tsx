@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { type Account, type AccountType, accountsApi, type CardShows } from "../api/accounts";
+import { type FormStart, typed } from "../api/formStart";
 import { ACCOUNT_TYPES, colorOf, freeColor, showsLeft, useAccounts } from "../lib/accounts";
 import { rupees, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
@@ -63,9 +64,15 @@ const startValues = (account?: Account): Values => ({
   due: plain(account?.due_day),
 });
 
-export function AccountForm({ existing, onClose }: { existing?: Account; onClose: () => void }) {
-  const [type, setType] = useState<AccountType>(existing?.type ?? "SAVINGS");
-  const [values, setValues] = useState(() => startValues(existing));
+type Props = { existing?: Account; /** Said in the chat. */ start?: FormStart; onClose: () => void };
+
+export function AccountForm({ existing, start, onClose }: Props) {
+  const [type, setType] = useState<AccountType>(existing?.type ?? start?.account_type ?? "SAVINGS");
+  const [values, setValues] = useState(() => {
+    const saved = startValues(existing);
+    const balance = existing ? saved.balance : (typed(start?.amount) ?? "");
+    return { ...saved, name: start?.name ?? saved.name, bank: saved.bank || (start?.bank ?? ""), balance };
+  });
   const others = useAccounts();
   const [picked, setPicked] = useState<string | null>(null);
   const color = picked ?? (existing ? colorOf(existing) : freeColor(others.data ?? []));

@@ -3,6 +3,8 @@
 Services stay free of FastAPI, so they can also be used from scripts and jobs.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from app.core.asking import something_is_missing
@@ -67,3 +69,13 @@ class SourceUnavailable(AppError):
         something_is_missing()
         self.can_retry = can_retry  # the same request may work in a moment
         self.wait = wait  # seconds the service asked for
+
+
+@contextmanager
+def about(name: str) -> Iterator[None]:
+    """Says which one a problem is with, where several things are changed together."""
+    try:
+        yield
+    except AppError as error:
+        error.message = f"{name}: {error.message}"
+        raise

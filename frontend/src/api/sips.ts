@@ -44,6 +44,8 @@ export type PlannedDate = {
   own_units?: string | null;
 };
 
+export type NewSchedule = { next_date: string; interval_count: number; interval_unit: IntervalUnit; repeat_on: RepeatOn };
+
 /** A purchase outside the schedule. */
 export type AddedDate = { date: string; amount?: string; invested?: string; nav?: string; units?: string };
 export type ChangedDate = AddedDate & { sequence: number; selected: boolean };
@@ -164,7 +166,7 @@ export type SipChange = {
   amount?: string;
   quantity?: string;
   /** How often it buys from the next purchase on. */
-  schedule?: { next_date: string; interval_count: number; interval_unit: IntervalUnit; repeat_on: RepeatOn };
+  schedule?: NewSchedule;
   /** It can be in the past. */
   end_date?: string | null;
   /** Also delete the purchases made after the new end. */

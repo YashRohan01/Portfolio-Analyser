@@ -1,12 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { type Asset, type AssetField, type AssetKind, assetsApi, type Estimate, type Values } from "../api/assets";
+import { type FormStart, typed } from "../api/formStart";
+import { useAccounts } from "../lib/accounts";
 import { dayAfter, today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { AssetTypePicker } from "./AssetTypePicker";
 import { Form, type Step } from "./Form";
 import { ConfirmFigures, hasReceipt, RECEIPT, ReceiptFields } from "./ReceiptFields";
+import { CheckPayment, isNewTerms, type Shown } from "./PaymentTerms";
 import { Choose } from "./Choose";
 import { Segments } from "./Segments";
 import { SellAsset } from "./SellAsset";
@@ -29,11 +32,11 @@ const FEW = 6;
 /** How the money grows, which is asked after what was put in. */
 const isTerm = (field: AssetField) => field.kind === "choice" || field.kind === "percent";
 
-type Props = { existing?: Asset; /** Chosen already, by its key. */ type?: string; onClose: () => void; top?: ReactNode };
+type Props = { /** Said in the chat. */ start?: FormStart; existing?: Asset; /** Chosen already, by its key. */ type?: string; onClose: () => void; top?: ReactNode };
 
-export function AssetForm({ existing, type, onClose, top }: Props) {
+export function AssetForm({ existing, start, type, onClose, top }: Props) {
   const types = useAssetTypes();
-  const [key, setKey] = useState(existing?.type ?? type ?? "");
+  const [key, setKey] = useState(existing?.type ?? type ?? start?.asset_type ?? "");
   const [trade, setTrade] = useState<"BUY" | "SELL">("BUY");
   const kind = types.data?.find((item) => item.key === key);
   const questions = (
@@ -41,7 +44,7 @@ export function AssetForm({ existing, type, onClose, top }: Props) {
       <ErrorNote error={types.error} />
       {types.isPending && <Loading what="the list" />}
       {types.data && !kind && <AssetTypePicker types={types.data.filter((item) => !item.retired)} onPick={setKey} />}
-      {kind && <Questions key={key} kind={kind} existing={existing} onClose={onClose} onBack={() => setKey("")} />}
+      {kind && <Questions key={key} kind={kind} existing={existing} start={start} onClose={onClose} onBack={() => setKey("")} />}
     </>
   );
   return (
@@ -55,16 +58,31 @@ export function AssetForm({ existing, type, onClose, top }: Props) {
   );
 }
 
-function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; existing?: Asset; onClose: () => void; onBack: () => void }) {
+/** These take the same amount every month by themselves. */
+const REPEATING = ["BANK_RD", "PO_RD"];
+
+/** What was said, under the names of the questions. */
+const answersOf = (start: FormStart | undefined): Values =>
+  Object.fromEntries(
+    Object.entries({ name: start?.name, amount: typed(start?.amount), start_date: start?.date, maturity_date: start?.end_date }).flatMap(
+      ([name, value]) => (value ? [[name, value]] : []),
+    ),
+  );
+
+type QuestionsProps = { kind: AssetKind; existing?: Asset; start?: FormStart; onClose: () => void; onBack: () => void };
+
+function Questions({ kind, existing, start, onClose, onBack }: QuestionsProps) {
   const fields = kind.fields.filter((field) => !existing || !field.opening);
   const [values, setValues] = useState<Values>(() =>
-    Object.fromEntries(fields.map((field) => [field.name, existing ? (existing.values[field.name] ?? null) : field.default])),
+    Object.fromEntries(
+      fields.map((field) => [field.name, answersOf(start)[field.name] ?? (existing ? (existing.values[field.name] ?? null) : field.default)]),
+    ),
   );
   const [ownRate, setOwnRate] = useState(!!existing);
   const fromSalary = kind.labels.length > 0;
   const account = useAccountChoice({
-    saved: existing?.account_id,
-    start: fromSalary ? null : undefined,
+    saved: existing ? (start?.account_id ?? existing.account_id) : undefined,
+    start: start?.account_id ?? (fromSalary ? null : undefined),
     without: fromSalary ? "Taken from my salary before I get it" : undefined,
   });
   const [doubt, setDoubt] = useState<Estimate | null>(null);
@@ -89,6 +107,20 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
     if (name === "start_date" && !ownRate && value && "rate" in values) next.rate = officialRate(kind, value) ?? next.rate;
     setValues(next);
   }
+
+  const accounts = useAccounts().data;
+  const [checking, setChecking] = useState(false);
+  const before: Shown = {
+    amount: existing?.values.amount ?? null,
+    quantity: null,
+    frequency: "Every month",
+    end_date: existing?.values.maturity_date ?? null,
+    account_name: accounts?.find((item) => item.id === existing?.account_id)?.name ?? null,
+    status: "ACTIVE",
+  };
+  const after: Shown = { ...before, amount: values.amount ?? null, end_date: values.maturity_date ?? null, account_name: account.name };
+  const isNewPayment = !!existing && REPEATING.includes(kind.key) && isNewTerms(before, after);
+  const send = () => (hasOwn ? check.mutate() : save.mutate(values));
 
   const inputs = (list: AssetField[]) => (
     <div className="field-row">
@@ -154,10 +186,10 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
     <>
       <Form
         submit={existing ? "Save changes" : "Save asset"}
-        onSubmit={() => (hasOwn ? check.mutate() : save.mutate(values))}
+        onSubmit={() => (isNewPayment ? setChecking(true) : send())}
         onBack={existing ? undefined : onBack}
         busy={busy}
-        error={check.error ?? save.error}
+        error={checking ? null : (check.error ?? save.error)}
         steps={isLong ? steps : undefined}
         saved={!!existing}
       >
@@ -170,6 +202,17 @@ function Questions({ kind, existing, onClose, onBack }: { kind: AssetKind; exist
           </Fold>
         )}
       </Form>
+      {checking && !doubt && (
+        <CheckPayment
+          name={existing!.name}
+          before={before}
+          after={after}
+          busy={busy}
+          error={check.error ?? save.error}
+          onConfirm={send}
+          onClose={() => setChecking(false)}
+        />
+      )}
       {doubt && (
         <ConfirmFigures
           estimate={doubt}

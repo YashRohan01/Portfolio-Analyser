@@ -179,7 +179,8 @@ export function SpeakDialog({ about: first, accountId, settings, onMoney, onInve
   );
 }
 
-function microphoneError(problem: unknown): ApiError {
+/** What to do when the microphone can't be used. */
+export function microphoneError(problem: unknown): ApiError {
   const { name } = problem as DOMException;
   if (name === "NotAllowedError")
     return new ApiError(0, "The browser may not use the microphone. Allow it beside the address bar, then speak again.");

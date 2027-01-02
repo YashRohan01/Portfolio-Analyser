@@ -13,7 +13,8 @@ import { LoadFirst } from "../components/LoadFirst";
 import { LoanForm } from "../components/LoanForm";
 import { WithLogo } from "../components/Logo";
 import { usePages } from "../components/Pager";
-import { RecurringForm } from "../components/RecurringForm";
+import { CheckPayment, type Shown } from "../components/PaymentTerms";
+import { RecurringForm, termsOf } from "../components/RecurringForm";
 import { RowActions } from "../components/RowActions";
 import { Handoff } from "../components/Skeleton";
 import { useSipActions } from "../components/SipActions";
@@ -22,26 +23,44 @@ import { Empty, ErrorNote, Title } from "../components/ui";
 import { INVESTMENT } from "../lib/assets";
 import { longDate, rupees } from "../lib/format";
 import { recurringOutline } from "../lib/outlines";
+import { dayAfterNext } from "../lib/recurrence";
 import { PAYMENT_KINDS, paymentIcon } from "../lib/recurring";
 import { roughly } from "../lib/sipSize";
 import { useSave } from "../lib/useSave";
+
+type Asked = "pause" | "resume" | "skip" | "stop";
+
+const NOTES: Record<Asked, (item: Recurring) => string | undefined> = {
+  pause: () => "Payments that fall due meanwhile are left out.",
+  resume: () => undefined,
+  skip: (item) => `Only the payment on ${longDate(item.next_date)} is left out. After that it goes on as before.`,
+  stop: () => "What it has paid so far stays in your accounts.",
+};
+
+function termsAfter(item: Recurring, what: Asked): Shown {
+  const now = termsOf(item);
+  if (what === "skip") return { ...now, next_date: item.plan && dayAfterNext(item.next_date!, item.plan) };
+  return { ...now, next_date: undefined, status: ({ pause: "PAUSED", resume: "ACTIVE", stop: "STOPPED" } as const)[what] };
+}
 
 export function RecurringPage() {
   const [editing, setEditing] = useState<Recurring | null>(null);
   const categories = useCategories();
   const page = usePages(["recurring"], recurringApi.list);
+  const [asked, setAsked] = useState<{ what: Asked; item: Recurring } | null>(null);
+  const done = () => setAsked(null);
   const pause = useSave(
     (item: Recurring) => recurringApi.pause(item.ref, item.status !== "PAUSED"),
-    undefined,
+    done,
     (item) => (item.status === "PAUSED" ? `${item.name} runs again` : `${item.name} paused`),
   );
   const skip = useSave(
     (item: Recurring) => recurringApi.skip(item.ref),
-    undefined,
+    done,
     (item) => `${item.name} on ${longDate(item.next_date)} skipped`,
   );
-  const remove = useSave((item: Recurring) => recurringApi.remove(item.ref), undefined, "Recurring payment deleted");
-  const isBusy = pause.isPending || skip.isPending || remove.isPending;
+  const remove = useSave((item: Recurring) => recurringApi.remove(item.ref), done, "Recurring payment deleted");
+  const change = asked && { pause, resume: pause, skip, stop: remove }[asked.what];
   const sips = useSipActions();
   const [loan, setLoan] = useState<Recurring | null>(null);
   const removeLoan = useSave((item: Recurring) => loansApi.remove(item.ref), undefined, "Loan deleted");
@@ -67,7 +86,7 @@ export function RecurringPage() {
       lead="What leaves your accounts again and again: rent, subscriptions, SIPs, deposits and EMIs."
       actions={<AddRecurring />}
     >
-      <ErrorNote error={page.error ?? pause.error ?? skip.error ?? remove.error ?? removeLoan.error} />
+      <ErrorNote error={page.error ?? removeLoan.error} />
       <Handoff data={page.data} outline={recurringOutline} error={page.error} what="your recurring payments">
         {({ items, total, month }) =>
           total ? (
@@ -139,18 +158,17 @@ export function RecurringPage() {
                         <RowActions
                           of={item.name}
                           onEdit={() => setEditing(item)}
-                          onDelete={() => remove.mutate(item)}
-                          busy={isBusy}
+                          onAskDelete={() => setAsked({ what: "stop", item })}
                           more={[
                             item.status !== "FINISHED" && {
                               label: item.status === "PAUSED" ? "Resume" : "Pause",
                               icon: item.status === "PAUSED" ? Play : Pause,
-                              onSelect: () => pause.mutate(item),
+                              onSelect: () => setAsked({ what: item.status === "PAUSED" ? "resume" : "pause", item }),
                             },
                             item.status === "ACTIVE" && {
                               label: "Skip the next one",
                               icon: SkipForward,
-                              onSelect: () => skip.mutate(item),
+                              onSelect: () => setAsked({ what: "skip", item }),
                             },
                           ]}
                         />
@@ -182,6 +200,23 @@ export function RecurringPage() {
         <LoadFirst title={`Edit ${loan.name}`} of={["loans"]} load={loansApi.list} onClose={() => setLoan(null)}>
           {(loans) => <LoanForm existing={loans.find((item) => item.id === loan.ref)} onClose={() => setLoan(null)} />}
         </LoadFirst>
+      )}
+      {asked && (
+        <CheckPayment
+          name={asked.item.name}
+          issuer={asked.item.issuer}
+          before={termsOf(asked.item)}
+          after={termsAfter(asked.item, asked.what)}
+          note={NOTES[asked.what](asked.item)}
+          hold={asked.what === "stop" ? "Hold to delete" : undefined}
+          busy={change!.isPending}
+          error={change!.error}
+          onConfirm={() => change!.mutate(asked.item)}
+          onClose={() => {
+            change!.reset();
+            done();
+          }}
+        />
       )}
       {editing && <RecurringForm existing={editing} onClose={() => setEditing(null)} />}
     </Page>

@@ -45,6 +45,16 @@ what was skipped, moved or bought for another amount, and what was sold. A model
 `spoken_investments.py` checks it against the words, and `told_dates_service.py` puts it on the dates of the SIP. The user sees the whole
 list, the latest first, and nothing is saved before they press the button.
 
+**Ask Kosh:** the chat beside the search takes anything that can be done in Kosh, typed or spoken: "increase all my mutual fund SIPs by 500
+rupees". A model only turns the message into a list of asks (`chat_prompt.py`): what to do, with what, and the numbers that were said.
+`chat_parts.py` finds which payments, transactions or accounts are meant and works out what each becomes, without AI. The user sees
+the old and the new and confirms. The model gets the message, up to three messages before it and the names of the accounts, never amounts
+from Kosh or what the user holds. It needs the same keys as voice, and both count towards `VOICE_PER_DAY`.
+
+**Changing a payment:** every change to a SIP, recurring payment, EMI or recurring deposit shows the same card first, in the chat and in the
+forms: what was paid until now, and what will be from now on (`PaymentTerms.tsx`). `payment_change_service.py` saves several of them
+together, all or none.
+
 **When a model doesn't answer:** a failed request is tried again after 0.5 and then 1 second, within 10 seconds in all. Then
 the next company gets it. The model that failed is left alone for 30 seconds, then 1 minute, 2, 4 and so on up to 15, until it answers
 again, so nobody waits for it each time. `voice_models.py` holds these numbers.
@@ -169,7 +179,7 @@ A page that asks the API for something new needs that answer added to the file.
 
 **Voice against the real models:** the tests use saved answers and cost nothing. `python -m scripts.try_voice` in `backend`
 sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--company groq` or
-`--company gemini` asks another one, and `--investments` tries SIPs, purchases and sales.
+`--company gemini` asks another one, `--investments` tries SIPs, purchases and sales, and `--chat` tries messages to the chat.
 
 ## How the code is split
 
@@ -194,6 +204,8 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/wealth_service.py` | The only file that adds up accounts, investments and loans. |
 | `backend/app/services/voice_models.py` | Which company's model answers: the tries, the waits and the fallback. |
 | `backend/app/services/voice_workflow.py` | The fixed steps from a recording to a filled-in form, in LangGraph. |
+| `backend/app/services/chat_service.py` | The chat: from a message to what the user checks. `chat_parts.py` builds each part of the answer. |
+| `backend/app/services/payment_change_service.py` | The old and new terms of SIPs, recurring payments and EMIs, and saving several at once. |
 | `backend/app/calculations/statement_table.py` | Finds the columns of a statement and turns its lines into dated amounts. |
 | `backend/app/calculations/narrations.py` | Finds who was paid in the text a bank prints. |
 | `backend/app/calculations/statement_owner.py` | Finds the bank and account number that a statement is for. |

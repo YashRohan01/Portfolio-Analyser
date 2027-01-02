@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { type FormStart, typed } from "../api/formStart";
 import { type Goal, type GoalChoice, type GoalDetail, type GoalInput, type GoalKind, goalsApi, type LinkInput, type ReturnKind } from "../api/goals";
 import { dayAfter, rupees, today } from "../lib/format";
 import { GOAL_KINDS, returnChoices } from "../lib/goals";
@@ -14,7 +15,7 @@ import { usePages } from "./Pager";
 import { Dialog, ErrorNote, Field, Loading } from "./ui";
 import { NumberInput } from "./NumberInput";
 
-type Props = { existing?: GoalDetail; onClose: () => void; onSaved?: (goal: GoalDetail) => void };
+type Props = { existing?: GoalDetail; /** Said in the chat. */ start?: FormStart; onClose: () => void; onSaved?: (goal: GoalDetail) => void };
 
 /** Something that counts, with what is shown about it. */
 type Picked = LinkInput & Pick<GoalChoice, "name" | "detail" | "value" | "each_month"> & Partial<GoalChoice>;
@@ -24,11 +25,11 @@ const plain = (value: string | null) => (value === null ? null : String(Number(v
 const isFree = (item: GoalChoice) => Number(item.free_share ?? item.free_amount) > 0;
 
 /** A goal in three steps: what for, what counts, and what is added each month. */
-export function GoalForm({ existing, onClose, onSaved }: Props) {
+export function GoalForm({ existing, start, onClose, onSaved }: Props) {
   const [kind, setKind] = useState<GoalKind | "">(existing?.kind ?? "");
-  const [name, setName] = useState(existing?.name ?? "");
-  const [amount, setAmount] = useState(existing ? String(Number(existing.target_amount)) : "");
-  const [day, setDay] = useState(existing?.target_date ?? "");
+  const [name, setName] = useState(start?.name ?? existing?.name ?? "");
+  const [amount, setAmount] = useState(typed(start?.amount ?? existing?.target_amount) ?? "");
+  const [day, setDay] = useState(start?.date ?? start?.end_date ?? existing?.target_date ?? "");
   const [inflation, setInflation] = useState(existing ? String(Number(existing.inflation)) : "6");
   const [picked, setPicked] = useState<Picked[]>(
     () => existing?.links.map((link) => ({ ...link, share: plain(link.share), amount: plain(link.amount) })) ?? [],

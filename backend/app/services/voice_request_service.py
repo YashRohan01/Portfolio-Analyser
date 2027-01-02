@@ -1,4 +1,4 @@
-"""The record of what was spoken: how many times today, the words, and whether it was saved."""
+"""The record of what was spoken, or written in the chat: how many times today, the words, and whether it was saved."""
 
 from datetime import datetime, time
 
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, TooManyAttempts
 from app.models import VoiceRequests
+from app.schemas.chat import HeardChat
 from app.schemas.spoken_investments import InvestmentDraft
 from app.schemas.voice import VoiceDraft
 from app.utils.dates import INDIA, today
@@ -17,7 +18,9 @@ def refuse_over_daily_limit(db: Session, user_id: int, per_day: int) -> None:
     midnight = datetime.combine(today(), time(), INDIA)
     used = db.scalar(select(func.count()).where(VoiceRequests.user_id == user_id, VoiceRequests.created_at >= midnight))
     if used >= per_day:
-        raise TooManyAttempts(f"You have used voice {per_day} times today. Type it instead, or speak again tomorrow.")
+        raise TooManyAttempts(
+            f"You have spoken or written to Kosh {per_day} times today. Use the forms instead, or try again tomorrow."
+        )
 
 
 def start(db: Session, user_id: int, button: str | None) -> int:
@@ -28,7 +31,11 @@ def start(db: Session, user_id: int, button: str | None) -> int:
 
 
 def finish(
-    db: Session, request_id: int, status: str, transcript: str | None, draft: VoiceDraft | InvestmentDraft | None
+    db: Session,
+    request_id: int,
+    status: str,
+    transcript: str | None,
+    draft: VoiceDraft | InvestmentDraft | HeardChat | None,
 ) -> None:
     request = db.get(VoiceRequests, request_id)
     request.status, request.transcript = status, transcript
