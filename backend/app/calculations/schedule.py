@@ -1,6 +1,7 @@
 """Works out the dates of a plan such as "every 2 weeks from 5 January"."""
 
 from calendar import monthrange
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from dateutil.relativedelta import relativedelta
@@ -31,6 +32,60 @@ def _on_weekday(month: date, weekday: int, week: int) -> date:
         return last - timedelta(days=(last.weekday() - weekday) % 7)
     first = month.replace(day=1)
     return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * week)
+
+
+@dataclass(frozen=True)
+class DayRule:
+    """A day as people name it: "the 5th", "a Monday" or "the second Monday"."""
+
+    day: int | None = None
+    weekday: int | None = None  # 0 is Monday
+    week: int | None = None  # 0 for the first one of the month, 4 for the last. Empty for any such weekday
+
+    @property
+    def is_monthly(self) -> bool:
+        return self.day is not None or self.week is not None
+
+    @property
+    def repeat_on(self) -> str:
+        if self.week is None:
+            return SAME_DAY
+        return LAST_WEEKDAY if self.week >= 4 else SAME_WEEKDAY
+
+    def in_month(self, month: date) -> date:
+        """The 31st is the last day of a shorter month."""
+        if self.week is not None:
+            return _on_weekday(month, self.weekday, self.week)
+        return month.replace(day=min(self.day, monthrange(month.year, month.month)[1]))
+
+    def first_from(self, floor: date) -> date:
+        if not self.is_monthly:
+            return floor + timedelta(days=(self.weekday - floor.weekday()) % 7)
+        found = self.in_month(floor)
+        return found if found >= floor else self.in_month(floor.replace(day=1) + relativedelta(months=1))
+
+    def near(self, planned: date, count: int, unit: str, earliest: date) -> date:
+        """Moves a planned date within its own month or week, so that none is paid twice or left out. The plan goes on
+        from there where that day is over."""
+        if unit == "WEEK" and not self.is_monthly:
+            found = planned + timedelta(days=self.weekday - planned.weekday())
+            while found < earliest:
+                found += timedelta(weeks=count)
+            return found
+        if unit not in ("MONTH", "YEAR") or not self.is_monthly:
+            return self.first_from(max(planned, earliest))
+        months = count * (12 if unit == "YEAR" else 1)
+        month = planned.replace(day=1)
+        while (found := self.in_month(month)) < earliest:
+            month += relativedelta(months=months)
+        return found
+
+
+def rule_of(day: date, repeat_on: str) -> DayRule | None:
+    """The weekday rule that a monthly plan follows, if it has one."""
+    if repeat_on == SAME_DAY:
+        return None
+    return DayRule(weekday=day.weekday(), week=4 if repeat_on == LAST_WEEKDAY else _week_of_month(day))
 
 
 def occurrence(start: date, count: int, unit: str, index: int, repeat_on: str = SAME_DAY) -> date:

@@ -24,6 +24,8 @@ export type PaymentChange = {
   quantity?: string | null;
   schedule?: NewSchedule | null;
   end_date?: string | null;
+  /** Takes the end away. An empty end_date leaves it as it is. */
+  no_end?: boolean;
   account_id?: Id | null;
   status?: PaymentStatus | null;
   skip?: string | null;

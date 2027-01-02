@@ -211,6 +211,7 @@ const told = (more: Partial<InvestmentDraft> = {}): InvestmentDraft => ({
     quantity: null,
     interval_count: 1,
     interval_unit: "MONTH",
+    repeat_on: "SAME_DAY",
     start_date: "2024-01-17",
     end_date: "2024-03-17",
     installment_count: null,

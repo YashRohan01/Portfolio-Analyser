@@ -44,7 +44,7 @@ const raised = (ref: string, name: string, from: string, to: string, more: Parti
   ...more,
 });
 
-function open(parts: Part[], more: Record<string, unknown> = {}) {
+function open(parts: Part[], more: Record<string, unknown> = {}, at = "/") {
   const sent = fakeApi({
     "GET /voice": { enabled: true, max_seconds: 30, investment_seconds: 90, sent_to: ["Groq"] },
     "GET /accounts": [ACCOUNT],
@@ -56,6 +56,7 @@ function open(parts: Part[], more: Record<string, unknown> = {}) {
     <ChatHost>
       <ChatButton />
     </ChatHost>,
+    at,
   );
   return { sent, body: (call: string) => sent.find((item) => item.call === call)?.body };
 }
@@ -88,6 +89,18 @@ test("all SIPs are raised after the old and the new are confirmed", async () => 
   );
   expect(await screen.findByText("2 SIPs changed", { selector: ".chat-done" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Confirm/ })).not.toBeInTheDocument();
+});
+
+test("“this SIP” is the one whose page is open, and new dates say what they undo", async () => {
+  const schedule = { next_date: "2024-02-12", interval_count: 1, interval_unit: "MONTH" as const, repeat_on: "SAME_WEEKDAY" as const };
+  const moved = raised("a", "Alpha Fund", "1000.00", "2500.00", { change: { sip_id: "a", amount: "2500.00", schedule } });
+  moved.after = { ...moved.after, frequency: "Every month on the second Monday", next_date: "2024-02-12" };
+  const { body } = open([{ type: "PAYMENTS", changes: [moved], notes: [] }], {}, "/sips/a");
+  await say("Update this SIP to 2.5k a month and shift it to the second Monday of every month");
+  expect((await screen.findByText("Alpha Fund")).closest("li")).toHaveTextContent(/every month on the second Monday.*12 Feb 2024/);
+  expect(body("POST /chat").sip_id).toBe("a");
+  expect(screen.getByText(/skipped or changed go back to normal/)).toBeInTheDocument();
+  expect(screen.getByText(/Everything else stays as it is/)).toBeInTheDocument();
 });
 
 test("one can be left out and another gets its own amount", async () => {

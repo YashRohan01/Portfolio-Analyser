@@ -28,12 +28,14 @@ export type PartOf<Type extends Part["type"]> = Extract<Part, { type: Type }>;
 export type ChatAnswer = { request_id: Id; transcript: string; parts: Part[] };
 
 export const chatApi = {
-  /** `earlier` is what was said just before, so that "make it 700" is understood. */
-  write: (text: string, earlier: string[]) => request<ChatAnswer>("/chat", { method: "POST", body: { text, earlier } }),
-  speak: (audio: Blob, earlier: string[]) => {
+  /** `earlier` is what was said just before, so that "make it 700" is understood. `sip_id` is the SIP whose page is open. */
+  write: (text: string, earlier: string[], sip_id?: Id) =>
+    request<ChatAnswer>("/chat", { method: "POST", body: { text, earlier, sip_id } }),
+  speak: (audio: Blob, earlier: string[], sip_id?: Id) => {
     const body = new FormData();
     body.append("file", audio, "speech.wav");
     for (const text of earlier) body.append("earlier", text);
+    if (sip_id) body.append("sip_id", sip_id);
     return request<ChatAnswer>("/chat/spoken", { method: "POST", body });
   },
 };

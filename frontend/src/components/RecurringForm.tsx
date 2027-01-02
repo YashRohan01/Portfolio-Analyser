@@ -89,7 +89,9 @@ function Fields({ existing, start: told, accounts, links: offered, onClose }: Pr
   });
   const [recurrence, setRecurrence] = useState<Recurrence>({
     ...saved,
-    ...(told?.interval_unit && { unit: told.interval_unit, count: told.interval_count ?? 1, repeatOn: "SAME_DAY" }),
+    ...(told?.interval_unit && { unit: told.interval_unit, count: told.interval_count ?? 1 }),
+    // The second Monday of the month stays that, unless another day was said
+    ...(told?.repeat_on && { repeatOn: told.repeat_on }),
     ...(told?.end_date && { end: "date", endDate: told.end_date }),
   });
   const [choosing, setChoosing] = useState(false);

@@ -48,7 +48,8 @@ list, the latest first, and nothing is saved before they press the button.
 **Ask Kosh:** the chat beside the search takes anything that can be done in Kosh, typed or spoken: "increase all my mutual fund SIPs by 500
 rupees". A model only turns the message into a list of asks (`chat_prompt.py`): what to do, with what, and the numbers that were said.
 `chat_parts.py` finds which payments, transactions or accounts are meant and works out what each becomes, without AI. The user sees
-the old and the new and confirms. The model gets the message, up to three messages before it and the names of the accounts, never amounts
+the old and the new and confirms. What wasn't mentioned stays as it is: "this SIP to 2.5k a month" changes only the amount, and "shift it to
+the second Monday of every month" only the day. "This SIP" is the one whose page is open. The model gets the message, up to three messages before it and the names of the accounts, never amounts
 from Kosh or what the user holds. It needs the same keys as voice, and both count towards `VOICE_PER_DAY`.
 
 **Changing a payment:** every change to a SIP, recurring payment, EMI or recurring deposit shows the same card first, in the chat and in the

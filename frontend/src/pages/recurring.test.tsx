@@ -6,6 +6,7 @@ import { today } from "../lib/format";
 import { ACCOUNT } from "../test/accounts";
 import { choose, offered } from "../test/choose";
 import { fakeApi, show } from "../test/render";
+import { RecurringForm } from "../components/RecurringForm";
 import { RecurringPage } from "./RecurringPage";
 
 beforeEach(() => sessionStorage.clear());
@@ -304,4 +305,29 @@ test("every recurring payment has a logo, or a picture of what it is for", async
   expect(await picture("Holiday money")).toContain("/sbin/symbol.svg");
   expect(await picture("Netflix")).toContain("/netflix/default.svg");
   await waitFor(async () => expect((await logo("Rent")).querySelector(".lucide-key-round")).toBeInTheDocument());
+});
+
+test("only the amount is sent as new when only that was typed or said", async () => {
+  const plan = { ...RENT.plan!, category_id: "4", note: "Flat 12", interval_count: 2, repeat_on: "SAME_WEEKDAY" as const, end_date: "2099-12-31" };
+  const rent = { ...RENT, next_date: "2099-01-12", frequency: "Every 2 months on the second Monday", plan };
+  const sent = fakeApi(answers({ "PUT /recurring/rent": null }));
+  show(<RecurringForm existing={rent} start={{ amount: "19000.00", date: null, repeat_on: null }} onClose={() => {}} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+  const card = screen.getByRole("dialog", { name: "Is this right?" });
+  expect(card).toHaveTextContent(/₹18,000every 2 months on the second Monday.*₹19,000every 2 months on the second Monday/);
+  await userEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+  await waitFor(() =>
+    expect(sent.find((item) => item.call === "PUT /recurring/rent")?.body).toMatchObject({
+      name: "Rent",
+      amount: "19000",
+      account_id: "1",
+      category_id: "4",
+      note: "Flat 12",
+      interval_count: 2,
+      interval_unit: "MONTH",
+      repeat_on: "SAME_WEEKDAY",
+      start_date: "2099-01-12",
+      end_date: "2099-12-31",
+    }),
+  );
 });

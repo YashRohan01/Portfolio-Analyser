@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MessageCircle, Mic, SendHorizontal, Square } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMatch, useNavigate } from "react-router-dom";
 import { type ChatAnswer, chatApi } from "../api/chat";
 import { type VoiceSettings, voiceApi } from "../api/voice";
 import { canRecord, type Recording, record } from "../lib/recorder";
@@ -56,13 +56,15 @@ type Props = {
 
 function Chat({ settings, messages, onChange, onClose }: Props) {
   const navigate = useNavigate();
+  // What "this SIP" means
+  const opened = useMatch("/sips/:id")?.params.id;
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const ask = useMutation({
     mutationFn: (said: string | Blob) => {
       const earlier = messages.slice(-REMEMBERED).map((item) => item.text.slice(0, 1000));
-      return typeof said === "string" ? chatApi.write(said, earlier) : chatApi.speak(said, earlier);
+      return typeof said === "string" ? chatApi.write(said, earlier, opened) : chatApi.speak(said, earlier, opened);
     },
     onSuccess: (answer) => {
       setText("");

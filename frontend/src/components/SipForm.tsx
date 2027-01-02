@@ -60,6 +60,7 @@ const recurrenceOf = (sip: InvestmentDraft["sip"]): Recurrence =>
         ...MONTHLY,
         unit: sip.interval_unit,
         count: sip.interval_count,
+        repeatOn: sip.repeat_on,
         ...(sip.end_date ? { end: "date", endDate: sip.end_date } : {}),
         ...(sip.installment_count ? { end: "count", times: sip.installment_count } : {}),
       }

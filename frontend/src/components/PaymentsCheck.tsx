@@ -118,7 +118,10 @@ export function PaymentsCheck({ part: { changes, notes }, requestId, onDone }: P
       </ul>
       {!all && <Button onClick={() => setAll(true)}>Show {changes.length - FEW} more</Button>}
       <Sum items={ticked} amounts={amounts} />
-      <p className="hint">Payments already made stay as they are.</p>
+      {ticked.some((item) => item.kind === "SIP" && item.change.schedule) && (
+        <p className="hint">On new dates, upcoming purchases that you skipped or changed go back to normal.</p>
+      )}
+      <p className="hint">Everything else stays as it is, and so do payments already made.</p>
     </Form>
   );
 }

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.ids import AccountId, VoiceRequestId
 from app.schemas.mutual_funds import FundOut
-from app.schemas.schedule import IntervalUnit
+from app.schemas.schedule import IntervalUnit, RepeatOn
 from app.schemas.sips import PlannedDate, SipPlan
 from app.schemas.trades import OwnAmount, OwnNumber, SaleIn, TradeIn
 from app.schemas.voice import Highlight
@@ -66,6 +66,7 @@ class SpokenSip(BaseModel):
     quantity: Decimal | None = None
     interval_count: int = 1
     interval_unit: IntervalUnit = "MONTH"
+    repeat_on: RepeatOn = "SAME_DAY"
     start_date: date | None = None
     end_date: date | None = None
     installment_count: int | None = None
