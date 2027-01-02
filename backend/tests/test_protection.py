@@ -6,8 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.errors import TooManyAttempts
+from app.core.protection import network_of
 from app.main import app
 from app.models import AccountEntries, Users
 from app.services import rate_limiter
@@ -213,3 +214,67 @@ def test_a_lost_database_is_said_in_words(api, monkeypatch, pgcode, status):
         assert "can't reach its database" in response.json()["detail"]
         assert response.headers["Retry-After"] == "5"
         assert "host name" not in response.text
+
+
+# ---------- What is sent in ----------
+
+
+def test_a_request_that_is_too_large_is_refused(api, add_account):
+    note = {"kind": "EXPENSE", "account_id": add_account()["id"], "amount": "1", "entry_date": "2024-01-31"}
+    answer = api.post("/entries", json={**note, "note": "a" * 1_100_000})
+    assert (answer.status_code, answer.json()["detail"][:16]) == (413, "This is too much")
+    assert answer.headers["cache-control"] == "no-store"
+
+    def in_pieces():  # without saying beforehand how much it is
+        for _ in range(12):
+            yield b" " * 100_000
+
+    answer = api.post("/entries", content=in_pieces(), headers={"Content-Type": "application/json"})
+    assert answer.status_code == 413
+
+
+def test_files_can_be_larger(api):
+    sent = {"file": ("a.csv", b"Date,Narration\n" + b"x" * 2_000_000)}
+    assert api.post("/statements/look", files=sent).status_code == 422  # read, and no statement
+
+
+def test_a_character_the_database_can_not_store_is_refused(api, add_account):
+    note = {"kind": "EXPENSE", "account_id": add_account()["id"], "amount": "1", "entry_date": "2024-01-31"}
+    assert api.post("/entries", json={**note, "note": "a\0b"}).status_code == 422
+    for path in ("/entries", "/entries/payees", "/mf/search"):
+        assert api.get(path, params={"q": "ab\0"}).status_code == 422, path
+
+
+@pytest.mark.parametrize(
+    ("address", "counts_as"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        ("testclient", "testclient"),
+    ],
+)
+def test_all_addresses_of_one_ipv6_network_count_as_one(address, counts_as):
+    assert network_of(address) == counts_as
+
+
+# ---------- Settings ----------
+
+SAFE = {"DATABASE_URL": "postgresql://x/y", "JWT_SECRET": "j" * 40, "ADMIN_TOKEN": "a" * 40, "ENVIRONMENT": "prod"}
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"JWT_SECRET": "short"},
+        {"JWT_SECRET": "replace-me-with-a-long-random-string"},
+        {"ADMIN_TOKEN": "j" * 40},
+        {"ENVIRONMENT": "dev", "FRONTEND_URL": "https://kosh.example"},
+    ],
+)
+def test_it_does_not_start_online_with_unsafe_settings(wrong):
+    Settings(_env_file=None, **SAFE)
+    with pytest.raises(ValueError, match="Too easy to guess|ENVIRONMENT=prod"):
+        Settings(_env_file=None, **{**SAFE, **wrong})

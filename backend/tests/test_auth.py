@@ -94,7 +94,7 @@ def test_a_successful_login_resets_the_failure_count(client, user):
     "token",
     [
         "garbage",
-        create_access_token("someone", expires_minutes=-1),
+        create_access_token("someone", None, expires_minutes=-1),
         create_token("google_link", 5, sub="1"),
         jwt.encode(
             {"sub": "1", "purpose": "access", "iat": 0, "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
@@ -110,12 +110,17 @@ def test_bad_tokens_are_refused(client, user, token):
 
 
 def test_token_of_a_missing_user_is_refused(client):
-    assert client.get("/users/me", headers=bearer(create_access_token("nobody"))).status_code == 401
+    assert client.get("/users/me", headers=bearer(create_access_token("nobody", None))).status_code == 401
 
 
 def test_disabled_account_is_refused_with_an_old_token_and_at_login(client, make_user):
     disabled = make_user(is_active=False)
-    assert client.get("/users/me", headers=bearer(create_access_token(disabled.public_id))).status_code == 403
+    assert (
+        client.get(
+            "/users/me", headers=bearer(create_access_token(disabled.public_id, disabled.password_hash))
+        ).status_code
+        == 403
+    )
     assert login(client).status_code == 401
 
 
@@ -235,9 +240,43 @@ def test_change_password_needs_the_current_one_and_ends_sessions(client, api, us
     assert login(client, password="a new password").status_code == 200
 
 
+def test_a_new_password_ends_every_login_at_once(client, api, user):
+    """Also the access token that somebody else may have, which would work for half an hour otherwise."""
+    change = {"current_password": PASSWORD, "new_password": "a new password"}
+    assert api.post("/users/me/password", json=change).status_code == 204
+    assert api.get("/users/me").status_code == 401
+    token = login(client, password="a new password").json()["access_token"]
+    assert client.get("/users/me", headers=bearer(token)).status_code == 200
+
+
+@pytest.mark.parametrize("password", ["password123", "Qwerty123", "aaaaaaaaaa", "asha@home.example", "asha"])
+def test_a_password_that_is_guessed_first_is_refused(client, password):
+    details = {**NEW_USER, "email": "asha@home.example", "password": password}
+    assert client.post("/users/create-new-user", json=details).status_code == 422
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "null", "http://frontend.test.evil.example"])
+def test_another_website_can_not_log_somebody_in_or_out(client, user, origin):
+    """It could log them in to its own account, and they would write down their money there."""
+    other_site = {"Origin": origin}
+    form = {"username": user.email, "password": PASSWORD}
+    refused = client.post("/auth/login", data=form, headers=other_site)
+    assert (refused.status_code, refused.headers.get("set-cookie")) == (403, None)
+    login(client)
+    for path in ("/auth/refresh", "/auth/logout"):
+        assert client.post(path, headers=other_site).status_code == 403
+    assert client.post("/auth/refresh").status_code == 200
+
+
+@pytest.mark.parametrize("origin", ["http://frontend.test", "http://localhost:5173", "http://testserver"])
+def test_its_own_pages_can_log_in(client, user, origin):
+    form = {"username": user.email, "password": PASSWORD}
+    assert client.post("/auth/login", data=form, headers={"Origin": origin}).status_code == 200
+
+
 def test_google_account_can_set_its_first_password(client, make_user):
     account = make_user("g@example.com", password_hash=None, google_sub="1")
-    headers = bearer(create_access_token(account.public_id))
+    headers = bearer(create_access_token(account.public_id, account.password_hash))
     assert (
         client.post("/users/me/password", json={"new_password": "first password"}, headers=headers).status_code == 204
     )
@@ -378,7 +417,7 @@ def test_a_made_up_link_confirms_nothing(client, token):
 
 
 def test_a_login_token_is_not_a_link(client, user):
-    token = create_access_token(user.public_id)
+    token = create_access_token(user.public_id, user.password_hash)
     assert client.post("/auth/confirm-email", json={"token": token}).status_code == 401
 
 

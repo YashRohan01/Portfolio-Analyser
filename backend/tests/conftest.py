@@ -53,6 +53,8 @@ from app.services import (  # noqa: E402
     kept_reads,
     nav_service,
     rate_limiter,
+    statement_process,
+    statement_reader,
     stock_detail_service,
     username_service,
     voice_models,
@@ -87,6 +89,22 @@ def clean_state(schema):
     chat_throttle.reset()
     voice_throttle.reset()
     voice_models.reset()
+
+
+@pytest.fixture(autouse=True)
+def read_here(request, monkeypatch):
+    """Starting a process for every statement would take long. test_statement_process.py does."""
+    if "own_process" not in request.fixturenames:
+        monkeypatch.setattr(
+            statement_process,
+            "read",
+            lambda _, content, password, is_card=None: statement_reader.read(content, password, is_card),
+        )
+
+
+@pytest.fixture
+def own_process():
+    """Opens statements in a process of their own, as the app does."""
 
 
 # Every module that asks for today's date. Fixing it keeps results the same on any day.
@@ -196,7 +214,7 @@ def make_user(db):
 
 
 def auth_headers(user: Users) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(user.public_id)}"}
+    return {"Authorization": f"Bearer {create_access_token(user.public_id, user.password_hash)}"}
 
 
 @pytest.fixture
