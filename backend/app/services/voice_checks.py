@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from difflib import SequenceMatcher
 
+from app.calculations.banks import find_bank
 from app.calculations.payees import plain
 from app.calculations.spoken_numbers import spoken_numbers
 from app.schemas.voice import Heard, Highlight, VoiceDraft
@@ -87,13 +88,76 @@ def matching(said: set[str], accounts: Sequence[SpokenAccount]) -> list[SpokenAc
     return [item for item in accounts if best and scores[item.id] == best]
 
 
+CARD = "CREDIT_CARD"
+KINDS = {"credit", "debit", "card", "cards", "savings", "saving", "salary", "current", "wallet", "upi", "cash"}
+NOT_A_CARD = {"debit", "savings", "saving", "salary", "current", "wallet", "cash"}
+
+
+def _kind_beside(named: set[str], transcript: str) -> set[str]:
+    """ "Credit card" in "my Kotak credit card" or "the credit card of Kotak", when only "Kotak" was passed on."""
+    tokens = transcript.split()
+    at = [place for place, token in enumerate(tokens) if token in named]
+    if named & KINDS or len({tokens[place] for place in at}) != len(at):
+        return set()  # said with it, or named twice, so the words may belong to the other one
+    found = set()
+    for place in at:
+        for token in tokens[place + 1 : place + 5]:
+            if token not in KINDS | named | {"bank", "mahindra"}:
+                break
+            found |= {token} & KINDS
+        before = " ".join(tokens[max(0, place - 4) : place])
+        if match := re.search(r"\b(credit|debit)? ?card of( my| the)?$", before):
+            found |= {"card", *filter(None, [match[1]])}
+    return found
+
+
+def _is_known_as(word: str, account: SpokenAccount) -> bool:
+    words = set(plain(f"{account.name} {account.bank or ''} {account.last4 or ''}").split()) - FILLER - KINDS
+    return word in words or (
+        len(word) >= 4 and any(SequenceMatcher(None, word, other).ratio() >= 0.8 for other in words)
+    )
+
+
+def named_accounts(said: set[str], accounts: Sequence[SpokenAccount]) -> list[SpokenAccount]:
+    """The accounts somebody can mean. "Kotak credit card" is never the savings account at Kotak, nor another bank's
+    card. Names are heard loosely, so "Kodak" is Kotak."""
+    exact = [item for item in accounts if set(plain(item.name).split()) - FILLER == said]
+    if exact:
+        return exact
+    is_credit = "credit" in said
+    cards = [item for item in accounts if item.type == CARD]
+    others = [item for item in accounts if item.type != CARD]
+    names = said - KINDS
+    bank = find_bank(" ".join(sorted(names)))
+    if not names:
+        if "debit" in said:
+            return others
+        return matching(said, cards if is_credit else accounts)
+
+    def fits(pool: Sequence[SpokenAccount]) -> list[SpokenAccount]:
+        scores = {item.id: sum(_is_known_as(word, item) for word in names) for item in pool}
+        scores |= {item.id: max(scores[item.id], 1) for item in pool if bank and item.bank == bank}
+        best = max(scores.values(), default=0)
+        found = [item for item in pool if best and scores[item.id] == best]
+        kinds = (said & KINDS) - {"debit", "card", "credit"}
+        return matching(kinds, found) or found if kinds and len(found) > 1 else found
+
+    if is_credit:
+        return fits(cards)
+    if said & NOT_A_CARD:
+        return fits(others)
+    if said & {"card", "cards"}:
+        return fits(cards) or fits(others)  # most people call only a credit card "my card"
+    return fits(accounts)
+
+
 def account_said(said: str | None, transcript: str, accounts: Sequence[SpokenAccount]) -> tuple[int | None, str | None]:
     """The account that was named, and what to point out about it. (None, None) means none was named."""
     named = set(plain(said).split()) - FILLER
     if not named:
         return None, None
     heard = {word for word in named if was_said(word, transcript)}
-    found = matching(heard, accounts) if heard else []
+    found = named_accounts(heard | _kind_beside(heard, transcript), accounts) if heard else []
     if len(found) == 1:
         return found[0].id, None
     if found:
@@ -113,13 +177,13 @@ def _amount(heard: Heard, transcript: str) -> tuple[Decimal | None, str | None]:
     return amount, None if amount in said else "Check the amount. It isn't the same as the number that was heard."
 
 
-def _date(heard: Heard, transcript: str, now: date) -> tuple[date, str | None]:
+def _date(heard: Heard, transcript: str, now: date, whole: str) -> tuple[date, str | None]:
     words = f" {transcript} "
     if " day before yesterday " in words:
         return now - timedelta(days=2), None
     if " yesterday " in words:
         return now - timedelta(days=1), None
-    if not heard.date or not DATE_WORDS.search(transcript):
+    if not heard.date or not DATE_WORDS.search(whole):
         return now, None
     try:
         on = date.fromisoformat(heard.date)
@@ -189,15 +253,23 @@ def _note(heard: Heard, transcript: str) -> str | None:
     return heard.note.strip()[:200] if words and said * 2 >= len(words) else None
 
 
-def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
+def _account(said: str | None, words: str, whole: str, accounts: Sequence[SpokenAccount]):
+    """Looked for in its own part first, because that says best what kind of account it is."""
+    found = account_said(said, words, accounts)
+    return found if found != (None, None) else account_said(said, whole, accounts)
+
+
+def check(heard: Heard, transcript: str, now: Situation, whole: str | None = None) -> VoiceDraft:
+    """`whole` is all that was said, when the transcript is only the part about this one."""
     words = plain(transcript)
+    everything = plain(whole or transcript)
     amount, amount_text = _amount(heard, transcript)
-    entry_date, date_text = _date(heard, words, now.today)
+    entry_date, date_text = _date(heard, words, now.today, everything)
     payee, payee_text = _payee(heard, words)
     # An ATM gives cash, also when nobody says so
     about_accounts = f"{words} cash" if WITHDRAWAL.search(words) else words
-    account_id, account_text = account_said(heard.account, about_accounts, now.accounts)
-    to_account_id, to_text = account_said(heard.to_account, about_accounts, now.accounts)
+    account_id, account_text = _account(heard.account, about_accounts, everything, now.accounts)
+    to_account_id, to_text = _account(heard.to_account, about_accounts, everything, now.accounts)
     kind_said = _kind_said(heard, words, now, account_id, to_account_id)
     if (kind_said or now.kind) == "TRANSFER" and account_id is not None and to_account_id is None and to_text is None:
         to_account_id = _other_account(about_accounts, account_id, now.accounts)
@@ -243,3 +315,34 @@ def check(heard: Heard, transcript: str, now: Situation) -> VoiceDraft:
         note=_note(heard, words),
         highlights=[Highlight(field=field, text=text) for field, text in texts.items() if text],
     )
+
+
+def check_each(found: Sequence[tuple[str | None, Heard]], text: str, now: Situation) -> list[VoiceDraft]:
+    """Several transactions of one message, each with the words that are about it.
+
+    "I paid these from my Kotak card: 450 to Swiggy, 200 to Uber" names the account once, for all of them.
+    """
+    low = text.casefold()
+    parts = [(words or "").strip() for words, _ in found]
+    parts = [words if words and words.casefold() in low else "" for words in parts]
+    shared = text
+    for words in parts:
+        if words:
+            shared = re.sub(re.escape(words), " ", shared, count=1, flags=re.IGNORECASE)
+    named = {plain(heard.account): heard.account for _, heard in found if heard.account}
+    for_all = [name for words, name in named.items() if words in plain(shared)] if len(named) == 1 else []
+    last = for_all[0] if for_all else None
+    drafts = []
+    for words, (_, heard) in zip(parts, found, strict=True):
+        is_carried = heard.account is None and heard.kind != "TRANSFER" and last is not None
+        if is_carried:
+            heard = heard.model_copy(update={"account": last})
+        last = heard.account or last
+        own = f"{shared} {words}" if words and len(found) > 1 else text
+        draft = check(heard, own, now, text)
+        draft.transcript = words or text
+        if is_carried and not for_all and draft.account_id is not None:
+            note = Highlight(field="account_id", text="No account was named for this one, so it is the one before.")
+            draft.highlights = [item for item in draft.highlights if item.field != "account_id"] + [note]
+        drafts.append(draft)
+    return drafts

@@ -24,6 +24,7 @@ from app.core.config import BASE_DIR, settings
 from app.core.errors import SourceUnavailable
 from app.schemas.chat import HeardChat
 from app.schemas.spoken_investments import HeardInvestment, InvestmentDraft
+from app.schemas.voice import HeardSeveral
 from app.services import chat_prompt, spoken_investments, voice_checks, voice_workflow
 from app.services.voice_checks import Situation, SpokenAccount
 
@@ -94,6 +95,24 @@ def try_investments(company: str, first: int) -> int:
     return 0 if right == len(chosen) else 1
 
 
+def wrong_transactions(client, now: Situation, item: dict) -> list[str]:
+    """Where a message tells several transactions, each has to come out with its amount and account."""
+    if "paid" not in item:
+        return []
+    prompt = voice_workflow.instructions_for_several(now)
+    try:
+        found = client.extract(prompt, item["say"], LONG_TIMEOUT, HeardSeveral).transactions
+    except SourceUnavailable:
+        return ["no answer about the transactions"]
+    drafts = voice_checks.check_each([(heard.words, heard) for heard in found], item["say"], now)
+    names = {number: name for name, number in IDS.items()}
+    got = [
+        {"amount": draft.amount, "account": names.get(draft.account_id), "date": draft.entry_date.isoformat()}
+        for draft in drafts
+    ]
+    return differences(got, item["paid"], "transaction")
+
+
 def try_chat(company: str, first: int) -> int:
     client, per_minute = COMPANIES[company]
     now = Situation("EXPENSE", ACCOUNTS, None, LAST_USED, TODAY, has_button=False)
@@ -109,7 +128,7 @@ def try_chat(company: str, first: int) -> int:
             asks = heard.model_dump()["asks"]
             for ask in asks:
                 ask |= {key: [name.lower() for name in ask[key]] for key in ("names", "but_not")}
-            wrong = differences(asks, item["asks"])
+            wrong = differences(asks, item["asks"]) + wrong_transactions(client, now, item)
         right += not wrong
         print(f"{number:2} {'wrong' if wrong else 'right'} {time.monotonic() - started:4.1f}s  {item['say']}")
         for line in wrong:

@@ -22,6 +22,18 @@ class Heard(BaseModel):
     note: str | None
 
 
+class HeardOne(Heard):
+    """One of several, with the part of the message that it comes from."""
+
+    words: str | None
+
+
+class HeardSeveral(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transactions: list[HeardOne]
+
+
 class Highlight(BaseModel):
     """Something to look at before saving."""
 

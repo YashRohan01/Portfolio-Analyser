@@ -8,7 +8,7 @@ from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.calculations.payees import plain
-from app.core.errors import InvalidRequest, NotFound
+from app.core.errors import InvalidRequest, NotFound, about
 from app.models import AccountEntries, Accounts, Categories
 from app.schemas.entries import EntryIn, EntryOut, EntryPage, PayeeOut
 from app.schemas.narrowing import Narrowing
@@ -72,7 +72,7 @@ def _account(db: Session, user_id: int, account_id: int, before: tuple[int | Non
     return look(db, user_id, account_id)
 
 
-def _fill(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) -> None:
+def _fill(db: Session, user_id: int, entry: AccountEntries, details: EntryIn, suggester=None) -> None:
     before = (entry.account_id, entry.to_account_id)
     _account(db, user_id, details.account_id, before)
     if details.to_account_id is not None:
@@ -81,9 +81,8 @@ def _fill(db: Session, user_id: int, entry: AccountEntries, details: EntryIn) ->
     if category_id is not None:
         category_service.find(db, user_id, category_id)
     elif "category_id" not in details.model_fields_set and details.kind != "TRANSFER":
-        category_id = (
-            category_service.suggester(db, user_id).suggest(details.kind, details.payee, details.note).category_id
-        )
+        suggester = suggester or category_service.suggester(db, user_id)
+        category_id = suggester.suggest(details.kind, details.payee, details.note).category_id
     for name in ("kind", "account_id", "to_account_id", "entry_date", "amount"):
         setattr(entry, name, getattr(details, name))
     if "entry_time" in details.model_fields_set:
@@ -113,6 +112,30 @@ def add(db: Session, user_id: int, details: EntryIn) -> EntryOut:
     if spoken:
         voice_request_service.mark_saved(db, user_id, details.voice_request_id)
     return _save(db, user_id, AccountEntries(user_id=user_id, source="VOICE" if spoken else "TYPED"), details)
+
+
+def add_several(db: Session, user_id: int, items: list[EntryIn]) -> None:
+    """All or none. Accounts and categories are looked up once, however many use them."""
+    spoken = {item.voice_request_id for item in items} - {None}
+    for request_id in spoken:
+        voice_request_service.mark_saved(db, user_id, request_id)
+    suggester = category_service.suggester(db, user_id)
+    ids = {number for item in items for number in (item.account_id, item.to_account_id)} - {None}
+    _held = db.scalars(select(Accounts).where(Accounts.id.in_(ids))).all()  # so that each is found without a look-up
+    rows = []
+    for place, details in enumerate(items, 1):
+        with about(f"Transaction {place}"):
+            entry = AccountEntries(user_id=user_id, source="VOICE" if details.voice_request_id else "TYPED")
+            _fill(db, user_id, entry, details, suggester)
+            if details.remember != "ONCE" and entry.payee_key is None:
+                raise InvalidRequest("Enter a payee with letters or numbers, so it can be remembered")
+            rows.append(entry)
+    db.add_all(rows)
+    db.flush()
+    for entry, details in zip(rows, items, strict=True):
+        if details.remember != "ONCE":
+            category_service.remember(db, user_id, entry, details.remember)
+    db.commit()
 
 
 def change(db: Session, user_id: int, entry_id: int, details: EntryIn) -> EntryOut:

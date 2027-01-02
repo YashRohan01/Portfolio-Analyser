@@ -26,6 +26,7 @@ from app.schemas.chat import (
     OpenPart,
     Part,
     PaymentsPart,
+    SeveralMoneyPart,
     StepPart,
     TextPart,
     Thing,
@@ -37,7 +38,7 @@ from app.schemas.narrowing import Narrowing
 from app.schemas.payment_changes import ChangedPayment
 from app.schemas.schedule import EARLIEST, LATEST
 from app.schemas.spoken_investments import InvestmentDraft, InvestmentDraftOut
-from app.schemas.voice import VoiceDraft, VoiceDraftOut
+from app.schemas.voice import Heard, VoiceDraft, VoiceDraftOut
 from app.services import (
     balance_service,
     category_service,
@@ -49,7 +50,7 @@ from app.services import (
 from app.services.chat_names import fitting
 from app.services.investment_types import TYPES
 from app.services.payment_change_service import CantBe, Payment, Wanted
-from app.services.voice_checks import Situation, account_said
+from app.services.voice_checks import FILLER, Situation, SpokenAccount, account_said, check, named_accounts
 from app.utils.money import rupees
 
 CAN_DO = (
@@ -156,11 +157,17 @@ class Builder:
         self.request_id = request_id
         self.sip_id = sip_id  # the one whose page is open
 
-    def build(self, asks: list[HeardAsk], drafts: dict[int, VoiceDraft | InvestmentDraft]) -> list[Part]:
+    def build(
+        self, asks: list[HeardAsk], drafts: dict[int, InvestmentDraft], transactions: list[VoiceDraft]
+    ) -> list[Part]:
         parts: list[Part] = []
         repeating = []
+        new = [ask for ask in asks if ask.do == "ADD" and ask.thing == "TRANSACTION"]
         for place, ask in enumerate(asks):
-            if place in drafts:
+            if new and ask in new and self.now.accounts:
+                if ask is new[0]:
+                    parts.append(self._transactions(transactions or [self._from_ask(item) for item in new]))
+            elif place in drafts:
                 parts.append(self._draft(drafts[place], ask))
             elif ask.do == "ADD" and ask.thing in ("TRANSACTION", "SIP", "TRADE", "HOLDING"):
                 parts.append(self._not_filled(ask))
@@ -204,9 +211,18 @@ class Builder:
 
     # ---------- Something new that was filled in by the models ----------
 
-    def _draft(self, draft: VoiceDraft | InvestmentDraft, ask: HeardAsk) -> Part:
-        if isinstance(draft, VoiceDraft):
-            return MoneyPart(draft=VoiceDraftOut(**dict(draft), request_id=self.request_id))
+    def _transactions(self, drafts: list[VoiceDraft]) -> Part:
+        """All that were told, in one card."""
+        ready = [VoiceDraftOut(**dict(draft), request_id=self.request_id) for draft in drafts]
+        return MoneyPart(draft=ready[0]) if len(ready) == 1 else SeveralMoneyPart(drafts=ready)
+
+    def _from_ask(self, ask: HeardAsk) -> VoiceDraft:
+        """With only what the ask says, when the details weren't understood."""
+        name = ask.names[0] if ask.names else None
+        fields = {"amount": ask.amount, "payee": name, "account": ask.account, "date": ask.date, "note": ask.note}
+        return check(Heard(kind=None, to_account=None, **fields), ask.words or self.said, self.now, self.said)
+
+    def _draft(self, draft: InvestmentDraft, ask: HeardAsk) -> Part:
         rule = _day_rule(ask)
         if draft.sip and rule and rule.week is not None and draft.sip.interval_unit == "MONTH":
             draft.sip.start_date = rule.first_from(draft.sip.start_date or self.now.today)
@@ -279,10 +295,16 @@ class Builder:
         chosen: dict[tuple[str, int], tuple[Payment, Wanted, bool]] = {}
         notes: list[str] = []
         forms: list[Part] = []
+        left_out: list[str] = []
         for ask in asks:
             wanted, said = self._wanted(ask)
             notes += said
-            found, missing = self._meant(ask)
+            stays, unknown = self._left_out(ask)
+            left_out += [item.name for item in stays]
+            notes += unknown
+            found, missing = self._meant(ask, stays)
+            if unknown:
+                found = [(payment, False) for payment, _ in found]
             for name in missing:
                 if form := self._instead(ask, name):
                     forms.append(form)
@@ -306,10 +328,26 @@ class Builder:
                 changes.append(change)
         notes = list(dict.fromkeys(notes))
         if changes:
-            return [PaymentsPart(changes=changes, notes=notes), *forms]
+            return [PaymentsPart(changes=changes, notes=notes, left_out=list(dict.fromkeys(left_out))), *forms]
         return [*forms, *([TextPart(text=" ".join(notes))] if notes else [])]
 
-    def _meant(self, ask: HeardAsk) -> tuple[list[tuple[Payment, bool]], list[str]]:
+    def _left_out(self, ask: HeardAsk) -> tuple[list[Payment], list[str]]:
+        """The payments that are to stay as they are, and what to say when it isn't clear which those are."""
+        stays, unknown = [], []
+        pool = [item for item in self.payments if (item.kind == "SIP") == (ask.thing == "SIP")]
+        for name in filter(None, map(str.strip, ask.but_not)):
+            if THIS.fullmatch(name):
+                found = [item for item in pool if (item.kind, item.id) == ("SIP", self.sip_id)]
+                text = "You wanted to leave one out, but it isn't clear which. Tick only those to change."
+            else:
+                found = fitting(name, pool, _text) or fitting(name, self.payments, _text)
+                text = f"Nothing called {name} was found to leave out. Tick only those to change."
+            stays += found
+            if not found:
+                unknown.append(text)
+        return stays, unknown
+
+    def _meant(self, ask: HeardAsk, stays: Sequence[Payment] = ()) -> tuple[list[tuple[Payment, bool]], list[str]]:
         """The payments that were named, each with whether that is clear, and the names that fit none."""
         names = [name for name in ask.names if not THIS.fullmatch(name.strip())]
         if self.sip_id and not names and not ask.all_of_them:
@@ -318,10 +356,8 @@ class Builder:
                 return opened, []
         pool = [item for item in self.payments if self._is_in(item, ask)]
         usual = [item for item in pool if (item.kind == "SIP") == (ask.thing == "SIP")]
-        for name in ask.but_not:
-            left_out = [(item.kind, item.id) for item in fitting(name, pool, _text)]
-            usual = [item for item in usual if (item.kind, item.id) not in left_out]
-            pool = [item for item in pool if (item.kind, item.id) not in left_out]
+        usual = [item for item in usual if item not in stays]
+        pool = [item for item in pool if item not in stays]
         if not names:
             is_sure = bool(ask.all_of_them) or len(usual) == 1
             return [(item, is_sure) for item in usual], [] if usual else [""]
@@ -477,7 +513,8 @@ class Builder:
         if not mine:
             raise Unclear(f"You have no {what} in Kosh yet.")
         name = ask.names[0] if ask.names else ""
-        fits = fitting(name, mine, _text) if name else mine
+        fits = self._accounts(name, mine) if name and ask.thing == "ACCOUNT" else []
+        fits = fits or (fitting(name, mine, _text) if name else mine)
         if not fits:
             raise Unclear(f"You have no {what} called {name}. You have {_list([item.name for item in mine[:5]])}.")
         if ask.do == "DELETE":
@@ -496,6 +533,12 @@ class Builder:
         if ask.thing in ("ACCOUNT", "LOAN") and ask.amount and not (ask.new_name or ask.note or ask.account):
             return self._set_money(ask, self._one(fits, what))
         return FormPart(thing=ask.thing, found=self._as_found(ask.thing, fits[:MOST_DELETED]), values=self._values(ask))
+
+    def _accounts(self, name: str, mine: Sequence) -> list:
+        """ "Kotak credit card" is the card, and not the savings account at the same bank."""
+        known = [SpokenAccount(item.id, item.name, item.type, item.bank, item.last4) for item in mine]
+        ids = {item.id for item in named_accounts(set(plain(name).split()) - FILLER, known)}
+        return [item for item in mine if item.id in ids]
 
     def _one(self, fits: Sequence, what: str):
         if len(fits) > 1:

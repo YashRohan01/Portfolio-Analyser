@@ -16,6 +16,9 @@ const FEW = 10;
 const keyOf = ({ kind, ref }: ChangedPayment) => `${kind} ${ref}`;
 const KINDS = { SIP: "SIP", PAYMENT: "recurring payment", EMI: "EMI" } as const;
 
+const nameOfAll = (items: ChangedPayment[]) =>
+  items.length && items.every((item) => item.kind === items[0].kind) ? KINDS[items[0].kind] : "payment";
+
 const rhythmOf = ({ after }: ChangedPayment) => `${after.interval_count} ${after.interval_unit}`;
 const isPaid = ({ before, after }: ChangedPayment) =>
   before.status === "ACTIVE" && after.status === "ACTIVE" && !!before.amount && !!after.amount && !before.quantity && !after.quantity;
@@ -40,12 +43,12 @@ function Sum({ items, amounts }: { items: ChangedPayment[]; amounts: Record<stri
 type Props = { part: PartOf<"PAYMENTS">; requestId: Id; onDone: (text: string) => void };
 
 /** Every payment that would change, old and new. The user can leave some out, or type another amount. */
-export function PaymentsCheck({ part: { changes, notes }, requestId, onDone }: Props) {
+export function PaymentsCheck({ part: { changes, notes, left_out: leftOut = [] }, requestId, onDone }: Props) {
   const [chosen, setChosen] = useState(() => changes.filter((item) => item.is_sure).map(keyOf));
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [all, setAll] = useState(changes.length <= FEW + 2);
   const ticked = changes.filter((item) => chosen.includes(keyOf(item)));
-  const what = ticked.every((item) => item.kind === ticked[0]?.kind) && ticked[0] ? KINDS[ticked[0].kind] : "payment";
+  const what = nameOfAll(ticked);
   const said = `${counted(ticked.length, what)} changed`;
   const save = useSave<void, void>(
     () =>
@@ -66,6 +69,10 @@ export function PaymentsCheck({ part: { changes, notes }, requestId, onDone }: P
       blocked={ticked.length === 0 && "Tick the payments you mean"}
       error={save.error}
     >
+      <div>
+        <h3 className="found-count">{counted(changes.length, nameOfAll(changes))} found</h3>
+        {leftOut.length > 0 && <p className="sub">Stays as it is: {leftOut.join(", ")}</p>}
+      </div>
       {notes.length > 0 && (
         <ul className="heard-notes" aria-label="Please check">
           {notes.map((note) => (

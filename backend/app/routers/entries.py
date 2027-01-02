@@ -5,7 +5,17 @@ from fastapi import APIRouter, Query
 
 from app.dependencies import AccountIds, CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
-from app.schemas.entries import EntryDraft, EntryIn, EntryOut, EntryPage, NoteOut, PayeeOut, SpendingOut, Warning
+from app.schemas.entries import (
+    EntriesIn,
+    EntryDraft,
+    EntryIn,
+    EntryOut,
+    EntryPage,
+    NoteOut,
+    PayeeOut,
+    SpendingOut,
+    Warning,
+)
 from app.schemas.ids import CategoryId, EntryId
 from app.schemas.narrowing import Narrowed
 from app.services import entry_check_service, entry_service, note_service, spending_service
@@ -42,6 +52,13 @@ def add_entry(details: EntryIn, user: CurrentUser, db: DbSession):
     """One new transaction per user every 5 seconds, typed or spoken."""
     with entry_throttle.turn(user.id):
         return entry_service.add(db, user.id, details)
+
+
+@router.post("/several", status_code=204)
+def add_entries(details: EntriesIn, user: CurrentUser, db: DbSession):
+    """What was told in one message, each as a transaction of its own. Counts as one turn."""
+    with entry_throttle.turn(user.id):
+        entry_service.add_several(db, user.id, details.entries)
 
 
 @router.post("/check", response_model=list[Warning])

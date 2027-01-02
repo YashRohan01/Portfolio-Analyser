@@ -32,7 +32,8 @@ With several items and a total, use the total.
 - payee: who was paid, or who paid the speaker: a shop, app, company or person. Only the name. It is never the thing \
 that was bought or sold, and never the speaker's own account. null when only the thing was said. A person without a \
 name counts, such as "gardener", and so does an app that is said with the order.
-- account: the speaker's account it was paid from, or for income paid into, in the words that were said. null when no \
+- account: the speaker's account it was paid from, or for income paid into, in the words that were said, with its \
+kind: "Kotak credit card", not only "Kotak". null when no \
 account was said. For a transfer, the one the money left.
 - to_account: only for a transfer, the account the money went to. For a credit card bill, that card.
 - date: as YYYY-MM-DD, worked out from the calendar below. null when no day was said.
@@ -53,6 +54,19 @@ Examples, with only some of the fields:
 {pressed}Accounts of the speaker: {accounts}.
 Today is {today}. The days before it: {days}."""
 
+SEVERAL = """
+
+The speaker may tell several payments at once. Answer with a list called transactions: one form for each, in the order \
+they were said.
+- words: the part of the message that only this one comes from, copied word for word.
+- An account or a day that was said once for all of them belongs in every form.
+- Things bought together for one amount are one transaction. Different amounts are different transactions. A total of \
+them all is not one more.
+- Leave out everything that isn't a payment, income or transfer that has happened, such as a change to a SIP.
+
+Example: "I paid these from my Kotak credit card yesterday: 450 to Swiggy, 200 for an Uber and 1,200 at Big Bazaar" \
+are three forms. Each has account "Kotak credit card" and the date of yesterday. The words of the first are \
+"450 to Swiggy"."""
 BUTTONS = {"EXPENSE": "Add expense", "INCOME": "Add income", "TRANSFER": "Transfer"}
 
 
@@ -74,6 +88,10 @@ def instructions(now: Situation) -> str:
         today=f"{now.today:%A %Y-%m-%d}",
         days=", ".join(f"{day:%A %Y-%m-%d}" for day in days),
     )
+
+
+def instructions_for_several(now: Situation) -> str:
+    return instructions(now) + SEVERAL
 
 
 def _transcribe(state: Steps) -> Steps:

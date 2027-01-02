@@ -2635,6 +2635,45 @@ tbody tr.between:hover td {
   padding: 0;
   background: none;
 }
+/* How many there are, at the top of the card */
+.found-count {
+  margin: 0;
+  color: var(--accent);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.told {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.told > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.told b {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.told-check {
+  display: block;
+  color: var(--warn-ink);
+  font-size: 0.875rem;
+}
+.which {
+  border-radius: 8px;
+}
+.which b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chat-done {
   display: flex;
   align-items: center;

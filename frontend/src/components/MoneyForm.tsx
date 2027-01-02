@@ -40,7 +40,26 @@ export type MoneyStart = {
   account_id?: Id;
 };
 
+/** The main button while there are more to check. */
+export const NEXT = "Next";
+
+/** One of several transactions. Each is kept until the last one is checked, and then they are saved together. */
+export type MoneyStep = {
+  at: number;
+  /** What was filled in before going to another one. */
+  kept?: MoneyAnswers;
+  submit: string;
+  onNext: (body: EntryInput) => void;
+  onBack?: (body: MoneyAnswers) => void;
+  aside?: ReactNode;
+  busy: boolean;
+  error: unknown;
+};
+export type MoneyAnswers = Omit<EntryInput, "account_id"> & { account_id: Id | null };
+
 type Props = {
+  title?: string;
+  step?: MoneyStep;
   existing?: Entry;
   start?: MoneyStart;
   /** Filled in from what was said. */
@@ -50,40 +69,41 @@ type Props = {
 };
 
 /** One form for expenses, income and transfers. */
-export function MoneyForm({ existing, ...props }: Props) {
+export function MoneyForm({ existing, title, ...props }: Props) {
   const accounts = useAccounts();
   // The accounts it already uses can stay, even when they were closed since
   const usable = accounts.data?.filter(
     (item) => !item.closed_on || item.id === existing?.account_id || item.id === existing?.to_account_id,
   );
   return (
-    <Dialog title={existing ? "Edit transaction" : "Add transaction"} onClose={props.onClose} steady>
+    <Dialog title={title ?? (existing ? "Edit transaction" : "Add transaction")} onClose={props.onClose} steady>
       <ErrorNote error={accounts.error} />
       {accounts.isPending && <Loading what="your accounts" />}
       {usable && !usable.length && <p>Add a bank account, card, wallet or cash first. Then you can add what you spend from it.</p>}
-      {!!usable?.length && <Fields existing={existing} accounts={usable} {...props} />}
+      {!!usable?.length && <Fields key={props.step?.at} existing={existing} accounts={usable} {...props} />}
     </Dialog>
   );
 }
 
-function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { accounts: Account[] }) {
+function Fields({ existing, start, spoken, step, onClose, top, accounts }: Props & { accounts: Account[] }) {
   const lastUsed = accounts.find((item) => item.last_used) ?? accounts[0];
-  const [kind, setKind] = useState<EntryKind>((existing?.kind as EntryKind) ?? spoken?.kind ?? start?.kind ?? "EXPENSE");
-  const [amount, setAmount] = useState(existing?.amount ?? spoken?.amount ?? "");
+  const kept = step?.kept;
+  const [kind, setKind] = useState<EntryKind>((existing?.kind as EntryKind) ?? kept?.kind ?? spoken?.kind ?? start?.kind ?? "EXPENSE");
+  const [amount, setAmount] = useState(existing?.amount ?? kept?.amount ?? spoken?.amount ?? "");
   const [accountId, setAccountId] = useState<Id | null>(
-    spoken ? spoken.account_id : (existing?.account_id ?? start?.account_id ?? lastUsed.id),
+    kept ? kept.account_id : spoken ? spoken.account_id : (existing?.account_id ?? start?.account_id ?? lastUsed.id),
   );
-  const [toId, setToId] = useState<Id | null>(existing?.to_account_id ?? spoken?.to_account_id ?? null);
-  const [date, setDate] = useState(existing?.entry_date ?? spoken?.entry_date ?? today());
+  const [toId, setToId] = useState<Id | null>(existing?.to_account_id ?? kept?.to_account_id ?? spoken?.to_account_id ?? null);
+  const [date, setDate] = useState(existing?.entry_date ?? kept?.entry_date ?? spoken?.entry_date ?? today());
   // One that was saved without a time can stay that way
-  const [time, setTime] = useState(existing ? (existing.entry_time?.slice(0, 5) ?? "") : timeNow());
-  const [payee, setPayee] = useState(existing?.payee ?? spoken?.payee ?? "");
-  const [note, setNote] = useState(existing?.note ?? spoken?.note ?? "");
+  const [time, setTime] = useState(existing ? (existing.entry_time?.slice(0, 5) ?? "") : (kept?.entry_time ?? timeNow()));
+  const [payee, setPayee] = useState(existing?.payee ?? (kept ?? spoken)?.payee ?? "");
+  const [note, setNote] = useState(existing?.note ?? (kept ?? spoken)?.note ?? "");
   // Until the user picks a category, it follows the payee
-  const [own, setOwn] = useState<Id | null | undefined>(existing ? existing.category_id : undefined);
-  const [answer, setAnswer] = useState<Remember | null>(null);
+  const [own, setOwn] = useState<Id | null | undefined>((existing ?? kept)?.category_id);
+  const [answer, setAnswer] = useState<Remember | null>(kept?.remember ?? null);
   // A field that was pointed out is fine once the user has changed it
-  const [seen, setSeen] = useState<VoiceField[]>([]);
+  const [seen, setSeen] = useState<VoiceField[]>(() => (kept ? (spoken?.highlights.map((item) => item.field) ?? []) : []));
   const check = (field: VoiceField) => (seen.includes(field) ? undefined : spoken?.highlights.find((item) => item.field === field)?.text);
   const changed = (field: VoiceField) => spoken && setSeen((fields) => [...fields, field]);
 
@@ -135,6 +155,18 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
     },
     existing ? "Transaction changed" : "Transaction added",
   );
+  const body = {
+    kind,
+    to_account_id: isTransfer ? toId : null,
+    entry_date: date,
+    entry_time: time || null,
+    amount,
+    payee: isTransfer ? null : name || null,
+    category_id: isTransfer ? null : categoryId,
+    note: note.trim() || null,
+    voice_request_id: spoken?.request_id,
+    remember,
+  } satisfies Omit<EntryInput, "account_id">;
   const others = accounts.filter((item) => item.id !== accountId);
 
   const cardHint = (id: Id | null) => {
@@ -166,28 +198,16 @@ function Fields({ existing, start, spoken, onClose, top, accounts }: Props & { a
 
   return (
     <Form
-      submit={existing ? "Save changes" : `Save ${kind.toLowerCase()}`}
-      busy={save.isPending}
-      blocked={!existing && wait > 0 && waitText(wait)}
-      error={save.error}
+      submit={step ? step.submit : existing ? "Save changes" : `Save ${kind.toLowerCase()}`}
+      busy={step ? step.busy : save.isPending}
+      blocked={!existing && (!step || step.submit !== NEXT) && wait > 0 && waitText(wait)}
+      error={step ? step.error : save.error}
+      onBack={step?.onBack && (() => step.onBack!({ ...body, account_id: accountId }))}
+      aside={step?.aside}
       onSubmit={() => {
         if (accountId === null) return; // never the case, because the box is required
-        save.mutate(
-          {
-            kind,
-            account_id: accountId,
-            to_account_id: isTransfer ? toId : null,
-            entry_date: date,
-            entry_time: time || null,
-            amount,
-            payee: isTransfer ? null : name || null,
-            category_id: isTransfer ? null : categoryId,
-            note: note.trim() || null,
-            voice_request_id: spoken?.request_id,
-            remember,
-          },
-          { onError: saveTurn.refused },
-        );
+        if (step) step.onNext({ ...body, account_id: accountId });
+        else save.mutate({ ...body, account_id: accountId }, { onError: saveTurn.refused });
       }}
     >
       {top}
