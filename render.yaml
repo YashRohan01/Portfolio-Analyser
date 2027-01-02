@@ -10,9 +10,7 @@ services:
     region: singapore # the closest that Render has to the database in Seoul. It can't be changed later
     plan: free # sleeps after 15 minutes without a visitor and then takes about a minute to wake up. "0.5c-512mb" never sleeps, for $7 a month
     branch: main
-    autoDeployTrigger: checksPass # a new version goes online once all its tests on GitHub have passed
-    buildFilter:
-      ignoredPaths: ["**/*.md", "docs/**", "loadtest/**", "backend/tests/**", "frontend/e2e/**", "frontend/android/**"]
+    autoDeployTrigger: checksPass # a new version goes online once all its tests on GitHub have passed. No buildFilter: a skipped merge would also hold back one merged just before it
     healthCheckPath: /api/health
     envVars:
       # Render asks for these once, when Kosh is set up. Afterwards they are changed under "Environment".
