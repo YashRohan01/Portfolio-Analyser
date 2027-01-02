@@ -1,6 +1,7 @@
 /** Every request goes through here: it adds the access token and renews it once when it expires. */
 
 import { isApp, phone } from "../app/phone";
+import { noticeSleep } from "../lib/waking";
 
 /** The public id of a row: random text. The server never sends the row's number. */
 export type Id = string;
@@ -57,7 +58,7 @@ const pause = (seconds: number) => new Promise((resolve) => setTimeout(resolve, 
 
 /** A new access token, or null when nobody is logged in. */
 async function swapCookie(): Promise<string | null> {
-  const response = await fetch(`${baseUrl}/auth/refresh`, { method: "POST", credentials: "include" }).catch(() => null);
+  const response = await noticeSleep(fetch(`${baseUrl}/auth/refresh`, { method: "POST", credentials: "include" })).catch(() => null);
   if (response?.ok) return (await response.json()).access_token;
   if (response?.status === 401 || response?.status === 403) return null;
   throw response ? await readError(response) : new ApiError(0, UNREACHABLE);
@@ -65,7 +66,7 @@ async function swapCookie(): Promise<string | null> {
 
 /** In the app, the phone keeps the login and swaps it, because the widgets use the same one. */
 async function swapOnPhone(): Promise<string | null> {
-  const { access_token } = await phone.renew().catch(() => {
+  const { access_token } = await noticeSleep(phone.renew()).catch(() => {
     throw new ApiError(0, UNREACHABLE);
   });
   return access_token;
@@ -137,7 +138,9 @@ async function call(path: string, options: Options): Promise<Response> {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(options.body);
     }
-    return fetch(`${baseUrl}${path}`, { method: options.method ?? "GET", headers, body, credentials: isApp ? "omit" : "include" });
+    return noticeSleep(
+      fetch(`${baseUrl}${path}`, { method: options.method ?? "GET", headers, body, credentials: isApp ? "omit" : "include" }),
+    );
   };
 
   let response: Response;

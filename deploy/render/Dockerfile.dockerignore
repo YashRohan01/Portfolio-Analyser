@@ -1,0 +1,16 @@
+# Only what the image needs. Settings, secrets and data never become part of it.
+*
+!backend/requirements.txt
+!backend/alembic.ini
+!backend/alembic
+!backend/app
+!frontend
+!deploy/render
+**/__pycache__
+**/node_modules
+**/.env*
+frontend/dist
+frontend/e2e
+frontend/android
+frontend/test-results
+frontend/playwright-report

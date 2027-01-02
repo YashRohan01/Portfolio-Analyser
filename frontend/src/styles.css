@@ -2366,6 +2366,27 @@ tbody tr.between:hover td {
   background: var(--raised);
 }
 
+.waking {
+  position: fixed;
+  inset: calc(1rem + env(safe-area-inset-top)) 1rem auto;
+  z-index: 60;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.waking p {
+  margin: 0;
+  padding: 0.65rem 1.1rem;
+  border-radius: 12px;
+  background: var(--raised-2);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 8px 24px rgb(0 0 0 / 0.6);
+  font-weight: 500;
+  text-wrap: balance;
+  animation: rise 220ms var(--ease);
+}
+
 /* ---------- Menus and buttons that have to be held ---------- */
 
 .menu {

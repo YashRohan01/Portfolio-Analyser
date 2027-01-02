@@ -113,6 +113,24 @@ jobs:
       - run: pip install -r backend/requirements.txt -r loadtest/requirements.txt
       - run: bash loadtest/check.sh
 
+  # The one image that Render runs, see render.yaml
+  online:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: kosh
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t kosh-render -f deploy/render/Dockerfile .
+      - run: bash deploy/render/check.sh
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/kosh
+
   # The Android app: its tests, and a new person using it on an emulated phone, with a real backend
   android:
     runs-on: ubuntu-latest
@@ -218,6 +236,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Where Kosh is on the internet, such as https://kosh.onrender.com. A variable of the repository, not a secret.
+      # Without it the app asks for the address on its login page.
+      - if: env.HAS_KEY == 'true' && vars.KOSH_ADDRESS != ''
+        run: echo "VITE_API_BASE_URL=${KOSH_ADDRESS%/}/api" >> "$GITHUB_ENV"
+        env:
+          KOSH_ADDRESS: ${{ vars.KOSH_ADDRESS }}
       - if: env.HAS_KEY == 'true'
         run: npm ci && npm run app
         working-directory: frontend

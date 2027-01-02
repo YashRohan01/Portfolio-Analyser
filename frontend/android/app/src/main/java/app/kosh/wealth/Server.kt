@@ -37,7 +37,7 @@ object Server {
         try {
             connection.instanceFollowRedirects = false // the login goes to this server and nowhere else
             connection.connectTimeout = 15_000
-            connection.readTimeout = 40_000 // a server that was asleep needs a while to start
+            connection.readTimeout = 100_000 // a server that was asleep needs about a minute to start
             connection.setRequestProperty("Accept", "application/json")
             accessToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             if (json != null) {
