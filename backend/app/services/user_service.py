@@ -1,14 +1,12 @@
 """Creating accounts and changing them."""
 
-import hashlib
-
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import Conflict, NotAllowed, NotAuthenticated
-from app.core.security import TokenError, create_token, decode_token, hash_password, verify_password
+from app.core.security import TokenError, create_token, decode_token, hash_password, password_mark, verify_password
 from app.models import Users
 from app.schemas.user import CreateUser
 from app.services import email_service, family_service, session_service
@@ -52,14 +50,11 @@ def create_user(db: Session, details: CreateUser) -> Users:
     return user
 
 
-def _password_mark(user: Users) -> str:
-    """Ties a link to the password it was sent for: a link of the owner must not confirm somebody else's password."""
-    return hashlib.sha256((user.password_hash or "").encode()).hexdigest()[:16]
-
-
 def send_confirmation(user: Users) -> None:
     confirm_limiter.take(user.email)
-    token = create_token("confirm_email", CONFIRM_HOURS * 60, sub=user.public_id, password=_password_mark(user))
+    # Tied to the password it was sent for: a link of the owner must not confirm somebody else's password
+    mark = password_mark(user.password_hash)
+    token = create_token("confirm_email", CONFIRM_HOURS * 60, sub=user.public_id, password=mark)
     # After # the token stays in the browser: it never reaches a server's log or another site
     link = f"{settings.FRONTEND_URL.rstrip('/')}/confirm-email#{token}"
     email_service.send_confirmation(user.email, link, CONFIRM_HOURS)
@@ -72,7 +67,7 @@ def confirm_email(db: Session, token: str) -> None:
     except TokenError as exc:
         raise ended from exc
     user = db.scalar(select(Users).where(Users.public_id == claims["sub"]))
-    if user is None or (user.awaits_confirmation and claims["password"] != _password_mark(user)):
+    if user is None or (user.awaits_confirmation and claims["password"] != password_mark(user.password_hash)):
         raise ended
     user.awaits_confirmation = False
     db.commit()

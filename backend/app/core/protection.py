@@ -4,6 +4,7 @@ how long it took.
 Written as plain ASGI, because it runs for every request.
 """
 
+import ipaddress
 import re
 import secrets
 from collections.abc import MutableMapping
@@ -12,6 +13,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core import watching
@@ -31,12 +33,53 @@ READS = ("GET", "HEAD")
 REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 
 
+# The most bytes a request can have. Forms are small, and a file says more clearly in its own service what is wrong.
+MB = 1024 * 1024
+LARGEST = 1 * MB
+LARGEST_FILES = {
+    "/statements": 16 * MB,
+    "/statements/look": 16 * MB,
+    "/voice/transactions": 4 * MB,
+    "/voice/investments": 4 * MB,
+    "/chat/spoken": 4 * MB,
+}
+TOO_LARGE = "This is too much to send at once. Choose a smaller file, or save it in parts."
+
+
+def network_of(address: str) -> str:
+    """Who an address counts for. With IPv6 everybody gets at least 2^64 addresses, so those count as one."""
+    try:
+        found = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if found.version == 4:
+        return address
+    if found.ipv4_mapped:
+        return str(found.ipv4_mapped)
+    return str(ipaddress.ip_network((int(found), 64), strict=False))
+
+
 def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return _address(request.scope)
 
 
 def _address(scope: Scope) -> str:
-    return scope["client"][0] if scope.get("client") else "unknown"
+    return network_of(scope["client"][0]) if scope.get("client") else "unknown"
+
+
+def _counted(receive: Receive, most: int) -> Receive:
+    """Stops reading once there is more than that, also when the request doesn't say its size beforehand."""
+    seen = 0
+
+    async def read() -> Message:
+        nonlocal seen
+        message = await receive()
+        seen += len(message.get("body", b""))
+        if seen > most:
+            raise HTTPException(413, TOO_LARGE)
+        return message
+
+    return read
 
 
 def _count(scope: Scope, headers: Headers) -> tuple[int, int]:
@@ -95,7 +138,11 @@ class Protection:
                 except TooManyAttempts as error:
                     return await too_many(error)(scope, receive, answer)
                 extra |= {"RateLimit-Limit": str(most), "RateLimit-Remaining": str(left)}
-            await self.app(scope, receive, answer)
+            largest = LARGEST_FILES.get(scope["path"], LARGEST)
+            said = headers.get("Content-Length", "0")
+            if not said.isdecimal() or int(said) > largest:
+                return await JSONResponse({"detail": TOO_LARGE}, status_code=413)(scope, receive, answer)
+            await self.app(scope, _counted(receive, largest), answer)
         finally:
             if not is_check:
                 route: Any = scope.get("route")

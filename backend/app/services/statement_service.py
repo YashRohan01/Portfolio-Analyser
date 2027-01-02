@@ -35,6 +35,7 @@ from app.services import (
     balance_service,
     category_service,
     statement_matcher,
+    statement_process,
     statement_reader,
     statement_sorter,
 )
@@ -56,7 +57,9 @@ CHOSEN = "CHOSEN"  # the reason of what the user picked
 
 def add(db: Session, user_id: int, account_id: int, name: str, content: bytes, password: str | None) -> StatementOut:
     account = account_service.find(db, user_id, account_id)
-    found = statement_reader.read(content, password, account.type == CARD)
+    is_card = account.type == CARD
+    db.commit()  # hands the connection back while the file is read
+    found = statement_process.read(user_id, content, password, is_card)
     table = found.table
     rows = [row for row in table.rows if row.on <= today()]
     in_future = len(table.rows) - len(rows)

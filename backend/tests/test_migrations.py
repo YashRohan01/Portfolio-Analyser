@@ -101,3 +101,49 @@ def test_old_rows_get_a_public_id_and_nothing_else_changes(old_database):
         assert len(set(ids)) == 300
         assert all(len(item) == 22 and item.replace("-", "").replace("_", "").isalnum() for item in ids)
         assert connection.scalar(text("SELECT username FROM users")) is None
+
+
+def test_the_public_roles_of_supabase_get_no_rights(old_database):
+    """Supabase gives them every right on every table, also on those that come later."""
+    roles = "anon, authenticated"
+    with engine.begin() as connection:
+        known = connection.scalars(text("SELECT rolname FROM pg_roles")).all()
+        for role in {"anon", "authenticated"} - set(known):
+            connection.execute(text("CREATE ROLE " + role))
+        connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {roles}"))
+        for kind in ("TABLES", "SEQUENCES", "FUNCTIONS"):
+            connection.execute(text(f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON {kind} TO {roles}"))
+    try:
+        command.upgrade(CONFIG, "d6e8f0a2b4c5")
+        may_read = text("SELECT has_table_privilege('anon', 'activities', 'SELECT')")
+        with engine.connect() as connection:
+            assert connection.scalar(may_read)
+        command.upgrade(CONFIG, "head")
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE made_later (id serial PRIMARY KEY)"))
+            left = connection.scalars(
+                text("""
+                SELECT relname FROM pg_class, unnest(ARRAY['anon', 'authenticated']) AS role
+                    WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'S')
+                      AND CASE relkind WHEN 'S' THEN has_sequence_privilege(role, oid, 'USAGE, SELECT, UPDATE')
+                          ELSE has_table_privilege(role, oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') END
+                UNION ALL
+                SELECT proname FROM pg_proc, unnest(ARRAY['anon', 'authenticated']) AS role
+                    WHERE pronamespace = 'public'::regnamespace AND has_function_privilege(role, oid, 'EXECUTE')
+            """)
+            ).all()
+            assert left == []
+            # The server itself still can, and its triggers still run
+            connection.execute(text("INSERT INTO users (email, first_name) VALUES ('test@example.com', 'Test')"))
+            connection.execute(
+                text("""
+                INSERT INTO accounts (user_id, type, name, opening_balance, upi_ids)
+                    VALUES (1, 'SAVINGS', 'Bank', 0, '{}')
+            """)
+            )
+            assert connection.scalar(text("SELECT count(*) FROM data_versions")) == 1
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text(f"DROP OWNED BY {roles}"))
+            for role in {"anon", "authenticated"} - set(known):
+                connection.execute(text("DROP ROLE " + role))

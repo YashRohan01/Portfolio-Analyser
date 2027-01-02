@@ -11,6 +11,14 @@ map $http_x_forwarded_proto $visitor_scheme {
 limit_req_zone $binary_remote_addr zone=visitors:10m rate=30r/s;
 limit_req_status 429;
 
+# Once a browser has seen Kosh over HTTPS, it never goes back to HTTP. Left out while it runs on your own computer.
+map $visitor_scheme $only_https {
+    default "";
+    https "max-age=31536000";
+}
+
+server_tokens off;  # which version this is helps nobody but an attacker
+
 server {
     listen ${PORT};
     root /usr/share/nginx/html;
@@ -48,13 +56,12 @@ server {
     location /static/ {
         try_files $uri =404;
         add_header Cache-Control "public, max-age=31536000, immutable";
+        include /etc/nginx/kosh-headers.conf;
     }
 
     location / {
         try_files $uri /index.html;
         add_header Cache-Control "no-cache";
-        add_header X-Frame-Options "DENY";  # no other site can show Kosh inside itself
-        add_header X-Content-Type-Options "nosniff";
-        add_header Referrer-Policy "strict-origin-when-cross-origin";  # logos never learn the page or the username
+        include /etc/nginx/kosh-headers.conf;
     }
 }

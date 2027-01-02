@@ -12,6 +12,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BASE_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = os.environ.get("ENV_FILE") or BASE_DIR / ".env"
 
+NEW_SECRET = 'Make a new one for each with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
@@ -137,6 +139,23 @@ class Settings(BaseSettings):
         if self.DB_CONNECTIONS < self.WEB_CONCURRENCY:
             raise ValueError("DB_CONNECTIONS must be at least WEB_CONCURRENCY, one for each process")
         return self
+
+    @model_validator(mode="after")
+    def is_safe_online(self):
+        """Better not to start than to be open to everybody: with a known JWT_SECRET anyone can log in as anyone."""
+        is_online = self.FRONTEND_URL.startswith("https://")
+        if is_online and self.ENVIRONMENT != "prod":
+            raise ValueError("Set ENVIRONMENT=prod, because FRONTEND_URL is on the internet")
+        if self.ENVIRONMENT == "prod" and self.weak_secrets:
+            raise ValueError(f"Too easy to guess: {', '.join(self.weak_secrets)}. {NEW_SECRET}")
+        return self
+
+    @property
+    def weak_secrets(self) -> list[str]:
+        """Those that still have the value of the example, are short, or are the same as the other one."""
+        given = {name: getattr(self, name).get_secret_value() for name in ("JWT_SECRET", "ADMIN_TOKEN")}
+        is_same = len(set(given.values())) < len(given)
+        return [name for name, value in given.items() if is_same or len(value) < 32 or value.startswith("replace-me")]
 
     @model_validator(mode="after")
     def read_google_client_file(self):

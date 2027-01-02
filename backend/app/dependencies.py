@@ -10,6 +10,7 @@ Usage in a router:
     def refresh_navs(): ...
 """
 
+import secrets
 from typing import Annotated, Literal
 
 from fastapi import Depends, Header, HTTPException, Query, status
@@ -17,7 +18,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import TokenError, decode_access_token, verify_admin_token
+from app.core.security import TokenError, decode_access_token, password_mark, verify_admin_token
 from app.db.session import DATA_VERSION, REQUESTS, ask_once, get_db
 from app.models import DataVersions, Users
 from app.schemas.ids import AccountId
@@ -41,7 +42,8 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSessio
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        public_id = decode_access_token(token)["sub"]
+        claims = decode_access_token(token)
+        public_id, mark = claims["sub"], claims["password"]
     except (TokenError, KeyError) as exc:
         raise credentials_error from exc
 
@@ -54,6 +56,8 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSessio
     if found is None:
         raise credentials_error
     user, version, assets_version = found
+    if not secrets.compare_digest(mark, password_mark(user.password_hash)):
+        raise credentials_error  # the password was changed since
     db.info[DATA_VERSION] = (version or 0, assets_version or 0)
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")

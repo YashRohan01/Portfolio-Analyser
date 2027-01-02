@@ -14,7 +14,7 @@ from sqlalchemy.exc import DataError, OperationalError
 from sqlalchemy.exc import TimeoutError as NoConnection
 
 from app.core import shared, watching
-from app.core.config import settings
+from app.core.config import NEW_SECRET, settings
 from app.core.errors import AppError
 from app.core.protection import Protection
 from app.core.scheduler import Scheduler
@@ -56,6 +56,8 @@ DEADLOCK = "40P01"
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logos.check_client_id()
+    if settings.weak_secrets:
+        log.warning("Too easy to guess: %s. %s", ", ".join(settings.weak_secrets), NEW_SECRET)
     # Everything asks the database, so more threads than connections would only wait in each other's way. A few more are
     # for what waits for somebody else, such as a voice model.
     current_default_thread_limiter().total_tokens = THREADS
@@ -112,6 +114,14 @@ def handle_impossible_value(_: Request, error: DataError) -> JSONResponse:
     """Such as a number that is too large for its column."""
     log.info("The database refused a value: %s", type(error.orig).__name__)
     return JSONResponse({"detail": "One of these values can't be right. Check them and try again."}, status_code=422)
+
+
+@app.exception_handler(ValueError)
+def handle_zero_character(_: Request, error: ValueError) -> JSONResponse:
+    """Postgres can't store the character with the number 0. Nobody can type it, so only programs send it."""
+    if "NUL (0x00)" not in str(error):
+        raise error  # a mistake of ours
+    return JSONResponse({"detail": "This text has a character that can't be saved."}, status_code=422)
 
 
 @app.exception_handler(OperationalError)
