@@ -34,6 +34,8 @@ export type Holding = {
   yearly_return: number | null;
   share: string | null;
   is_open: boolean;
+  /** All that was ever bought and sold, only for funds. Worth plus sold less bought is the gain. */
+  traded?: { units_bought: string; bought: string; units_sold: string; sold: string } | null;
   /** The gain on what is held, over the last year. */
   trend: number[];
   /** Tells rows apart where `ref` can't, in a family. */

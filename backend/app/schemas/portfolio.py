@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.schemas.ids import Ref
 from app.schemas.numbers import Price, Ratio, Rupees, Units
@@ -25,6 +25,17 @@ class SummaryOut(BaseModel):
     holding_count: int
 
 
+class TradedOut(BaseModel):
+    """All that was ever bought and sold. What it is worth plus `sold` less `bought` is the whole gain."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    units_bought: Units
+    bought: Rupees  # without the stamp duty, like the invested amount
+    units_sold: Units
+    sold: Rupees
+
+
 class HoldingOut(BaseModel):
     asset_type: str
     ref: Ref
@@ -43,6 +54,7 @@ class HoldingOut(BaseModel):
     yearly_return: float | None
     share: Ratio | None
     is_open: bool
+    traded: TradedOut | None = None  # only for funds
     trend: list[float] = []  # the gain on what was held, over the last year. Only in lists
 
 

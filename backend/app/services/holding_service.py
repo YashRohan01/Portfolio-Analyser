@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.calculations.holding_history import HoldingHistory
-from app.calculations.ledger import Ledger, NotEnoughUnits, Trade, replay
+from app.calculations.ledger import ZERO, Ledger, NotEnoughUnits, Trade, replay
 from app.calculations.parting import part
 from app.calculations.price_series import PriceSeries
 from app.core.errors import Conflict, NotFound
@@ -17,7 +17,7 @@ from app.schemas.holdings import FundHoldingOut
 from app.schemas.ids import RowId
 from app.schemas.in_the_way import InTheWay
 from app.services import nav_service
-from app.services.contracts import CashFlow, Position, Snapshot
+from app.services.contracts import CashFlow, Position, Snapshot, Traded
 from app.services.kept_reads import kept_assets
 from app.services.lots import open_lots, sales
 from app.utils.dates import today
@@ -102,6 +102,16 @@ def build_position(fund: Mutual_Funds, transactions: list[Transactions]) -> Posi
     return _position(fund, trades_of(transactions), _prices(fund, transactions))
 
 
+def _traded(trades: list[Trade]) -> Traded:
+    bought, sold = ([t for t in trades if (t.kind == "BUY") == is_buy] for is_buy in (True, False))
+    return Traded(
+        units_bought=sum((t.units for t in bought), ZERO),
+        bought=sum((t.amount for t in bought), ZERO),
+        units_sold=sum((t.units for t in sold), ZERO),
+        sold=sum((t.amount for t in sold), ZERO),
+    )
+
+
 def _position(fund: Mutual_Funds, trades: list[Trade], prices: PriceSeries) -> Position:
     holding = Holding(replay(trades), prices)
     ledger, (price_date, price) = holding.ledger, holding.price
@@ -119,6 +129,7 @@ def _position(fund: Mutual_Funds, trades: list[Trade], prices: PriceSeries) -> P
         price_before=holding.prices.on_or_before(price_date - timedelta(days=1)) if price_date else None,
         flows=[CashFlow(t.on, t.amount if t.kind == "BUY" else -t.amount) for t in trades],
         snapshot_on=lambda day: Snapshot(*history.on(day)),
+        traded=_traded(trades),
         groups={
             "category": fund.category or "Not classified",
             "issuer": fund.fund_house or "Not known",

@@ -29,6 +29,7 @@ from app.schemas.portfolio import (
     TimelineOut,
     TimelinePoint,
     TotalsOut,
+    TradedOut,
     UpcomingOut,
     UpcomingPage,
 )
@@ -210,6 +211,7 @@ def _listed(items: list[Position]) -> list[HoldingOut]:
             yearly_return=yearly_return(item.flows, item.value),
             share=_ratio(item.value, total),
             is_open=item.is_open,
+            traded=item.traded and TradedOut.model_validate(item.traded),
         )
         for item in items
     ]
