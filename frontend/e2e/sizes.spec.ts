@@ -253,3 +253,16 @@ test("a price graph leaves no empty space below it", async ({ page }) => {
     await expect.poll(empty, path).toBeLessThan(32); // only the padding of the card
   }
 });
+
+for (const width of [1160, 1240, 1280, 1440, 1700]) {
+  test(`what was bought and sold of a fund leaves room for its name at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await useRecording(page);
+    await open(page, "/funds");
+    await page.getByRole("tab", { name: "Holdings" }).click();
+    await expect(page.locator(".traded-part", { hasText: "sold" }).first()).toBeAttached();
+    expect(await problems(page)).toEqual([]);
+    const name = await page.locator(".table-large tbody td:first-child a").first().boundingBox();
+    expect(name!.width).toBeGreaterThan(90);
+  });
+}

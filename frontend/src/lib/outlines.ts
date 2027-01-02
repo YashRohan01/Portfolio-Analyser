@@ -812,6 +812,12 @@ const holding = (index: number, look: Shape = {}): Holding => ({
   yearly_return: 0.286,
   share: RATIO,
   is_open: true,
+  traded: {
+    units_bought: "1234.567",
+    bought: ofDigits(look.bought, "50000"),
+    units_sold: look.sold ? "123.456" : "0",
+    sold: ofDigits(look.sold, "0"),
+  },
   trend: [0, 1],
   holders: [{ member_id: "0", name: "First Last", value: "50000" }],
 });
@@ -830,6 +836,7 @@ export const holdingsOutline: Outline<HoldingPage> = {
       invested: digits(row.invested),
       value: digits(row.value),
       gain: digits(row.total_gain),
+      ...(row.traded && { bought: digits(row.traded.bought), sold: Number(row.traded.sold) ? digits(row.traded.sold) : 0 }),
     })),
   }),
   make: ({ total, rows, held, categories, ...shape }) => ({

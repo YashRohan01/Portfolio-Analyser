@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Layers } from "lucide-react";
 import { Link } from "react-router-dom";
 import { type AssetType, type Holding, type HoldingFilter, type HoldingPage, type HoldingSort, portfolioApi } from "../api/portfolio";
-import { ASSET_NAMES, holdingLink } from "../lib/assets";
+import { ASSET_NAMES, holdingLink, MUTUAL_FUND } from "../lib/assets";
 import { decimal, longDate, percent, price, rupees, share, signedRupees, tone, units } from "../lib/format";
 import { useKept } from "../lib/place";
 import { useDebounced } from "../lib/useDebounced";
@@ -12,6 +12,7 @@ import { holdingsOutline, of } from "../lib/outlines";
 import { Handoff, Unknown, useKnown } from "./Skeleton";
 import { type Column, Table } from "./Table";
 import { Choose } from "./Choose";
+import { Traded } from "./Traded";
 import { useHoldingActions } from "./HoldingActions";
 import { Button, ErrorNote, Field, Title } from "./ui";
 
@@ -82,6 +83,9 @@ export function HoldingsTable({
   const outline = of(holdingsOutline, assetType, name);
   const { total, held, categories } = useKnown(holdings.data, outline);
 
+  // What was bought and sold takes more room in the table
+  const brackets = detailed && assetType === MUTUAL_FUND;
+
   const sortable = (key: HoldingSort, label: string): Pick<Column<Holding>, "label" | "head" | "sorted"> => {
     const active = sort.key === key;
     const Arrow = sort.up ? ArrowUp : ArrowDown;
@@ -144,9 +148,19 @@ export function HoldingsTable({
                   bare: true,
                 },
                 holders && { label: "Held by", cell: (item) => <Holders item={item} /> },
-                detailed && { label: "Units", cell: (item) => units(item.units), kind: "code" },
+                detailed && {
+                  label: "Units",
+                  cell: (item) => (
+                    <>
+                      {units(item.units)}
+                      {brackets && <Traded item={item} what="units" />}
+                    </>
+                  ),
+                  kind: "code",
+                },
                 detailed && {
                   label: "Latest price",
+                  spare: brackets && "next",
                   cell: (item) => (
                     <>
                       {item.asset_type === "MUTUAL_FUND" ? price(item.price) : decimal(item.price)}
@@ -155,9 +169,18 @@ export function HoldingsTable({
                   ),
                   kind: "code",
                 },
-                { ...sortable("invested", "Invested"), cell: (item) => rupees(item.invested), kind: "number" },
+                {
+                  ...sortable("invested", "Invested"),
+                  cell: (item) => (
+                    <>
+                      {rupees(item.invested)}
+                      {brackets && <Traded item={item} what="money" />}
+                    </>
+                  ),
+                  kind: "number",
+                },
                 { ...sortable("value", "Worth"), brief: "value", cell: (item) => rupees(item.value), kind: "number" },
-                detailed && { label: "Gain, 1 year", cell: (item) => <Sparkline values={item.trend} /> },
+                detailed && { label: "Gain, 1 year", spare: brackets && "first", cell: (item) => <Sparkline values={item.trend} /> },
                 {
                   ...sortable("total_gain", "Gain"),
                   brief: "under",
@@ -176,6 +199,12 @@ export function HoldingsTable({
               ]}
             />
             {holdings.pager}
+            {brackets && (
+              <p className="hint">
+                Invested is what the units you still hold cost. Gain counts the units you sold too: it is the worth plus what you sold for,
+                less what you bought for.
+              </p>
+            )}
           </>
         )}
       </Handoff>

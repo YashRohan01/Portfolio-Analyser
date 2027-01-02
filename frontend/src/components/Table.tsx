@@ -15,6 +15,8 @@ export type Column<Row> = {
   bare?: boolean;
   /** Stays in view when the row is folded on a narrow screen: under the name on the left, or as the main figure on the right. */
   brief?: "under" | "value";
+  /** Left out of a large table that has little room for its columns, "first" before "next". Stacked rows have it again. */
+  spare?: "first" | "next" | false;
 };
 
 type Props<Row> = {
@@ -61,7 +63,15 @@ export function Table<Row>({ columns, rows, rowKey, rowClass, size = "medium", m
         <thead>
           <tr>
             {shown.map((column) => (
-              <th key={column.label} className={column.kind && CELL[column.kind].replace(" code", "")} aria-sort={column.sorted}>
+              <th
+                key={column.label}
+                className={
+                  [column.kind && CELL[column.kind].replace(" code", ""), column.spare && `cell-spare-${column.spare}`]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                aria-sort={column.sorted}
+              >
                 {column.head ?? (column.kind === "actions" ? <span className="visually-hidden">{column.label}</span> : column.label)}
               </th>
             ))}
@@ -74,12 +84,21 @@ export function Table<Row>({ columns, rows, rowKey, rowClass, size = "medium", m
               <tr
                 ref={rowKey(row) === marked ? reveal : undefined}
                 aria-current={rowKey(row) === marked || undefined}
-                className={[isBrief && "brief", open.has(rowKey(row)) && "is-open", rowKey(row) === marked && "chosen", rowClass?.(row)].filter(Boolean).join(" ")}
+                className={[isBrief && "brief", open.has(rowKey(row)) && "is-open", rowKey(row) === marked && "chosen", rowClass?.(row)]
+                  .filter(Boolean)
+                  .join(" ")}
               >
                 {shown.map((column) => (
                   <td
                     key={column.label}
-                    className={[column.kind && CELL[column.kind], column.tone?.(row), place(column)].filter(Boolean).join(" ")}
+                    className={[
+                      column.kind && CELL[column.kind],
+                      column.tone?.(row),
+                      place(column),
+                      column.spare && `cell-spare-${column.spare}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                     data-label={column.bare || column.kind === "actions" ? undefined : column.label}
                   >
                     <div>{column.cell(row)}</div>

@@ -51,6 +51,21 @@ def test_holdings_are_sorted_by_value_and_shares_add_up(api, two_funds):
     assert float(alpha["share"]) + float(beta["share"]) == pytest.approx(1)
 
 
+def test_what_was_bought_and_sold_of_a_fund_adds_up_to_its_gain(api, two_funds):
+    alpha, beta = rows(api, "/portfolio/holdings")
+    assert {key: float(value) for key, value in alpha["traded"].items()} == {
+        "units_bought": 100,
+        "bought": 1000,
+        "units_sold": 40,
+        "sold": 800,
+    }
+    assert float(beta["traded"]["units_sold"]) == float(beta["traded"]["sold"]) == 0
+    for item in (alpha, beta):
+        traded = {key: float(value) for key, value in item["traded"].items()}
+        assert float(item["value"]) + traded["sold"] - traded["bought"] == float(item["total_gain"])
+        assert traded["units_bought"] - traded["units_sold"] == float(item["units"])
+
+
 def test_each_holding_shows_how_its_gain_went_in_the_last_year(api, two_funds):
     write_navs(
         100, {"2019-01-31": "10", "2021-01-29": "20", "2023-01-31": "25", "2023-08-01": "28", "2024-01-31": "30"}

@@ -29,6 +29,16 @@ class Snapshot:
     value: Decimal
 
 
+@dataclass(frozen=True)
+class Traded:
+    """All that was ever bought and sold of something, also what is no longer held."""
+
+    units_bought: Decimal
+    bought: Decimal  # what was paid for them
+    units_sold: Decimal
+    sold: Decimal  # what was received for them
+
+
 class Visibility(IntEnum):
     """What the user's family sees of an investment or a transaction. The higher one wins where two meet."""
 
@@ -52,6 +62,7 @@ class Position:
     price_date: date | None = None
     price_before: tuple[date, Decimal] | None = None  # the one before the latest, only for funds
     income: Decimal = Decimal(0)  # interest or dividends already paid out
+    traded: Traded | None = None  # only for funds
     groups: dict[str, str] = field(default_factory=dict)  # for the diversification split
     prices: PriceSeries | None = None  # only for SIPs, to compare with buying it all on day one
     # Divides it by how visible each of its transactions is, given by their ids. Empty when it has none of its own.

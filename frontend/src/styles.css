@@ -722,6 +722,7 @@ form {
   color: var(--ink);
   font-size: var(--small);
   font-weight: 500;
+  text-align: left;
   overflow-wrap: anywhere;
   pointer-events: none;
   animation: appear 160ms var(--ease);
@@ -732,6 +733,44 @@ form {
 }
 .reason ul + p {
   margin-top: 0.5rem;
+}
+/* What was bought and sold of a fund, below what is left of it */
+.traded-part {
+  display: block;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: help;
+}
+@media (pointer: coarse) {
+  .traded-part {
+    min-height: 2.25rem;
+  }
+}
+.traded-part:hover {
+  color: var(--ink);
+}
+.reason .traded-dates {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 0.25rem 1rem;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.traded-dates li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+.traded-dates span + span {
+  text-align: right;
 }
 .dialog > .form,
 .dialog > .stack {
@@ -1775,6 +1814,16 @@ tbody tr.between:hover td {
     & tr.brief:not(.is-open) .cell-more {
       display: none;
     }
+  }
+}
+@container (min-width: 56.01rem) and (max-width: 74rem) {
+  .table-large .cell-spare-first {
+    display: none;
+  }
+}
+@container (min-width: 56.01rem) and (max-width: 64rem) {
+  .table-large .cell-spare-next {
+    display: none;
   }
 }
 @container (max-width: 56rem) {
