@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     NVIDIA_SPEECH_LANGUAGE: str = "en-US"
     VOICE_MAX_SECONDS: int = 30
     VOICE_INVESTMENT_SECONDS: int = 90  # a SIP with its skipped and changed purchases takes longer to tell
-    VOICE_PER_DAY: int = 50  # for each user
+    VOICE_PER_DAY: int = 100  # for each user, spoken and written in the chat together
     # For all users together. The free key allows about 40 a minute and one recording takes two.
     NVIDIA_REQUESTS_PER_MINUTE: int = 36
 

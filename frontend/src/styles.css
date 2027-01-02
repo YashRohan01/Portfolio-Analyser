@@ -2400,6 +2400,220 @@ tbody tr.between:hover td {
   gap: 0.65rem;
 }
 
+/* ---------- The old payment beside the new one ---------- */
+
+.terms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+.terms > svg {
+  margin-top: 1.6rem;
+  color: var(--ink-soft);
+}
+.terms:not(:has(> svg)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.terms-side {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.terms-side b {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+.terms-side:last-child b {
+  color: var(--ink);
+}
+.terms-side input {
+  color: var(--ink);
+  font-weight: 600;
+}
+.terms-side .money-box {
+  margin: 0.15rem 0;
+}
+.terms-when {
+  font-size: var(--small);
+}
+.paying {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--raised);
+}
+.paying.is-off .terms {
+  opacity: 0.55;
+}
+.paying-head .check {
+  cursor: pointer;
+}
+.paying-list,
+.chat-things,
+.chat-start ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.terms-sum b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The chat ---------- */
+
+.topbar-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+.dialog-side:has(> .chat) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(34rem, 100%);
+  overflow: hidden;
+}
+.dialog-side:has(> .chat):not([open]) {
+  display: none;
+}
+.chat {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-height: 0;
+}
+/* Room at the sides for the focus ring, which the scrolling would cut off */
+.chat-log {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.75rem;
+  margin: 0 -0.5rem;
+  padding: 0.75rem 0.5rem;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.chat-start,
+.chat-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.chat-example,
+.chat-thing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.9rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.chat-example:hover,
+.chat-thing:hover {
+  background: var(--raised-2);
+}
+.chat-thing > span {
+  min-width: 0;
+}
+.chat-thing > svg {
+  flex: none;
+  color: var(--ink-soft);
+}
+.chat-card .chat-thing {
+  background: var(--raised-2);
+}
+.chat-things .choice {
+  display: flex;
+  gap: 0.6rem;
+}
+.chat-said {
+  justify-self: end;
+  max-width: 85%;
+  padding: 0.6rem 0.9rem;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--raised-2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-text {
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.chat-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.chat-card:not(:has(.paying-list)) {
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--raised);
+}
+.chat-card > .actions {
+  justify-content: flex-end;
+}
+.dialog .chat-card > .form-foot {
+  position: static;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.chat-done {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.chat-done > svg {
+  flex: none;
+  color: var(--primary);
+}
+.chat-foot {
+  gap: 0.5rem;
+}
+.chat-write {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+.chat-write > .error-note {
+  grid-column: 1 / -1;
+}
+.chat-write textarea {
+  width: 100%;
+  min-height: 4.25rem;
+  max-height: 30svh;
+  resize: none;
+  field-sizing: content;
+}
+.chat-write .button {
+  min-width: 2.75rem;
+  padding-inline: 0.75rem;
+}
+.chat-mic.is-listening {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 /* ---------- Search in the top bar ---------- */
 
 .search {
@@ -4956,7 +5170,7 @@ input[type="file"].add-more {
     min-height: 0;
     padding: 0.75rem 1rem;
   }
-  .topbar .search {
+  .topbar-tools {
     order: 1; /* beside the title, with the buttons below */
   }
   .topbar .actions {
@@ -4983,7 +5197,7 @@ input[type="file"].add-more {
     visibility: hidden;
   }
   .topbar-title {
-    flex-basis: calc(100% - 4rem);
+    flex-basis: calc(100% - 6.5rem);
   }
   .page-body {
     gap: 1rem;
@@ -5154,7 +5368,7 @@ input[type="file"].add-more {
   }
   .topbar {
     display: grid;
-    grid-template-columns: calc(var(--hinge-start) - var(--side-width) - 6rem) 3rem minmax(0, 1fr);
+    grid-template-columns: calc(var(--hinge-start) - var(--side-width) - 8.5rem) 5.5rem minmax(0, 1fr);
     column-gap: 0;
   }
   .page-tabs {

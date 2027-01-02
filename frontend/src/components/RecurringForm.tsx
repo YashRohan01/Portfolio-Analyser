@@ -5,11 +5,12 @@ import type { Account } from "../api/accounts";
 import { assetsApi } from "../api/assets";
 import { categoriesApi } from "../api/categories";
 import type { Id } from "../api/client";
+import { type FormStart, typed } from "../api/formStart";
 import { type Recurring, type RecurringLink, recurringApi, type Schedule } from "../api/recurring";
 import { sipsApi } from "../api/sips";
 import { useAccounts } from "../lib/accounts";
 import { longDate, lowerFirst, rupees, today, weekday } from "../lib/format";
-import { firstPurchase, MONTHLY, type Recurrence, recurrenceText, repeatOnFor } from "../lib/recurrence";
+import { firstPurchase, MONTHLY, type Recurrence, recurrenceText, repeatOnFor, rhythmText } from "../lib/recurrence";
 import { useDebounced } from "../lib/useDebounced";
 import { useSave } from "../lib/useSave";
 import { accountChoices, usualAccount } from "./AccountField";
@@ -18,12 +19,13 @@ import { CategoryPicker } from "./CategoryPicker";
 import { Choose } from "./Choose";
 import { Form, type Step } from "./Form";
 import { NoteField } from "./NoteField";
+import { CheckPayment, isNewTerms, type Shown } from "./PaymentTerms";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { useRemoveLater } from "./RemoveLater";
 import { Dialog, ErrorNote, Field, Loading } from "./ui";
 import { NumberInput } from "./NumberInput";
 
-type Props = { existing?: Recurring; onClose: () => void };
+type Props = { existing?: Recurring; /** Said in the chat. It goes over what was saved. */ start?: FormStart; onClose: () => void };
 
 const NOTHING = "nothing";
 const keyOf = (link: RecurringLink) => `${link.kind} ${link.ref}`;
@@ -31,7 +33,7 @@ const keyOf = (link: RecurringLink) => `${link.kind} ${link.ref}`;
 const paysItself = (link: RecurringLink | undefined) => link?.kind === "SIP" || link?.kind === "INSTALMENT";
 
 /** Money that leaves an account again and again, with or without something that it goes into. */
-export function RecurringForm({ existing, onClose }: Props) {
+export function RecurringForm({ existing, start, onClose }: Props) {
   const accounts = useAccounts();
   const links = useQuery({ queryKey: ["recurring", "links"], queryFn: recurringApi.links });
   const usable = accounts.data?.filter((item) => !item.closed_on || item.id === existing?.account_id);
@@ -40,10 +42,21 @@ export function RecurringForm({ existing, onClose }: Props) {
       <ErrorNote error={accounts.error ?? links.error} />
       {(accounts.isPending || links.isPending) && <Loading what="your accounts" />}
       {usable && !usable.length && <p>Add a bank account, card, wallet or cash first. Then payments can be taken from it.</p>}
-      {!!usable?.length && links.data && <Fields existing={existing} accounts={usable} links={links.data} onClose={onClose} />}
+      {!!usable?.length && links.data && <Fields existing={existing} start={start} accounts={usable} links={links.data} onClose={onClose} />}
     </Dialog>
   );
 }
+
+/** A payment as it is, for the card with the old and the new one. */
+export const termsOf = (item: Recurring): Shown => ({
+  amount: item.amount,
+  quantity: null,
+  frequency: item.frequency,
+  next_date: item.next_date,
+  end_date: item.plan?.end_date ?? null,
+  account_name: item.account_name,
+  status: item.status === "PAUSED" ? "PAUSED" : "ACTIVE",
+});
 
 /** What it goes into now stays in the list, although a loan that is paid already isn't offered for another payment. */
 function withCurrent(links: RecurringLink[], existing?: Recurring): RecurringLink[] {
@@ -56,7 +69,7 @@ function withCurrent(links: RecurringLink[], existing?: Recurring): RecurringLin
   return [{ kind, ref, name: existing.into ?? existing.name, detail, ...empty }, ...links];
 }
 
-function Fields({ existing, accounts, links: offered, onClose }: Props & { accounts: Account[]; links: RecurringLink[] }) {
+function Fields({ existing, start: told, accounts, links: offered, onClose }: Props & { accounts: Account[]; links: RecurringLink[] }) {
   const plan = existing?.plan;
   const links = withCurrent(offered, existing).filter((link) => !existing || !paysItself(link));
   const [into, setInto] = useState(() => {
@@ -65,28 +78,25 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
   });
   const link = links.find((item) => keyOf(item) === into);
   const isOwn = paysItself(link);
-  const [name, setName] = useState(existing?.name ?? "");
-  const [amount, setAmount] = useState(existing ? String(Number(existing.amount)) : "");
-  const [picked, setPicked] = useState<Id | null>(existing?.account_id ?? null);
+  const [name, setName] = useState(told?.name ?? existing?.name ?? "");
+  const [amount, setAmount] = useState(typed(told?.amount ?? existing?.amount) ?? "");
+  const [picked, setPicked] = useState<Id | null>(told?.account_id ?? existing?.account_id ?? null);
   const accountId = picked ?? link?.account_id ?? usualAccount(accounts) ?? accounts[0].id;
-  const [start, setStart] = useState(existing?.next_date ?? today());
-  const [recurrence, setRecurrence] = useState<Recurrence>(
-    plan
-      ? {
-          ...MONTHLY,
-          unit: plan.interval_unit,
-          count: plan.interval_count,
-          repeatOn: plan.repeat_on,
-          end: plan.end_date ? "date" : "never",
-          endDate: plan.end_date ?? "",
-        }
-      : MONTHLY,
-  );
+  const [start, setStart] = useState(told?.date ?? existing?.next_date ?? today());
+  const [saved] = useState<Recurrence>(() => {
+    const end = plan?.end_date ? ({ end: "date", endDate: plan.end_date } as const) : {};
+    return plan ? { ...MONTHLY, unit: plan.interval_unit, count: plan.interval_count, repeatOn: plan.repeat_on, ...end } : MONTHLY;
+  });
+  const [recurrence, setRecurrence] = useState<Recurrence>({
+    ...saved,
+    ...(told?.interval_unit && { unit: told.interval_unit, count: told.interval_count ?? 1, repeatOn: "SAME_DAY" }),
+    ...(told?.end_date && { end: "date", endDate: told.end_date }),
+  });
   const [choosing, setChoosing] = useState(false);
   const [addPast, setAddPast] = useState(true);
-  const [note, setNote] = useState(plan?.note ?? "");
+  const [note, setNote] = useState(told?.note ?? plan?.note ?? "");
   // Until the user picks a category, it follows the name
-  const [own, setOwn] = useState<Id | null | undefined>(plan ? plan.category_id : undefined);
+  const [own, setOwn] = useState<Id | null | undefined>(told?.category_id ?? (plan ? plan.category_id : undefined));
   const categories = useCategories();
   const settledName = useDebounced(name.trim());
   const suggested = useQuery({
@@ -147,6 +157,31 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
   );
 
   const chosen = accounts.find((item) => item.id === accountId);
+  const [checking, setChecking] = useState(false);
+  // A new payment has nothing to compare with. One that pays itself only gets its account here.
+  const before: Shown | null = existing
+    ? termsOf(existing)
+    : isOwn
+      ? {
+          amount: link!.amount,
+          quantity: null,
+          frequency: link!.frequency ?? "",
+          end_date: null,
+          account_name: accounts.find((item) => item.id === link!.account_id)?.name ?? null,
+          status: "ACTIVE",
+        }
+      : null;
+  const isSameRhythm = recurrence.unit === saved.unit && recurrence.count === saved.count && recurrence.repeatOn === saved.repeatOn;
+  const after: Shown | null = before && {
+    ...before,
+    account_name: chosen?.name ?? null,
+    ...(existing && {
+      amount,
+      frequency: isSameRhythm && recurrence.weekday === null && start === existing.next_date ? existing.frequency : rhythmText(recurrence, first),
+      next_date: schedule.end_date && first > schedule.end_date ? null : first,
+      end_date: schedule.end_date,
+    }),
+  };
   const accountField = (
     <Field
       label="Paid from"
@@ -306,13 +341,26 @@ function Fields({ existing, accounts, links: offered, onClose }: Props & { accou
     <>
       <Form
         submit={isOwn ? "Save account" : existing ? "Save changes" : "Save payment"}
-        onSubmit={() => save.mutate()}
+        onSubmit={() => (before && after && isNewTerms(before, after) ? setChecking(true) : save.mutate())}
         busy={save.isPending}
         blocked={later.blocked}
-        error={save.error}
+        error={checking ? null : save.error}
         steps={steps}
         saved={!!existing}
       />
+      {checking && (
+        <CheckPayment
+          name={existing?.name ?? link!.name}
+          issuer={existing?.issuer}
+          before={before!}
+          after={after!}
+          note={isOwn ? undefined : "Payments already made stay as they are."}
+          busy={save.isPending}
+          error={save.error}
+          onConfirm={() => save.mutate()}
+          onClose={() => setChecking(false)}
+        />
+      )}
       {choosing && (
         <RecurrenceDialog
           value={recurrence}

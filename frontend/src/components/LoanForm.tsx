@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { type FormStart, typed } from "../api/formStart";
 import { type Loan, loansApi } from "../api/loans";
 import { today } from "../lib/format";
 import { useSave } from "../lib/useSave";
 import { useAccountChoice } from "./AccountField";
 import { Form, type Step } from "./Form";
+import { CheckPayment, isNewTerms, type Shown } from "./PaymentTerms";
 import { Dialog, Field } from "./ui";
 import { NumberInput } from "./NumberInput";
 
@@ -44,13 +46,17 @@ function OwedFields({ value, onChange }: { value: Owed; onChange: (value: Owed) 
   );
 }
 
-export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () => void }) {
-  const [name, setName] = useState(existing?.name ?? "");
+const monthly = (day: string) => (day ? `Every month, on day ${day}` : "Every month");
+
+type Props = { existing?: Loan; /** Said in the chat. */ start?: FormStart; onClose: () => void };
+
+export function LoanForm({ existing, start, onClose }: Props) {
+  const [name, setName] = useState(start?.name ?? existing?.name ?? "");
   const [lender, setLender] = useState(existing?.lender ?? "");
-  const [emi, setEmi] = useState(plain(existing?.emi));
+  const [emi, setEmi] = useState(plain((existing && start?.amount) || existing?.emi));
   const [day, setDay] = useState(plain(existing?.emi_day));
-  const [owed, setOwed] = useState<Owed>({ owed: "", on: today() });
-  const account = useAccountChoice({ saved: existing?.account_id, without: "No account" });
+  const [owed, setOwed] = useState<Owed>({ owed: typed(start?.amount) ?? "", on: today() });
+  const account = useAccountChoice({ saved: existing ? (start?.account_id ?? existing.account_id) : undefined, start: start?.account_id, without: "No account" });
   const save = useSave<void, void>(
     () => {
       const details = {
@@ -65,6 +71,17 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
     onClose,
     existing ? "Loan changed" : "Loan added",
   );
+  const [checking, setChecking] = useState(false);
+  const before: Shown = {
+    amount: existing?.emi ?? null,
+    quantity: null,
+    frequency: monthly(plain(existing?.emi_day)),
+    end_date: null,
+    account_name: existing?.account_name ?? null,
+    status: "ACTIVE",
+  };
+  const after: Shown = { ...before, amount: emi || null, frequency: monthly(day), account_name: account.name };
+  const isNewEmi = !!existing && !!(existing.emi || emi) && isNewTerms(before, after);
   const steps: Step[] = [
     {
       title: "The loan",
@@ -144,12 +161,24 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
     <Dialog title={existing ? `Edit ${existing.name}` : "Add loan"} onClose={onClose} steady>
       <Form
         submit={existing ? "Save changes" : "Save loan"}
-        onSubmit={() => save.mutate()}
+        onSubmit={() => (isNewEmi ? setChecking(true) : save.mutate())}
         busy={save.isPending}
-        error={save.error}
+        error={checking ? null : save.error}
         steps={steps}
         saved={!!existing}
       />
+      {checking && (
+        <CheckPayment
+          name={name}
+          issuer={lender || null}
+          before={before}
+          after={after}
+          busy={save.isPending}
+          error={save.error}
+          onConfirm={() => save.mutate()}
+          onClose={() => setChecking(false)}
+        />
+      )}
     </Dialog>
   );
 }

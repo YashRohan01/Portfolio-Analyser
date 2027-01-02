@@ -6,6 +6,7 @@ from app.dependencies import CurrentUser, DbSession
 from app.routers.public_ids import PublicIdRoute
 from app.schemas.ids import RecurringId
 from app.schemas.pages import Paging
+from app.schemas.payment_changes import PaymentChanges
 from app.schemas.recurring import (
     LinkOut,
     PausedIn,
@@ -16,7 +17,7 @@ from app.schemas.recurring import (
     RecurringPreview,
 )
 from app.schemas.schedule import LaterOut
-from app.services import recurring_service
+from app.services import payment_change_service, recurring_service
 
 router = APIRouter(prefix="/recurring", tags=["Recurring payments"], route_class=PublicIdRoute)
 
@@ -42,6 +43,12 @@ def preview_recurring(details: RecurringPreview, user: CurrentUser):
 @router.post("", status_code=204)
 def add_recurring(details: RecurringNew, user: CurrentUser, db: DbSession):
     recurring_service.add(db, user.id, details)
+
+
+@router.post("/changes", status_code=204)
+def change_payments(details: PaymentChanges, user: CurrentUser, db: DbSession):
+    """New terms for SIPs, recurring payments and EMIs, one or many at once. All of them are changed, or none."""
+    payment_change_service.apply(db, user.id, details.changes, details.voice_request_id)
 
 
 @router.put("/{recurring_id}", status_code=204)

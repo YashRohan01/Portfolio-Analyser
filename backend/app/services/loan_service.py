@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFound
+from app.core.errors import NotFound, about
 from app.models import LoanBalances, Loans
 from app.schemas.loans import LoanChange, LoanIn, LoanOut, OwedIn
 from app.services import account_service
@@ -103,6 +103,14 @@ def add(db: Session, user_id: int, details: LoanIn) -> None:
 def change(db: Session, user_id: int, loan_id: int, details: LoanChange) -> None:
     _fill(db, user_id, find(db, user_id, loan_id), details)
     db.commit()
+
+
+def change_emi(db: Session, user_id: int, loan_id: int, changed: dict) -> None:
+    """A new EMI or account, and the rest as it was. The caller commits."""
+    loan = find(db, user_id, loan_id)
+    now = {name: getattr(loan, name) for name in LoanChange.model_fields}
+    with about(loan.name):
+        _fill(db, user_id, loan, LoanChange(**(now | changed)))
 
 
 def set_owed(db: Session, user_id: int, loan_id: int, details: OwedIn) -> None:

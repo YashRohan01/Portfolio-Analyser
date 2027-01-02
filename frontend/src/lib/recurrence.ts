@@ -89,3 +89,14 @@ export function recurrenceText(value: Recurrence, start: string): string {
   const end = { never: "forever", date: `until ${longDate(value.endDate)}`, count: `${value.times} times` }[value.end];
   return `${rhythmText(value, start)}, ${end}`;
 }
+
+type NewRhythm = { interval_count: number; interval_unit: IntervalUnit; repeat_on: RepeatOn };
+
+/** The payment after this one. Undefined where that depends on more than this day, such as the 31st after a 29 February. */
+export function dayAfterNext(next: string, { interval_count: count, interval_unit: unit, repeat_on }: NewRhythm): string | undefined {
+  const day = dateOf(next);
+  if (unit === "DAY" || unit === "WEEK") day.setUTCDate(day.getUTCDate() + count * (unit === "WEEK" ? 7 : 1));
+  else if (repeat_on !== "SAME_DAY" || day.getUTCDate() >= 28) return undefined;
+  else day.setUTCMonth(day.getUTCMonth() + count * (unit === "YEAR" ? 12 : 1));
+  return day.toISOString().slice(0, 10);
+}

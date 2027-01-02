@@ -461,6 +461,16 @@ def _recurring_paid(change: _Change, changes: Changes) -> Words:
     return Words("RECURRING", f"Paid {change.row['name']}", _join(amount, detail))
 
 
+def _several_payments(changes: Changes) -> Words | None:
+    """SIPs, recurring payments and EMIs that were changed together."""
+    counts = {
+        what: sum(changes[table, op].count for op in (UPDATE, DELETE) if (table, op) in changes)
+        for table, what in (("sips", "SIP"), ("recurring_payments", "recurring payment"), ("loans", "EMI"))
+    }
+    told = [_counted(count, what) for what, count in counts.items() if count]
+    return Words("RECURRING", f"Changed {' and '.join(told)}") if sum(counts.values()) > 1 else None
+
+
 PAYMENT = {"EXPENSE": "expense", "INCOME": "income", "TRANSFER": "transfer", "CORRECTION": "balance correction"}
 
 
@@ -621,6 +631,8 @@ def _one(names: _Names, activity: Activities, changes: Changes) -> Words:
         return Words("OTHER", "Made a change")
     if activity.action in HOLDING_DELETED:
         return _holding(names, changes)
+    if activity.action == "recurring.change_payments" and (many := _several_payments(changes)):
+        return many
     table, change = main
     if activity.kind == APP and table == "sip_installments" and (bought := _purchases(changes, INSERT)):
         return Words("SIP", f"Your SIP bought {names.sip(change.row)}", _recorded(bought))

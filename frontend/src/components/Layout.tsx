@@ -5,6 +5,7 @@ import { Backdrop } from "./Backdrop";
 import { Ghost, Unknown } from "./Skeleton";
 import { useCameFrom, useScrollMemory } from "../lib/place";
 import { useSpring } from "../lib/spring";
+import { ChatButton, ChatHost } from "./Chat";
 import { Logo, type LogoProps } from "./Logo";
 import { Menu } from "./Menu";
 import { PhoneBar } from "./PhoneBar";
@@ -244,58 +245,60 @@ export function Layout({ sections }: { sections: Section[] }) {
   useScrollMemory();
   useSpring(main);
   return (
-    <div className={folded ? "shell folded" : "shell"}>
-      <Backdrop />
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
-      <aside className="side">
-        <div className="side-head">
-          <Brand />
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={folded ? "Open the menu" : "Fold the menu"}
-            title={folded ? "Open the menu" : "Fold the menu"}
-            aria-expanded={!folded}
-            onClick={toggle}
-          >
-            <PanelLeft size={18} aria-hidden />
-          </button>
-        </div>
-        <nav aria-label="Main">{links(false)}</nav>
-        <div className="holder">
-          {links(true)}
-          <div className="person">
-            <span className="avatar" aria-hidden>
-              {initials}
-            </span>
-            <div className="side-text">
-              <p>{names.join(" ") || "Your account"}</p>
-              <p>{user?.email}</p>
-            </div>
+    <ChatHost>
+      <div className={folded ? "shell folded" : "shell"}>
+        <Backdrop />
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <aside className="side">
+          <div className="side-head">
+            <Brand />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={folded ? "Open the menu" : "Fold the menu"}
+              title={folded ? "Open the menu" : "Fold the menu"}
+              aria-expanded={!folded}
+              onClick={toggle}
+            >
+              <PanelLeft size={18} aria-hidden />
+            </button>
           </div>
-          {logOut}
-        </div>
-      </aside>
-      <main ref={main} id="main" className="page" onPointerDown={leave}>
-        <Tabs sections={sections} />
-        {/* The page before stays until the file of the next one is there */}
-        <Suspense fallback={null}>
-          <Outlet />
-        </Suspense>
-      </main>
-      <PhoneBar
-        items={quick}
-        menu={
-          <>
-            {links(false, true)}
-            {links(true, true)}
+          <nav aria-label="Main">{links(false)}</nav>
+          <div className="holder">
+            {links(true)}
+            <div className="person">
+              <span className="avatar" aria-hidden>
+                {initials}
+              </span>
+              <div className="side-text">
+                <p>{names.join(" ") || "Your account"}</p>
+                <p>{user?.email}</p>
+              </div>
+            </div>
             {logOut}
-          </>
-        }
-      />
-    </div>
+          </div>
+        </aside>
+        <main ref={main} id="main" className="page" onPointerDown={leave}>
+          <Tabs sections={sections} />
+          {/* The page before stays until the file of the next one is there */}
+          <Suspense fallback={null}>
+            <Outlet />
+          </Suspense>
+        </main>
+        <PhoneBar
+          items={quick}
+          menu={
+            <>
+              {links(false, true)}
+              {links(true, true)}
+              {logOut}
+            </>
+          }
+        />
+      </div>
+    </ChatHost>
   );
 }
 
@@ -352,7 +355,10 @@ export function Page({ title, logo, lead, parent, actions, waiting, children }: 
           {waiting && <h1 className="visually-hidden">{waiting}</h1>}
           {waiting ? <Ghost>{name}</Ghost> : name}
         </div>
-        <Search />
+        <div className="topbar-tools">
+          <Search />
+          <ChatButton />
+        </div>
         {actions && <div className="actions">{waiting ? <Ghost>{actions}</Ghost> : actions}</div>}
       </header>
       <div className="page-body">{children}</div>

@@ -18,14 +18,14 @@ import {
 import { AddPurchase, InsertButton } from "../components/AddPurchase";
 import { useAccountChoice } from "../components/AccountField";
 import { DueDate } from "../components/DueDate";
-import { DeleteSip, EditSip, PAST_TOO } from "../components/EditSip";
-import { HoldButton } from "../components/HoldButton";
+import { DeleteSip, EditSip, PAST_TOO, termsOfSip } from "../components/EditSip";
 import { Page } from "../components/Layout";
 import { Facts } from "../components/MarketFigures";
 import { Menu } from "../components/Menu";
 import { PaidAmount } from "../components/PaidAmount";
 import { usePages } from "../components/Pager";
 import { SipPerformance } from "../components/SipPerformance";
+import { CheckPayment } from "../components/PaymentTerms";
 import { Handoff, useKnown } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Button, Dialog, Ending, ErrorNote, Field, Fold, Title } from "../components/ui";
@@ -64,10 +64,12 @@ const isOff = (item: Installment) => item.status === "SKIPPED" || item.status ==
 const SIPS = "/portfolio?tab=sips";
 const PARENT = { to: SIPS, label: "My portfolio" };
 
+const NEXT = { pause: "PAUSED", resume: "ACTIVE", stop: "STOPPED" } as const;
+
 export function SipPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<"edit" | "account" | "stop" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "account" | "stop" | "pause" | "resume" | null>(null);
   const accounts = useKnown(useAccounts().data, accountsOutline);
   const sip = useQuery({ queryKey: ["sip", id], queryFn: () => sipsApi.get(id) });
   const change = useSave(
@@ -95,12 +97,12 @@ export function SipPage() {
         <>
           {data.status !== "STOPPED" && <Button onClick={() => setDialog("edit")}>Edit</Button>}
           {data.status === "ACTIVE" && (
-            <Button onClick={() => change.mutate({ status: "PAUSED" })} disabled={change.isPending}>
+            <Button onClick={() => setDialog("pause")} disabled={change.isPending}>
               Pause
             </Button>
           )}
           {data.status === "PAUSED" && (
-            <Button kind="primary" onClick={() => change.mutate({ status: "ACTIVE" })} disabled={change.isPending}>
+            <Button kind="primary" onClick={() => setDialog("resume")} disabled={change.isPending}>
               Resume
             </Button>
           )}
@@ -188,17 +190,25 @@ export function SipPage() {
       </Handoff>
       {dialog === "edit" && <EditSip sip={data} onClose={() => setDialog(null)} onDeleted={() => navigate(SIPS)} />}
       {dialog === "account" && <PayFrom sip={data} onClose={() => setDialog(null)} />}
-      {dialog === "stop" && (
-        <Dialog title="Stop this SIP?" onClose={() => setDialog(null)}>
-          <p>No more purchases will be made, and it can't be started again. What you already bought stays in your portfolio.</p>
-          <ErrorNote error={change.error} />
-          <div className="actions dialog-foot">
-            <Button onClick={() => setDialog(null)}>Keep it running</Button>
-            <HoldButton className="button button-danger" onConfirm={() => change.mutate({ status: "STOPPED" })} disabled={change.isPending}>
-              Hold to stop SIP
-            </HoldButton>
-          </div>
-        </Dialog>
+      {(dialog === "pause" || dialog === "resume" || dialog === "stop") && (
+        <CheckPayment
+          name={data.name ?? "SIP"}
+          kind={data.kind}
+          before={termsOfSip(data)}
+          after={{ ...termsOfSip(data), status: NEXT[dialog], next_date: undefined }}
+          note={
+            dialog === "stop"
+              ? "It can't be started again. What you already bought stays in your portfolio."
+              : dialog === "pause"
+                ? "Purchases that fall due meanwhile are skipped."
+                : undefined
+          }
+          hold={dialog === "stop" ? "Hold to stop SIP" : undefined}
+          busy={change.isPending}
+          error={change.error}
+          onConfirm={() => change.mutate({ status: NEXT[dialog] })}
+          onClose={() => setDialog(null)}
+        />
       )}
     </Page>
   );
@@ -208,17 +218,29 @@ export function SipPage() {
 function PayFrom({ sip, onClose }: { sip: Sip; onClose: () => void }) {
   const account = useAccountChoice({});
   const save = useSave(() => sipsApi.change(sip.id, { account_id: account.id! }), onClose, "Account saved");
+  const [checking, setChecking] = useState(false);
   return (
     <Dialog title="Which account pays this SIP?" onClose={onClose} narrow>
       <Form
         submit="Save account"
-        onSubmit={() => save.mutate(undefined)}
+        onSubmit={() => setChecking(true)}
         busy={save.isPending}
         blocked={account.id === null && "Add a bank account first"}
-        error={save.error}
       >
         {account.field("Paid from", { hint: PAST_TOO, required: true })}
       </Form>
+      {checking && (
+        <CheckPayment
+          name={sip.name ?? "SIP"}
+          kind={sip.kind}
+          before={termsOfSip(sip)}
+          after={{ ...termsOfSip(sip), account_name: account.name }}
+          busy={save.isPending}
+          error={save.error}
+          onConfirm={() => save.mutate(undefined)}
+          onClose={() => setChecking(false)}
+        />
+      )}
     </Dialog>
   );
 }

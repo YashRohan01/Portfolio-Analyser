@@ -84,5 +84,5 @@ export function useAccountChoice({ saved, start, without }: Options) {
       </Field>
     );
   };
-  return { id, field, hasAccounts: usable.length > 0 };
+  return { id, name: chosen?.name ?? null, field, hasAccounts: usable.length > 0 };
 }

@@ -12,6 +12,7 @@ import { EntryLoadField } from "./EntryLoadField";
 import { FindOrderTime } from "./FindOrderTime";
 import { Form } from "./Form";
 import { HoldButton } from "./HoldButton";
+import { CheckPayment, isNewTerms, type Shown } from "./PaymentTerms";
 import { PriceTimeFields } from "./PriceTimeFields";
 import { RecurrenceDialog } from "./RecurrenceDialog";
 import { useRemoveLater } from "./RemoveLater";
@@ -27,6 +28,17 @@ function recurrenceOf(sip: Sip): Recurrence {
 
 const isSame = (one: Recurrence, other: Recurrence) =>
   one.unit === other.unit && one.count === other.count && one.weekday === other.weekday && one.repeatOn === other.repeatOn;
+
+/** The SIP as it is, for the card with the old and the new payment. */
+export const termsOfSip = (sip: Sip): Shown => ({
+  amount: sip.amount,
+  quantity: sip.quantity,
+  frequency: sip.frequency,
+  next_date: sip.next_date,
+  end_date: sip.end_date,
+  account_name: sip.account_name,
+  status: sip.status === "FINISHED" ? "ACTIVE" : sip.status,
+});
 
 type Props = { sip: Sip; onClose: () => void; onDeleted: () => void };
 
@@ -67,10 +79,27 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
     onClose,
     "SIP changed",
   );
+  const [checking, setChecking] = useState(false);
+  const before = termsOfSip(sip);
+  const after: Shown = {
+    ...before,
+    amount: size.amount,
+    quantity: size.quantity,
+    frequency: isSame(recurrence, saved) ? sip.frequency : rhythmText(recurrence, first),
+    next_date: first && end && first > end ? null : first || null,
+    end_date: end || null,
+    account_name: account.name,
+  };
   const nextHint = first !== next ? `The next purchase is then on ${weekday(first)}, ${longDate(first)}` : "From tomorrow on";
   return (
     <Dialog title="Edit SIP" onClose={onClose}>
-      <Form submit="Save changes" onSubmit={() => save.mutate(undefined)} busy={save.isPending} blocked={later.blocked} error={save.error}>
+      <Form
+        submit="Save changes"
+        onSubmit={() => (isNewTerms(before, after) ? setChecking(true) : save.mutate(undefined))}
+        busy={save.isPending}
+        blocked={later.blocked}
+        error={checking ? null : save.error}
+      >
         {size.fields(sip.kind !== "FUND")}
         <p className="hint">A new size applies from the next purchase. Past purchases keep theirs.</p>
         <div className="field-row">
@@ -118,6 +147,19 @@ export function EditSip({ sip, onClose, onDeleted }: Props) {
           <DeleteSip sip={sip} onDeleted={onDeleted} />
         </Fold>
       </Form>
+      {checking && (
+        <CheckPayment
+          name={sip.name ?? "SIP"}
+          kind={sip.kind}
+          before={before}
+          after={after}
+          note="Purchases already made stay as they are."
+          busy={save.isPending}
+          error={save.error}
+          onConfirm={() => save.mutate(undefined)}
+          onClose={() => setChecking(false)}
+        />
+      )}
       {finding && (
         <FindOrderTime
           stock={{ symbol: sip.symbol!, name: sip.name }}
