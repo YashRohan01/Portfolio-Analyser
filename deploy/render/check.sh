@@ -4,7 +4,9 @@
 set -euo pipefail
 here=http://127.0.0.1:10000
 
+# As on Render, /tmp is empty at the start, whatever the image has there
 docker run -d --name kosh-render --network host --memory 512m --memory-swap 512m \
+  --tmpfs /tmp:mode=1777 \
   -e RENDER_EXTERNAL_URL=https://kosh.example.com -e ENVIRONMENT=prod -e DB_CONNECTIONS=6 -e ENABLE_SCHEDULER=false \
   -e JWT_SECRET=only-for-this-test-run-and-nowhere-else-0123456789 \
   -e ADMIN_TOKEN=only-for-this-test-run-and-nowhere-else-9876543210 -e DATABASE_URL kosh-render
@@ -15,6 +17,10 @@ curl --fail --silent $here/api/ready | grep -q '"database":"ok"'
 curl --fail --silent --head -H 'X-Forwarded-Proto: https' $here/login > /tmp/kosh-headers
 grep -qi '^content-security-policy:' /tmp/kosh-headers
 grep -qi '^strict-transport-security:' /tmp/kosh-headers
+
+# A request without a login is refused in words, and its numbers are written down
+[ "$(curl --silent --output /dev/null --write-out '%{http_code}' $here/api/accounts)" = 401 ]
+curl --fail --silent -H 'X-Admin-Token: only-for-this-test-run-and-nowhere-else-9876543210' $here/api/metrics | grep -q kosh_request_seconds
 
 # Wrong passwords are counted for the address that Cloudflare names, whatever else the visitor claims
 try() {
