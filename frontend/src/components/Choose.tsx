@@ -181,7 +181,7 @@ function Dropdown({ choices, isChosen, shown, value, onPick, required, many, isO
               aria-disabled={isOff?.(index) || undefined}
               data-active={index === active || undefined}
               onPointerMove={() => setActive(index)}
-              onPointerDown={(event) => event.preventDefault()} // the button keeps the focus
+              onMouseDown={(event) => event.preventDefault()} // the button keeps the focus. Safari ignores a tap after a cancelled "pointerdown"
               onClick={() => pick(index)}
             >
               <i className={many && item.value ? "mark mark-check" : "mark"} aria-hidden />

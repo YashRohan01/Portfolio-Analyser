@@ -166,7 +166,7 @@ export function Combobox({
                     id={`${id}-${index}`}
                     role="option"
                     aria-selected={index === active}
-                    onPointerDown={(event) => event.preventDefault()} // the box keeps the focus
+                    onMouseDown={(event) => event.preventDefault()} // the box keeps the focus
                     onClick={() => pick(item.key)}
                   >
                     {/* One of these has to be picked. Suggestions for a free text don't need a mark. */}

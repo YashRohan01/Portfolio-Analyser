@@ -193,7 +193,7 @@ export function CategoryPicker({ categories, kind, value, onChange, none, hint, 
                     aria-label={row.level === "part" ? nameWithMain(categories.find((item) => item.id === row.key)!, categories) : undefined}
                     data-unfolded={(row.level === "main" && !search && row.key === unfolded) || undefined}
                     data-active={index === active || undefined}
-                    onPointerDown={(event) => event.preventDefault()} // the box keeps the focus
+                    onMouseDown={(event) => event.preventDefault()} // the box keeps the focus
                     onClick={() => pick(row)}
                   >
                     <i className={row.key === value ? "mark mark-on" : "mark"} aria-hidden />
