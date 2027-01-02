@@ -13,14 +13,16 @@ const api = {
  * The website gets its rules from its web server, because they can say more there.
  */
 const appRules = (): Plugin => {
-  const server = process.env.VITE_API_BASE_URL;
+  // kosh.apk and the test version can move to another server on the login page, so they have to be able to talk to any.
+  // KOSH_FIXED_SERVER=true is for the version of the Play Store, which can't.
+  const server = process.env.KOSH_FIXED_SERVER === "true" ? process.env.VITE_API_BASE_URL : undefined;
   const rules = {
     "default-src": "'none'",
     "script-src": "'self'",
     "style-src": "'self' 'unsafe-inline'", // the widths and colours of charts
     "img-src": "'self' data: https://cdn.jsdelivr.net https://*.brandfetch.io https://mf.nipponindiaim.com", // logos, as in nginx/headers.conf
     "font-src": "'self'",
-    "connect-src": `'self' ${server?.startsWith("https://") ? new URL(server).origin : "http: https:"}`, // a test version can move to any server
+    "connect-src": `'self' ${server?.startsWith("https://") ? new URL(server).origin : "http: https:"}`,
     "base-uri": "'none'",
     "form-action": "'self'",
   };

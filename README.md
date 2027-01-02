@@ -196,6 +196,7 @@ Node 24, Java 21 and the Android SDK (Android Studio brings the last two).
 ```
 cd frontend
 # export VITE_API_BASE_URL=https://YOUR_KOSH_ADDRESS/api for the Kosh on the internet
+# export KOSH_FIXED_SERVER=true as well for the Play Store, whose version only ever talks to that server
 npm run app
 cd android
 ./gradlew assembleDebug testDebugUnitTest
