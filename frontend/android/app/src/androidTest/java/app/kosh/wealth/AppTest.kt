@@ -177,7 +177,8 @@ class AppTest {
     private fun ActivityScenario<out BridgeActivity>.waitUntil(what: String, condition: String) = try {
         waitUntil(what) { js(condition) == true }
     } catch (problem: AssertionError) {
-        throw AssertionError("${problem.message}. The page says: ${js("document.body.innerText")}")
+        val page = js("JSON.stringify([location.pathname, history.state, history.length, document.hasFocus(), document.visibilityState])")
+        throw AssertionError("${problem.message}. The page is at $page and says: ${js("document.body.innerText")}")
     }
 
     private fun waitUntil(what: String, isTrue: () -> Boolean) {

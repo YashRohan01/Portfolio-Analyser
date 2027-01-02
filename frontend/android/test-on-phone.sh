@@ -15,7 +15,11 @@ trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 adb shell am instrument -w -r app.kosh.wealth.debug.test/androidx.test.runner.AndroidJUnitRunner | tee tests.log || true
 rm -rf pictures
 adb pull /sdcard/Android/data/app.kosh.wealth.debug/files pictures || true
-grep -q "^OK (" tests.log # the command itself succeeds even when a test fails
+if ! grep -q "^OK (" tests.log; then # the command itself succeeds even when a test fails
+  echo "What the phone said about keys, windows and Kosh:"
+  grep -E "Kosh|kosh|Capacitor|Input(Dispatcher|Method)|WindowManager|ActivityTaskManager|BackPreview|OnBackInvoked|TestRunner|ANR" phone.log | tail -1000 || true
+  exit 1
+fi
 
 # The version that is installed by hand is shrunk, which can leave out too much. It has to open as well
 direct=app/build/outputs/apk/direct/app-direct.apk
