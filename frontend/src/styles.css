@@ -9,6 +9,7 @@
 }
 
 :root {
+  --notch: env(safe-area-inset-top, 0px);
   color-scheme: dark;
 
   --background: #000;
@@ -112,6 +113,25 @@ body {
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.5;
+  padding-top: var(--notch);
+}
+/* In the app, the page scrolls away under the clock and the camera, not through them */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: var(--notch);
+  background: var(--background);
+}
+
+/* Opened from a widget: the home screen stays in view behind it */
+.over-home,
+.over-home body {
+  background: transparent;
+}
+.over-home body::before {
+  content: none;
 }
 
 h1,
@@ -378,7 +398,7 @@ button.record,
   --side-width: 15rem;
   display: grid;
   grid-template-columns: var(--side-width) minmax(0, 1fr);
-  min-height: 100svh;
+  min-height: calc(100svh - var(--notch));
   overflow-y: clip; /* a page pulled down doesn't make the window longer */
   background: linear-gradient(90deg, var(--side) var(--side-width), transparent var(--side-width));
 }
@@ -410,8 +430,8 @@ button.record,
 
 .side {
   position: sticky;
-  top: 0;
-  height: 100svh;
+  top: var(--notch);
+  height: calc(100svh - var(--notch));
   display: flex;
   flex-direction: column;
   padding: 0 1rem 1rem;
@@ -587,7 +607,7 @@ button.record,
 }
 .topbar {
   position: sticky;
-  top: 0;
+  top: var(--notch);
   z-index: 20;
   display: flex;
   flex-wrap: wrap;
@@ -1374,6 +1394,24 @@ p,
   padding: 0.5rem 1rem;
   font-size: var(--small);
 }
+.update-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1rem 2rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: var(--raised);
+}
+.name-long {
+  display: inherit;
+  align-items: inherit;
+  gap: inherit;
+}
+.name-short {
+  display: none;
+}
 .count {
   padding-inline: 0.4rem;
   border-radius: 99px;
@@ -2024,7 +2062,7 @@ tbody tr.between:hover td {
 .dialog {
   --edge: 1.5rem;
   width: min(34rem, calc(100% - 2rem));
-  max-height: calc(100svh - 2rem);
+  max-height: calc(100svh - 2rem - var(--notch));
   padding: var(--edge);
   border: 0;
   border-radius: 16px;
@@ -2047,10 +2085,10 @@ tbody tr.between:hover td {
   width: min(48rem, calc(100% - 2rem));
 }
 .dialog-steady {
-  height: min(44rem, calc(100svh - 2rem));
+  height: min(44rem, calc(100svh - 2rem - var(--notch)));
 }
 .dialog-question {
-  height: min(41rem, calc(100svh - 2rem));
+  height: min(41rem, calc(100svh - 2rem - var(--notch)));
   scroll-padding-bottom: 8rem;
 }
 .dialog-question .dialog-head h2 {
@@ -2758,6 +2796,7 @@ tbody tr.between:hover td {
 
 .range {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   justify-items: start;
 }
@@ -3070,7 +3109,7 @@ tbody tr.between:hover td {
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: 1rem;
-  min-height: 100svh;
+  min-height: calc(100svh - var(--notch));
   padding: 0.75rem clamp(1rem, 5vw, 4rem) 1.25rem;
 }
 .auth > * {
@@ -4007,6 +4046,7 @@ button.record:hover:not(:disabled) {
 
 /* A panel at the side of the page, for a closer look at one thing in a list */
 .dialog-side {
+  padding-top: calc(1.5rem + var(--notch));
   width: min(30rem, 100%);
   height: 100svh;
   max-height: none;
@@ -4741,7 +4781,7 @@ summary > svg {
 }
 @media (max-width: 37.49rem) {
   .undo-bar {
-    top: 0.5rem; /* the top bar scrolls away here */
+    top: calc(var(--notch) + 3.75rem); /* below the line with the title */
     flex-wrap: nowrap;
   }
   .undo-bar strong {
@@ -4893,7 +4933,7 @@ summary > svg {
   justify-items: start;
   gap: 1rem;
   max-width: 32rem;
-  min-height: 100svh;
+  min-height: calc(100svh - var(--notch));
   margin-inline: auto;
   padding: 1.5rem;
 }
@@ -5055,30 +5095,37 @@ input[type="file"].add-more {
 .phone-bar {
   display: none;
 }
-.phone-menu,
 .add-sheet {
   display: grid;
   gap: 0.75rem;
 }
+.phone-menu .person {
+  justify-content: flex-start;
+  padding-inline: 0.65rem;
+}
+/* Every page in two columns, in groups */
 .phone-menu {
-  gap: 0.25rem;
+  display: grid;
+  gap: 1rem;
+}
+.phone-menu ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
 }
 .phone-menu .side-text {
   display: revert;
 }
 .phone-menu .side-link {
   justify-content: flex-start;
-  padding-inline: 0.75rem;
+  gap: 0.65rem;
+  width: 100%;
+  padding-inline: 0.65rem;
 }
-/* Here is room to say what is behind each entry */
-.phone-menu .side-in {
-  display: block;
-  color: var(--ink-soft);
-  white-space: normal;
-}
-.phone-menu .nest-list .side-link {
-  padding-left: calc(1.5rem + 18px);
-}
+.phone-menu h3,
 .add-sheet > h3 {
   color: var(--ink-soft);
   font-size: var(--small);
@@ -5094,11 +5141,69 @@ input[type="file"].add-more {
 }
 
 @media (max-width: 37.49rem) {
-  .page-tabs {
-    padding: 0.75rem 1rem 0;
+  /* One line with the title stays at the top. The tabs of the section, the buttons and the page scroll under it */
+  .page {
+    display: flex;
+    flex-direction: column;
   }
-  .page-tabs a {
-    padding-inline: 0.65rem;
+  .topbar {
+    order: -2;
+  }
+  .update-notice {
+    order: -1;
+    margin: 0.25rem 1rem 0.5rem;
+  }
+  .page-tabs {
+    order: -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.25rem 1rem 0.5rem;
+  }
+  .section-head > .range {
+    flex: 1 1 100%;
+  }
+  /* A row of choices keeps to one line, see Segments.tsx */
+  .segments[data-fit] {
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 0;
+  }
+  .segments[data-fit] > :is(button, a) {
+    flex: 1 0 auto;
+    justify-content: center;
+    min-width: 0;
+    padding-inline: 0.7rem;
+  }
+  .segments[data-fit]:not([data-fit="full"]) > :is(button, a),
+  .segments[data-fit]:not(.tabs) > :is(button, a) {
+    padding-inline: 0.4rem;
+  }
+  .segments[data-fit]:not([data-fit="full"]) > :is(button, a) > svg,
+  .segments[data-fit]:not([data-fit="full"]) .name-long > svg,
+  .segments[data-fit="short"] .name-long {
+    display: none;
+  }
+  .segments[data-fit="short"] .name-short {
+    display: inline;
+  }
+  .segments[data-fit]:not([data-fit="list"]) > .choose,
+  .segments[data-fit="list"] > :not(.choose) {
+    display: none;
+  }
+  .segments[data-fit="list"] {
+    padding: 0;
+    background: none;
+  }
+  .segments[data-fit="list"] > .choose {
+    flex: 1;
+    max-width: none;
+  }
+  .segments[data-fit="list"] .choose-button {
+    justify-content: space-between;
+    border-radius: 99px;
+    padding-inline: 1.15rem;
+    background: var(--raised);
+    color: var(--ink);
   }
   .shell,
   .shell.folded {
@@ -5109,9 +5214,6 @@ input[type="file"].add-more {
   }
   .side {
     display: none;
-  }
-  .topbar::before {
-    content: none; /* it does not stay at the top here */
   }
   .phone-bar {
     position: fixed;
@@ -5166,42 +5268,138 @@ input[type="file"].add-more {
     color: var(--on-primary);
   }
   .topbar {
-    position: static;
-    min-height: 0;
-    padding: 0.75rem 1rem;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    min-height: 3.5rem;
+    padding: 0.25rem 0.5rem 0.25rem 1rem;
+  }
+  .topbar::before {
+    inset-block-end: -0.75rem;
+  }
+  .topbar-title {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+  }
+  .topbar-title .logo {
+    display: none;
   }
   .topbar-tools {
-    order: 1; /* beside the title, with the buttons below */
+    gap: 0;
   }
-  .topbar .actions {
-    order: 2;
-    width: 100%;
+  .crumbs {
+    flex: none;
   }
-  .topbar .actions:empty,
-  .topbar .button-pair:not(.of-page) {
-    display: none; /* the Add button in the bar has them */
+  .crumbs a {
+    justify-content: center;
+    width: 3rem;
+    margin: 0 0 0 -0.85rem;
+    padding: 0;
   }
-  .topbar .button-pair {
-    flex: 1 1 8rem;
-  }
-  .topbar .button-pair:first-child {
-    flex-basis: 100%;
-  }
-  .topbar .button-pair .button {
-    padding-inline: 0.6rem;
-  }
-  .topbar .button-pair .button:first-child {
-    flex: 1;
+  .crumbs span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .topbar:has(.search.open) .topbar-title {
     visibility: hidden;
   }
-  .topbar-title {
-    flex-basis: calc(100% - 6.5rem);
+  .page-top {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.25rem 1rem 0.5rem;
+  }
+  /* The Add button in the bar has them, and a page that is still empty tells about them */
+  .page:not(:has(.empty)) .page-top .button-pair:not(.of-page),
+  .page-top:not(:has(.hint, .button)),
+  .page-top .actions:not(:has(.button)) {
+    display: none;
+  }
+  .page:not(:has(.empty)) .page-top:not(:has(.hint, .button-pair.of-page, .actions > .button, .ghost .button)) {
+    display: none;
+  }
+  .page-top .actions,
+  .page-top .actions .ghost-content {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .page-top .actions :is(.button, .button-pair) {
+    flex: 1 1 auto;
+  }
+  .page-top .button-pair .button:not(:first-child) {
+    flex: none;
+    min-width: 3.5rem;
   }
   .page-body {
     gap: 1rem;
     padding: 0.25rem 1rem 1.5rem;
+  }
+  .card {
+    gap: 1rem;
+    padding: 1rem;
+  }
+  .stats > div,
+  .stats:has(> :nth-child(5)) > div,
+  .stats:has(> :nth-child(7)):not(:has(> :nth-child(9))) > div {
+    gap: 0.15rem;
+    padding: 0.8rem 1rem;
+  }
+  .stats dd {
+    font-size: 1.25rem;
+  }
+  .stats small,
+  .stats dd + dd {
+    margin-top: 0.1rem;
+  }
+  .account-pick {
+    padding: 1.1rem 0.875rem 0.75rem;
+  }
+  .account-pick strong {
+    margin-top: 0.15rem;
+    font-size: 1rem;
+  }
+  /* Filters in two columns, each below its name */
+  .toolbar:has(> .field):has(> :nth-child(2)):not(:has(> .title)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    width: 100%;
+    & > :not(.field, .button),
+    & > .field:last-child:nth-child(odd),
+    & > .field:has(input) {
+      grid-column: 1 / -1;
+    }
+    & > .field {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.35rem;
+    }
+    & :is(input, .choose) {
+      width: 100%;
+      max-width: none;
+    }
+  }
+  /* A row without a picture is two lines: its name beside the figure, and the line below the name */
+  .table tr.brief:has(> .cell-under):not(.is-open):not(:has(> .cell-name :is(.with-logo, .activity, input))) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0 0.5rem;
+    & > .cell-name {
+      grid-area: 1 / 1;
+    }
+    & > .cell-under {
+      grid-area: 2 / 1;
+      color: var(--ink-soft);
+    }
+    & > .cell-value {
+      grid-area: 1 / 2 / span 2;
+    }
+    & > .cell-toggle {
+      grid-area: 1 / 3 / span 2;
+      margin-right: -0.75rem;
+    }
   }
   .split,
   .halves,
@@ -5209,22 +5407,43 @@ input[type="file"].add-more {
     gap: 1rem;
   }
   h1 {
-    font-size: 1.5rem;
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+  .crumbs ~ :is(h1, .title-with-logo) h1,
+  .crumbs ~ h1 {
+    font-size: 1.0625rem;
+  }
+  /* A short bar at the top says that it can be pulled down */
+  .dialog-head {
+    touch-action: none;
+  }
+  .dialog-head::after {
+    content: "";
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: 99px;
+    background: var(--chosen-edge);
+    translate: -50%;
   }
   .dialog {
     width: 100%;
     max-width: 100%;
-    max-height: calc(100svh - 1rem);
+    max-height: calc(100svh - 1rem - var(--notch));
     margin: auto 0 0;
     padding-bottom: calc(1rem + env(safe-area-inset-bottom));
     border-radius: 16px 16px 0 0;
   }
   .dialog-steady,
   .dialog-question {
-    height: calc(100svh - 1rem);
+    height: calc(100svh - 1rem - var(--notch));
   }
   .dialog-side {
-    height: calc(100svh - 1rem);
+    height: calc(100svh - 1rem - var(--notch));
+    padding-top: 1.5rem;
   }
   .toasts {
     right: 1rem;
@@ -5392,6 +5611,18 @@ input[type="file"].add-more {
   .toasts {
     max-width: calc(50% - 3rem);
   }
+}
+
+/* ---------- Setting up a widget ---------- */
+
+.widget-setup {
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+  max-width: 34rem;
+  min-height: calc(100svh - var(--notch));
+  margin-inline: auto;
+  padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
 }
 
 /* ---------- Finding transactions ---------- */

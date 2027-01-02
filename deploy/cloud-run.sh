@@ -38,9 +38,9 @@ if [ -n "$SETTINGS_FILE" ]; then
     value=$(setting $name)
     [ ${#value} -ge 32 ] || stop "$name in $SETTINGS_FILE is too short to be safe on the internet. Make one with: openssl rand -base64 48"
   done
-  if [ -z "$(setting SMTP_HOST)" ]; then
-    [ -n "$(setting GOOGLE_CLIENT_ID)" ] || stop "Nobody new could join: fill in the email settings (SMTP_HOST and the four below it) or the Google login in $SETTINGS_FILE."
-    echo "SMTP_HOST is empty, so family invites can't be sent, and new people can only join with Google."
+  if [ -z "$(setting SMTP_HOST)" ] || [ "$(setting EMAILS_ON)" != true ]; then
+    [ -n "$(setting GOOGLE_CLIENT_ID)" ] || stop "Nobody new could join: set EMAILS_ON=true and fill in the email settings below it or the Google login in $SETTINGS_FILE."
+    echo "Emails are off, so family invites can't be sent, and new people can only join with Google."
   fi
   [ -n "$(setting SIGN_UP_EMAILS)" ] && echo "Only the addresses in SIGN_UP_EMAILS can make an account." || echo "Everybody can make an account."
 fi

@@ -56,7 +56,7 @@ export function AddTransaction({ start = "fund", fund, stock, assetType, look = 
   const choice = !fund && !stock && <Segments label="Investment" options={KINDS} value={kind} onChange={pick} />;
   return (
     <>
-      <span className="button-pair of-page">
+      <span className={fund || stock || start === "asset" ? "button-pair of-page" : "button-pair"}>
         <Button kind={look} onClick={() => setOpen(true)}>
           <Plus size={16} aria-hidden />
           {label ?? (start === "asset" ? "Add asset" : "Add transaction")}

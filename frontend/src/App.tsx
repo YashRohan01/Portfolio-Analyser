@@ -82,7 +82,7 @@ const NAV: Section[] = [
         pages: [
           { to: "/accounts", label: "Accounts", icon: CreditCard },
           { to: "/recurring", label: "Recurring", icon: Repeat },
-          { to: "/statements", label: "Statements", icon: FileText },
+          { to: "/statements", label: "Statements", short: "Imports", icon: FileText },
           { to: "/rules", label: "Categories", icon: Tags },
         ],
       },
@@ -97,9 +97,9 @@ const NAV: Section[] = [
         icon: BriefcaseBusiness,
         pages: [
           { to: "/portfolio", label: "My portfolio", icon: BriefcaseBusiness, bar: 3, short: "Portfolio", also: "/sips" },
-          { to: "/funds", label: "Mutual funds", icon: Coins },
-          { to: "/stocks", label: "Stocks and ETFs", icon: ChartCandlestick },
-          { to: "/assets", label: "Other assets", icon: PiggyBank },
+          { to: "/funds", label: "Mutual funds", short: "Funds", icon: Coins },
+          { to: "/stocks", label: "Stocks and ETFs", short: "Stocks", icon: ChartCandlestick },
+          { to: "/assets", label: "Other assets", short: "Assets", icon: PiggyBank },
         ],
       },
       only({ to: "/family", label: "Family portfolio", icon: Users }),

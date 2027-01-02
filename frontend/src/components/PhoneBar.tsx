@@ -1,7 +1,8 @@
 import { Menu as MenuIcon, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAccounts } from "../lib/accounts";
+import { isStill } from "../lib/drawing";
 import { AccountForm } from "./AccountForm";
 import { AddMoney } from "./AddMoney";
 import { AddRecurring } from "./AddRecurring";
@@ -12,7 +13,7 @@ import { Button, Dialog, ErrorNote, Loading } from "./ui";
 
 type Props = {
   /** The pages with a place of their own in the bar: two before the Add button and one after it. */
-  items: NavPage[];
+  items: { page: NavPage; /** It is open, or a page that belongs to it. */ isHere: boolean }[];
   /** The whole menu, for everything else. */
   menu: ReactNode;
 };
@@ -23,12 +24,23 @@ export function PhoneBar({ items, menu }: Props) {
   const { key, pathname } = useLocation();
   useEffect(() => setOpen(null), [key]);
   const close = () => setOpen(null);
-  const link = ({ to, label, short, icon: Icon, also }: NavPage) => (
-    <NavLink key={to} to={to} end={to === "/"} className={also && pathname.startsWith(`${also}/`) ? "bar-item active" : "bar-item"}>
+  const link = ({ page: { to, label, short, icon: Icon }, isHere }: Props["items"][number]) => (
+    <Link
+      key={to}
+      to={to}
+      className={isHere ? "bar-item active" : "bar-item"}
+      aria-current={pathname === to ? "page" : isHere || undefined}
+      onClick={(event) => {
+        if (pathname !== to) return;
+        event.preventDefault(); // already there, so it goes back to the top
+        window.scrollTo({ top: 0, behavior: isStill() ? "auto" : "smooth" });
+      }}
+    >
       <Icon size={20} aria-hidden />
       <span>{short ?? label}</span>
-    </NavLink>
+    </Link>
   );
+  const isElsewhere = !items.some((item) => item.isHere);
   return (
     <>
       <nav className="phone-bar" aria-label="Quick">
@@ -38,14 +50,19 @@ export function PhoneBar({ items, menu }: Props) {
           <span>Add</span>
         </button>
         {items.slice(2).map(link)}
-        <button type="button" className="bar-item" aria-haspopup="dialog" onClick={() => setOpen("menu")}>
+        <button
+          type="button"
+          className={isElsewhere ? "bar-item active" : "bar-item"}
+          aria-haspopup="dialog"
+          onClick={() => setOpen("menu")}
+        >
           <MenuIcon size={20} aria-hidden />
           <span>More</span>
         </button>
       </nav>
       {open === "menu" && (
         <Dialog title="Menu" onClose={close}>
-          <div className="phone-menu">{menu}</div>
+          {menu}
         </Dialog>
       )}
       {open === "add" && <AddSheet onClose={close} />}

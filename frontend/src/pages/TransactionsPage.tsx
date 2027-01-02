@@ -59,6 +59,8 @@ const FROM_BROKER = [
   "Splits, bonuses and dividends since then are filled in for you.",
 ];
 
+/** For a phone. */
+const SHORT: Partial<Record<Tab, string>> = { funds: "Funds", fixed_deposits: "FDs", other_assets: "Other" };
 const KINDS: Record<Tab, Kind<any>> = {
   bank: kind({
     label: "Bank",
@@ -192,6 +194,7 @@ function Transactions() {
         onChange={setTab}
         options={TABS.map((value) => ({
           value,
+          short: isNarrowed ? undefined : SHORT[value],
           label: (
             <>
               {KINDS[value].label} {isNarrowed && counts.data && <span className="count">{counts.data[value]}</span>}

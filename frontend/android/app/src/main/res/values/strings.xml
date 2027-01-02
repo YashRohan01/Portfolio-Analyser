@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kosh</string>
+    <string name="quick_add">Quick add</string>
+    <string name="quick_add_about">Speak or type an expense, income or a transfer</string>
+    <string name="today_spending">Today\'s spending</string>
+    <string name="today_spending_about">What you spent today, next to a usual day</string>
+    <string name="my_view">My view</string>
+    <string name="my_view_about">The figures you choose: spending, balances, wealth and what is due next</string>
+    <string name="loading">Opening…</string>
+</resources>

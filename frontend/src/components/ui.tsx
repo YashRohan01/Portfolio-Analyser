@@ -13,6 +13,7 @@ import {
 } from "react";
 import { ApiError } from "../api/client";
 import { afterPress, type Control, CONTROLS, isTyped, plainName, problemOf } from "../lib/problems";
+import { usePull } from "../lib/pull";
 import { hostToasts } from "../lib/toasts";
 import { ShowInTheWay } from "./ShowInTheWay";
 import { useGhost } from "./Skeleton";
@@ -237,6 +238,7 @@ type DialogProps = {
 export function Dialog({ title, onClose, children, wide, narrow, steady, question, form, side }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
+  const pull = usePull(ref, onClose);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -270,7 +272,7 @@ export function Dialog({ title, onClose, children, wide, narrow, steady, questio
         onClose();
       }}
     >
-      <header className="dialog-head">
+      <header className="dialog-head" {...pull}>
         <h2 id={heading}>{title}</h2>
         <Button kind="quiet" onClick={onClose}>
           Close
