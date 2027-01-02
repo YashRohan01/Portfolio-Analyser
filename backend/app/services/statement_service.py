@@ -13,6 +13,7 @@ from decimal import Decimal
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.orm import Session, aliased
 
+from app.calculations.card_instalments import without_loans
 from app.calculations.narrations import mentions
 from app.core.errors import Conflict, InvalidRequest, NotFound
 from app.models import AccountEntries, Accounts, StatementImports, StatementLines
@@ -58,22 +59,26 @@ def add(db: Session, user_id: int, account_id: int, name: str, content: bytes, p
     found = statement_reader.read(content, password, account.type == CARD)
     table = found.table
     rows = [row for row in table.rows if row.on <= today()]
+    in_future = len(table.rows) - len(rows)
     if not rows:
         raise InvalidRequest(statement_reader.IN_FUTURE)
-    until, closing = max(row.on for row in rows), table.closing
+    until, opening, closing = max(row.on for row in rows), table.opening, table.closing
     if account.type == CARD:  # it prints what is owed on its own day, and no balance after each line
         printed_on, due = found.summary.printed_on, found.summary.due
         closing = None if due is None else -due
         until = max(until, printed_on) if printed_on and printed_on <= today() else until
+        before = found.summary.before
+        opening = -before if before is not None else _due_before(db, account.id, until)
+        rows = without_loans(rows, opening, closing, until)
     statement = StatementImports(
         user_id=user_id,
         account_id=account_id,
         file_name=name.strip()[-120:] or "Statement",
         since=min(row.on for row in rows),
         until=until,
-        opening_balance=table.opening,
+        opening_balance=opening,
         closing_balance=closing,
-        unread=table.unread + len(table.rows) - len(rows),
+        unread=table.unread + in_future,
         breaks=table.breaks,
         names_account=mentions(found.text, account.last4) if account.last4 else None,
     )
@@ -97,6 +102,19 @@ def add(db: Session, user_id: int, account_id: int, name: str, content: bytes, p
     db.add_all(lines)
     db.commit()
     return get(db, user_id, statement.id)
+
+
+def _due_before(db: Session, account_id: int, until: date) -> Decimal | None:
+    """What a card had at the end of the month before, when its statement is here."""
+    return db.scalar(
+        select(StatementImports.closing_balance)
+        .where(
+            StatementImports.account_id == account_id,
+            StatementImports.until.between(until - timedelta(days=33), until - timedelta(days=26)),
+        )
+        .order_by(StatementImports.id.desc())
+        .limit(1)
+    )
 
 
 # ---------- Going through it ----------
@@ -152,9 +170,14 @@ def _can_start_here(statement: StatementImports, account: Accounts) -> bool:
     )
 
 
-def _out(
-    statement: StatementImports, account: Accounts, lines: Sequence[StatementLines], in_kosh: Decimal | None
-) -> StatementOut:
+def _off_by(statement: StatementImports, account: Accounts, lines: Sequence[StatementLines]) -> Decimal | None:
+    """How far the payments of a card are from what its bill says. A bank account has `breaks` for this."""
+    if account.type != CARD or statement.opening_balance is None or statement.closing_balance is None:
+        return None
+    return statement.closing_balance - statement.opening_balance - sum((line.amount for line in lines), ZERO)
+
+
+def _out(statement: StatementImports, account: Accounts, lines: Sequence[StatementLines]) -> StatementOut:
     counts = dict.fromkeys((ASK, SORTED, KNOWN, IMPORTED, LEFT_OUT), 0)
     for line in lines:
         counts[_part(line)] += 1
@@ -181,18 +204,14 @@ def _out(
         can_start_here=_can_start_here(statement, account),
         starts_here=statement.old_opened_on is not None,
         account_starts=account.opened_on,
-        kosh_balance=in_kosh,
+        off_by=_off_by(statement, account, lines),
     )
 
 
 def get(db: Session, user_id: int, statement_id: int) -> StatementOut:
     statement = _find(db, user_id, statement_id)
     account = account_service.find(db, user_id, statement.account_id)
-    in_kosh = None
-    is_counted = account.opened_on is None or statement.until >= account.opened_on
-    if statement.status == SAVED and statement.closing_balance is not None and is_counted:
-        in_kosh = balance_service.book(db, user_id).balance(account.id, statement.until)
-    return _out(statement, account, _lines(db, [statement.id]), in_kosh)
+    return _out(statement, account, _lines(db, [statement.id]))
 
 
 def list_page(db: Session, user_id: int, account_id: int | None, paging: PageRequest) -> Page[StatementOut]:
@@ -210,7 +229,7 @@ def list_page(db: Session, user_id: int, account_id: int | None, paging: PageReq
     by_statement: dict[int, list[StatementLines]] = {statement.id: [] for statement, _ in rows}
     for line in _lines(db, by_statement):
         by_statement[line.import_id].append(line)
-    items = [_out(statement, account, by_statement[statement.id], None) for statement, account in rows]
+    items = [_out(statement, account, by_statement[statement.id]) for statement, account in rows]
     return Page(total=total, items=items)
 
 
@@ -289,7 +308,8 @@ def as_printed(db: Session, user_id: int, statement_id: int, paging: PageRequest
     names = category_service.names(db, user_id)
     lines = sorted(_lines(db, [statement.id]), key=lambda line: (line.line_date, line.position))
     by_payee = _groups(lines)
-    balance = None if statement.breaks else statement.opening_balance
+    is_card = account_service.find(db, user_id, statement.account_id).type == CARD
+    balance = None if statement.breaks or is_card else statement.opening_balance
     after: dict[int, Decimal | None] = {}
     for line in lines:
         balance = None if balance is None else balance + line.amount
@@ -432,13 +452,15 @@ class _Anchor:
     balance: Decimal
 
 
-def _balance(book: balance_service.Book, account_id: int, on: date, gaps: dict[int | None, date]) -> Decimal:
-    """The balance of a day. A correction counts from the day it is for, wherever it is shown."""
+def _balance(book: balance_service.Book, account_id: int, anchor: _Anchor, gaps: dict[int | None, date]) -> Decimal:
+    """The balance of its day, without what later statements make of it: that is what the correction explains.
+    A correction counts from the day it is for, wherever it is shown."""
+    on = anchor.on
     account = book.accounts[account_id]
     if on < account.opened_on:
         return ZERO
-    moved = (item.amount for item in book.movements[account_id] if (_gap_day(item, gaps) or item.on) <= on)
-    return account.opening_balance + sum(moved, ZERO)
+    moved = (item.amount for item in book.movements[account_id] if (_gap_day(item, gaps) or item.day) <= on)
+    return account.opening_balance + sum(moved, ZERO) + book.stepped(account_id, min(on, anchor.statement.until))
 
 
 def _gap_day(item: AccountMovement, gaps: dict[int | None, date]) -> date | None:
@@ -454,7 +476,10 @@ def _anchors(db: Session, user_id: int, account_id: int) -> list[_Anchor]:
     book = balance_service.book(db, user_id) if rows else None
     days = [(row, row.old_opened_on - DAY) for row in rows]
     gaps = {row.correction_id: on for row, on in days}
-    return [_Anchor(row, on, _balance(book, account_id, on, gaps)) for row, on in days]
+    found = [_Anchor(row, on, ZERO) for row, on in days]
+    for anchor in found:
+        anchor.balance = _balance(book, account_id, anchor, gaps)
+    return found
 
 
 def _gap_end(db: Session, book: balance_service.Book, anchor: _Anchor, gaps: dict[int | None, date]) -> date:
@@ -484,7 +509,7 @@ def _hold(db: Session, user_id: int, account_id: int, anchors: Sequence[_Anchor]
         db.flush()
         book = balance_service.book(db, user_id)
         gaps = {item.statement.correction_id: item.on for item in anchors if item.statement.correction_id}
-        difference = anchor.balance - _balance(book, account_id, anchor.on, gaps)
+        difference = anchor.balance - _balance(book, account_id, anchor, gaps)
         found = anchor.statement.correction_id and db.get(AccountEntries, anchor.statement.correction_id)
         amount = (found.amount if found else ZERO) + difference
         if amount:
@@ -674,9 +699,7 @@ def export(db: Session, user_id: int, account_id: int, since: date | None, until
     writer = csv.writer(file)
     writer.writerow(["Date", "Description", "Category", "Subcategory", "Note", "Money out", "Money in", "Balance"])
     book = balance_service.book(db, user_id)
-    balance = book.starts[account.id].balance
-    for item in book.movements[account.id]:
-        balance += item.amount
+    for item, balance in book.running(account.id):
         if (since and item.on < since) or (until and item.on > until):
             continue
         entry = entries.get(item.entry_id)

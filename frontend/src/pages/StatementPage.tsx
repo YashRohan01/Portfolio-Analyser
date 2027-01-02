@@ -114,7 +114,7 @@ function Sums({ statement, toAdd }: { statement: StatementImport; toAdd: number 
 /** Whether the file was read completely, and whether it is the right one. */
 function Checks({ statement }: { statement: StatementImport }) {
   const { account_name: name, breaks, unread, status } = statement;
-  const differs = statement.kosh_balance !== null && Number(statement.kosh_balance) !== Number(statement.closing_balance);
+  const offBy = Math.abs(Number(statement.off_by ?? 0));
   const problems = [
     status === "REVIEW" &&
       statement.names_account === false &&
@@ -122,9 +122,9 @@ function Checks({ statement }: { statement: StatementImport }) {
     breaks > 0 &&
       `The balance your bank prints doesn't follow in ${counted(breaks, "place")}, so a line may be missing. Compare the totals below with the statement.`,
     unread > 0 && `${counted(unread, "line")} couldn't be read. Add ${unread === 1 ? "it" : "them"} by hand.`,
-    differs &&
-      `On ${longDate(statement.until)} your bank shows ${rupeesExact(statement.closing_balance)} and Kosh ${rupeesExact(statement.kosh_balance)}. ` +
-        "Look for something that is missing or was added twice, or correct the balance on the page of the account.",
+    offBy > 0 &&
+      `The payments below differ by ${rupeesExact(offBy)} from the total due on the statement. ` +
+        "The balance follows the statement, but check the list for a payment that is missing or there twice.",
   ].filter((text): text is string => !!text);
   if (problems.length) {
     return (

@@ -23,6 +23,7 @@ from app.calculations.payees import longest_match, plain
 
 EXPENSE = "EXPENSE"
 INCOME = "INCOME"
+CARD_PAYMENT = "CARD_PAYMENT"  # paying a card back is not spending: what was bought with it is (spending_service)
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,10 @@ PHARMACY_WORDS = ("medicine", "medicines", "pharmacy", "chemist")
 BEAUTY_SHOPS = ("Nykaa", "Purplle")
 BEAUTY_WORDS = ("cosmetics", "makeup", "skin care")
 CHILDRENS_SHOPS = ("FirstCry", "Hamleys")
+CLOUD_APPS = ("iCloud", "Google One", "Microsoft 365")
+STREAMING_APPS = (
+    "Netflix", "JioHotstar", "Hotstar", "Spotify", "Prime Video", "YouTube Premium", "SonyLIV", "ZEE5",
+)  # fmt: skip
 PET_SHOPS = ("Supertails", "Heads Up For Tails")
 
 # fmt: off
@@ -166,16 +171,26 @@ BUILT_IN = (
             "broadband", "wifi", "internet",
         )),
         BuiltIn("TV", "TV and DTH", ("Tata Play", "Dish TV"), ("dth", "cable tv")),
-        BuiltIn("SOFTWARE", "Apps and cloud storage", ("iCloud", "Google One", "Microsoft 365"), ("app subscription",)),
+        BuiltIn("SOFTWARE", "Apps and cloud storage", CLOUD_APPS, ("app subscription",)),
     )),
     BuiltIn("ENTERTAINMENT", "Entertainment", parts=(
-        BuiltIn("STREAMING", "Streaming and music", (
-            "Netflix", "JioHotstar", "Hotstar", "Spotify", "Prime Video", "YouTube Premium", "SonyLIV", "ZEE5",
-        )),
+        BuiltIn("STREAMING", "Streaming and music", STREAMING_APPS),
         BuiltIn("MOVIES", "Movies", ("BookMyShow", "PVR", "INOX", "Cinepolis"), ("movie", "movies")),
         BuiltIn("EVENTS", "Concerts and events", (), ("concert", "event ticket", "match ticket")),
         BuiltIn("GAMES", "Games", ("Steam", "PlayStation"), ("game", "games")),
         BuiltIn("HOBBIES", "Hobbies and clubs", (), ("hobby", "club")),
+    )),
+    BuiltIn("SUBSCRIPTIONS", "Subscriptions", words=("subscription", "subscriptions"), parts=(
+        BuiltIn("SUB_AI", "AI tools", (
+            "Anthropic", "Claude", "OpenAI", "ChatGPT", "Cursor", "Perplexity", "Midjourney", "GitHub Copilot",
+        ), ("ai subscription",)),
+        BuiltIn("SUB_APPS", "Apps and cloud storage", CLOUD_APPS),
+        BuiltIn("SUB_STREAMING", "Streaming and music", STREAMING_APPS),
+        BuiltIn("SUB_NEWS", "News and magazines", (), ("newspaper", "magazine")),
+        BuiltIn("SUB_MEMBERSHIPS", "Memberships", (), ("membership",)),
+    )),
+    BuiltIn("CARD_PAYMENT", "Credit card payment", ("CRED",), (
+        "credit card payment", "credit card bill", "card payment", "card bill",
     )),
     BuiltIn("HEALTH", "Health", ("Apollo", "Practo"), parts=(
         BuiltIn("DOCTOR", "Doctor", (), ("doctor", "clinic", "consultation")),

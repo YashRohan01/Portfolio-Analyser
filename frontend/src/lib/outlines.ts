@@ -601,7 +601,7 @@ const imported = (index: number): StatementImport => ({
   starts_here: false,
   account_starts: today(),
   duplicates: 0,
-  kosh_balance: null,
+  off_by: null,
 });
 export const statementsOutline = listOf("statements", 3, imported);
 

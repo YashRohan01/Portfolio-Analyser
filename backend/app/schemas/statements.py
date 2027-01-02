@@ -36,7 +36,7 @@ class StatementOut(BaseModel):
     can_start_here: bool  # the account can start with this statement, so its past balances are right
     starts_here: bool
     account_starts: date | None  # empty when the user gave no starting amount
-    kosh_balance: Rupees | None  # on the last day, once it is saved
+    off_by: Rupees | None  # how far the payments of a card are from its total due, when both are known
 
 
 class StatementLook(BaseModel):
