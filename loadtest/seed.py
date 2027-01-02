@@ -158,7 +158,7 @@ def add_people(numbers: list[int], password_hash: str, today: date) -> int:
             db.add(user)
             db.commit()
             user_id, public_id = user.id, user.public_id
-        headers = {"Authorization": f"Bearer {create_access_token(public_id)}"}
+        headers = {"Authorization": f"Bearer {create_access_token(public_id, password_hash)}"}
 
         def send(path: str, body: dict, headers=headers) -> dict:
             answer = client.post(path, json=body, headers=headers)

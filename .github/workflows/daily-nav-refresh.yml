@@ -22,7 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests psycopg2-binary python-dotenv
+      # The same versions as the server. The newest ones would get the database's password without anybody having tried them.
+      - run: pip install $(grep -E '^(requests|psycopg2-binary|python-dotenv)==' backend/requirements.txt)
       - run: python backend/scripts/update_latest_nav.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

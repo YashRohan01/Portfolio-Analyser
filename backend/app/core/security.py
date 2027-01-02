@@ -1,6 +1,7 @@
 """Password hashing, signed tokens and the admin token check. No database, no requests."""
 
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -57,9 +58,15 @@ def decode_token(token: str, purpose: str) -> dict[str, Any]:
     return payload
 
 
-def create_access_token(subject: str, expires_minutes: int | None = None) -> str:
+def password_mark(password_hash: str | None) -> str:
+    """Ties a token to the password of the moment, so that a new password ends it. Says nothing about the password."""
+    key = settings.JWT_SECRET.get_secret_value().encode()
+    return hmac.new(key, (password_hash or "").encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def create_access_token(subject: str, password_hash: str | None, expires_minutes: int | None = None) -> str:
     minutes = settings.ACCESS_TOKEN_EXPIRE_MINUTES if expires_minutes is None else expires_minutes
-    return create_token("access", minutes, sub=subject)
+    return create_token("access", minutes, sub=subject, password=password_mark(password_hash))
 
 
 def decode_access_token(token: str) -> dict[str, Any]:

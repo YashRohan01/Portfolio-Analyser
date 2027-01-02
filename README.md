@@ -132,6 +132,18 @@ address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`), 12
 statements an hour. nginx stops an address that asks more than 30 times a second before that. All server processes count
 together in Redis. A refusal is a 429 that says how long to wait, and every answer says how many requests are left.
 
+**Keeping it safe:** what to hold on to when something is added.
+
+- A row is only found through its public id and its owner (`public_id_service.py`), and every endpoint outside the short list in
+  `tests/test_access.py` needs a login.
+- Files from users are read in a process of their own (`statement_process.py`) with 80 seconds, 768 MB and none of the server's settings. A
+  request can have 1 MB, and only the paths in `LARGEST_FILES` (`protection.py`) take files.
+- A new password ends all logins at once. What works with the login cookie only answers Kosh's own pages (`from_own_pages` in `routers/auth.py`).
+- `frontend/nginx/headers.conf` says which scripts, pictures and connections a page may use. A new site for pictures has to be added there. A host
+  without this nginx, such as Vercel, has to send the same headers.
+- The public roles of Supabase have no rights on the tables. A migration never gives them any.
+- The server doesn't start online with a short or known `JWT_SECRET` or `ADMIN_TOKEN`.
+
 **The menu:** a few sections (`NAV` in `frontend/src/App.tsx`). A section opens its first entry and has the others in a drop-down, and pages that
 belong closely together are tabs of one entry. A new page goes into one of these, not into the menu itself.
 
@@ -212,6 +224,7 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/calculations/card_summary.py` | Finds the total due, limit and dates of a card statement. |
 | `backend/app/services/statement_matcher.py` | Suggests which account a statement belongs to. |
 | `backend/app/services/statement_reader.py` | Opens PDF, Excel and CSV files, locked ones too. |
+| `backend/app/services/statement_process.py` | Runs that in a process of its own, with limits on time and memory. |
 | `backend/app/services/statement_sorter.py` | Suggests a category for each line, and finds what is in the app already. |
 | `backend/app/services/statement_service.py` | The review of a statement, saving it and undoing it. |
 | `backend/app/services/activity_recorder.py` | Tells the database who is acting, so their changes are written down. |

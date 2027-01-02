@@ -10,7 +10,7 @@ from app.calculations.statement_owner import bank_of, last4_of
 from app.core.errors import InvalidRequest
 from app.models import Accounts
 from app.schemas.statements import StatementLook
-from app.services import account_service, statement_reader
+from app.services import account_service, statement_process, statement_reader
 from app.services.account_service import CARD
 from app.services.statement_reader import ReadStatement
 from app.utils.dates import today
@@ -43,7 +43,8 @@ def _match(
 
 
 def look(db: Session, user_id: int, name: str, content: bytes, password: str | None) -> StatementLook:
-    found = statement_reader.read(content, password)
+    db.commit()  # hands the connection back while the file is read
+    found = statement_process.read(user_id, content, password)
     days = [row.on for row in found.table.rows if row.on <= today()]
     if not days:
         raise InvalidRequest(statement_reader.IN_FUTURE)

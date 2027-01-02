@@ -4,6 +4,7 @@ These endpoints are open by design: they are how a user gets a token in the firs
 """
 
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from fastapi.responses import RedirectResponse
@@ -20,6 +21,20 @@ from app.schemas.auth import AppLogin, AppSession, AppTokenOut, AuthConfigOut, C
 from app.services import auth_service, session_service, user_service
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+
+
+def from_own_pages(request: Request) -> None:
+    """For what sets or uses a cookie. Browsers say which site a request comes from, and another one could otherwise
+    log somebody in to an account that isn't theirs, where they would write down their money for a stranger."""
+    origin = request.headers.get("Origin")
+    if origin is None:  # not a browser, or a page of the same site
+        return
+    ours = {*settings.CORS_ORIGINS, settings.FRONTEND_URL.rstrip("/")}
+    if origin not in ours and urlsplit(origin).netloc != request.headers.get("Host"):
+        raise NotAllowed("This request came from another website. Open Kosh itself and try again.")
+
+
+OwnPagesOnly = Depends(from_own_pages)
 
 REFRESH_COOKIE = "refresh_token"
 ATTEMPT_COOKIE = "google_attempt"
@@ -57,21 +72,21 @@ def confirm_email(details: ConfirmEmail, db: DbSession):
     user_service.confirm_email(db, details.token)
 
 
-@router.post("/login", response_model=TokenOut)
+@router.post("/login", response_model=TokenOut, dependencies=[OwnPagesOnly])
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request, response: Response, db: DbSession):
     user = auth_service.login_with_password(db, form.username, form.password, client_ip(request))
     _set_refresh_cookie(response, session_service.issue(db, user.id))
-    return TokenOut(access_token=create_access_token(user.public_id))
+    return TokenOut(access_token=create_access_token(user.public_id, user.password_hash))
 
 
-@router.post("/refresh", response_model=TokenOut)
+@router.post("/refresh", response_model=TokenOut, dependencies=[OwnPagesOnly])
 def refresh(response: Response, db: DbSession, refresh_token: Annotated[str | None, Cookie()] = None):
     user, new_token = session_service.rotate(db, refresh_token)
     _set_refresh_cookie(response, new_token)
-    return TokenOut(access_token=create_access_token(user.public_id))
+    return TokenOut(access_token=create_access_token(user.public_id, user.password_hash))
 
 
-@router.post("/logout", status_code=204)
+@router.post("/logout", status_code=204, dependencies=[OwnPagesOnly])
 def logout(response: Response, db: DbSession, refresh_token: Annotated[str | None, Cookie()] = None):
     session_service.revoke(db, refresh_token)
     response.delete_cookie(REFRESH_COOKIE)
@@ -85,14 +100,15 @@ def logout(response: Response, db: DbSession, refresh_token: Annotated[str | Non
 def app_login(details: AppLogin, request: Request, db: DbSession):
     user = auth_service.login_with_password(db, details.email, details.password, client_ip(request))
     return AppTokenOut(
-        access_token=create_access_token(user.public_id), refresh_token=session_service.issue(db, user.id)
+        access_token=create_access_token(user.public_id, user.password_hash),
+        refresh_token=session_service.issue(db, user.id),
     )
 
 
 @router.post("/app/refresh", response_model=AppTokenOut)
 def app_refresh(session: AppSession, db: DbSession):
     user, new_token = session_service.rotate(db, session.refresh_token)
-    return AppTokenOut(access_token=create_access_token(user.public_id), refresh_token=new_token)
+    return AppTokenOut(access_token=create_access_token(user.public_id, user.password_hash), refresh_token=new_token)
 
 
 @router.post("/app/logout", status_code=204)
@@ -158,7 +174,7 @@ def google_callback(
     return response
 
 
-@router.post("/google/link", response_model=TokenOut)
+@router.post("/google/link", response_model=TokenOut, dependencies=[OwnPagesOnly])
 def google_link_account(
     details: LinkGoogle,
     request: Request,
@@ -174,4 +190,4 @@ def google_link_account(
     user = auth_service.link_google(db, claims["sub"], claims["google_sub"], details.password, client_ip(request))
     _set_refresh_cookie(response, session_service.issue(db, user.id))
     response.delete_cookie(LINK_COOKIE)
-    return TokenOut(access_token=create_access_token(user.public_id))
+    return TokenOut(access_token=create_access_token(user.public_id, user.password_hash))
