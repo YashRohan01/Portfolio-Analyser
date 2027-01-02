@@ -76,7 +76,7 @@ test("the microphone doesn't wait for the server once Kosh knows its settings", 
   fakeApi(API);
   open("/quick-add?kind=INCOME&speak");
   expect(await screen.findByText("Listening")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Speak a transaction" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Speak to Kosh" })).toBeInTheDocument();
   answer({ access_token: "new" });
 });
 

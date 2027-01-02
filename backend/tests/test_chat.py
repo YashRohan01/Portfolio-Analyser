@@ -10,7 +10,7 @@ from app.core.errors import SourceUnavailable
 from app.models import SIPS, AccountEntries, VoiceRequests
 from app.schemas.chat import HeardAsk, HeardChat
 from app.schemas.spoken_investments import HeardInvestment
-from app.schemas.voice import Heard
+from app.schemas.voice import HeardSeveral
 from app.services import voice_models
 from app.services.chat_names import fitting
 from tests.helpers import D
@@ -38,17 +38,18 @@ def say(api, monkeypatch):
 
     def extract(instructions, words, form):
         sent.append((form, instructions, words))
-        return answers.pop(0)
+        place = next(place for place, answer in enumerate(answers) if isinstance(answer, form))
+        return answers.pop(place)  # by the form, because two can be asked for at the same time
 
     answers = []
     monkeypatch.setattr(voice_models, "extract", extract)
 
-    def send(text, *asks, details=(), earlier=(), expected=200, client=api, sip_id=None):
+    def send(text, *asks, details=(), earlier=(), expected=200, client=api, **page):
         from app.services.rate_limiter import chat_throttle
 
         chat_throttle.reset()
         answers[:] = [HeardChat(asks=[{**NOTHING, "thing": "OTHER", **ask} for ask in asks]), *details]
-        response = client.post("/chat", json={"text": text, "earlier": list(earlier), "sip_id": sip_id})
+        response = client.post("/chat", json={"text": text, "earlier": list(earlier), **page})
         assert response.status_code == expected, response.text
         return response.json()["parts"] if expected == 200 else response.json()["detail"]
 
@@ -68,6 +69,15 @@ def funds(api, make_fund):
             for code, size in ((101, 2000), (102, 3000))
         ),
     ]
+
+
+def paid(amount, payee, account=None, words=None, **fields):
+    empty = {"kind": "EXPENSE", "to_account": None, "date": None, "note": None}
+    return {**empty, "amount": amount, "payee": payee, "account": account, "words": words, **fields}
+
+
+def several(*items):
+    return HeardSeveral(transactions=items)
 
 
 def change(**fields):
@@ -264,13 +274,144 @@ def test_a_recurring_deposit_opens_its_own_form(api, say):
 
 def test_a_new_transaction_is_filled_in(say, add_account, api):
     account = add_account()
-    draft = Heard(kind="EXPENSE", amount=450, payee="Swiggy", account="HDFC", to_account=None, date=None, note=None)
+    draft = several(paid(450, "Swiggy", "HDFC"))
     ask = {"do": "ADD", "thing": "TRANSACTION", "names": ["Swiggy"], "amount": 450}
     [part] = say("Paid 450 to Swiggy from HDFC", ask, details=[draft])
     assert part["type"] == "MONEY" and part["draft"]["account_id"] == account["id"]
-    assert [form for form, *_ in say.sent] == [HeardChat, Heard]
+    assert [form for form, *_ in say.sent] == [HeardChat, HeardSeveral]
     [part] = say("Paid 450 to Swiggy", ask, details=[draft])
     assert part["draft"]["request_id"]
+
+
+PAID = {"do": "ADD", "thing": "TRANSACTION"}
+
+
+@pytest.fixture
+def banks(add_account):
+    """A savings account and a credit card at Kotak, and both at HDFC."""
+    return {
+        name: add_account(name=name, type=type, bank=bank)["id"]
+        for name, type, bank in (
+            ("Kotak Savings", "SAVINGS", "Kotak Mahindra Bank"),
+            ("Kotak Royale", "CREDIT_CARD", "Kotak Mahindra Bank"),
+            ("HDFC Salary", "SALARY", "HDFC Bank"),
+            ("Millennia", "CREDIT_CARD", "HDFC Bank"),
+        )
+    }
+
+
+def test_several_transactions_are_recorded_one_by_one(api, db, say, banks):
+    words = "I paid these from my Kotak credit card yesterday: 450 to Swiggy, 200 to Uber and 99 for parking"
+    card = "Kotak credit card"
+    items = [
+        paid(450, "Swiggy", card, "450 to Swiggy", date="2024-01-30"),
+        paid(200, "Uber", None, "200 to Uber", date="2024-01-30"),
+        paid(99, "parking", card, "99 for parking", date="2024-01-30"),
+    ]
+    [part] = say(words, PAID, details=[several(*items)])
+    assert part["type"] == "TRANSACTIONS"
+    drafts = part["drafts"]
+    assert [(item["amount"], item["payee"]) for item in drafts] == [
+        ("450.00", "Swiggy"),
+        ("200.00", "Uber"),
+        ("99.00", "parking"),
+    ]
+    assert {item["account_id"] for item in drafts} == {banks["Kotak Royale"]}
+    assert {item["entry_date"] for item in drafts} == {"2024-01-30"}
+    assert not any(field in ("amount", "account_id") for item in drafts for field in map(_field, item["highlights"]))
+    assert db.scalar(select(AccountEntries.id)) is None  # nothing is saved yet
+
+    entries = [
+        {name: item[name] for name in ("kind", "amount", "payee", "account_id", "entry_date")}
+        | {"voice_request_id": item["request_id"]}
+        for item in drafts
+    ]
+    # All or none: the last one is wrong
+    wrong = [*entries[:2], {**entries[2], "category_id": "nothing"}]
+    assert api.post("/entries/several", json={"entries": wrong}).status_code in (404, 422)
+    assert db.scalar(select(AccountEntries.id)) is None
+    response = api.post("/entries/several", json={"entries": entries})
+    assert response.status_code == 204, response.text
+    rows = db.scalars(select(AccountEntries).order_by(AccountEntries.id)).all()
+    assert [(row.amount, row.payee, row.source) for row in rows] == [
+        (D(450), "Swiggy", "VOICE"),
+        (D(200), "Uber", "VOICE"),
+        (D(99), "parking", "VOICE"),
+    ]
+    assert db.scalar(select(VoiceRequests.is_saved))
+
+
+def _field(highlight):
+    return highlight["field"]
+
+
+def test_each_with_an_account_and_a_day_of_its_own(say, banks):
+    words = "450 to Swiggy from Kotak savings yesterday, 200 to Uber and 300 to Zepto from my HDFC credit card"
+    items = [
+        paid(450, "Swiggy", "Kotak savings", "450 to Swiggy from Kotak savings yesterday", date="2024-01-30"),
+        paid(200, "Uber", None, "200 to Uber"),
+        paid(900, "Zepto", "HDFC", "300 to Zepto from my HDFC credit card"),
+    ]
+    [part] = say(words, PAID, details=[several(*items)])
+    first, second, third = part["drafts"]
+    assert (first["account_id"], first["entry_date"]) == (banks["Kotak Savings"], "2024-01-30")
+    assert (second["account_id"], second["entry_date"]) == (banks["Kotak Savings"], "2024-01-31")
+    assert "No account was named" in str(second["highlights"])
+    assert third["account_id"] == banks["Millennia"]
+    assert "amount" in map(_field, third["highlights"])  # 900 was never said
+
+
+@pytest.mark.parametrize(
+    "words, heard, name",
+    [
+        ("from my Kotak credit card", "Kotak credit card", "Kotak Royale"),
+        ("from my Kotak credit card", "Kotak", "Kotak Royale"),
+        ("with the credit card of Kotak", "Kotak", "Kotak Royale"),
+        ("from my Kodak credit card", "Kodak credit card", "Kotak Royale"),
+        ("with my Kotak card", "Kotak card", "Kotak Royale"),
+        ("with my Kotak debit card", "Kotak debit card", "Kotak Savings"),
+        ("from Kotak savings", "Kotak savings", "Kotak Savings"),
+        ("from my HDFC credit card", "HDFC credit card", "Millennia"),
+        ("with Millennia", "Millennia", "Millennia"),
+        ("from my HDFC salary account", "HDFC salary account", "HDFC Salary"),
+        ("from Kotak", "Kotak", None),  # two fit
+        ("from my Axis credit card", "Axis credit card", None),  # there is none, and no other bank's card is taken
+    ],
+)
+def test_accounts_by_their_bank_and_kind(say, banks, words, heard, name):
+    [part] = say(f"Paid 450 to Swiggy {words}", PAID, details=[several(paid(450, "Swiggy", heard))])
+    assert part["draft"]["account_id"] == banks.get(name)
+    assert (name is None) == ("account_id" in map(_field, part["draft"]["highlights"]))
+
+
+def test_the_open_account_is_used_when_none_is_named(say, banks):
+    page = banks["HDFC Salary"]
+    [part] = say("Paid 450 to Swiggy", PAID, details=[several(paid(450, "Swiggy"))], account_id=page)
+    assert part["draft"]["account_id"] == page
+
+
+def test_a_transaction_without_details_keeps_what_was_asked(say, banks):
+    ask = {**PAID, "names": ["Swiggy"], "amount": 450, "account": "Millennia"}
+    [part] = say("Paid 450 to Swiggy from Millennia", ask, details=[several()])
+    assert (part["draft"]["amount"], part["draft"]["account_id"]) == ("450.00", banks["Millennia"])
+
+
+def test_every_sip_except_the_one_on_screen(say, funds):
+    ask = change(all_of_them=True, but_not=["this one"], way="MORE", amount=500)
+    words = "Update all my SIPs by plus 500 except this one"
+    [part] = say(words, ask, sip_id=funds[1]["id"])
+    assert sizes(part) == {
+        "Alpha Fund": ("1000.00", "1500.00", True),
+        "Beta Large Cap Fund": ("3000.00", "3500.00", True),
+    }
+    assert part["left_out"] == ["Beta Small Cap Fund"] and part["notes"] == []
+    for item in part["changes"]:
+        rest = [{key: value for key, value in item[side].items() if key != "amount"} for side in ("before", "after")]
+        assert rest[0] == rest[1]  # the day, the rhythm and everything else stay
+    # Nothing is ticked as long as it isn't clear which one stays
+    [part] = say(words, ask)
+    assert len(part["changes"]) == 3 and not any(item["is_sure"] for item in part["changes"])
+    assert "isn't clear which" in part["notes"][0]
 
 
 def test_without_an_account_it_says_what_to_do_first(say):
@@ -370,6 +511,54 @@ def test_spoken_messages_and_silence(api, monkeypatch, funds):
     voice_throttle.reset()
     monkeypatch.setattr(voice_models, "transcribe", lambda _: " ")
     assert "No words" in api.post("/chat/spoken", files=file).json()["detail"]
+
+
+def test_a_microphone_for_money_takes_several_transactions_at_once(api, monkeypatch, banks):
+    words = "From my HDFC credit card 450 to Swiggy and 200 to Uber"
+    found = {
+        HeardChat: HeardChat(asks=[{**NOTHING, **PAID}]),
+        HeardSeveral: several(
+            paid(450, "Swiggy", "HDFC credit card", "450 to Swiggy"),
+            paid(200, "Uber", "HDFC credit card", "200 to Uber"),
+        ),
+    }
+    monkeypatch.setattr(voice_models, "transcribe", lambda _: words)
+    monkeypatch.setattr(voice_models, "extract", lambda _, __, form: found[form])
+    file = {"file": ("speech.wav", wav(), "audio/wav")}
+    form = {"about": "MONEY", "account_id": banks["Kotak Savings"]}
+    answer = api.post("/chat/spoken", files=file, data=form)
+    assert answer.status_code == 200, answer.text
+    [part] = answer.json()["parts"]
+    assert [item["account_id"] for item in part["drafts"]] == [banks["Millennia"]] * 2
+    assert len({item["request_id"] for item in part["drafts"]}) == 1
+
+
+def test_details_that_were_not_needed_may_fail(api, monkeypatch, funds, add_account):
+    """They are asked for before it is known what the message is about."""
+    add_account()
+
+    def extract(_, __, form):
+        if form is HeardSeveral:
+            raise SourceUnavailable("Busy")
+        return HeardChat(asks=[{**NOTHING, **RAISE}])
+
+    monkeypatch.setattr(voice_models, "transcribe", lambda _: "raise all SIPs by 500")
+    monkeypatch.setattr(voice_models, "extract", extract)
+    file = {"file": ("speech.wav", wav(), "audio/wav")}
+    answer = api.post("/chat/spoken", files=file, data={"about": "MONEY"})
+    assert answer.status_code == 200 and len(answer.json()["parts"][0]["changes"]) == 3
+
+
+def test_an_account_by_its_bank_and_kind_everywhere(say, banks):
+    ask = {"do": "STOP", "thing": "ACCOUNT", "names": ["Kotak credit card"]}
+    [part] = say("Close my Kotak credit card", ask)
+    assert part["ref"] == banks["Kotak Royale"]
+
+
+def test_an_unknown_account_and_an_empty_list_are_refused(api, banks):
+    entry = {"kind": "EXPENSE", "amount": "5", "account_id": "AAAAAAAAAAAAAAAAAAAAAA", "entry_date": "2024-01-30"}
+    assert api.post("/entries/several", json={"entries": [entry]}).status_code == 404
+    assert api.post("/entries/several", json={"entries": []}).status_code == 422
 
 
 def test_limits_and_failures(api, client, db, say, monkeypatch):
