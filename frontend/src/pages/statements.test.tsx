@@ -42,7 +42,7 @@ const STATEMENT: StatementImport = {
   can_start_here: false,
   starts_here: false,
   account_starts: "2024-01-01",
-  kosh_balance: null,
+  off_by: null,
 };
 const GROUP: StatementGroup = {
   key: "rahul sharma",
@@ -593,9 +593,9 @@ test("problems with the file are named", async () => {
   expect(screen.queryByText(/Every line was read/)).not.toBeInTheDocument();
 });
 
-test("a saved statement compares the balance and can be undone, not sorted", async () => {
-  page({ status: "SAVED", kosh_balance: "8500.00" });
-  expect(await screen.findByText(/your bank shows ₹9,000.00 and Kosh ₹8,500.00/)).toBeInTheDocument();
+test("a saved statement can be undone, not sorted, and a card's payments are compared with its bill", async () => {
+  page({ status: "SAVED", off_by: "-500.00" });
+  expect(await screen.findByText(/payments below differ by ₹500.00 from the total due/)).toBeInTheDocument();
   expect(screen.getByText("Undo this import")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^(Sort|Change|Add)/ })).not.toBeInTheDocument();
 });

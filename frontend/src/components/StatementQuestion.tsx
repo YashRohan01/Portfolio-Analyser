@@ -175,7 +175,7 @@ export function StatementQuestion({ statement, group, part, onDone, onClose, has
                 <input type="checkbox" checked={always} onChange={(event) => setRemember(event.target.checked)} />
                 <span>
                   Always use this for {name}
-                  <span className="sub">In later statements, and for earlier payments without a category</span>
+                  <span className="sub">In all statements, and for earlier payments that you didn't sort yourself</span>
                 </span>
               </label>
             )}

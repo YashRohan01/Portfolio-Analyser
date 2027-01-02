@@ -34,7 +34,7 @@ export type StatementImport = {
   /** Null when the user gave no starting amount. */
   account_starts: string | null;
   /** What Kosh has on the last day, once it is saved. */
-  kosh_balance: string | null;
+  off_by: string | null; // how far the payments of a card are from its total due
 };
 
 /** What a file says about itself, and the account it seems to be for. */

@@ -1,11 +1,12 @@
-"""Where the money went in a period, next to the period before it. Transfers and investments are not spending."""
+"""Where the money went in a period, next to the period before it. Transfers and investments are not spending,
+nor is paying back a credit card."""
 
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
 from dateutil.relativedelta import relativedelta
-from sqlalchemy import func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import InvalidRequest
@@ -13,6 +14,8 @@ from app.models import AccountEntries, Accounts, Categories
 from app.schemas.entries import SpendingOut, SpendingPart, SpendingPoint
 from app.schemas.ids import RowId
 from app.services import category_service
+from app.services.account_service import CARD
+from app.services.merchant_list import CARD_PAYMENT
 from app.utils.dates import today
 
 Mains = aliased(Categories)
@@ -113,6 +116,19 @@ def _largest(parts: list[SpendingPart], top: int = 10) -> list[SpendingPart]:
     return [*parts[:top], other]
 
 
+def _counts(user_id: int):
+    """Leaves out what pays back a card that is in the app. What was bought with it is counted already."""
+    paid = aliased(Categories)
+    main = select(paid.id).where(paid.user_id == user_id, paid.key == CARD_PAYMENT).scalar_subquery()
+    below = select(paid.id).where(paid.parent_id == main)
+    has_card = exists().where(Accounts.user_id == user_id, Accounts.type == CARD).correlate(None)
+    return or_(
+        AccountEntries.category_id.is_(None),
+        and_(func.coalesce(AccountEntries.category_id != main, True), AccountEntries.category_id.not_in(below)),
+        and_(AccountEntries.kind == "EXPENSE", ~has_card),
+    )
+
+
 def report(
     db: Session,
     user_id: int,
@@ -137,6 +153,7 @@ def report(
             AccountEntries.user_id == user_id,
             AccountEntries.kind == "EXPENSE",
             AccountEntries.entry_date.between(before[0], until),
+            _counts(user_id),
         )
     )
     if account_ids:
@@ -198,5 +215,6 @@ def total(db: Session, user_id: int, kind: str, since: date, until: date) -> Dec
         AccountEntries.user_id == user_id,
         AccountEntries.kind == kind,
         AccountEntries.entry_date.between(since, until),
+        _counts(user_id),
     )
     return db.scalar(query) or ZERO

@@ -5,17 +5,17 @@ copied: changing or deleting a payment changes the balance by itself.
 """
 
 from collections import defaultdict
-from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import date
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.calculations.sampling import sample_dates
 from app.core.errors import Conflict
-from app.models import AccountEntries, Accounts, StatementImports
+from app.models import AccountEntries, Accounts, StatementImports, StatementLines
 from app.schemas.accounts import AccountIn, AccountOut, BalancePoint, BalanceTrend, StatementLine, StatementPage
 from app.schemas.ids import RowId
 from app.schemas.in_the_way import InTheWay
@@ -33,6 +33,7 @@ PROVIDERS: list[Callable[[Session, int], list[AccountMovement]]] = [
 ]
 
 ZERO = Decimal(0)
+DAY = timedelta(days=1)
 DAILY_FOR = 366  # a graph of up to a year has a point for the end of every day
 
 
@@ -55,27 +56,51 @@ class Printed:
 
 @dataclass
 class Book:
-    """All accounts of one user with what went in and out of each, oldest first."""
+    """All accounts of one user with what went in and out of each, oldest first.
+
+    Statements are the truth: at the end of each, an account has the balance that the bank prints. Where its
+    transactions add up to something else, such as when a month is missing, `steps` has the difference."""
 
     accounts: dict[int, Accounts]
     movements: dict[int, list[AccountMovement]]
     starts: dict[int, Start]
+    steps: dict[int, list[tuple[date, Decimal]]]  # at the end of these days
+
+    def stepped(self, account_id: int, on: date) -> Decimal:
+        return sum((amount for day, amount in self.steps[account_id] if day <= on), ZERO)
+
+    def running(self, account_id: int) -> list[tuple[AccountMovement, Decimal]]:
+        """Every movement with the balance after it, oldest first."""
+        items, steps = self.movements[account_id], self.steps[account_id]
+        found, balance, at = [], self.starts[account_id].balance, 0
+        for number, item in enumerate(items):
+            following = items[number + 1].day if number + 1 < len(items) else date.max
+            while at < len(steps) and steps[at][0] < item.day:
+                balance += steps[at][1]
+                at += 1
+            balance += item.amount
+            while at < len(steps) and steps[at][0] < following:
+                balance += steps[at][1]
+                at += 1
+            found.append((item, balance))
+        return found
 
     def balance(self, account_id: int, on: date | None = None) -> Decimal:
         """At the end of a day. Before the account was opened there was nothing in it."""
         start, day = self.starts[account_id], on or today()
         if day < start.on:
             return ZERO
-        moved = (item.amount for item in self.movements[account_id] if item.on <= day)
-        return start.balance + sum(moved, ZERO)
+        moved = (item.amount for item in self.movements[account_id] if item.day <= day)
+        return start.balance + sum(moved, ZERO) + self.stepped(account_id, day)
 
     def balances(self, account_id: int, days: list[date]) -> list[Decimal]:
         """At the end of each of these days, oldest first. What comes in and goes out on one day cancels out."""
         start, items = self.starts[account_id], self.movements[account_id]
+        changes = sorted([*((item.day, item.amount) for item in items), *self.steps[account_id]])
         found, balance, at = [], start.balance, 0
         for day in days:
-            while at < len(items) and items[at].on <= day:
-                balance += items[at].amount
+            while at < len(changes) and changes[at][0] <= day:
+                balance += changes[at][1]
                 at += 1
             found.append(ZERO if day < start.on else balance)
         return found
@@ -91,23 +116,28 @@ def movements(db: Session, user_id: int) -> list[AccountMovement]:
 
 def book(db: Session, user_id: int) -> Book:
     accounts = {account.id: account for account in account_service.all_of(db, user_id)}
+    printed = _printed(db, accounts.values())
+    posted = _posted(db, user_id) if any(len(items) > 1 for items in printed.values()) else {}
     by_account: dict[int, list[AccountMovement]] = defaultdict(list)
     for item in movements(db, user_id):
         # The opening balance already includes everything before it
         opened_on = accounts[item.account_id].opened_on
         if opened_on is None or item.on >= opened_on:
-            by_account[item.account_id].append(item)
+            later = posted.get((item.account_id, item.entry_id))
+            by_account[item.account_id].append(replace(item, posted_on=later) if later and later > item.on else item)
     for items in by_account.values():
-        items.sort(key=lambda item: (item.on, item.at, item.order))
-    printed = _printed(db, [account.id for account in accounts.values() if account.opened_on is None])
-    starts = {key: _start(account, by_account[key], printed.get(key)) for key, account in accounts.items()}
-    return Book(accounts, by_account, starts)
+        items.sort(key=lambda item: (item.day, item.at, item.order))
+    starts = {key: _start(account, by_account[key], printed[key]) for key, account in accounts.items()}
+    steps = {key: _steps(starts[key], by_account[key], printed[key]) for key in accounts}
+    return Book(accounts, by_account, starts, steps)
 
 
-def _printed(db: Session, account_ids: list[int]) -> dict[int, Printed]:
-    """The newest balance that a saved statement gives for each of these accounts."""
-    if not account_ids:
-        return {}
+def _printed(db: Session, accounts: Iterable[Accounts]) -> dict[int, list[Printed]]:
+    """The balances that saved statements give for each of these accounts, oldest first."""
+    opened = {account.id: account.opened_on for account in accounts}
+    result: dict[int, list[Printed]] = {account_id: [] for account_id in opened}
+    if not opened:
+        return result
     rows = db.execute(
         select(
             StatementImports.account_id,
@@ -116,28 +146,75 @@ def _printed(db: Session, account_ids: list[int]) -> dict[int, Printed]:
             StatementImports.closing_balance,
         )
         .where(
-            StatementImports.account_id.in_(account_ids),
+            StatementImports.account_id.in_(opened),
             StatementImports.status == "SAVED",
             StatementImports.closing_balance.is_not(None),
             StatementImports.breaks == 0,
         )
         .order_by(StatementImports.until, StatementImports.id)
     )
-    return {account_id: Printed(since, until, closing) for account_id, since, until, closing in rows}
+    for account_id, since, until, closing in rows:
+        opened_on, found = opened[account_id], result[account_id]
+        if opened_on is not None and until < opened_on:
+            continue
+        if found and found[-1].until == until:  # two that end on the same day: the one added last
+            found.pop()
+        found.append(Printed(since, until, closing))
+    return result
 
 
-def _start(account: Accounts, items: list[AccountMovement], printed: Printed | None) -> Start:
-    """What the user gave. Without that, whatever makes the account end up at the balance of its newest statement.
+def _posted(db: Session, user_id: int) -> dict[tuple[int, int | None], date]:
+    """Payments that came with a later statement, although the one before already covers their day. A card counts a
+    payment of its last evening in the next month, for example."""
+    other = aliased(StatementImports)
+    rows = db.execute(
+        select(StatementImports.account_id, StatementLines.entry_id, func.max(other.until))
+        .join(StatementImports, StatementImports.id == StatementLines.import_id)
+        .join(
+            other,
+            (other.account_id == StatementImports.account_id)
+            & StatementLines.line_date.between(other.since, other.until)
+            & (other.until < StatementImports.until),
+        )
+        .where(
+            StatementImports.user_id == user_id,
+            StatementImports.status == "SAVED",
+            other.status == "SAVED",
+            other.closing_balance.is_not(None),
+            other.breaks == 0,
+            StatementLines.entry_id.is_not(None),
+        )
+        .group_by(StatementImports.account_id, StatementLines.entry_id)
+    )
+    return {(account_id, entry_id): until + DAY for account_id, entry_id, until in rows}
+
+
+def _steps(start: Start, items: list[AccountMovement], printed: list[Printed]) -> list[tuple[date, Decimal]]:
+    """What brings the account to the balance of each statement on its last day."""
+    steps, balance, at = [], start.balance, 0
+    for statement in printed:
+        while at < len(items) and items[at].day <= statement.until:
+            balance += items[at].amount
+            at += 1
+        if statement.closing != balance:
+            steps.append((statement.until, statement.closing - balance))
+            balance = statement.closing
+    return steps
+
+
+def _start(account: Accounts, items: list[AccountMovement], printed: list[Printed]) -> Start:
+    """What the user gave. Without that, whatever makes the account end up at the balance of its first statement.
 
     So statements can come in any order, months can be missing, and a payment that is typed as well doesn't count
     twice. An account without a statement starts from nothing."""
     if account.opened_on is not None:
         return Start(account.opened_on, account.opening_balance)
-    days = [today(), *(item.on for item in items[:1])]
-    if printed is None:
+    days = [today(), *(item.day for item in items[:1])]
+    if not printed:
         return Start(min(days), ZERO)
-    moved = sum((item.amount for item in items if item.on <= printed.until), ZERO)
-    return Start(min(*days, printed.since), printed.closing - moved)
+    first = printed[0]
+    moved = sum((item.amount for item in items if item.day <= first.until), ZERO)
+    return Start(min(*days, first.since), first.closing - moved)
 
 
 def next_due(account: Accounts, after: date) -> date | None:
@@ -193,12 +270,7 @@ def statement(db: Session, user_id: int, account_id: int, limit: int, offset: in
     """Every movement of an account with the balance after it, newest first."""
     account_service.find(db, user_id, account_id)
     found = book(db, user_id)
-    items = found.movements[account_id]
-    lines, balance = [], found.starts[account_id].balance
-    for item in items:
-        balance += item.amount
-        lines.append((item, balance))
-    lines.reverse()
+    lines = found.running(account_id)[::-1]
     shown = lines[offset : offset + limit]
     own = [item.entry_id for item, _ in shown if item.entry_id is not None]
     entries = entry_service.get_many(db, user_id, own)
@@ -274,7 +346,7 @@ def change(db: Session, user_id: int, account_id: int, details: AccountIn) -> No
     db.commit()
 
 
-# ---------- Corrections of an account without a starting amount ----------
+# ---------- Corrections ----------
 
 
 @dataclass(frozen=True)
@@ -290,7 +362,11 @@ def corrected(db: Session, user_id: int, account_id: int) -> list[Said]:
     """What the user said the balance is, oldest first. Ask before a change that moves the start of the account."""
     rows = db.execute(
         select(AccountEntries.id, AccountEntries.entry_date)
-        .where(AccountEntries.account_id == account_id, AccountEntries.kind == "CORRECTION")
+        .where(
+            AccountEntries.account_id == account_id,
+            AccountEntries.kind == "CORRECTION",
+            AccountEntries.source != "STATEMENT",  # those fill months without a statement, and follow by themselves
+        )
         .order_by(AccountEntries.entry_date, AccountEntries.id)
     ).all()
     found = book(db, user_id) if rows else None
@@ -300,11 +376,12 @@ def corrected(db: Session, user_id: int, account_id: int) -> list[Said]:
 def hold(db: Session, user_id: int, account_id: int, said: list[Said]) -> None:
     """A correction is saved as a difference. After a statement moved what is before it, it still has to end up at the
     balance the user gave. Those after it follow by themselves, and a newer statement knows better."""
-    if not said or account_service.find(db, user_id, account_id).opened_on is not None:
+    if not said:
         return
+    account = account_service.find(db, user_id, account_id)
     db.flush()
-    printed = _printed(db, [account_id]).get(account_id)
-    first = next((item for item in said if printed is None or item.on > printed.until), None)
+    printed = _printed(db, [account])[account_id]
+    first = next((item for item in said if not printed or item.on > printed[-1].until), None)
     entry = first and db.get(AccountEntries, first.entry_id)
     if not entry:
         return

@@ -167,6 +167,8 @@ CARD_BILL = re.compile(
     r"\b(credit ?card|cc ?(bill|payment|pymt)|card (bill|payment)|cred|cred club|visa bill|autopay cc)\b", re.I
 )
 REPAID = re.compile(r"\b(payment|pymt|autopay|bbps|neft|imps|rtgs|upi|netbanking|thank you)\b", re.I)
+# The number of a bill payment through Bharat Connect: two letters, 01, the year and day, then 12 signs
+BILL_NUMBER = re.compile(r"^[A-Z]{2}01\d{4}[A-Z0-9]{12}\b")
 GIVEN_BACK = re.compile(r"\b(refund|reversal|reversed|cashback|cash back|chargeback|credit adj)\b", re.I)
 
 
@@ -177,7 +179,7 @@ def is_card_bill(text: str) -> bool:
 
 def is_repayment(text: str) -> bool:
     """On a card statement, for money that came in: a bill that was paid rather than a refund."""
-    return bool(REPAID.search(text)) and not GIVEN_BACK.search(text)
+    return bool(REPAID.search(text) or BILL_NUMBER.match(text)) and not GIVEN_BACK.search(text)
 
 
 def names_account(text: str, last4: str | None, upi_ids: Iterable[str]) -> bool:

@@ -152,7 +152,7 @@ def test_undoing_a_statement_goes_back(api, add_named, add_entry, import_file):
 def test_a_bank_statement_gives_the_balance_without_a_question(api, add_named, import_file):
     bank = add_named("HDFC", "SAVINGS")
     saved = import_file(bank, files.hdfc())
-    assert (saved["can_start_here"], saved["account_starts"], saved["kosh_balance"]) == (False, None, "167200.00")
+    assert (saved["can_start_here"], saved["account_starts"]) == (False, None)
     assert balance(api, bank) == "167200.00"
     text = api.get(f"/accounts/{bank['id']}/statement/file").text
     assert text.strip().endswith("167200.00")
@@ -247,3 +247,40 @@ def test_the_drop_down_has_the_same_banks():
     if not source.exists():
         pytest.skip("The frontend isn't beside the backend here")
     assert set(re.findall(r'^  "(.+)",$', source.read_text(), re.M)) == {bank.name for bank in BANKS}
+
+
+# ---------- The statement is the truth ----------
+
+
+def on_days(api, account, *days):
+    points = [api.get(f"/accounts/{account['id']}/history", params={"since": d, "until": d}).json() for d in days]
+    return [point[-1]["balance"] for point in points]
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("opened_on", [None, "2023-12-01"])
+def test_every_statement_ends_at_its_own_balance(api, add_named, import_file, order, opened_on):
+    """A month between them is missing, and nothing of it is known."""
+    start = {"opening_balance": "40", "opened_on": opened_on} if opened_on else {}
+    card, both = add_named(**start), [(DECEMBER, "-3000"), (JANUARY, "-9000")]
+    for number in order:
+        import_file(card, *both[number])
+    assert on_days(api, card, "2023-12-20", "2024-01-17", "2024-01-18") == [-3000, -3500, -9000]
+    lines = api.get(f"/accounts/{card['id']}/statement").json()["items"]
+    assert [line["balance"] for line in lines][:3] == ["-9000.00", "-3500.00", "-3000.00"]
+    assert balance(api, card) == "-9000.00"
+    assert api.get(f"/accounts/{card['id']}/statement/file").text.strip().endswith("-9000.00")
+
+
+def test_a_purchase_of_the_last_day_that_the_next_bill_has(api, add_named, import_file):
+    card = add_named()
+    import_file(card, DECEMBER, "-3000")
+    import_file(card, csv(("20/12/2023", "COACH", "800.00"), ("04/01/2024", "FUEL", "500.00")), "-4300")
+    assert on_days(api, card, "2023-12-20", "2023-12-21", "2024-01-04") == [-3000, -3800, -4300]
+
+
+def test_what_the_user_said_later_stays_when_an_older_statement_comes(api, add_named, import_file):
+    bank = add_named("HDFC", "SAVINGS", opening_balance="1000", opened_on="2023-12-01")
+    correct(api, bank, "7000")
+    import_file(bank, b"Date,Narration,Debit,Credit,Balance\n05/12/23,SALARY,,300,2500\n")
+    assert (on_days(api, bank, "2023-12-05"), balance(api, bank)) == ([2500], "7000.00")

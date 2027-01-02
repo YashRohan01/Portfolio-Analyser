@@ -17,6 +17,7 @@ IS_BILL = re.compile(
 )
 
 LABELS = {
+    "before": r"(previous|last) (statement )?(amount due|balance|dues?|total due|outstanding)|opening balance",
     "due": r"total (amount )?(payment )?dues?|total amount payable|total outstanding|new balance",
     "limit": r"(total )?credit limit",
     "due_on": r"(payment )?due date|pay by",
@@ -32,6 +33,7 @@ BELOW = 40.0  # points between a label and the figure under it
 @dataclass(frozen=True)
 class CardSummary:
     due: Decimal | None = None  # less than zero when the bank owes the user
+    before: Decimal | None = None  # what was due on the statement before
     limit: Decimal | None = None
     due_on: date | None = None
     printed_on: date | None = None

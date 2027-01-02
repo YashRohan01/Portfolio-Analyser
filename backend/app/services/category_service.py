@@ -5,13 +5,21 @@ Expenses and income share one set of categories, so a payment of either kind can
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.calculations.payees import contains, longest_match, plain
 from app.core.errors import Conflict, InvalidRequest, NotFound
-from app.models import AccountEntries, Categories, PayeeRules, RecurringPayments, StatementLines, Users
+from app.models import (
+    AccountEntries,
+    Categories,
+    PayeeRules,
+    RecurringPayments,
+    StatementImports,
+    StatementLines,
+    Users,
+)
 from app.schemas.categories import (
     CategoryChange,
     CategoryIn,
@@ -289,6 +297,11 @@ class Suggester:
         options = [item.id for item in fitting] if len(fitting) > 1 else []
         return SuggestionOut(category_id=best.id, reason=reason, options=options)
 
+    def built_in(self, key: str) -> int | None:
+        """The id of a built-in category, unless the user hides it."""
+        category = self._by_key.get(key)
+        return category.id if category and self._is_shown(category) else None
+
     def _main(self, category: Categories) -> Categories:
         return self._by_id[category.parent_id] if category.parent_id else category
 
@@ -412,6 +425,7 @@ def save_rule(db: Session, user_id: int, details: RuleIn, rule_id: int | None = 
             if entry.category_id is None or (details.apply_to == "ALL" and entry.category_id != category.id):
                 entry.category_id = category.id
                 changed += 1
+    _sort_waiting(db, user_id)
     result = _rule_out(rule, names(db, user_id)[rule.category_id], len(entries))
     db.commit()
     return RuleSaved(**result.model_dump(), changed=changed)
@@ -423,7 +437,9 @@ def delete_rule(db: Session, user_id: int, rule_id: int) -> None:
 
 
 def remember(db: Session, user_id: int, entry: AccountEntries, answer: str) -> None:
-    """Keep the user's answer about a payee. ALWAYS also sorts earlier payments to it. The caller commits."""
+    """Keep the user's answer about a payee. The caller commits.
+
+    ALWAYS also sorts earlier payments to it that the user didn't sort, and those in statements that wait."""
     category_id = entry.category_id if answer == "ALWAYS" else None
     values = {"label": entry.payee, "category_id": category_id}
     db.execute(
@@ -437,8 +453,60 @@ def remember(db: Session, user_id: int, entry: AccountEntries, answer: str) -> N
                 AccountEntries.user_id == user_id,
                 AccountEntries.kind == entry.kind,
                 AccountEntries.payee_key == entry.payee_key,
-                AccountEntries.category_id.is_(None),
+                or_(AccountEntries.category_id.is_(None), _is_guess()),
             )
         )
         for item in earlier:
             item.category_id = category_id
+        db.execute(
+            update(StatementLines)
+            .where(
+                _is_waiting(user_id),
+                StatementLines.kind == entry.kind,
+                StatementLines.payee_key == entry.payee_key,
+            )
+            .values(category_id=category_id, reason="REMEMBERED")
+            .execution_options(synchronize_session=False)
+        )
+
+
+def _is_guess():
+    """Whether a transaction still has the category that the built-in list gave it in a statement."""
+    return (
+        select(StatementLines.id)
+        .where(
+            StatementLines.entry_id == AccountEntries.id,
+            StatementLines.category_id == AccountEntries.category_id,
+            StatementLines.reason.in_(["MERCHANT", "WORDS"]),
+        )
+        .exists()
+    )
+
+
+def _is_waiting(user_id: int):
+    """Lines of statements in review that the user didn't sort by hand."""
+    reviews = select(StatementImports.id).where(
+        StatementImports.user_id == user_id, StatementImports.status == "REVIEW"
+    )
+    return StatementLines.import_id.in_(reviews) & (func.coalesce(StatementLines.reason, "") != "CHOSEN")
+
+
+def _sort_waiting(db: Session, user_id: int) -> None:
+    """A rule also counts for statements that were read before it was made."""
+    db.flush()
+    known = suggester(db, user_id)
+    found: dict[tuple[int | None, str], list[int]] = {}
+    lines = db.scalars(
+        select(StatementLines).where(_is_waiting(user_id), StatementLines.kind.in_(["EXPENSE", "INCOME"]))
+    )
+    for line in lines:
+        by_rule = known.suggest(line.kind, line.payee, line.description)
+        if by_rule.reason in ("REMEMBERED", "KEYWORD", "ASK") and by_rule.category_id != line.category_id:
+            found.setdefault((by_rule.category_id, by_rule.reason), []).append(line.id)
+    for (category_id, reason), line_ids in found.items():
+        db.execute(
+            update(StatementLines)
+            .where(StatementLines.id.in_(line_ids))
+            .values(category_id=category_id, reason=reason)
+            .execution_options(synchronize_session=False)
+        )

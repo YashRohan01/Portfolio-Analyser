@@ -31,7 +31,7 @@ from app.services import (
 )
 from app.services.account_service import CARD
 from app.services.contracts import AccountMovement
-from app.services.merchant_list import ALL
+from app.services.merchant_list import ALL, CARD_PAYMENT
 
 EXPENSE, INCOME, TRANSFER = "EXPENSE", "INCOME", "TRANSFER"
 OWN_ACCOUNT = "OWN_ACCOUNT"  # the reason for a transfer
@@ -52,9 +52,11 @@ class Sorter:
         is_in = line.amount > 0
         found = read_narration(text, MERCHANT_NAMES)
         is_transfer, other = self._own_account(text, is_in, found.channel)
-        if is_transfer:
+        if is_transfer and other is None:
+            self._card_payment(line, is_in)
+        elif is_transfer:
             line.kind, line.reason = TRANSFER, OWN_ACCOUNT
-            line.other_account_id = other.id if other else None
+            line.other_account_id = other.id
             line.payee = self._transfer_name(is_in, found.channel, other)
         else:
             line.kind = INCOME if is_in else EXPENSE
@@ -62,6 +64,15 @@ class Sorter:
             suggestion = self.suggester.suggest(line.kind, line.payee, found.note)
             line.category_id, line.reason = suggestion.category_id, suggestion.reason
         line.payee_key = plain(line.payee)
+
+    def _card_payment(self, line: StatementLines, is_in: bool) -> None:
+        """A card was paid back, and several accounts could be the other one. So this side is counted alone."""
+        line.kind = INCOME if is_in else EXPENSE
+        line.payee = "Card bill paid" if is_in else "Credit card bill"
+        known = self.suggester.suggest(line.kind, line.payee)
+        line.category_id, line.reason = known.category_id, known.reason
+        if known.reason not in ("REMEMBERED", "KEYWORD", "ASK"):
+            line.category_id, line.reason = self.suggester.built_in(CARD_PAYMENT), "WORDS"
 
     def _own_account(self, text: str, is_in: bool, channel: str | None) -> tuple[bool, Accounts | None]:
         """Whether the money stays with the user, and in which account when that is clear."""
@@ -81,13 +92,11 @@ class Sorter:
         found = [item for item in self.others if item.type in types]
         return found[0] if len(found) == 1 else None
 
-    def _transfer_name(self, is_in: bool, channel: str | None, other: Accounts | None) -> str:
+    def _transfer_name(self, is_in: bool, channel: str | None, other: Accounts) -> str:
         if self.account.type == CARD:
             return "Card bill paid"
         if channel == ATM:
             return "Cash from an ATM"
-        if other is None:
-            return "Credit card bill"
         return f"From {other.name}" if is_in else f"To {other.name}"
 
 

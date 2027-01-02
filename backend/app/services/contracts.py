@@ -109,6 +109,12 @@ class AccountMovement:
     is_recurring: bool = False  # made by a SIP, a recurring payment or a deposit that repeats
     # The purchase or sale it paid, as its table, its number and its tab on the transactions page
     trade: tuple[str, int, str] | None = None
+    posted_on: date | None = None  # when the bank counted it, where a statement shows that this was later
+
+    @property
+    def day(self) -> date:
+        """The day it changes the balance."""
+        return self.posted_on or self.on
 
 
 @dataclass(frozen=True)

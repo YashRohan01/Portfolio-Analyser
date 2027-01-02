@@ -27,6 +27,13 @@ MONEY = re.compile(
     re.I,
 )
 
+# Printed in the middle of a card's list, above the payments that follow or beside one of them
+SECTION = re.compile(
+    r"^(purchases? made\b|(retail )?purchases and\b|payments? (and|&) (other )?credits?\b|emi (&|and) loans?\b"
+    r"|other (fees|charges)\b|(primary|add-?on) card\b)",
+    re.I,
+)
+OFFER = re.compile(r"\(?\bconvert to emi\b\)?", re.I)
 OPENING = re.compile(r"\b(opening balance|brought forward|b/f|closing balance|carried forward|c/f)\b", re.I)
 
 
@@ -246,7 +253,7 @@ def _in_order(raws: list[RawRow], is_card: bool) -> StatementTable:
         amount = _signed(raw, is_card, has_minus)
         if amount is None and before is not None and balance is not None:
             amount = abs(raw.amount.value).copy_sign(balance - before)
-        text = " ".join(" ".join(raw.text).split())
+        text = " ".join(OFFER.sub(" ", " ".join(raw.text)).split())
         if not amount:
             is_line = raw.debit or raw.credit or raw.amount or raw.balance
             if is_line and not OPENING.search(text):
@@ -307,6 +314,8 @@ def read_grid(grid: Iterable[Sequence[str]], is_card: bool) -> StatementTable:
                 )
             )
             is_open = True
+        elif SECTION.match(text):
+            is_open = False
         elif is_open and text and not at(columns.date) and not any(at(index) for index in columns.figures):
             raws[-1].text.append(text)  # the description goes on in the next row
         else:
@@ -523,7 +532,7 @@ def read_words(pages: Iterable[Iterable[Word]], is_card: bool) -> StatementTable
             below = lines[index + 1][0].top - line[0].top if index + 1 < len(lines) else 1000
             in_margin = line[0].x0 <= layout.headings[layout.columns.date].x1 and line[0].x0 < _text_start(layout)
             has_figure = any(EXACT.match(word.text) and layout.figure_at(word) is not None for word in line)
-            if in_margin or has_figure or AFTER_TABLE.match(text):
+            if in_margin or has_figure or AFTER_TABLE.match(text) or SECTION.match(text):
                 is_open, waiting = False, []
             elif above > below * 1.25 and below < height * 2.5:
                 waiting.append(text)  # the first line of the next one, whose date stands in the middle
