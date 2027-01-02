@@ -57,7 +57,7 @@ from app.services import (  # noqa: E402
     username_service,
     voice_models,
 )
-from app.services.rate_limiter import entry_throttle, voice_throttle  # noqa: E402
+from app.services.rate_limiter import chat_throttle, entry_throttle, voice_throttle  # noqa: E402
 from tests.helpers import TODAY  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -84,6 +84,7 @@ def clean_state(schema):
     kept_answers.forget()
     kept_reads.forget()
     entry_throttle.reset()
+    chat_throttle.reset()
     voice_throttle.reset()
     voice_models.reset()
 
@@ -113,6 +114,8 @@ USES_TODAY = [
     "app.services.stock_service",
     "app.services.planned_service",
     "app.services.portfolio_service",
+    "app.services.payment_change_service",
+    "app.services.chat_service",
     "app.services.recurring_service",
     "app.services.sip_assets",
     "app.services.sip_service",

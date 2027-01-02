@@ -147,6 +147,9 @@ test("choosing a SIP only sets its account, so nothing is taken twice", async ()
   expect(screen.getByText(/already has its own amount and dates, next on 5 Jan 2099/)).toBeInTheDocument();
   await next();
   await userEvent.click(screen.getByRole("button", { name: "Save account" }));
+  expect(screen.getByText("From no account")).toBeInTheDocument();
+  expect(screen.getByText("From HDFC")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
   await waitFor(() => expect(sent.find((item) => item.call === "PATCH /sips/sip")?.body).toEqual({ account_id: "1" }));
   expect(sent.some((item) => item.call === "POST /recurring")).toBe(false);
 });
@@ -194,15 +197,27 @@ test("a payment can be paused, skipped and changed", async () => {
     await userEvent.click(button);
     await userEvent.click(screen.getByRole("menuitem", { name: item }));
   };
+  const confirm = () => userEvent.click(screen.getByRole("button", { name: "Confirm" }));
   await pick("Pause");
+  expect(within(screen.getByRole("dialog", { name: "Is this right?" })).getByText("Paused")).toBeInTheDocument();
+  expect(sent.some((item) => item.call === "PUT /recurring/rent/paused")).toBe(false);
+  await confirm();
   await waitFor(() => expect(sent.find((item) => item.call === "PUT /recurring/rent/paused")?.body).toEqual({ paused: true }));
   await pick("Skip the next one");
+  expect(screen.getByText("Next on 31 Jan 2099")).toBeInTheDocument();
+  await confirm();
   await waitFor(() => expect(sent.some((item) => item.call === "POST /recurring/rent/skip")).toBe(true));
   await pick("Edit");
   const amount = await screen.findByLabelText("Amount (₹)");
   await userEvent.clear(amount);
   await userEvent.type(amount, "19000");
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  const card = screen.getByRole("dialog", { name: "Is this right?" });
+  expect(card).toHaveTextContent(/Until now₹18,000every month.*From now on₹19,000every month/);
+  await userEvent.click(within(card).getByRole("button", { name: "Back" }));
+  expect(amount).toHaveValue("19,000");
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await confirm();
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PUT /recurring/rent")?.body).toMatchObject({
       amount: "19000",
@@ -232,6 +247,8 @@ test("a payment can end in the past, and what it paid since then goes", async ()
   await userEvent.click(screen.getByRole("button", { name: "Set recurrence" }));
   expect(await screen.findByRole("checkbox", { name: /Also delete the payment after 10 Feb 2024, ₹18,000/ })).toBeChecked();
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(screen.getByText("Nothing left to pay")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
   await waitFor(() =>
     expect(sent.find((item) => item.call === "PUT /recurring/rent")?.body).toMatchObject({
       start_date: "2099-01-31",
