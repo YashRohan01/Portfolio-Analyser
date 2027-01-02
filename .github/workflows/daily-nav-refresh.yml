@@ -27,3 +27,8 @@ jobs:
       - run: python backend/scripts/update_latest_nav.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # On a free host Kosh sleeps. When it wakes up, it makes the recurring payments and SIP purchases that are due
+      - if: vars.KOSH_ADDRESS != ''
+        run: curl --fail --silent --show-error --max-time 150 --retry 2 --retry-all-errors "${KOSH_ADDRESS%/}/api/health"
+        env:
+          KOSH_ADDRESS: ${{ vars.KOSH_ADDRESS }}

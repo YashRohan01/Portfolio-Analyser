@@ -7,11 +7,13 @@ import { isApp, phone } from "./phone";
 
 const WEBSITE_PORT = "5173";
 
+const ON_THE_INTERNET = /^[^/:]+\.[a-z]{2,}(\/|$)/i; // kosh.onrender.com, but not 192.168.1.5 or a port at home
+
 /** The backend behind what somebody typed: 192.168.1.5 is the website there, which passes /api on. Null when it is no address. */
 export function backendAt(typed: string): string | null {
   const text = typed.trim();
   try {
-    const url = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`);
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `${ON_THE_INTERNET.test(text) ? "https" : "http"}://${text}`);
     const isBackend = url.port === "8000";
     if (url.protocol === "http:" && !url.port) url.port = WEBSITE_PORT;
     return url.origin + (isBackend ? "" : "/api");

@@ -1,0 +1,48 @@
+# Kosh on Render: one server with the website and the API, beside the same Supabase database as on your own computer.
+# The steps are in README.md, "Put it on the internet". Render reads this file again after every push to main.
+
+services:
+  - type: web
+    name: kosh
+    runtime: docker
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    region: singapore # the closest that Render has to the database in Seoul. It can't be changed later
+    plan: free # sleeps after 15 minutes without a visitor and then takes about a minute to wake up. "0.5c-512mb" never sleeps, for $7 a month
+    branch: main
+    autoDeployTrigger: checksPass # a new version goes online once all its tests on GitHub have passed
+    buildFilter:
+      ignoredPaths: ["**/*.md", "docs/**", "loadtest/**", "backend/tests/**", "frontend/e2e/**", "frontend/android/**"]
+    healthCheckPath: /api/health
+    envVars:
+      # Render asks for these once, when Kosh is set up. Afterwards they are changed under "Environment".
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BRANDFETCH_CLIENT_ID
+        sync: false
+      # Made by Render, and known to nobody else
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: ENVIRONMENT
+        value: prod
+      # Supabase allows 15 for everything. While a new version starts, the old one is still there, so this counts twice
+      - key: DB_CONNECTIONS
+        value: "6"
+      # The daily job runs each time Kosh wakes up, so it does less at once than on your own computer
+      - key: FUND_DATA_PER_RUN
+        value: "30"
+      # One process, which needs no Redis. README.md says what to change for more
+      - key: WEB_CONCURRENCY
+        value: "1"

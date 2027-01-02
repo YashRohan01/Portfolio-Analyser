@@ -195,7 +195,8 @@ Node 24, Java 21 and the Android SDK (Android Studio brings the last two).
 
 ```
 cd frontend
-# export VITE_API_BASE_URL=https://YOUR_KOSH_ADDRESS/api once Kosh is on the internet
+# export VITE_API_BASE_URL=https://YOUR_KOSH_ADDRESS/api for the Kosh on the internet
+# export KOSH_FIXED_SERVER=true as well for the Play Store, whose version only ever talks to that server
 npm run app
 cd android
 ./gradlew assembleDebug testDebugUnitTest
@@ -295,36 +296,33 @@ If Brandfetch has no logo for it, add the `https://` address of a square picture
 
 ## Put it on the internet
 
-This is on hold until the app is finished. It will then probably be Render, or Vercel for the website; the steps below are for
-Google Cloud.
+Kosh runs on [Render](https://render.com), on its free plan, in Singapore, which is the closest it has to the Supabase database in
+Seoul. `render.yaml` describes it: one server with the website and the API at one https address.
 
-Kosh runs on Google Cloud Run, in Seoul beside the Supabase database. It sleeps when nobody uses it and never runs more
-than one server. You need a Google Cloud account with a bank card.
+1. Open https://dashboard.render.com/blueprint/new, sign in with GitHub and choose this repository.
+2. Render asks for the values that only you have. Copy them from `backend/.env`, and leave empty what you don't use.
+   `DATABASE_URL` is the Session pooler address. If your Google client is a file in `backend/credentials/`, take `client_id` and
+   `client_secret` from it. The two other secrets are made by Render.
+3. Press "Deploy Blueprint". After some minutes the page of the service `kosh` shows its address, such as `https://kosh.onrender.com`.
+4. On GitHub, under Settings > Secrets and variables > Actions > Variables, add that address as `KOSH_ADDRESS`. New versions of the
+   Android app then know it, and the daily NAV refresh wakes Kosh up.
+5. For Google login, add `YOUR_ADDRESS/api/auth/google/callback` to the redirect addresses of your client at
+   https://console.cloud.google.com/auth/clients. As long as the app is in "Testing" at
+   https://console.cloud.google.com/auth/audience, only the test users listed there can use it.
 
-1. Make a project at https://console.cloud.google.com/projectcreate and link your billing account to it.
-2. Copy `backend/.env` to a file called `kosh.env`. Fill in the email settings (see "Email" above): every new
-   account has to confirm its address, and without them new people can only join with Google. Everybody can make an account; to
-   keep Kosh to a few people, list their addresses in `SIGN_UP_EMAILS=`, with commas between them.
-   `JWT_SECRET` and `ADMIN_TOKEN` need at least 32 characters. If your Google client is a file in
-   `backend/credentials/`, copy its `client_id` and `client_secret` to `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-3. Open https://shell.cloud.google.com, choose Upload in its menu and pick `kosh.env`. Then run, with your project's ID:
+Every merge into main goes online by itself once all tests have passed. **The database is the same one your own computer uses**, so
+after a merge that changes tables, also run `git pull` and `docker compose up --build` there. An older version doesn't start on newer tables.
 
-```
-gcloud config set project YOUR_PROJECT_ID
-git clone https://github.com/YashRohan01/Portfolio-Analyser.git
-bash Portfolio-Analyser/deploy/cloud-run.sh ~/kosh.env
-```
+**What free means:** Kosh sleeps after 15 minutes without a visitor, and the next one waits about a minute. Recurring payments and SIP purchases
+are made when it wakes up. Long statements take long to read, because the server has a tenth of a processor.
+While emails are off, new people can only join with Google. When you switch them on, use port 2525 of a service such as
+Brevo, because Render's free plan blocks the usual ports 465 and 587.
 
-It says what it does and ends with the address of Kosh. Delete `kosh.env` from Cloud Shell afterwards. To put a newer
-version online, run `git pull` in that folder and the script again, without the file. To change a setting, upload a new
-`kosh.env` and name it again.
+**When there are more users:** set `plan` in `render.yaml` to `0.5c-512mb`, which never sleeps, or a larger one. Several processes
+(`WEB_CONCURRENCY`) or servers (`numInstances`) need a Key Value store from Render, with its address as `REDIS_URL`, and
+`DB_CONNECTIONS` counts for each server, within what Supabase allows.
 
-**Google login for everybody:** as long as the app is in "Testing" at https://console.cloud.google.com/auth/audience, only the test users
-listed there can use it. Press "Publish app" to open it.
-
-The script sets up a warning by email at 200 rupees a month, but Google doesn't stop anything at that amount. The daily
-job runs on its own schedule there. **The database is the same one your own computer uses**, so after the tables are updated, also run
-`git pull` and `docker compose up --build` on your computer. An older version doesn't start on newer tables.
+`deploy/cloud-run.sh` puts Kosh on Google Cloud Run instead. It isn't used.
 
 ## The daily NAV refresh
 

@@ -10,6 +10,7 @@ import { widgetPageAt } from "./app/widgetPages";
 import { UserPages } from "./auth/UserPages";
 import { AuthProvider } from "./auth/AuthContext";
 import { Toasts } from "./components/Toasts";
+import { Waking } from "./components/Waking";
 import { recovery } from "./lib/recovery";
 import "./styles.css";
 
@@ -26,6 +27,7 @@ const widgetPage = isApp ? widgetPageAt(location) : null;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
+      <Waking />
       {widgetPage ?? (
         <AuthProvider>
           <UserPages>

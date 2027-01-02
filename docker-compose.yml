@@ -25,6 +25,8 @@ services:
       FORWARDED_ALLOW_IPS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       REDIS_URL: redis://redis:6379/0
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      # Supabase allows 15 for everything, and the Kosh on the internet needs 6 to 12 of them
+      DB_CONNECTIONS: ${DB_CONNECTIONS:-6}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

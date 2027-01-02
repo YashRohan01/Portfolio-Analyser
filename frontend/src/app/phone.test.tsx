@@ -129,6 +129,8 @@ test.each([
   ["http://asha-pc:5173/", "http://asha-pc:5173/api"],
   ["10.0.2.2:8000", "http://10.0.2.2:8000"],
   ["https://kosh.example", "https://kosh.example/api"],
+  ["kosh-ab12.onrender.com", "https://kosh-ab12.onrender.com/api"],
+  ["kosh.example/login", "https://kosh.example/api"],
   ["", null],
   ["my computer", null],
 ])("the address %j leads to %j", (typed, backend) => expect(backendAt(typed)).toBe(backend));

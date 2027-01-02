@@ -637,7 +637,7 @@ Supabase PROD database         ← 3. RESULT (live app)
 
 ## 11. Deployment: Render + Supabase (free)
 
-> **Not used.** Kosh runs on Google Cloud Run instead, because Render's free plan takes about a minute to wake up. See "Put it on the internet" in the README. This section stays as background.
+> **Out of date.** Kosh runs on Render, but is set up by `render.yaml`. See "Put it on the internet" in the README. This section stays as background.
 
 ### Overall picture
 
