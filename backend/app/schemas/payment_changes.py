@@ -16,7 +16,7 @@ ChangedKind = Literal["SIP", "PAYMENT", "EMI"]
 
 
 class PaymentChange(BaseModel):
-    """What becomes different. Fields that are left out stay as they are."""
+    """What becomes different. Fields that are empty or left out stay as they are."""
 
     # One of these says which payment it is
     sip_id: SipId | None = None
@@ -27,6 +27,8 @@ class PaymentChange(BaseModel):
     quantity: OwnUnits | None = None  # for a SIP that buys the same number of units each time
     schedule: NewSchedule | None = None
     end_date: date | None = Field(default=None, le=LATEST)
+    # Said by itself, because an empty end comes back from the screen for every payment that keeps its end
+    no_end: bool = False
     account_id: AccountId | None = None
     status: Literal["ACTIVE", "PAUSED", "STOPPED"] | None = None
     # The day of the payment to leave out. It is named, so that asking twice doesn't leave out two.
@@ -42,6 +44,12 @@ class PaymentChange(BaseModel):
     def one_size(self) -> Self:
         if self.quantity is not None and (self.sip_id is None or self.amount is not None):
             raise ValueError("Enter an amount or a quantity, not both")
+        return self
+
+    @model_validator(mode="after")
+    def one_end(self) -> Self:
+        if self.no_end and self.end_date is not None:
+            raise ValueError("Pick an end date or no end, not both")
         return self
 
     @property

@@ -1,6 +1,7 @@
 """What the user gets to check for each thing they asked for in the chat. Fixed rules, no AI, and nothing is saved."""
 
 import math
+import re
 from collections.abc import Callable, Sequence
 from datetime import date
 from decimal import Decimal
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.calculations.banks import find_bank
 from app.calculations.payees import plain
+from app.calculations.schedule import DayRule
 from app.calculations.spoken_numbers import spoken_numbers
 from app.models import Goals, Investments, Loans
 from app.schemas.chat import (
@@ -95,6 +97,11 @@ ACCOUNT_TYPES = (
     ("cash", "CASH"),
 )
 MOST = Decimal(10) ** 13
+WEEKDAYS = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+WEEKS = ("FIRST", "SECOND", "THIRD", "FOURTH", "LAST")
+# "This SIP" is the one whose page is open
+THIS = re.compile(r"(this|that|it|the)?\s*(one|sip|payment|plan)?", re.IGNORECASE)
+RHYTHMS = {"DAY": "daily", "WEEK": "weekly", "MONTH": "monthly", "YEAR": "yearly|annually"}
 MOST_FOUND = 5
 MOST_DELETED = 30
 
@@ -117,6 +124,21 @@ def _day(text: str | None) -> date | None:
     return on if EARLIEST <= on <= LATEST else None
 
 
+def _day_rule(ask: HeardAsk) -> DayRule | None:
+    """The day of something new, as it was named."""
+    if ask.weekday:
+        return DayRule(weekday=WEEKDAYS.index(ask.weekday), week=WEEKS.index(ask.week) if ask.week else None)
+    return DayRule(day=ask.day_of_month) if ask.day_of_month and 1 <= ask.day_of_month <= 31 else None
+
+
+def _is_only_per(words: str, unit: str) -> bool:
+    """Whether a rhythm was only named beside the amount, as in "2,500 a month"."""
+    name = unit.lower()
+    if re.search(rf"\b(?:{RHYTHMS[unit]}|(?:every|each)\s+{name}|once\s+an?\s+{name})\b", words, re.IGNORECASE):
+        return False
+    return bool(re.search(rf"(?:\ban?\s+|\bper\s+|/\s*){name}\b", words, re.IGNORECASE))
+
+
 def _list(names: Sequence[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
 
@@ -124,19 +146,22 @@ def _list(names: Sequence[str]) -> str:
 class Builder:
     """Reads only what the asks are about, and each thing once."""
 
-    def __init__(self, db: Session, user_id: int, now: Situation, said: str, request_id: int):
+    def __init__(
+        self, db: Session, user_id: int, now: Situation, said: str, request_id: int, sip_id: int | None = None
+    ):
         self.db = db
         self.user_id = user_id
         self.now = now
         self.said = said  # with the messages before it
         self.request_id = request_id
+        self.sip_id = sip_id  # the one whose page is open
 
     def build(self, asks: list[HeardAsk], drafts: dict[int, VoiceDraft | InvestmentDraft]) -> list[Part]:
         parts: list[Part] = []
         repeating = []
         for place, ask in enumerate(asks):
             if place in drafts:
-                parts.append(self._draft(drafts[place]))
+                parts.append(self._draft(drafts[place], ask))
             elif ask.do == "ADD" and ask.thing in ("TRANSACTION", "SIP", "TRADE", "HOLDING"):
                 parts.append(self._not_filled(ask))
             elif ask.thing in ("SIP", "PAYMENT") and ask.do not in ("ADD", "OPEN") and not self._is_form(ask):
@@ -179,9 +204,13 @@ class Builder:
 
     # ---------- Something new that was filled in by the models ----------
 
-    def _draft(self, draft: VoiceDraft | InvestmentDraft) -> Part:
+    def _draft(self, draft: VoiceDraft | InvestmentDraft, ask: HeardAsk) -> Part:
         if isinstance(draft, VoiceDraft):
             return MoneyPart(draft=VoiceDraftOut(**dict(draft), request_id=self.request_id))
+        rule = _day_rule(ask)
+        if draft.sip and rule and rule.week is not None and draft.sip.interval_unit == "MONTH":
+            draft.sip.start_date = rule.first_from(draft.sip.start_date or self.now.today)
+            draft.sip.repeat_on = rule.repeat_on
         spoken_asset_service.find(self.db, self.user_id, draft)
         return InvestmentPart(draft=InvestmentDraftOut(**dict(draft), request_id=self.request_id))
 
@@ -198,7 +227,11 @@ class Builder:
         """What the card of old and new payments has no place for."""
         if ask.thing == "SIP" and ask.do == "DELETE":
             return True
-        return ask.do == "CHANGE" and (bool(ask.new_name or ask.category or ask.note) or self._wanted(ask)[0].is_empty)
+        if ask.do != "CHANGE":
+            return False
+        # A SIP has no name, category or note of its own
+        has_more = ask.thing != "SIP" and bool(ask.new_name or ask.category or ask.note)
+        return has_more or self._wanted(ask)[0].is_empty
 
     def _wanted(self, ask: HeardAsk) -> tuple[Wanted, list[str]]:
         account_id, note = account_said(ask.account, plain(self.said), self.now.accounts)
@@ -219,9 +252,16 @@ class Builder:
             wanted.units = _number(ask.units, "0.000001")
             wanted.times = _number(ask.times, "0.0001")
         wanted.next_date = _day(ask.date)
+        if ask.day_of_month and 1 <= ask.day_of_month <= 31:
+            wanted.day = ask.day_of_month
+        wanted.weekday = WEEKDAYS.index(ask.weekday) if ask.weekday else None
+        wanted.week = WEEKS.index(ask.week) if ask.week else None
         if ask.interval:
             wanted.interval = ask.interval
             wanted.every = ask.every if ask.every and 1 <= ask.every <= 365 else 1
+            wanted.only_per = (
+                wanted.has_size and wanted.every == 1 and _is_only_per(ask.words or self.said, ask.interval)
+            )
         if self._is_unheard(ask):
             notes.append("Check the amounts. One isn't the same as a number that was in your message.")
         return wanted, notes
@@ -261,6 +301,8 @@ class Builder:
                 notes.append(f"{payment.name}: {reason}")
             else:
                 change.is_sure = is_sure
+                if told := payment_change_service.remark(payment, wanted, change.after):
+                    notes.append(f"{payment.name}: {told}")
                 changes.append(change)
         notes = list(dict.fromkeys(notes))
         if changes:
@@ -269,17 +311,22 @@ class Builder:
 
     def _meant(self, ask: HeardAsk) -> tuple[list[tuple[Payment, bool]], list[str]]:
         """The payments that were named, each with whether that is clear, and the names that fit none."""
+        names = [name for name in ask.names if not THIS.fullmatch(name.strip())]
+        if self.sip_id and not names and not ask.all_of_them:
+            opened = [(item, True) for item in self.payments if (item.kind, item.id) == ("SIP", self.sip_id)]
+            if opened:
+                return opened, []
         pool = [item for item in self.payments if self._is_in(item, ask)]
         usual = [item for item in pool if (item.kind == "SIP") == (ask.thing == "SIP")]
         for name in ask.but_not:
             left_out = [(item.kind, item.id) for item in fitting(name, pool, _text)]
             usual = [item for item in usual if (item.kind, item.id) not in left_out]
             pool = [item for item in pool if (item.kind, item.id) not in left_out]
-        if not ask.names:
+        if not names:
             is_sure = bool(ask.all_of_them) or len(usual) == 1
             return [(item, is_sure) for item in usual], [] if usual else [""]
         found, missing = [], []
-        for name in ask.names:
+        for name in names:
             # People say "SIP" for a deposit and "payment" for a SIP
             fits = fitting(name, usual, _text) or fitting(name, pool, _text)
             if not fits:
@@ -353,6 +400,9 @@ class Builder:
             category_id=self._category_id(ask.category),
             note=(ask.note or "").strip()[:200] or None,
         )
+        if ask.do == "ADD" and ask.thing == "PAYMENT" and (rule := _day_rule(ask)):
+            values.date = rule.first_from(values.date or self.now.today)
+            values.repeat_on = rule.repeat_on
         about = plain(f"{name or ''} {ask.note or ''} {ask.words or ''}")
         if ask.thing == "ACCOUNT":
             values.bank = find_bank(about)
@@ -386,7 +436,23 @@ class Builder:
         ]
         if ask.do == "DELETE":
             return self._delete(ask, things, len(things))
-        return FormPart(thing=things[0].thing, found=things[:MOST_DELETED], values=self._values(ask))
+        values = self._values(ask)
+        wanted, _ = self._wanted(ask)
+        if len(payments) == 1 and payments[0].kind == "PAYMENT" and not wanted.is_empty:
+            self._work_out(payments[0], wanted, values)
+        return FormPart(thing=things[0].thing, found=things[:MOST_DELETED], values=values)
+
+    def _work_out(self, payment: Payment, wanted: Wanted, values: Values) -> None:
+        """Into the form goes only what becomes different, the same as on the card."""
+        try:
+            change = payment_change_service.work_out(payment, wanted, {}).change
+        except CantBe as reason:
+            raise Unclear(f"{payment.name}: {reason}") from None
+        values.amount, values.end_date = change.amount, change.end_date
+        plan = change.schedule
+        values.date = plan and plan.next_date
+        values.interval_count, values.interval_unit = plan and plan.interval_count, plan and plan.interval_unit
+        values.repeat_on = plan and plan.repeat_on
 
     def _delete(self, ask: HeardAsk, things: list[FoundThing], total: int) -> Part:
         return DeletePart(found=things[:MOST_DELETED], total=total, is_sure=total == 1 or bool(ask.all_of_them))

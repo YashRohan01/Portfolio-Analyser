@@ -12,7 +12,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.calculations.schedule import describe, is_last_of_its_weekday, occurrence
+from app.calculations.schedule import DayRule, describe, occurrence, rule_of
 from app.models import Mutual_Funds
 from app.schemas.ids import RowId
 from app.schemas.payment_changes import ChangedKind, ChangedPayment, PaymentChange, Terms
@@ -53,7 +53,11 @@ class Wanted:
     units: Decimal | None = None
     every: int | None = None
     interval: IntervalUnit | None = None
+    only_per: bool = False  # "2,500 a month" says how much. It is no wish to be paid every month from now on
     next_date: date | None = None
+    day: int | None = None  # of the month
+    weekday: int | None = None  # 0 is Monday
+    week: int | None = None  # which one of the month, 0 for the first and 4 for the last
     end_date: date | None = None
     no_end: bool = False
     account_id: int | None = None
@@ -68,17 +72,34 @@ class Wanted:
     def is_empty(self) -> bool:
         return self == Wanted(way=self.way)
 
+    @property
+    def has_day(self) -> bool:
+        return any(item is not None for item in (self.next_date, self.day, self.weekday, self.week))
+
+    def new_rhythm(self, now: Terms) -> tuple[int, IntervalUnit] | None:
+        """How often from now on. None where that stays, also when it was only said again."""
+        asked = (self.every or 1, self.interval)
+        if self.interval is None or self.only_per or asked == (now.interval_count, now.interval_unit):
+            return None
+        return asked
+
     def then(self, later: "Wanted") -> "Wanted":
         """Both together, when somebody asked for two things. What was said last counts."""
         sizes = ("way", "amount", "percent", "times", "units")
         ends = ("end_date", "no_end")
+        days = ("next_date", "day", "weekday", "week")
+        rhythm = ("every", "interval", "only_per")
         taken = {
             name: value
             for name, value in vars(later).items()
-            if name not in (*sizes, *ends) and value not in (None, False)
+            if name not in (*sizes, *ends, *days, *rhythm) and value not in (None, False)
         }
         if later.has_size:
             taken |= {name: getattr(later, name) for name in sizes}
+        if later.has_day:
+            taken |= {name: getattr(later, name) for name in days}
+        if later.interval is not None and (self.interval is None or not later.only_per):
+            taken |= {name: getattr(later, name) for name in rhythm}
         if later.end_date or later.no_end:
             taken |= {name: getattr(later, name) for name in ends}
         return replace(self, **taken)
@@ -212,33 +233,72 @@ def _earliest(payment: Payment) -> date:
     return today() + timedelta(days=1) if payment.kind == "SIP" else today()
 
 
+def _day_rule(payment: Payment, wanted: Wanted, unit: IntervalUnit) -> DayRule | None:
+    """The day of the month or week that was asked for. What wasn't said of it stays as it is."""
+    now = payment.terms.next_date and rule_of(payment.terms.next_date, payment.repeat_on)
+    weekday, week = wanted.weekday, wanted.week
+    if week is not None and weekday is None:
+        if not now:
+            raise CantBe("Say which weekday as well, such as the second Monday of every month.")
+        weekday = now.weekday
+    if weekday is None:
+        return None if wanted.day is None else DayRule(day=wanted.day)
+    if week is None and unit == "MONTH":
+        if not now:
+            raise CantBe("It is paid monthly, so say which one of the month, such as the second Monday.")
+        week = now.week
+    return DayRule(weekday=weekday, week=week)
+
+
 def _schedule(payment: Payment, wanted: Wanted, change: dict, after: dict) -> None:
     now = payment.terms
     if payment.kind == "EMI":
         raise CantBe("Your lender sets the dates of an EMI. Edit the loan to change its day.")
-    count, unit = now.interval_count, now.interval_unit
-    if wanted.interval is not None:
-        count, unit = wanted.every or 1, wanted.interval
-    first = wanted.next_date or now.next_date
-    if first is None:
-        raise CantBe("It is paused, so say when its next payment should be.")
-    start, place = first, 0
-    while first < _earliest(payment):
-        place += 1
-        first = occurrence(start, count, unit, place)
+    count, unit = wanted.new_rhythm(now) or (now.interval_count, now.interval_unit)
+    if wanted.week is not None and unit != "MONTH":
+        count, unit = 1, "MONTH"  # the second Monday is always one of a month
+    rule, earliest = _day_rule(payment, wanted, unit), _earliest(payment)
+    planned = wanted.next_date or now.next_date
+    if rule is None:
+        if planned is None:
+            raise CantBe("It is paused, so say when its next payment should be.")
+        first, place = planned, 0
+        while first < earliest:
+            place += 1
+            first = occurrence(planned, count, unit, place)
+    elif wanted.next_date or planned is None or unit != now.interval_unit:
+        first = rule.first_from(max(planned or earliest, earliest))
+    else:
+        first = rule.near(planned, count, unit, earliest)
     if first > LATEST:
         raise CantBe("That day is too far away.")
-    keeps = unit == now.interval_unit and wanted.next_date is None
-    repeat_on = payment.repeat_on if keeps and unit == "MONTH" else "SAME_DAY"
-    if repeat_on == "LAST_WEEKDAY" and not is_last_of_its_weekday(first):
-        repeat_on = "SAME_DAY"
-    change["schedule"] = NewSchedule(next_date=first, interval_count=count, interval_unit=unit, repeat_on=repeat_on)
-    after |= {
+    repeat_on = rule.repeat_on if rule else "SAME_DAY"
+    if rule is None and unit == now.interval_unit == "MONTH" and now.next_date:
+        kept = rule_of(now.next_date, payment.repeat_on)
+        if kept and kept.in_month(first) == first:
+            repeat_on = payment.repeat_on
+    schedule = NewSchedule(next_date=first, interval_count=count, interval_unit=unit, repeat_on=repeat_on)
+    new = {
         "next_date": first,
         "interval_count": count,
         "interval_unit": unit,
         "frequency": describe(count, unit, first, repeat_on),
     }
+    if any(getattr(now, name) != value for name, value in new.items()):
+        change["schedule"] = schedule
+        after |= new
+
+
+def remark(payment: Payment, wanted: Wanted, after: Terms) -> str | None:
+    """What the user may not expect of the new terms."""
+    now = payment.terms
+    if wanted.day and after.next_date and wanted.day > after.next_date.day:
+        return f"{after.next_date:%B} has no day {wanted.day}, so it is paid on day {after.next_date.day} from then on."
+    is_other = (1, wanted.interval) != (now.interval_count, now.interval_unit)
+    if wanted.only_per and is_other and after.frequency == now.frequency:
+        unit = wanted.interval.lower()
+        return f"It stays {now.frequency[0].lower()}{now.frequency[1:]}. Say “every {unit}” to change that too."
+    return None
 
 
 def _end(payment: Payment, wanted: Wanted, change: dict, after: dict) -> None:
@@ -246,7 +306,10 @@ def _end(payment: Payment, wanted: Wanted, change: dict, after: dict) -> None:
         raise CantBe("An EMI ends when the loan is paid back.")
     if wanted.end_date is not None and wanted.end_date < today():
         raise CantBe("That end is in the past. Use Edit in its menu, which also asks about payments made since.")
-    change["end_date"] = after["end_date"] = None if wanted.no_end else wanted.end_date
+    if wanted.no_end:
+        change["no_end"], after["end_date"] = True, None
+    else:
+        change["end_date"] = after["end_date"] = wanted.end_date
 
 
 def _status(payment: Payment, wanted: Wanted, change: dict, after: dict) -> None:
@@ -275,7 +338,7 @@ def work_out(payment: Payment, wanted: Wanted, accounts: dict[int, str]) -> Chan
     after = dict(payment.terms)
     if wanted.has_size:
         _size(payment, wanted, change, after)
-    if wanted.interval is not None or wanted.next_date is not None:
+    if wanted.has_day or wanted.new_rhythm(payment.terms):
         _schedule(payment, wanted, change, after)
     if wanted.end_date is not None or wanted.no_end:
         _end(payment, wanted, change, after)
@@ -328,10 +391,10 @@ def apply(db: Session, user_id: int, changes: list[PaymentChange], voice_request
 
 
 def _given(item: PaymentChange, *names: str) -> dict:
-    """Only the fields that were sent with something in them, and an end that is taken away."""
+    """Only the fields with something in them, and an end that is taken away."""
     found = {name: getattr(item, name) for name in names if getattr(item, name) is not None}
-    if "end_date" in names and "end_date" in item.model_fields_set:
-        found["end_date"] = item.end_date
+    if item.no_end:
+        found["end_date"] = None
     return found
 
 

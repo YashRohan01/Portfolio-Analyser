@@ -33,7 +33,9 @@ MOST_NEW = 5  # each new transaction or purchase takes a request of its own
 TRADED = ("SIP", "TRADE", "HOLDING")
 
 
-def answer(db: Session, user_id: int, message: str | bytes, earlier: list[str]) -> ChatAnswer:
+def answer(
+    db: Session, user_id: int, message: str | bytes, earlier: list[str], sip_id: int | None = None
+) -> ChatAnswer:
     """The message is a recording when it was spoken."""
     is_spoken = isinstance(message, bytes)
     if not settings.voice_enabled:
@@ -58,7 +60,7 @@ def answer(db: Session, user_id: int, message: str | bytes, earlier: list[str]) 
         raise InvalidRequest("No words were heard. Check your microphone and try again.")
     voice_request_service.finish(db, request_id, "FILLED", text, heard)
     said = " ".join([text, *earlier])
-    parts = chat_parts.Builder(db, user_id, now, said, request_id).build(heard.asks[:MOST_ASKS], drafts)
+    parts = chat_parts.Builder(db, user_id, now, said, request_id, sip_id).build(heard.asks[:MOST_ASKS], drafts)
     return ChatAnswer(request_id=request_id, transcript=text, parts=parts)
 
 

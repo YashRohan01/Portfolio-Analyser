@@ -1,7 +1,7 @@
 import { type Id, request } from "./client";
 import type { EntryKind } from "./entries";
 import type { Fund } from "./funds";
-import type { IntervalUnit } from "./sips";
+import type { IntervalUnit, RepeatOn } from "./sips";
 import type { Stock } from "./stocks";
 
 export type VoiceField = "amount" | "account_id" | "to_account_id" | "entry_date" | "payee";
@@ -48,6 +48,7 @@ export type InvestmentDraft = {
     quantity: string | null;
     interval_count: number;
     interval_unit: IntervalUnit;
+    repeat_on: RepeatOn;
     start_date: string | null;
     end_date: string | null;
     installment_count: number | null;

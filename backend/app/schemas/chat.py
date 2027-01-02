@@ -6,14 +6,16 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.entries import EntryOut
-from app.schemas.ids import AccountId, CategoryId, Ref, VoiceRequestId
+from app.schemas.ids import AccountId, CategoryId, Ref, SipId, VoiceRequestId
 from app.schemas.numbers import Rupees
 from app.schemas.payment_changes import ChangedPayment
-from app.schemas.schedule import IntervalUnit
+from app.schemas.schedule import IntervalUnit, RepeatOn
 from app.schemas.spoken_investments import InvestmentDraftOut
 from app.schemas.voice import VoiceDraftOut
 
 Do = Literal["ADD", "CHANGE", "DELETE", "PAUSE", "RESUME", "STOP", "SKIP", "OPEN"]
+Weekday = Literal["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
+Week = Literal["FIRST", "SECOND", "THIRD", "FOURTH", "LAST"]
 Thing = Literal[
     "SIP",
     "PAYMENT",
@@ -78,6 +80,9 @@ class HeardAsk(_Answer):
     every: int | None
     interval: IntervalUnit | None
     date: str | None
+    day_of_month: int | None
+    weekday: Weekday | None
+    week: Week | None
     end_date: str | None
     no_end: bool | None
     account: str | None
@@ -100,6 +105,7 @@ class MessageIn(BaseModel):
     text: Words
     # What the user said just before, the oldest first, so that "make it 700" can be understood
     earlier: list[Words] = Field(default=[], max_length=3)
+    sip_id: SipId | None = None  # the SIP whose page is open, which is what "this SIP" means
 
 
 # ---------- What the user gets to check. Nothing of it is saved. ----------
@@ -140,6 +146,7 @@ class Values(BaseModel):
     end_date: Date | None = None
     interval_count: int | None = None
     interval_unit: IntervalUnit | None = None
+    repeat_on: RepeatOn | None = None
     account_id: AccountId | None = None
     category_id: CategoryId | None = None
     note: str | None = None

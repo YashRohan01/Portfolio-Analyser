@@ -26,7 +26,8 @@ look at something.
   - ASSET: a deposit, PPF, EPF, NPS, bond, gold, property and other investments.
   - ACCOUNT: a bank account, credit card, wallet or cash. LOAN: a loan and what is owed on it.
   - GOAL, CATEGORY, RULE (which category a payee gets), STATEMENT, FAMILY, SETTINGS. OTHER: anything else.
-- names: what it is about, as it was said, without words such as "my" or "SIP". A bank or fund house counts as a \
+- names: what it is about, as it was said, without words such as "my" or "SIP". \
+Empty for "this SIP" and "it", unless what was said before names it. A bank or fund house counts as a \
 name. For a new one, its name. For a transaction, who was paid or what for. For a RULE, the payee.
 - all_of_them: true when they mean every one that fits, such as "all my SIPs" or "my HDFC SIPs".
 - but_not: names that are left out, as in "all except Axis".
@@ -37,9 +38,12 @@ name. For a new one, its name. For a transaction, who was paid or what for. For 
 - amount: rupees of the raise, the cut or the new value. "1.5k" is 1500, "two lakh" is 200000. The balance for an \
 ACCOUNT, what is owed for a LOAN, the target for a GOAL.
 - percent: "by 10 percent" is 10. times: "double" is 2, "half" is 0.5. units: a number of units or shares.
-- every and interval: a new rhythm. "monthly" is 1 MONTH, "every two weeks" is 2 WEEK.
-- date: the new day, the next payment or the day it happened. end_date: when it is to end. no_end: true when it \
-should go on without an end.
+- every and interval: a new rhythm. "monthly" is 1 MONTH, "every two weeks" is 2 WEEK. Only when they want another \
+rhythm: "make it 2,500 a month" is just an amount, so both are null.
+- day_of_month: "the 5th" is 5. weekday: "on Mondays" is MONDAY. week: which one of the month, as in "the second \
+Monday", or LAST. Never work out a date from these yourself.
+- date: a full date, such as "from 12 March", or the day it happened. end_date: when it is to end. no_end: true \
+when it should go on without an end.
 - account: the account it is to be paid from now on, or that a transaction belongs to.
 - new_name, category, note: only when they were said. For an ASSET that is added, note is the kind, such as "fixed \
 deposit".
@@ -53,7 +57,10 @@ cap"], way TO, amount 3000. do PAUSE, thing SIP, names ["Nippon"]
 "Step up every SIP by 10% except Quant": do CHANGE, thing SIP, all_of_them true, but_not ["Quant"], way MORE, \
 percent 10
 "Rent is 22,000 from next month": do CHANGE, thing PAYMENT, names ["rent"], way TO, amount 22000
-"Move my SIPs to the 5th, from HDFC": do CHANGE, thing SIP, all_of_them true, date the next 5th, account "HDFC"
+"Move my SIPs to the 5th, from HDFC": do CHANGE, thing SIP, all_of_them true, day_of_month 5, account "HDFC"
+"Update this SIP to 2.5k a month": do CHANGE, thing SIP, way TO, amount 2500
+"Update the Axis SIP to 2.5k a month and shift it to the second Monday of every month": ONE ask. do CHANGE, thing \
+SIP, names ["Axis"], way TO, amount 2500, every 1, interval MONTH, weekday MONDAY, week SECOND
 "Cancel Netflix": do STOP, thing PAYMENT, names ["Netflix"]
 "Paid 450 to Swiggy from HDFC": do ADD, thing TRANSACTION, names ["Swiggy"], amount 450, account "HDFC"
 "The Swiggy order yesterday was 540, not 450": do CHANGE, thing TRANSACTION, names ["Swiggy"], old_amount 450, \
