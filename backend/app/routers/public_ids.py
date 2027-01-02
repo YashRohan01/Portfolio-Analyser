@@ -51,7 +51,7 @@ def _kept_answer(answer: Callable[[], Any], model: TypeAdapter, user_id: int, db
     key = kept_answers.key_of(user_id, str(version), today(), request.path)
     assets_key = kept_answers.key_of(user_id, f"assets{assets_version}", today(), request.path)
     packed, prices = kept_answers.find(key, assets_key)
-    watching.ANSWERS.labels("no" if packed is None else "yes").inc()
+    watching.note_answer(was_kept=packed is not None)
     if packed is not None:
         return _send(packed, "HIT")
     kept_reads.begin(db, user_id, version, assets_version, prices)

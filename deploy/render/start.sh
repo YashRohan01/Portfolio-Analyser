@@ -25,7 +25,11 @@ if ! python /etc/kosh/up_to_date.py; then
   python -m app.db.check
   alembic upgrade head
 fi
-rm -f /tmp/kosh-metrics/*.db # numbers of processes that are gone
+
+# For /metrics. Render starts the container with an empty /tmp, so what the image has there is gone
+export PROMETHEUS_MULTIPROC_DIR=${PROMETHEUS_MULTIPROC_DIR:-/tmp/kosh-metrics}
+mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
+find "$PROMETHEUS_MULTIPROC_DIR" -maxdepth 1 -name '*.db' -delete # numbers of processes that are gone
 
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 20 --no-access-log &
 backend=$!
