@@ -78,7 +78,9 @@ statement prints, plus everything after that statement, so statements can be imp
 transactions add up from nothing. An account with a starting amount counts from its starting date, as before. The banks in the drop-down
 are in `calculations/banks.py` and `lib/banks.ts`.
 
-**Bank and card statements:** press "Import statement" and give a PDF, Excel or CSV file, with its password if it has one. The
+**Bank and card statements:** press "Import statements" and give any number of PDF, Excel or CSV files, with their passwords if they have
+one. Kosh suggests the account of each by the number and the bank printed on it (`statement_owner.py`, `statement_matcher.py`), and the user
+confirms or corrects the list. An account that is missing is added. A card statement also gives the total due, limit and bill dates. The
 file is read on the server by fixed rules, and nothing in it goes to an AI model or anywhere else. Neither the file nor its password is
 kept. The columns are found by their headings, so most banks work without a setting of their own. To support a new way of writing a
 payee, add an example to `test_statements.py` and adjust `narrations.py`. A line is a duplicate when the account already has a
@@ -115,7 +117,7 @@ the same filters through `narrowing_service.py` and adds its number to `transact
 uses them too, without the search.
 
 **Limits:** 5 wrong passwords in 15 minutes for an account from one address, 300 requests a minute for a user and 60 for an
-address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`), 120 changes a minute (`WRITES_PER_MINUTE`) and 30 bank
+address without a login (`REQUESTS_PER_MINUTE`, `GUEST_REQUESTS_PER_MINUTE`), 120 changes a minute (`WRITES_PER_MINUTE`) and 100 bank
 statements an hour. nginx stops an address that asks more than 30 times a second before that. All server processes count
 together in Redis. A refusal is a 429 that says how long to wait, and every answer says how many requests are left.
 
@@ -193,6 +195,9 @@ sends 80 sentences to NVIDIA and lists the fields that came back wrong. `--compa
 | `backend/app/services/voice_workflow.py` | The fixed steps from a recording to a filled-in form, in LangGraph. |
 | `backend/app/calculations/statement_table.py` | Finds the columns of a statement and turns its lines into dated amounts. |
 | `backend/app/calculations/narrations.py` | Finds who was paid in the text a bank prints. |
+| `backend/app/calculations/statement_owner.py` | Finds the bank and account number that a statement is for. |
+| `backend/app/calculations/card_summary.py` | Finds the total due, limit and dates of a card statement. |
+| `backend/app/services/statement_matcher.py` | Suggests which account a statement belongs to. |
 | `backend/app/services/statement_reader.py` | Opens PDF, Excel and CSV files, locked ones too. |
 | `backend/app/services/statement_sorter.py` | Suggests a category for each line, and finds what is in the app already. |
 | `backend/app/services/statement_service.py` | The review of a statement, saving it and undoing it. |

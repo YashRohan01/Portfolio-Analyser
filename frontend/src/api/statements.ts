@@ -37,6 +37,21 @@ export type StatementImport = {
   kosh_balance: string | null;
 };
 
+/** What a file says about itself, and the account it seems to be for. */
+export type StatementLook = {
+  bank: string | null;
+  is_card: boolean;
+  last4: string | null;
+  since: string;
+  until: string;
+  lines: number;
+  account_id: Id | null;
+  /** Its number is on the file, it is the only one at this bank, or the only one it can be. */
+  match: "NUMBER" | "BANK" | "ONLY" | null;
+  /** How many accounts fit equally well. */
+  possible: number;
+};
+
 type Answer = {
   kind: EntryKind;
   payee: string | null;
@@ -114,12 +129,21 @@ export const LOCKED = 423;
 
 const at = (id: Id) => `/statements/${id}`;
 
+type Given = { file: File; password: string };
+
+const formOf = ({ file, password }: Given) => {
+  const body = new FormData();
+  body.set("file", file);
+  if (password) body.set("password", password);
+  return body;
+};
+
 export const statementsApi = {
-  read: ({ account_id, file, password }: { account_id: Id; file: File; password: string }) => {
-    const body = new FormData();
+  /** Finds the account a file is for. Nothing is kept. */
+  look: (given: Given) => request<StatementLook>("/statements/look", { method: "POST", body: formOf(given) }),
+  read: ({ account_id, ...given }: Given & { account_id: Id }) => {
+    const body = formOf(given);
     body.set("account_id", account_id);
-    body.set("file", file);
-    if (password) body.set("password", password);
     return request<StatementImport>("/statements", { method: "POST", body });
   },
   list: (filter: PageFilter & { account_id?: Id }) => request<Paged<StatementImport>>(`/statements${toQuery(filter)}`),

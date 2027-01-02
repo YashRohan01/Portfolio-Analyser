@@ -349,7 +349,7 @@ AFTER_TABLE = re.compile(
 )
 
 
-def _lines(words: Iterable[Word]) -> list[list[Word]]:
+def printed_lines(words: Iterable[Word]) -> list[list[Word]]:
     lines: list[list[Word]] = []
     for word in sorted(words, key=lambda item: (item.top, item.x0)):
         height = word.bottom - word.top
@@ -497,7 +497,7 @@ def read_words(pages: Iterable[Iterable[Word]], is_card: bool) -> StatementTable
     layout: _Layout | None = None
     raws: list[RawRow] = []
     for page in pages:
-        lines = _lines(page)
+        lines = printed_lines(page)
         is_open, extra, waiting = False, 0, []
         skip = 0
         for index, line in enumerate(lines):

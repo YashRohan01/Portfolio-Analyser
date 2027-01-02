@@ -50,7 +50,7 @@ test("a card needs only its name, and the next step is offered", async () => {
   await save();
   expect(await screen.findByRole("dialog", { name: "Amex is added" })).toBeInTheDocument();
   expect(sentCard(sent)).toMatchObject({ type: "CREDIT_CARD", name: "Amex", bank: null, opening_balance: null, opened_on: null, credit_limit: null });
-  expect(screen.getByRole("button", { name: "Import statement" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Import statements" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Add transaction" })).toBeInTheDocument();
   expect(onClose).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "Later" }));

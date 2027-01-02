@@ -2,6 +2,7 @@ import { FileText, List, ListChecks } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { type StatementImport, statementsApi } from "../api/statements";
 import { AccountName } from "../components/AccountCards";
+import { AddStatements } from "../components/AddStatements";
 import { ImportStatement } from "../components/ImportStatement";
 import { Page } from "../components/Layout";
 import { usePages } from "../components/Pager";
@@ -9,13 +10,11 @@ import { RowActions } from "../components/RowActions";
 import { Handoff } from "../components/Skeleton";
 import { Table } from "../components/Table";
 import { Empty, ErrorNote, Title } from "../components/ui";
-import { longDate, rupees } from "../lib/format";
+import { rupees } from "../lib/format";
 import { counted } from "../lib/parts";
+import { periodOf } from "../lib/period";
 import { statementsOutline } from "../lib/outlines";
 import { useSave } from "../lib/useSave";
-
-export const periodOf = ({ since, until }: Pick<StatementImport, "since" | "until">) =>
-  since === until ? longDate(since) : `${longDate(since)} to ${longDate(until)}`;
 
 export function StatementsPage() {
   const page = usePages(["statements"], statementsApi.list);
@@ -28,7 +27,7 @@ export function StatementsPage() {
   return (
     <Page
       title="Statements"
-      lead="Fill in the past of your accounts from the statements your bank gives you."
+      lead="Fill in the past of your accounts. Give several statements at once, and Kosh finds the account of each."
       actions={<ImportStatement primary />}
     >
       <ErrorNote error={page.error} />
@@ -40,7 +39,7 @@ export function StatementsPage() {
               title="Your first statement brings its whole history with it"
               steps={[
                 "Download a statement from your bank or card as PDF, Excel or CSV. Any period works.",
-                "Press “Import statement” and enter its password if it has one.",
+                "Press “Import statements” and choose as many as you like, of one bank or several. Kosh finds the account of each, and you confirm it.",
                 "Say what the payees were for that Kosh doesn't know. You can leave any of them open.",
               ]}
             >
@@ -48,7 +47,10 @@ export function StatementsPage() {
             </Empty>
           ) : (
             <section className="card">
-              <Title icon={FileText}>Imported</Title>
+              <div className="section-head">
+                <Title icon={FileText}>Imported</Title>
+                <AddStatements statements={items.filter((item) => item.status === "REVIEW")} />
+              </div>
               <ErrorNote reveal error={remove.error} />
               <Table
                 size="medium"

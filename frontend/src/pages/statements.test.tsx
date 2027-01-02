@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Duplicate, StatementGroup, StatementImport } from "../api/statements";
+import type { Duplicate, StatementGroup, StatementImport, StatementLook } from "../api/statements";
 import { DownloadStatement } from "../components/DownloadStatement";
 import { ImportStatement } from "../components/ImportStatement";
 import { StatementQuestion } from "../components/StatementQuestion";
@@ -136,48 +136,147 @@ function Open() {
 beforeEach(forgetPlaces);
 afterEach(() => vi.unstubAllGlobals());
 
-const giveFile = async () => {
-  await userEvent.click(screen.getByRole("button", { name: "Import statement" }));
-  const input = await screen.findByLabelText<HTMLInputElement>("Statement");
-  await userEvent.upload(input, new File(["%PDF"], "january.pdf"));
-  // jsdom doesn't count the file that was given above as an answer
-  Object.defineProperty(input, "validity", { value: { valid: true } });
-  await userEvent.click(screen.getByRole("button", { name: "Read statement" }));
+const LOOK: StatementLook = {
+  bank: "HDFC Bank",
+  is_card: false,
+  last4: "1234",
+  since: "2024-01-01",
+  until: "2024-01-31",
+  lines: 6,
+  account_id: "1",
+  match: "NUMBER",
+  possible: 1,
 };
+const LOOKED = { ...BASE, "POST /statements/look": LOOK };
+const pdf = (name = "january.pdf") => new File([`%PDF ${name}`], name);
+const giveFile = async (...files: File[]) => {
+  await userEvent.click(screen.getByRole("button", { name: "Import statements" }));
+  await userEvent.upload(await screen.findByLabelText<HTMLInputElement>("Statements"), files.length ? files : [pdf()]);
+};
+const confirm = async (name = "Confirm") => {
+  await waitFor(() => expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-disabled", "true"));
+  await userEvent.click(screen.getByRole("button", { name }));
+};
+const bodies = (sent: ReturnType<typeof fakeApi>, call: string) =>
+  sent.filter((item) => item.call === call).map((item) => item.body as unknown);
+/** Answers for one file after the other. */
+const inTurn = (answers: unknown[]) => () => answers.shift();
 
 test("a locked file asks for its password, and a wrong one can be corrected", async () => {
-  const answers = [locked("It is protected."), locked("This password doesn't open the statement."), STATEMENT];
-  const sent = fakeApi({ ...BASE, "POST /statements": () => answers.shift() });
+  const looks = [locked("It is protected."), locked("This password doesn't open the statement."), LOOK];
+  const sent = fakeApi({ ...BASE, "POST /statements/look": inTurn(looks), "POST /statements": STATEMENT });
   show(<ImportStatement accountId="1" />);
   await giveFile();
   const box = await screen.findByLabelText("Password of the statement");
   expect(screen.queryByText("It is protected.")).not.toBeInTheDocument(); // the field says it already
-  await userEvent.type(box, "guess");
-  await userEvent.click(screen.getByRole("button", { name: "Open statement" }));
+  await userEvent.type(box, "guess{Enter}");
   expect(await screen.findByText("This password doesn't open the statement.")).toBeInTheDocument();
-  await userEvent.type(box, "ed");
+  await userEvent.type(screen.getByLabelText("Password of the statement"), "ed");
   expect(screen.queryByText("This password doesn't open the statement.")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Open statement" }));
+  await confirm();
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(sent.filter((item) => item.call === "POST /statements")).toHaveLength(3); // one for each press, never more
+  expect(bodies(sent, "POST /statements/look")).toHaveLength(3); // one for each press, never more
 });
 
 test("without the password the statement stays closed, and Kosh says so", async () => {
-  const sent = fakeApi({ ...BASE, "POST /statements": () => locked("It is protected.") });
+  const sent = fakeApi({ ...BASE, "POST /statements/look": () => locked("It is protected.") });
   show(<ImportStatement accountId="1" />);
   await giveFile();
   await userEvent.click(await screen.findByRole("button", { name: "I don't have the password" }));
   expect(screen.getByText(/can't be opened without its password/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Open statement" }));
-  expect(sent.filter((item) => item.call === "POST /statements")).toHaveLength(1);
+  await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  expect(bodies(sent, "POST /statements")).toEqual([]);
+  await userEvent.click(screen.getByRole("button", { name: "Take january.pdf off the list" }));
+  expect(screen.queryByText("january.pdf")).not.toBeInTheDocument();
 });
 
-test("the form says that a file is missing", async () => {
+test("the form says that a file is missing, and that several can be given", async () => {
   fakeApi(BASE);
   show(<ImportStatement accountId="1" />);
-  await userEvent.click(screen.getByRole("button", { name: "Import statement" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Read statement" }));
+  await userEvent.click(screen.getByRole("button", { name: "Import statements" }));
+  expect(await screen.findByText(/Add as many statements as you like, of one bank or several/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
   expect(screen.getByText("Choose a file from your computer.")).toBeInTheDocument();
+});
+
+test("each of several files is matched, and one press confirms them all", async () => {
+  const card = { ...LOOK, is_card: true, bank: "ICICI Bank", last4: "9876", account_id: null, match: null, possible: 0 };
+  const older = { ...LOOK, since: "2023-12-01", until: "2023-12-31", match: "BANK" as const };
+  const sent = fakeApi({
+    ...BASE,
+    "POST /statements/look": inTurn([LOOK, card, { ...card, since: "2023-11-01" }, older]),
+    "POST /accounts": { ...CARD, id: "9" },
+    "POST /statements": STATEMENT,
+  });
+  show(<ImportStatement />);
+  await giveFile(pdf("a.pdf"), pdf("b.pdf"), pdf("c.pdf"), pdf("d.pdf"));
+  expect(await screen.findByText(/4 statements for 2 accounts/)).toBeInTheDocument();
+  expect(screen.getByText("Matched by the number, which ends in 1234")).toBeInTheDocument();
+  expect(screen.getByText("Matched by the bank. It is your only account at HDFC Bank")).toBeInTheDocument();
+  expect(screen.getAllByText(/Not in Kosh yet/)).toHaveLength(2);
+  await confirm("Confirm 4 statements");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const made = { type: "CREDIT_CARD", name: "ICICI Bank card 9876", bank: "ICICI Bank", last4: "9876" };
+  expect(bodies(sent, "POST /accounts")).toEqual([made]); // once, for both of its statements
+  const calls = sent.map((item) => item.call);
+  expect(calls.indexOf("POST /accounts")).toBeLessThan(calls.indexOf("POST /statements"));
+  const read = bodies(sent, "POST /statements") as FormData[];
+  expect(read.map((body) => [(body.get("file") as File).name, body.get("account_id")])).toEqual([
+    ["c.pdf", "9"],
+    ["d.pdf", "1"],
+    ["a.pdf", "1"],
+    ["b.pdf", "9"],
+  ]);
+});
+
+test("a wrong match can be corrected, and one that isn't clear has to be chosen", async () => {
+  const unclear = { ...LOOK, account_id: null, match: null, possible: 2 };
+  const sent = fakeApi({ ...BASE, "POST /statements/look": inTurn([LOOK, unclear]), "POST /statements": STATEMENT });
+  show(<ImportStatement />);
+  await giveFile(pdf("a.pdf"), pdf("b.pdf"));
+  expect(await screen.findByText("2 of your accounts fit. Choose the right one")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Confirm 2 statements" }));
+  expect(bodies(sent, "POST /statements")).toEqual([]);
+  await choose(screen.getByLabelText("Account for a.pdf"), "Visa");
+  await choose(screen.getByLabelText("Account for b.pdf"), ACCOUNT.name);
+  await confirm("Confirm 2 statements");
+  await waitFor(() => expect(bodies(sent, "POST /statements")).toHaveLength(2));
+  expect((bodies(sent, "POST /statements") as FormData[]).map((body) => body.get("account_id"))).toEqual(["2", "1"]);
+});
+
+test("a file that can't be read stays in the list, and the others go on", async () => {
+  const broken = () => new Response(JSON.stringify({ detail: "This file is empty." }), { status: 422 });
+  const sent = fakeApi({ ...BASE, "POST /statements/look": inTurn([LOOK, LOOK]), "POST /statements": inTurn([broken(), STATEMENT]) });
+  show(<ImportStatement />);
+  await giveFile(pdf("a.pdf"), pdf("b.pdf"));
+  await confirm("Confirm 2 statements");
+  expect(await screen.findByText("This file is empty.")).toBeInTheDocument();
+  expect(screen.getByText("a.pdf")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("b.pdf")).not.toBeInTheDocument());
+  expect(bodies(sent, "POST /statements")).toHaveLength(2);
+});
+
+test("all statements in review can be added together, the oldest first", async () => {
+  const review = { ...STATEMENT, can_start_here: true };
+  const sent = fakeApi({
+    ...BASE,
+    "GET /statements": { total: 2, items: [{ ...review, id: "6", since: "2024-02-01" }, review] },
+    "GET /statements/5": review,
+    "GET /statements/6": { ...STATEMENT, id: "6" },
+    "POST /statements/5/save": STATEMENT,
+    "POST /statements/6/save": STATEMENT,
+  });
+  show(<StatementsPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Add all 2" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("2 possible duplicates aren't added");
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add all 2" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const saved = sent.filter((item) => item.call.endsWith("/save"));
+  expect(saved.map((item) => [item.call, item.body])).toEqual([
+    ["POST /statements/5/save", { start_here: true }],
+    ["POST /statements/6/save", { start_here: false }], // the account starts with the older one now
+  ]);
 });
 
 test("the list starts with how it works", async () => {
@@ -426,7 +525,7 @@ test("one press answers for all duplicates, and single ones can still differ", a
 
 test("a file that was just read asks about its duplicates at once", async () => {
   fakeApi({
-    ...BASE,
+    ...LOOKED,
     ...withDuplicates,
     "POST /statements": STATEMENT,
     "GET /statements/5": STATEMENT,
@@ -439,6 +538,7 @@ test("a file that was just read asks about its duplicates at once", async () => 
     </Routes>,
   );
   await giveFile();
+  await confirm();
   expect(await screen.findByRole("dialog", { name: "Possible duplicates" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

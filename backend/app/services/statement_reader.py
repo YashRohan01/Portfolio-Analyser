@@ -16,6 +16,8 @@ from msoffcrypto.exceptions import DecryptionError, InvalidKeyError
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfplumber.utils.exceptions import PdfminerException
 
+from app.calculations import card_summary
+from app.calculations.card_summary import CardSummary
 from app.calculations.statement_table import StatementTable, Word, read_grid, read_words
 from app.core.errors import InvalidRequest, PasswordNeeded
 
@@ -34,16 +36,20 @@ NO_TABLE = (
 PICTURE = (
     "This PDF is a scanned picture, so its text can't be read. Download the statement from your bank's website instead."
 )
+IN_FUTURE = "Every date in this file is in the future. Check that it is a statement."
 DAMAGED = "This file can't be opened. It may be damaged, so download it from your bank again."
 
 
 @dataclass
 class ReadStatement:
     table: StatementTable
-    text: str  # everything in the file, to check which account it is for
+    text: str  # everything in the file, to find out which account it is for
+    is_card: bool
+    summary: CardSummary  # empty when it isn't of a card
 
 
-def read(content: bytes, password: str | None, is_card: bool) -> ReadStatement:
+def read(content: bytes, password: str | None, is_card: bool | None = None) -> ReadStatement:
+    """Without `is_card`, the words in the file tell whether it is of a credit card."""
     if len(content) > LARGEST:
         raise InvalidRequest("This file is larger than 15 MB. Download the statement for a shorter period.")
     if not content.strip():
@@ -59,15 +65,20 @@ def read(content: bytes, password: str | None, is_card: bool) -> ReadStatement:
     return found
 
 
-def _read_grid(grid: list[list[str]], is_card: bool) -> ReadStatement:
+def _read_grid(grid: list[list[str]], is_card: bool | None) -> ReadStatement:
     text = "\n".join(" ".join(cell for cell in row if cell) for row in grid)
-    return ReadStatement(read_grid(grid, is_card), text)
+    is_card = card_summary.is_card(text) if is_card is None else is_card
+    return _statement(read_grid(grid, is_card), text, is_card, [card_summary.cells_as_words(grid)])
+
+
+def _statement(table: StatementTable, text: str, is_card: bool, pages: list[list[Word]]) -> ReadStatement:
+    return ReadStatement(table, text, is_card, card_summary.read_summary(pages) if is_card else CardSummary())
 
 
 # ---------- PDF ----------
 
 
-def _read_pdf(content: bytes, password: str | None, is_card: bool) -> ReadStatement:
+def _read_pdf(content: bytes, password: str | None, is_card: bool | None) -> ReadStatement:
     """Read twice, by the lines of the table and by where the words stand. The better one is used."""
     words: list[list[Word]] = []
     grid: list[list[str]] = []
@@ -92,8 +103,9 @@ def _read_pdf(content: bytes, password: str | None, is_card: bool) -> ReadStatem
     if not any(words):
         raise InvalidRequest(PICTURE)
     text = "\n".join(" ".join(word.text for word in page) for page in words)
+    is_card = card_summary.is_card(text) if is_card is None else is_card
     tables = [read_grid(_whole_rows(grid), is_card), read_words(words, is_card)]
-    return ReadStatement(max(tables, key=lambda table: table.score), text)
+    return _statement(max(tables, key=lambda table: table.score), text, is_card, words)
 
 
 def _whole_rows(grid: list[list[str]]) -> list[list[str]]:

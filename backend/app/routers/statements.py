@@ -14,10 +14,11 @@ from app.schemas.statements import (
     PrintedLineOut,
     StatementGroup,
     StatementLineOut,
+    StatementLook,
     StatementOut,
     StatementSaveIn,
 )
-from app.services import statement_reader, statement_service
+from app.services import statement_matcher, statement_reader, statement_service
 from app.services.rate_limiter import statement_limiter
 
 router = APIRouter(prefix="/statements", tags=["Bank and card statements"], route_class=PublicIdRoute)
@@ -25,18 +26,32 @@ router = APIRouter(prefix="/statements", tags=["Bank and card statements"], rout
 Key = Annotated[str, Query(max_length=200)]
 
 
+GivenFile = Annotated[UploadFile, File(description="PDF, Excel or CSV, up to 15 MB")]
+Password = Annotated[str | None, Form(max_length=200, description="Only when the file has one. Never kept.")]
+
+
+def _content(file: UploadFile) -> bytes:
+    return file.file.read(statement_reader.LARGEST + 1)  # one more, so that too large is noticed
+
+
+@router.post("/look", response_model=StatementLook)
+def look_at_statement(user: CurrentUser, db: DbSession, file: GivenFile, password: Password = None):
+    """Finds the account a statement is for. Answers 423 when the file is locked. Keeps nothing."""
+    statement_limiter.take(user.public_id)
+    return statement_matcher.look(db, user.id, file.filename or "", _content(file), password)
+
+
 @router.post("", response_model=StatementOut, status_code=201)
 def read_statement(
     user: CurrentUser,
     db: DbSession,
     account_id: Annotated[AccountId, Form()],
-    file: Annotated[UploadFile, File(description="PDF, Excel or CSV, up to 15 MB")],
-    password: Annotated[str | None, Form(max_length=200, description="Only when the file has one. Never kept.")] = None,
+    file: GivenFile,
+    password: Password = None,
 ):
     """Reads a statement for review. Answers 423 when the file is locked. Adds no transaction yet."""
     statement_limiter.take(user.public_id)
-    content = file.file.read(statement_reader.LARGEST + 1)  # one more, so that too large is noticed
-    return statement_service.add(db, user.id, account_id, file.filename or "", content, password)
+    return statement_service.add(db, user.id, account_id, file.filename or "", _content(file), password)
 
 
 @router.get("", response_model=Page[StatementOut])

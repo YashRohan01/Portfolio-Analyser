@@ -87,6 +87,8 @@ export const accountsApi = {
   get: (id: Id) => request<Account>(at(id)),
   save: (id: Id | null, body: AccountInput) =>
     id === null ? request<Account>("/accounts", { method: "POST", body }) : request<Account>(at(id), { method: "PUT", body }),
+  /** With what a statement says. The rest can be filled in later. */
+  add: (body: Pick<AccountInput, "type" | "name" | "bank" | "last4">) => request<Account>("/accounts", { method: "POST", body }),
   remove: (id: Id) => request<void>(at(id), { method: "DELETE" }),
   statement: (id: Id, page: { limit?: number; offset?: number }) =>
     request<{ total: number; items: StatementLine[] }>(`${at(id)}/statement${toQuery(page)}`),
