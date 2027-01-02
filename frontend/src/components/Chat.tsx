@@ -1,18 +1,19 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MessageCircle, Mic, SendHorizontal, Square } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMatch, useNavigate } from "react-router-dom";
-import { type ChatAnswer, chatApi } from "../api/chat";
+import { type ChatAnswer, chatApi, type Part } from "../api/chat";
 import { type VoiceSettings, voiceApi } from "../api/voice";
+import { AskKosh, type Spot, useAskKosh } from "../lib/askKosh";
 import { canRecord, type Recording, record } from "../lib/recorder";
 import { useWait, voiceTurn, waitText } from "../lib/turn";
 import { ChatPart } from "./ChatParts";
-import { microphoneError } from "./SpeakDialog";
+import { microphoneError, SpeakDialog } from "./SpeakDialog";
 import { Button, Dialog, ErrorNote } from "./ui";
 
 const EXAMPLES = [
   "Increase all my mutual fund SIPs by 500 rupees",
-  "Paid 450 to Swiggy from HDFC yesterday",
+  "From my Kotak credit card I paid 450 to Swiggy and 200 to Uber",
   "Rent is 22,000 from now on",
   "Always put Anthropic under subscriptions",
 ];
@@ -21,50 +22,129 @@ const REMEMBERED = 3;
 
 type Message = { id: number; text: string; answer?: ChatAnswer; /** What was saved, by the place of its part. */ done: Record<number, string> };
 
-const OpenChat = createContext<(() => void) | null>(null);
-
 /** Opens the chat from any page. Nothing where there is no chat, such as on a server without a model. */
 export function ChatButton() {
-  const open = useContext(OpenChat);
-  if (!open) return null;
+  const kosh = useAskKosh();
+  if (!kosh) return null;
   return (
-    <button type="button" className="icon-button chat-button" aria-label="Ask Kosh" title="Ask Kosh to do something" onClick={open}>
+    <button type="button" className="icon-button chat-button" aria-label="Ask Kosh" title="Ask Kosh to do something" onClick={kosh.open}>
       <MessageCircle size={18} aria-hidden />
     </button>
   );
 }
 
-/** Keeps what was said while the app is open, also when the chat is closed or the page changes. */
-export function ChatHost({ children }: { children: ReactNode }) {
+const NEW: Part["type"][] = ["MONEY", "TRANSACTIONS", "INVESTMENT"];
+
+/** On the page of one holding, what was said without a name is about that one. */
+const aboutThePage = (part: Part, { fund, stock }: Spot): Part => {
+  if (part.type !== "INVESTMENT" || part.draft.fund || part.draft.stock || part.draft.name) return part;
+  if (fund) return { ...part, draft: { ...part.draft, kind: "FUND", fund } };
+  return stock ? { ...part, draft: { ...part.draft, kind: "STOCK", stock } } : part;
+};
+
+type HostProps = {
+  children?: ReactNode;
+  /** Listens at once, such as for a widget. */
+  first?: Spot;
+  /** Instead of going to a page of Kosh. */
+  onLeave?: () => void;
+};
+
+/**
+ * The one chat of Kosh, for every microphone and the button at the top. Keeps what was said while the app is open, also
+ * when the chat is closed or the page changes.
+ */
+export function ChatHost({ children, first, onLeave }: HostProps) {
   const voice = useQuery({ queryKey: ["voice"], queryFn: voiceApi.settings, staleTime: Number.POSITIVE_INFINITY });
   const [isOpen, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [listening, setListening] = useState(!!first);
+  const spot = useRef<Spot | undefined>(first);
+  /** The message whose form opened by itself. Once that is saved, all is closed. */
+  const [started, setStarted] = useState<number>();
+  const sipId = useMatch("/sips/:id")?.params.id;
+  const isOn = !!voice.data?.enabled;
+  const kosh = useMemo(
+    () =>
+      isOn
+        ? {
+            open: () => setOpen(true),
+            listen: (from: Spot) => {
+              spot.current = from;
+              setListening(true);
+            },
+          }
+        : null,
+    [isOn],
+  );
+  const close = () => {
+    setListening(false);
+    setOpen(false);
+    setStarted(undefined);
+    const { onDone } = spot.current ?? {};
+    spot.current = undefined;
+    onDone?.();
+  };
+  const show = useCallback(
+    (answer: ChatAnswer) => {
+      const id = (messages.at(-1)?.id ?? 0) + 1;
+      const parts = answer.parts.map((part) => aboutThePage(part, spot.current!));
+      setMessages([...messages, { id, text: answer.transcript, answer: { ...answer, parts }, done: {} }]);
+      if (parts.length === 1 && NEW.includes(parts[0].type)) setStarted(id);
+      setListening(false);
+      setOpen(true);
+    },
+    [messages],
+  );
   return (
-    <OpenChat value={voice.data?.enabled ? () => setOpen(true) : null}>
+    <AskKosh value={kosh}>
       {children}
-      {isOpen && voice.data && <Chat settings={voice.data} messages={messages} onChange={setMessages} onClose={() => setOpen(false)} />}
-    </OpenChat>
+      {listening && voice.data && spot.current && (
+        <SpeakDialog
+          spot={{
+            ...spot.current,
+            onType: () => {
+              const { onType } = spot.current!;
+              spot.current = undefined;
+              setListening(false);
+              onType();
+            },
+          }}
+          sipId={sipId}
+          settings={voice.data}
+          onAnswer={show}
+          onClose={close}
+        />
+      )}
+      {isOpen && voice.data && (
+        <Chat settings={voice.data} messages={messages} started={started} onChange={setMessages} onLeave={onLeave} onClose={close} />
+      )}
+    </AskKosh>
   );
 }
 
 type Props = {
   settings: VoiceSettings;
   messages: Message[];
+  started?: number;
   onChange: (change: (messages: Message[]) => Message[]) => void;
+  onLeave?: () => void;
   onClose: () => void;
 };
 
-function Chat({ settings, messages, onChange, onClose }: Props) {
+function Chat({ settings, messages, started, onChange, onLeave, onClose }: Props) {
   const navigate = useNavigate();
   // What "this SIP" means
-  const opened = useMatch("/sips/:id")?.params.id;
+  const sipId = useMatch("/sips/:id")?.params.id;
+  const accountId = useMatch("/accounts/:id")?.params.id;
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const ask = useMutation({
     mutationFn: (said: string | Blob) => {
       const earlier = messages.slice(-REMEMBERED).map((item) => item.text.slice(0, 1000));
-      return typeof said === "string" ? chatApi.write(said, earlier, opened) : chatApi.speak(said, earlier, opened);
+      const page = { sip_id: sipId, account_id: accountId };
+      return typeof said === "string" ? chatApi.write(said, earlier, page) : chatApi.speak(said, earlier, page);
     },
     onSuccess: (answer) => {
       setText("");
@@ -119,11 +199,14 @@ function Chat({ settings, messages, onChange, onClose }: Props) {
                   key={place}
                   part={part}
                   requestId={message.answer!.request_id}
+                  start={message.id === started}
                   done={message.done[place]}
-                  onDone={(said) =>
-                    onChange((all) => all.map((item) => (item.id === message.id ? { ...item, done: { ...item.done, [place]: said } } : item)))
-                  }
+                  onDone={(said) => {
+                    onChange((all) => all.map((item) => (item.id === message.id ? { ...item, done: { ...item.done, [place]: said } } : item)));
+                    if (message.id === started) onClose();
+                  }}
                   onOpen={(to) => {
+                    if (onLeave) return onLeave();
                     onClose();
                     navigate(to);
                   }}

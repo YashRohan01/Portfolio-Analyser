@@ -72,6 +72,12 @@ class EntryIn(BaseModel):
         return self
 
 
+class EntriesIn(BaseModel):
+    """Several that were told together. All of them are saved, or none."""
+
+    entries: list[EntryIn] = Field(min_length=1, max_length=30)
+
+
 class EntryOut(BaseModel):
     id: EntryId
     kind: str

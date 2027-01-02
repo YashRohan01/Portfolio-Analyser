@@ -1,11 +1,15 @@
 import type { Id } from "../api/client";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import type { Part } from "../api/chat";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { EntryInput } from "../api/entries";
 import type { InvestmentDraft, VoiceDraft } from "../api/voice";
 import { toWav } from "../lib/recorder";
 import { saveTurn, voiceTurn } from "../lib/turn";
 import { fakeApi, show } from "../test/render";
+import { ChatHost } from "./Chat";
 import { AddMoney } from "./AddMoney";
 import { AddSip } from "./AddSip";
 import { AddTransaction } from "./AddTransaction";
@@ -38,6 +42,11 @@ const draft = (more: Partial<VoiceDraft> = {}): VoiceDraft => ({
   ...more,
 });
 
+const heard = (...parts: Part[]) => ({ request_id: "9", transcript: "What was said", parts });
+const money = (more: Partial<VoiceDraft> = {}) => heard({ type: "MONEY", draft: draft(more) });
+const invested = (more: Partial<InvestmentDraft> = {}) => heard({ type: "INVESTMENT", draft: told(more) });
+const open = (ui: ReactNode) => show(<ChatHost>{ui}</ChatHost>);
+
 const answers = (more: Record<string, unknown> = {}) => ({
   "GET /voice": { enabled: true, max_seconds: 30, investment_seconds: 90, sent_to: ["NVIDIA", "Groq"] },
   "GET /accounts": [account("1", "HDFC"), account("2", "ICICI", { last_used: true })],
@@ -46,7 +55,7 @@ const answers = (more: Record<string, unknown> = {}) => ({
   "GET /categories/suggestion": { category_id: "1", reason: "MERCHANT", options: [] },
   "POST /entries/check": [],
   "POST /entries": { id: "1" },
-  "POST /voice/transactions": draft(),
+  "POST /chat/spoken": money(),
   ...more,
 });
 
@@ -63,7 +72,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const speak = async (name = "Speak a transaction") => {
+const speak = async (name = "Speak transactions") => {
   await userEvent.click(await screen.findByRole("button", { name }));
   await screen.findByText("Listening");
   await userEvent.click(screen.getByRole("button", { name: "Done speaking" }));
@@ -71,7 +80,7 @@ const speak = async (name = "Speak a transaction") => {
 
 test("a spoken expense fills the form and is saved with one tap", async () => {
   const sent = fakeApi(answers());
-  show(<AddMoney />);
+  open(<AddMoney />);
   await speak();
   expect(await screen.findByLabelText("Amount (₹)")).toHaveValue("450.00");
   expect(screen.getByText("“Paid 450 to Swiggy from HDFC yesterday”", { exact: false })).toBeInTheDocument();
@@ -95,12 +104,13 @@ test("a spoken expense fills the form and is saved with one tap", async () => {
 test("sends the account of the page", async () => {
   fakeApi(answers());
   const spy = vi.spyOn(FormData.prototype, "append");
-  show(<AddMoney accountId="2" />);
+  open(<AddMoney accountId="2" />);
   await speak();
   await screen.findByLabelText("Amount (₹)");
   expect(spy.mock.calls.map(([name, value]) => [name, typeof value === "string" ? value : "file"])).toEqual([
     ["file", "file"],
     ["account_id", "2"],
+    ["about", "MONEY"],
   ]);
   spy.mockRestore();
 });
@@ -108,7 +118,7 @@ test("sends the account of the page", async () => {
 test("what isn't sure is pointed out until it is changed", async () => {
   fakeApi(
     answers({
-      "POST /voice/transactions": draft({
+      "POST /chat/spoken": money({
         amount: null,
         account_id: null,
         highlights: [
@@ -119,7 +129,7 @@ test("what isn't sure is pointed out until it is changed", async () => {
       }),
     }),
   );
-  show(<AddMoney />);
+  open(<AddMoney />);
   await speak();
   const amount = await screen.findByLabelText("Amount (₹)");
   expect(amount).toHaveAccessibleDescription("No amount was heard. Type it.");
@@ -134,8 +144,8 @@ test("what isn't sure is pointed out until it is changed", async () => {
 });
 
 test("the words decide whether it is an expense, income or a transfer", async () => {
-  fakeApi(answers({ "POST /voice/transactions": draft({ kind: "TRANSFER", payee: null, to_account_id: "2" }) }));
-  show(<AddMoney />);
+  fakeApi(answers({ "POST /chat/spoken": money({ kind: "TRANSFER", payee: null, to_account_id: "2" }) }));
+  open(<AddMoney />);
   await speak();
   expect(await screen.findByLabelText("To")).toHaveValue("2");
   expect(screen.getByRole("button", { name: "Transfer" })).toHaveAttribute("aria-pressed", "true");
@@ -145,8 +155,8 @@ test("the words decide whether it is an expense, income or a transfer", async ()
 test("counts down when it is too soon, and never records in between", async () => {
   fakeApi(answers());
   voiceTurn.used();
-  show(<AddMoney />);
-  fireEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
+  open(<AddMoney />);
+  fireEvent.click(await screen.findByRole("button", { name: "Speak transactions" }));
   expect(screen.getByText("Ready in 5 seconds")).toBeInTheDocument();
   expect(recorder.record).not.toHaveBeenCalled();
   act(() => voiceTurn.reset());
@@ -158,8 +168,8 @@ test("says what went wrong, and typing still works", async () => {
     new Response(JSON.stringify({ detail: "Speech is not available right now. Try again in a while, or type it instead." }), {
       status: 503,
     });
-  fakeApi(answers({ "POST /voice/transactions": down }));
-  show(<AddMoney />);
+  fakeApi(answers({ "POST /chat/spoken": down }));
+  open(<AddMoney />);
   await speak();
   expect(await screen.findByRole("alert")).toHaveTextContent("Speech is not available right now");
   expect(screen.getByRole("button", { name: /Ready in/ })).toBeDisabled();
@@ -170,32 +180,32 @@ test("says what went wrong, and typing still works", async () => {
 test("explains a microphone that the browser blocks", async () => {
   recorder.record.mockRejectedValue(new DOMException("no", "NotAllowedError"));
   fakeApi(answers());
-  show(<AddMoney />);
-  await userEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
+  open(<AddMoney />);
+  await userEvent.click(await screen.findByRole("button", { name: "Speak transactions" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The browser may not use the microphone");
 });
 
 test("closing turns the microphone off", async () => {
   const sent = fakeApi(answers());
-  show(<AddMoney />);
-  await userEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
+  open(<AddMoney />);
+  await userEvent.click(await screen.findByRole("button", { name: "Speak transactions" }));
   await screen.findByText("Listening");
   fireEvent.click(screen.getByText("Close"));
   expect(cancel).toHaveBeenCalled();
-  expect(sent.some((item) => item.call === "POST /voice/transactions")).toBe(false);
+  expect(sent.some((item) => item.call === "POST /chat/spoken")).toBe(false);
 });
 
-test("stops by itself after 30 seconds", async () => {
+test("stops by itself after 90 seconds", async () => {
   const sent = fakeApi(answers());
-  show(<AddMoney />);
-  const button = await screen.findByRole("button", { name: "Speak a transaction" });
+  open(<AddMoney />);
+  const button = await screen.findByRole("button", { name: "Speak transactions" });
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fireEvent.click(button);
   await act(() => vi.advanceTimersByTimeAsync(100)); // the microphone turns on
-  await act(() => vi.advanceTimersByTimeAsync(24_000));
+  await act(() => vi.advanceTimersByTimeAsync(84_000));
   expect(screen.getByText(/Stops by itself in/)).toBeInTheDocument();
   await act(() => vi.advanceTimersByTimeAsync(7_000));
-  await waitFor(() => expect(sent.filter((item) => item.call === "POST /voice/transactions")).toHaveLength(1));
+  await waitFor(() => expect(sent.filter((item) => item.call === "POST /chat/spoken")).toHaveLength(1));
 });
 
 const FUND = { scheme_code: 100, scheme_name: "Alpha Mid Cap Fund" };
@@ -239,7 +249,7 @@ const SALE = { nav: "10", nav_date: "2024-03-26", amount: "700", units: "70", no
 
 const investing = (more: Record<string, unknown> = {}) =>
   answers({
-    "POST /voice/investments": told(),
+    "POST /chat/spoken": invested(),
     "POST /sips/preview": {
       frequency: "Every month",
       first_nav_date: "2020-01-01",
@@ -271,8 +281,8 @@ const investing = (more: Record<string, unknown> = {}) =>
 
 test("a spoken SIP goes straight to its list, the latest first, with what was moved and sold", async () => {
   const sent = fakeApi(investing());
-  show(<AddSip />);
-  await speak("Speak a SIP, purchase or sale");
+  open(<AddSip />);
+  await speak("Speak a SIP, purchase or change");
   expect(await screen.findByText("Received from sales")).toBeInTheDocument();
   const dates = screen.getAllByLabelText(/^Date of/).map((box) => (box as HTMLInputElement).value);
   expect(dates).toEqual(["2024-03-25", "2024-03-17", "2024-02-05", "2024-01-17"]);
@@ -295,9 +305,9 @@ test("a spoken SIP goes straight to its list, the latest first, with what was mo
 
 test("a SIP with something unclear stops at the first step and says what", async () => {
   const notes = [{ field: "name", text: "No fund was found for “Alfa”. Choose it." }];
-  const sent = fakeApi(investing({ "POST /voice/investments": told({ fund: null, notes }) }));
-  show(<AddSip />);
-  await speak("Speak a SIP, purchase or sale");
+  const sent = fakeApi(investing({ "POST /chat/spoken": invested({ fund: null, notes }) }));
+  open(<AddSip />);
+  await speak("Speak a SIP, purchase or change");
   expect(await screen.findByText(/No fund was found for/)).toBeInTheDocument();
   expect(screen.getByLabelText("Amount each time (₹)")).toHaveValue("1,000");
   expect(screen.getByLabelText("First purchase")).toHaveValue("2024-01-17");
@@ -311,13 +321,13 @@ test("spoken purchases and sales are checked together, on the fund of the page",
   ];
   const sent = fakeApi(
     investing({
-      "POST /voice/investments": told({ fund: null, name: null, sip: null, changes: [], trades }),
+      "POST /chat/spoken": invested({ fund: null, name: null, sip: null, changes: [], trades }),
       "POST /trades/totals": { ...TOTALS, trades: [SALE, { ...SALE, amount: "5000", units: "500" }] },
       "POST /trades": null,
     }),
   );
-  show(<AddTransaction fund={FUND} />);
-  await speak("Speak a SIP, purchase or sale");
+  open(<AddTransaction fund={FUND} />);
+  await speak("Speak a SIP, purchase or change");
   expect(await screen.findByLabelText("Fund")).toHaveValue("Alpha Mid Cap Fund");
   const dates = screen.getAllByLabelText(/^Date of/).map((box) => (box as HTMLInputElement).value);
   expect(dates).toEqual(["2024-03-25", "2024-01-17"]);
@@ -342,19 +352,57 @@ test("spoken purchases and sales are checked together, on the fund of the page",
   );
 });
 
-test("switching to investments starts over, with more time and other examples", async () => {
-  const sent = fakeApi(investing());
-  show(<AddMoney />);
-  await userEvent.click(await screen.findByRole("button", { name: "Speak a transaction" }));
-  await screen.findByText("Listening");
-  await userEvent.click(screen.getByRole("button", { name: "Investments" }));
-  expect(cancel).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(recorder.record).toHaveBeenCalledTimes(2));
-  expect(screen.getByText(/I sold 22,000 worth/)).toBeInTheDocument();
-  await screen.findByText("Listening");
-  await userEvent.click(screen.getByRole("button", { name: "Done speaking" }));
-  await screen.findByText("Received from sales");
-  expect(sent.some((item) => item.call === "POST /voice/transactions")).toBe(false);
+const drafts = [
+  draft({ transcript: "450 to Swiggy" }),
+  draft({ transcript: "200 to Uber", payee: "Uber", amount: "200.00" }),
+  draft({ transcript: "99 for parking", payee: "Parking", amount: "99.00" }),
+];
+
+test("several transactions are checked one by one and saved together", async () => {
+  const sent = fakeApi(answers({ "POST /chat/spoken": heard({ type: "TRANSACTIONS", drafts }), "POST /entries/several": null }));
+  open(<AddMoney />);
+  await speak();
+  expect(await screen.findByText("Transaction 1 of 3")).toBeInTheDocument();
+  expect(screen.queryByText(/Step 1/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Paid to")).toHaveValue("Swiggy");
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("Transaction 2 of 3")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Amount (₹)"), { target: { value: "250" } });
+  await userEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByLabelText("Paid to")).toHaveValue("Swiggy");
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByLabelText("Amount (₹)")).toHaveValue("250"); // what was typed is still there
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("Transaction 3 of 3")).toBeInTheDocument();
+  expect(sent.some((item) => item.call === "POST /entries/several")).toBe(false);
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Add 3 transactions" })).getByRole("button", { name: "Save all 3" }));
+  await waitFor(() => expect(sent.some((item) => item.call === "POST /entries/several")).toBe(true));
+  const { entries } = sent.find((item) => item.call === "POST /entries/several")!.body as { entries: EntryInput[] };
+  expect(entries.map((item) => [item.payee, item.amount, item.account_id, item.voice_request_id])).toEqual([
+    ["Swiggy", "450.00", "1", "9"],
+    ["Uber", "250", "1", "9"],
+    ["Parking", "99.00", "1", "9"],
+  ]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument()); // everything closes
+});
+
+test("one of several can be left out", async () => {
+  const sent = fakeApi(answers({ "POST /chat/spoken": heard({ type: "TRANSACTIONS", drafts: drafts.slice(0, 2) }), "POST /entries/several": null }));
+  open(<AddMoney />);
+  await speak();
+  await userEvent.click(await screen.findByRole("button", { name: "Leave out" }));
+  expect(screen.getByLabelText("Paid to")).toHaveValue("Uber");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sent.find((item) => item.call === "POST /entries/several")?.body).toMatchObject({ entries: [{ payee: "Uber" }] }));
+});
+
+test("the microphone for transactions changes SIPs too, and the card stays open to confirm", async () => {
+  fakeApi(answers({ "POST /chat/spoken": heard({ type: "TEXT", text: "3 SIPs would change." }) }));
+  open(<AddMoney />);
+  await speak();
+  expect(await screen.findByText("3 SIPs would change.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Ask Kosh" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Amount (₹)")).not.toBeInTheDocument();
 });
 
 test.each([
@@ -363,7 +411,7 @@ test.each([
 ])("hides the microphones when %s", async (_, enabled, canRecord) => {
   recorder.canRecord.mockReturnValue(canRecord);
   const sent = fakeApi(answers({ "GET /voice": { enabled, max_seconds: 30, investment_seconds: 90, sent_to: ["NVIDIA", "Groq"] } }));
-  show(<AddMoney />);
+  open(<AddMoney />);
   await waitFor(() => expect(sent).toHaveLength(1));
   await act(async () => {});
   expect(screen.queryByRole("button", { name: /Speak/ })).not.toBeInTheDocument();

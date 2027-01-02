@@ -1,41 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ChatAnswer, Part } from "../src/api/chat";
+import { PAID, RAISED, sip, terms } from "./told";
 import { open, problems, useRecording } from "./app";
 
-const terms = (amount: string | null, more = {}) => ({
-  amount,
-  quantity: null,
-  frequency: "Every month",
-  interval_count: 1,
-  interval_unit: "MONTH" as const,
-  next_date: "2027-01-05",
-  end_date: null,
-  account_name: "HDFC Salary",
-  status: "ACTIVE" as const,
-  ...more,
-});
-const sip = (name: string, from: string, to: string) => ({
-  kind: "SIP" as const,
-  ref: name,
-  name,
-  sip_kind: "FUND" as const,
-  issuer: null,
-  before: terms(from),
-  after: terms(to),
-  change: { sip_id: name, amount: to },
-  is_sure: true,
-});
-const RAISED: Part[] = [
-  {
-    type: "PAYMENTS",
-    changes: [
-      sip("Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "5000.00", "5500.00"),
-      sip("Axis ELSS- Tax Saver Fund - Direct Plan - Growth Option", "5000.00", "5500.00"),
-      sip("Nippon India Small Cap Fund - Direct Plan Growth Plan - Growth Option", "125000.00", "125500.00"),
-    ],
-    notes: [],
-  },
-];
 const MANY: Part[] = [
   {
     type: "PAYMENTS",
@@ -105,6 +72,7 @@ test.afterEach(() => expect(missing).toEqual([]));
 
 for (const [what, text, parts] of [
   ["raised SIPs", "Increase all my mutual fund SIPs by 500 rupees", RAISED],
+  ["told transactions", "I paid these from my Kotak credit card: 450 to Swiggy, 200 to Uber and 99 for parking", PAID],
   ["several asks at once", "Cancel Netflix and Hotstar, and delete the Swiggy orders", MANY],
 ] as const)
   test(`${what} fit in the chat, old beside new`, async ({ page }) => {
@@ -114,11 +82,27 @@ for (const [what, text, parts] of [
       await page.setViewportSize({ width, height });
       await expect.poll(() => problems(page), { message: `${width} by ${height}`, timeout: 3000 }).toEqual([]);
       await expect(page.getByLabel("Your message")).toBeInViewport({ ratio: 1 });
+      if (parts === PAID) await expect(page.getByRole("heading", { name: "3 transactions found" })).toBeVisible();
+      else {
       const [before, after] = await page.locator(".terms").first().locator(".terms-side").all();
       expect((await before.boundingBox())!.y).toBe((await after.boundingBox())!.y);
+      }
       if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/chat-${what.split(" ")[0]}-${width}.png` });
     }
   });
+
+test("told transactions are checked one by one on every screen", async ({ page }) => {
+  await open(page, "");
+  await ask(page, "I paid these from my Kotak credit card", PAID);
+  await page.getByRole("button", { name: "Check one by one" }).click();
+  for (const [step, [width, height]] of SIZES.slice(0, 3).entries()) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByText(`Transaction ${step + 1} of 3`)).toBeVisible();
+    await expect.poll(() => problems(page), { message: `${width} by ${height}`, timeout: 3000 }).toEqual([]);
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/step-${width}.png` });
+    if (step < 2) await page.getByRole("button", { name: "Next" }).click();
+  }
+});
 
 test("a payment that stops says so", async ({ page }) => {
   await open(page, "");

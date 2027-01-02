@@ -1,48 +1,41 @@
 import { Mic, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type ChatAnswer, chatApi } from "../api/chat";
 import { type Id, ApiError } from "../api/client";
 import { isApp } from "../app/phone";
-import { type InvestmentDraft, type VoiceDraft, type VoiceSettings, voiceApi } from "../api/voice";
+import type { VoiceSettings } from "../api/voice";
+import type { About, Spot } from "../lib/askKosh";
 import { type Recording, record } from "../lib/recorder";
 import { useWait, voiceTurn, waitText } from "../lib/turn";
-import { Segments } from "./Segments";
 import { Button, Dialog, ErrorNote } from "./ui";
 
-export type About = "MONEY" | "INVESTMENT";
-
-const ABOUT = [
-  { value: "MONEY", label: "Money" },
-  { value: "INVESTMENT", label: "Investments" },
-] as const;
-
-/** The words decide what it is: an expense, income or a transfer, or a SIP, purchases or sales. */
 const EXAMPLES: Record<About, string[]> = {
-  MONEY: ["Paid 450 to Swiggy from HDFC yesterday", "Got 52,000 salary into HDFC today", "Moved 5,000 from HDFC to cash"],
+  MONEY: [
+    "I paid these from my Kotak credit card: 450 to Swiggy, 200 to Uber and 99 for parking",
+    "Got 52,000 salary into HDFC today",
+    "Moved 5,000 from HDFC to cash",
+  ],
   INVESTMENT: [
-    "SIP of 5,000 in Parag Parikh Flexi Cap direct on the 17th of every month from January 2021 to December 2025. I skipped " +
-      "March 2022, and rather than on 17th June 2023 I invested 1.5 times that on 5th July",
-    "On 25th April 2026 I sold 22,000 worth of it",
+    "Increase all my SIPs by 500 except this one",
+    "SIP of 5,000 in Parag Parikh Flexi Cap direct on the 17th of every month from January 2021. I skipped March 2022",
     "Bought 10 shares of Infosys on 3rd March 2025",
   ],
 };
 
 type Props = {
-  /** What it starts on. */
-  about: About;
-  accountId?: Id;
+  spot: Pick<Spot, "about" | "accountId" | "onType">;
+  /** The SIP whose page is open. */
+  sipId?: Id;
   settings: VoiceSettings;
-  onMoney: (draft: VoiceDraft) => void;
-  onInvestment: (draft: InvestmentDraft) => void;
-  onType: (about: About) => void;
+  onAnswer: (answer: ChatAnswer) => void;
   onClose: () => void;
 };
 
 type Stage = "STARTING" | "LISTENING" | "WORKING" | "STOPPED";
 
-/** Listens, then hands over the form filled in from what was said. */
-export function SpeakDialog({ about: first, accountId, settings, onMoney, onInvestment, onType, onClose }: Props) {
-  const [about, setAbout] = useState(first);
-  const maxSeconds = about === "MONEY" ? settings.max_seconds : settings.investment_seconds;
+/** Listens, then hands over what was understood. Whatever page it is opened from, anything can be said. */
+export function SpeakDialog({ spot: { about, accountId, onType }, sipId, settings, onAnswer, onClose }: Props) {
+  const maxSeconds = settings.investment_seconds;
   const [stage, setStage] = useState<Stage>("STARTING");
   const [error, setError] = useState<unknown>(null);
   const [left, setLeft] = useState(maxSeconds);
@@ -93,18 +86,13 @@ export function SpeakDialog({ about: first, accountId, settings, onMoney, onInve
       const audio = await current.stop();
       if (!isOpen.current) return;
       voiceTurn.used();
-      if (about === "MONEY") {
-        const draft = await voiceApi.fill(audio, accountId);
-        if (isOpen.current) onMoney(draft);
-      } else {
-        const draft = await voiceApi.tell(audio);
-        if (isOpen.current) onInvestment(draft);
-      }
+      const answer = await chatApi.speak(audio, [], { sip_id: sipId, account_id: accountId, about });
+      if (isOpen.current) onAnswer(answer);
     } catch (problem) {
       voiceTurn.refused(problem);
       fail(problem instanceof ApiError ? problem : new ApiError(0, "The recording could not be read. Try again, or type it instead."));
     }
-  }, [about, accountId, onMoney, onInvestment, fail]);
+  }, [about, accountId, sipId, onAnswer, fail]);
 
   useEffect(() => {
     if (stage !== "LISTENING") return;
@@ -117,31 +105,20 @@ export function SpeakDialog({ about: first, accountId, settings, onMoney, onInve
     return () => clearInterval(timer);
   }, [stage, maxSeconds, finish]);
 
-  /** Each has its own form and length, so what was said so far is thrown away. */
-  const change = (next: About) => {
-    if (next === about) return;
-    recording.current?.cancel();
-    recording.current = null;
-    setAbout(next);
-    setError(null);
-    setStage("STARTING");
-  };
-
   return (
-    <Dialog title={about === "MONEY" ? "Speak a transaction" : "Speak your investments"} onClose={onClose} narrow>
+    <Dialog title="Speak to Kosh" onClose={onClose} narrow>
       <div className="speak">
-        {stage !== "WORKING" && <Segments label="What it is about" options={ABOUT} value={about} onChange={change} />}
         <span className={`speak-mic ${stage === "LISTENING" ? "is-listening" : ""}`}>
           <Mic size={28} aria-hidden />
         </span>
         <p className="speak-stage" role="status">
           {stage === "STARTING" && (isReady ? "Turning on the microphone…" : waitText(wait))}
           {stage === "LISTENING" && "Listening"}
-          {stage === "WORKING" && "Filling in the form…"}
-          {stage === "STOPPED" && "Nothing was filled in"}
+          {stage === "WORKING" && "Working it out…"}
+          {stage === "STOPPED" && "Nothing was understood"}
         </p>
         <div className="hint">
-          {stage === "LISTENING" && left <= 10 ? `Stops by itself in ${left} seconds` : "Say something like"}
+          {stage === "LISTENING" && left <= 10 ? `Stops by itself in ${left} seconds` : "Ask for anything, one thing or several, such as"}
           <ul className="speak-examples">
             {EXAMPLES[about].map((example) => (
               <li key={example}>“{example}”</li>
@@ -150,13 +127,13 @@ export function SpeakDialog({ about: first, accountId, settings, onMoney, onInve
         </div>
         <ErrorNote error={error} />
         <p className="hint">
-          The recording goes to {settings.sent_to.join(" or ")} to be turned into words. This app doesn't keep it, and nothing is saved
-          until you check it.
+          The recording and the names of your accounts go to {settings.sent_to.join(" or ")} to be understood. Kosh doesn't keep the
+          recording, and nothing is saved until you check it.
         </p>
       </div>
       <div className="form-foot">
         <div className="actions">
-          <Button onClick={() => onType(about)}>Type instead</Button>
+          <Button onClick={onType}>Type instead</Button>
           {stage === "STOPPED" ? (
             <Button
               kind="primary"

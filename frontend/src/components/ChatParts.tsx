@@ -1,19 +1,21 @@
 import { ArrowRight, CircleCheck } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { accountsApi } from "../api/accounts";
 import { assetsApi } from "../api/assets";
 import { categoriesApi } from "../api/categories";
 import type { FoundThing, Part, PartOf, Step, Thing } from "../api/chat";
 import { type Id, PAGE } from "../api/client";
-import { type Entry, entriesApi } from "../api/entries";
+import { type Entry, type EntryInput, entriesApi } from "../api/entries";
 import type { FormStart } from "../api/formStart";
 import { goalsApi } from "../api/goals";
 import { loansApi } from "../api/loans";
 import { type Recurring, recurringApi } from "../api/recurring";
 import { sipsApi } from "../api/sips";
+import type { VoiceDraft } from "../api/voice";
 import { useAccounts } from "../lib/accounts";
-import { longDate, rupeesShort, today } from "../lib/format";
+import { longDate, rupeesShort, timeNow, today } from "../lib/format";
 import { counted } from "../lib/parts";
+import { saveTurn } from "../lib/turn";
 import { useSave, WhenSaved } from "../lib/useSave";
 import { AccountForm } from "./AccountForm";
 import { AssetForm } from "./AssetForm";
@@ -26,6 +28,7 @@ import { LoanForm } from "./LoanForm";
 import { ENTRY_KINDS, MoneyForm } from "./MoneyForm";
 import { PaymentsCheck } from "./PaymentsCheck";
 import { RecurringForm } from "./RecurringForm";
+import { savedText, SeveralMoney, useSaveSeveral } from "./SeveralMoney";
 import { SipForm } from "./SipForm";
 import { TradesForm } from "./TradesForm";
 import { Button, Dialog, ErrorNote } from "./ui";
@@ -43,6 +46,8 @@ const NAMES: Record<Thing, string> = {
 type Props = {
   part: Part;
   requestId: Id;
+  /** Opens its form at once, because that is what the microphone was for. */
+  start?: boolean;
   /** What was saved, once it is. */
   done?: string;
   onDone: (text: string) => void;
@@ -50,7 +55,7 @@ type Props = {
 };
 
 /** One thing that was asked for, ready to be checked. Each is saved by its own button. */
-export function ChatPart({ part, requestId, done, onDone, onOpen }: Props) {
+export function ChatPart({ part, requestId, start, done, onDone, onOpen }: Props) {
   if (done)
     return (
       <p className="chat-done" role="status">
@@ -62,9 +67,11 @@ export function ChatPart({ part, requestId, done, onDone, onOpen }: Props) {
     case "PAYMENTS":
       return <PaymentsCheck part={part} requestId={requestId} onDone={onDone} />;
     case "MONEY":
-      return <NewMoney part={part} onDone={onDone} />;
+      return <NewMoney part={part} start={start} onDone={onDone} />;
+    case "TRANSACTIONS":
+      return <NewTransactions part={part} start={start} onDone={onDone} />;
     case "INVESTMENT":
-      return <NewInvestment part={part} onDone={onDone} />;
+      return <NewInvestment part={part} start={start} onDone={onDone} onOpen={onOpen} />;
     case "FORM":
       return part.found.length ? <ChangeThing part={part} onDone={onDone} /> : <NewThing part={part} onDone={onDone} />;
     case "DELETE":
@@ -88,11 +95,22 @@ export function ChatPart({ part, requestId, done, onDone, onOpen }: Props) {
   }
 }
 
-type PartProps<Type extends Part["type"]> = { part: PartOf<Type>; onDone: (text: string) => void };
+type PartProps<Type extends Part["type"]> = { part: PartOf<Type>; start?: boolean; onDone: (text: string) => void };
+
+type FilledProps = { title: string; facts: ReactNode[]; button: string; start?: boolean; children: (close: () => void) => ReactNode };
+
+/** Whether a form is open. One that opens by itself does so after the chat, so that it lies on top of it. */
+function useOpen(start?: boolean) {
+  const [isOpen, setOpen] = useState(false);
+  useEffect(() => {
+    if (start) setOpen(true);
+  }, [start]);
+  return [isOpen, setOpen] as const;
+}
 
 /** Says what was understood, and opens the form with all of it filled in. */
-function Filled({ title, facts, button, children }: { title: string; facts: ReactNode[]; button: string; children: (close: () => void) => ReactNode }) {
-  const [open, setOpen] = useState(false);
+function Filled({ title, facts, button, start, children }: FilledProps) {
+  const [open, setOpen] = useOpen(start);
   return (
     <div className="chat-card">
       <div>
@@ -109,7 +127,7 @@ function Filled({ title, facts, button, children }: { title: string; facts: Reac
   );
 }
 
-function NewMoney({ part: { draft }, onDone }: PartProps<"MONEY">) {
+function NewMoney({ part: { draft }, start, onDone }: PartProps<"MONEY">) {
   const accounts = useAccounts().data ?? [];
   const kind = ENTRY_KINDS.find((item) => item.value === draft.kind)!.label;
   const title = `${kind}${draft.amount ? ` of ${rupeesShort(draft.amount)}` : ""}`;
@@ -120,21 +138,84 @@ function NewMoney({ part: { draft }, onDone }: PartProps<"MONEY">) {
   ];
   return (
     <WhenSaved value={() => onDone(`${title} added`)}>
-      <Filled title={title} facts={facts} button="Check and save">
+      <Filled title={title} facts={facts} button="Check and save" start={start}>
         {(close) => <MoneyForm spoken={draft} onClose={close} />}
       </Filled>
     </WhenSaved>
   );
 }
 
-function NewInvestment({ part: { draft }, onDone }: PartProps<"INVESTMENT">) {
+/** Nothing to look at, so it can be saved as it is. */
+const isReady = ({ amount, account_id, kind, to_account_id, highlights }: VoiceDraft) =>
+  !!amount && !!account_id && (kind !== "TRANSFER" || !!to_account_id) && !highlights.length;
+
+/** The category is left out, so that it is the one Kosh suggests. */
+const entryOf = ({ kind, amount, account_id, to_account_id, entry_date, payee, note, request_id }: VoiceDraft): EntryInput => ({
+  kind,
+  amount: amount!,
+  account_id: account_id!,
+  to_account_id,
+  entry_date,
+  entry_time: timeNow(),
+  payee,
+  note,
+  voice_request_id: request_id,
+});
+
+/** Several that were told together. They can be saved as they are, or looked through one by one. */
+function NewTransactions({ part: { drafts }, start, onDone }: PartProps<"TRANSACTIONS">) {
+  const accounts = useAccounts().data ?? [];
+  const [open, setOpen] = useOpen(start);
+  const done = (count: number) => onDone(savedText(count));
+  const save = useSaveSeveral(done);
+  const canSave = drafts.every(isReady);
+  const nameOf = (id: Id | null) => accounts.find((item) => item.id === id)?.name;
+  return (
+    <div className="chat-card">
+      <h3 className="found-count">{counted(drafts.length, "transaction")} found</h3>
+      <ol className="told">
+        {drafts.map((draft, place) => {
+          const facts = [nameOf(draft.account_id), nameOf(draft.to_account_id)].filter(Boolean).join(" to ");
+          const day = draft.entry_date === today() ? "Today" : longDate(draft.entry_date);
+          return (
+            <li key={place}>
+              <span>
+                {draft.payee ?? draft.note ?? ENTRY_KINDS.find((item) => item.value === draft.kind)!.label}
+                <span className="sub">{[facts, day].filter(Boolean).join(" · ")}</span>
+                {!isReady(draft) && <span className="told-check">{draft.highlights[0]?.text ?? "Something is missing."}</span>}
+              </span>
+              <b>
+                {draft.kind === "INCOME" && "+"}
+                {draft.amount ? rupeesShort(draft.amount) : "No amount"}
+              </b>
+            </li>
+          );
+        })}
+      </ol>
+      <ErrorNote error={save.error} />
+      <div className="actions">
+        <Button kind={canSave ? "plain" : "primary"} onClick={() => setOpen(true)}>
+          Check one by one
+        </Button>
+        {canSave && (
+          <Button kind="primary" disabled={save.isPending} onClick={() => save.mutate(drafts.map(entryOf), { onError: saveTurn.refused })}>
+            Save all {drafts.length}
+          </Button>
+        )}
+      </div>
+      {open && <SeveralMoney drafts={drafts} onSaved={done} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+function NewInvestment({ part: { draft }, start, onDone, onOpen }: PartProps<"INVESTMENT"> & { onOpen: (to: string) => void }) {
   const name = draft.fund?.scheme_name ?? draft.stock?.name ?? draft.name ?? "an investment";
   const title = draft.sip ? `New SIP in ${name}` : counted(draft.trades.length || 1, "purchase or sale", "purchases and sales");
   const facts = draft.sip ? [draft.sip.amount && rupeesShort(draft.sip.amount)] : [name];
   return (
     <WhenSaved value={() => onDone(draft.sip ? `SIP in ${name} added` : `Saved for ${name}`)}>
-      <Filled title={title} facts={facts} button="Check and save">
-        {(close) => (draft.sip ? <SipForm spoken={draft} onClose={close} onCreated={close} /> : <TradesForm spoken={draft} onClose={close} />)}
+      <Filled title={title} facts={facts} button="Check and save" start={start}>
+        {(close) => (draft.sip ? <SipForm spoken={draft} onClose={close} onCreated={start ? (sip) => onOpen(`/sips/${sip.id}`) : close} /> : <TradesForm spoken={draft} onClose={close} />)}
       </Filled>
     </WhenSaved>
   );

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Part } from "../api/chat";
+import type { VoiceDraft } from "../api/voice";
 import type { ChangedPayment } from "../api/paymentChanges";
 import { saveTurn, voiceTurn } from "../lib/turn";
 import { ACCOUNT } from "../test/accounts";
@@ -60,6 +61,37 @@ function open(parts: Part[], more: Record<string, unknown> = {}, at = "/") {
   );
   return { sent, body: (call: string) => sent.find((item) => item.call === call)?.body };
 }
+
+test("says how many were found, what stays, and saves told transactions without opening them", async () => {
+  const draft = (payee: string, amount: string): VoiceDraft => ({
+    request_id: "r1",
+    transcript: payee,
+    kind: "EXPENSE",
+    amount,
+    account_id: ACCOUNT.id,
+    to_account_id: null,
+    entry_date: "2024-01-30",
+    payee,
+    note: null,
+    highlights: [],
+  });
+  const { body } = open(
+    [
+      { type: "PAYMENTS", changes: SIPS, notes: [], left_out: ["Gamma Fund"] },
+      { type: "TRANSACTIONS", drafts: [draft("Swiggy", "450"), draft("Uber", "200")] },
+    ],
+    { "POST /entries/several": null },
+  );
+  await say("All SIPs plus 500 except this one, and I paid 450 to Swiggy and 200 to Uber");
+  expect(await screen.findByRole("heading", { name: "2 SIPs found" })).toBeInTheDocument();
+  expect(screen.getByText("Stays as it is: Gamma Fund")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "2 transactions found" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save all 2" }));
+  expect(await screen.findByText("2 transactions added", { selector: ".chat-done" })).toBeInTheDocument();
+  const { entries } = body("POST /entries/several") as { entries: object[] };
+  expect(entries).toHaveLength(2);
+  expect(entries[0]).not.toHaveProperty("category_id"); // so that Kosh suggests it
+});
 
 async function say(text: string) {
   if (!screen.queryByLabelText("Your message")) await userEvent.click(await screen.findByRole("button", { name: "Ask Kosh" }));

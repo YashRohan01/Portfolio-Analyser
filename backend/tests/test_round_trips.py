@@ -103,3 +103,19 @@ def test_a_connection_that_waited_is_checked_before_it_is_used(was_closed, monke
     monkeypatch.setattr("app.db.session.TRUSTED_SECONDS", 0)
     with engine.connect() as connection:
         assert (connection.scalar(ask) == process) is not was_closed
+
+
+def test_many_told_transactions_take_as_many_trips_as_two(api, trips, add_account):
+    from app.services.rate_limiter import entry_throttle
+
+    accounts = [add_account()["id"], add_account(name="ICICI")["id"]]
+
+    def add(count):
+        entry_throttle.reset()
+        shared = {"kind": "EXPENSE", "amount": "5", "entry_date": "2024-01-30"}
+        entries = [{**shared, "account_id": accounts[n % 2], "payee": f"Shop {n}"} for n in range(count)]
+        response = api.post("/entries/several", json={"entries": entries})
+        assert response.status_code == 204, response.text
+
+    add(2)  # the first creates the categories
+    assert trips(lambda: add(30)) == trips(lambda: add(2)) < 20

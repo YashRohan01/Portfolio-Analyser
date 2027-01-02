@@ -106,6 +106,7 @@ class MessageIn(BaseModel):
     # What the user said just before, the oldest first, so that "make it 700" can be understood
     earlier: list[Words] = Field(default=[], max_length=3)
     sip_id: SipId | None = None  # the SIP whose page is open, which is what "this SIP" means
+    account_id: AccountId | None = None  # the account whose page is open, for a transaction that names none
 
 
 # ---------- What the user gets to check. Nothing of it is saved. ----------
@@ -117,11 +118,19 @@ class PaymentsPart(BaseModel):
     type: Literal["PAYMENTS"] = "PAYMENTS"
     changes: list[ChangedPayment]
     notes: list[str]
+    left_out: list[str] = []  # the ones that were to stay as they are, as in "all except Axis"
 
 
 class MoneyPart(BaseModel):
     type: Literal["MONEY"] = "MONEY"
     draft: VoiceDraftOut
+
+
+class SeveralMoneyPart(BaseModel):
+    """Transactions that were told together, in their order. Each is saved by itself."""
+
+    type: Literal["TRANSACTIONS"] = "TRANSACTIONS"
+    drafts: list[VoiceDraftOut]
 
 
 class InvestmentPart(BaseModel):
@@ -198,7 +207,15 @@ class TextPart(BaseModel):
 
 
 Part = Annotated[
-    PaymentsPart | MoneyPart | InvestmentPart | FormPart | DeletePart | StepPart | OpenPart | TextPart,
+    PaymentsPart
+    | MoneyPart
+    | SeveralMoneyPart
+    | InvestmentPart
+    | FormPart
+    | DeletePart
+    | StepPart
+    | OpenPart
+    | TextPart,
     Field(discriminator="type"),
 ]
 

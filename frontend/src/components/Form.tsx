@@ -4,18 +4,20 @@ import { afterPress, isTyped, type Problem, problemsIn } from "../lib/problems";
 import { SubmitButton } from "./SubmitButton";
 import { Button, ErrorNote, Tried } from "./ui";
 
+type ProgressProps = { titles: string[]; at: number; onPick?: (step: number) => void; /** What is counted. */ what?: string };
+
 /** Where someone is in a longer form: a bar with one section for each step, filled up to this one. Steps can be opened directly when everything was filled in before. */
-export function Progress({ titles, at, onPick }: { titles: string[]; at: number; onPick?: (step: number) => void }) {
+export function Progress({ titles, at, onPick, what = "Step" }: ProgressProps) {
   return (
-    <nav className="progress" aria-label="Steps">
+    <nav className="progress" aria-label={`${what}s`}>
       <p className="progress-count">
-        Step {at + 1} of {titles.length}
+        {what} {at + 1} of {titles.length}
       </p>
       <ol>
         {titles.map((title, index) => {
           const state = index === at ? "now" : index < at ? "done" : "";
           return (
-            <li key={title} className={state} aria-current={index === at ? "step" : undefined}>
+            <li key={index} className={state} aria-current={index === at ? "step" : undefined}>
               <i className="progress-bar" aria-hidden />
               {onPick ? (
                 <button type="button" className="progress-step" onClick={() => onPick(index)}>

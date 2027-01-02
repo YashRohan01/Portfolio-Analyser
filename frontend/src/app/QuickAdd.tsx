@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { ApiError, refreshSession } from "../api/client";
 import type { EntryKind } from "../api/entries";
 import { type VoiceSettings, voiceApi } from "../api/voice";
+import { ChatHost } from "../components/Chat";
 import { MoneyForm } from "../components/MoneyForm";
-import { Listen } from "../components/Speak";
 import { Button, Dialog, ErrorNote } from "../components/ui";
 import { lastToast } from "../lib/toasts";
 import { phone } from "./phone";
@@ -67,5 +67,10 @@ export function QuickAdd({ kind, speak }: { kind: EntryKind; speak: boolean }) {
     );
   if (types || voice.data?.enabled === false) return <MoneyForm start={{ kind }} onClose={close} />;
   if (!voice.data) return null; // only the first time, for a moment
-  return <Listen about="MONEY" settings={voice.data} onType={() => setTypes(true)} onDone={close} />;
+  return (
+    <ChatHost
+      first={{ about: "MONEY", onType: () => setTypes(true), onDone: close }}
+      onLeave={() => void phone.closeSheet({ message: lastToast(), open_app: true })}
+    />
+  );
 }

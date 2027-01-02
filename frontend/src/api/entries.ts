@@ -37,7 +37,8 @@ export type EntryInput = {
   entry_time?: string | null;
   amount: string;
   payee: string | null;
-  category_id: Id | null;
+  /** Left out of a new one, it is the suggested one. */
+  category_id?: Id | null;
   note: string | null;
   /** Set when it was spoken. */
   voice_request_id?: Id;
@@ -87,6 +88,8 @@ export const entriesApi = {
     id === null
       ? request<Entry>("/entries", { method: "POST", body })
       : request<Entry>(`/entries/${id}`, { method: "PUT", body }),
+  /** All of them, or none. */
+  addSeveral: (entries: EntryInput[]) => request<void>("/entries/several", { method: "POST", body: { entries } }),
   remove: (id: Id) => request<void>(`/entries/${id}`, { method: "DELETE" }),
   check: (draft: EntryDraft, entry_id?: Id) =>
     request<EntryWarning[]>(`/entries/check${toQuery({ entry_id })}`, { method: "POST", body: draft }),

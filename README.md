@@ -49,8 +49,13 @@ list, the latest first, and nothing is saved before they press the button.
 rupees". A model only turns the message into a list of asks (`chat_prompt.py`): what to do, with what, and the numbers that were said.
 `chat_parts.py` finds which payments, transactions or accounts are meant and works out what each becomes, without AI. The user sees
 the old and the new and confirms. What wasn't mentioned stays as it is: "this SIP to 2.5k a month" changes only the amount, and "shift it to
-the second Monday of every month" only the day. "This SIP" is the one whose page is open. The model gets the message, up to three messages before it and the names of the accounts, never amounts
-from Kosh or what the user holds. It needs the same keys as voice, and both count towards `VOICE_PER_DAY`.
+the second Monday of every month" only the day. "This SIP" is the one whose page is open, also in "all my SIPs plus 500 except this one". The model gets the message, up to three messages
+before it and the names of the accounts, never amounts from Kosh or what the user holds. It needs the same keys as voice, and both count towards `VOICE_PER_DAY`.
+
+**One microphone for everything:** every microphone button, also the widget's, opens the same chat, so a SIP can be changed from the page of an
+account. Transactions that are told together ("I paid these from my Kotak credit card: 450 to Swiggy, 200 to Uber") take one request and
+are checked one by one, "Transaction 1 of 2". `POST /entries/several` saves all of them or none. `named_accounts` in `voice_checks.py` finds the
+account by its name, bank and kind: "Kotak credit card" is never the savings account at Kotak, nor another bank's card.
 
 **Changing a payment:** every change to a SIP, recurring payment, EMI or recurring deposit shows the same card first, in the chat and in the
 forms: what was paid until now, and what will be from now on (`PaymentTerms.tsx`). `payment_change_service.py` saves several of them

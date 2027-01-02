@@ -71,15 +71,4 @@ export type VoiceSettings = {
 
 export const voiceApi = {
   settings: () => request<VoiceSettings>("/voice"),
-  tell: (audio: Blob) => {
-    const body = new FormData();
-    body.append("file", audio, "speech.wav");
-    return request<InvestmentDraft>("/voice/investments", { method: "POST", body });
-  },
-  fill: (audio: Blob, account_id?: Id) => {
-    const body = new FormData();
-    body.append("file", audio, "speech.wav");
-    if (account_id !== undefined) body.append("account_id", account_id);
-    return request<VoiceDraft>("/voice/transactions", { method: "POST", body });
-  },
 };
