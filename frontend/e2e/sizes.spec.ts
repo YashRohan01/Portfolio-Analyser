@@ -70,24 +70,29 @@ test.describe("on a phone", () => {
     });
   }
 
-  test("the menu says what is behind each entry, and the types of other assets are tabs", async ({ page }) => {
+  test("the menu has every page, and the types of other assets are a list", async ({ page }) => {
     await open(page, "");
     await page.locator(".phone-bar").getByRole("button", { name: "More" }).tap();
     const menu = page.getByRole("dialog");
-    await expect(menu.getByText("Accounts, Recurring, Statements, Categories")).toBeVisible();
-    await expect(menu.getByRole("link", { name: "Family portfolio" })).toBeVisible();
+    await expect(menu.getByRole("link")).toHaveText([
+      ...["Dashboard", "Wealth", "Goals", "Spending", "Accounts", "Recurring", "Statements", "Categories"],
+      ...["My portfolio", "Mutual funds", "Stocks and ETFs", "Other assets", "Family portfolio", "Holdings analysis"],
+      ...["Transactions", "Activity", "Settings"],
+    ]);
+    await expect(menu.getByRole("button", { name: "Log out" })).toBeVisible();
     expect(await problems(page)).toEqual([]);
     await menu.getByRole("link", { name: /^My portfolio/ }).tap();
     await expect(menu).toHaveCount(0);
-    await page.getByRole("navigation", { name: "My portfolio" }).getByRole("link", { name: "Other assets" }).tap();
-    await page.getByRole("navigation", { name: "Other assets" }).getByRole("link", { name: "Fixed deposits" }).tap();
+    await page.getByRole("navigation", { name: "My portfolio" }).getByRole("link", { name: "Assets" }).tap();
+    await page.getByRole("combobox", { name: "Other assets" }).tap();
+    await page.getByRole("option", { name: "Fixed deposits" }).tap();
     await expect(page.getByRole("heading", { level: 1, name: "Fixed deposits" })).toBeVisible();
     expect(await problems(page)).toEqual([]);
   });
 
   test("a row opens to show the rest of it", async ({ page }) => {
     await open(page, "/transactions");
-    await page.getByRole("tab", { name: "Mutual funds" }).tap();
+    await page.getByRole("tab", { name: "Funds" }).tap();
     const units = page.locator("tbody tr").first().getByText("42.425");
     await expect(units).toBeHidden();
     await page
@@ -106,8 +111,11 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "More filters" }).tap();
     await expect(dates).toBeVisible();
     expect(await problems(page)).toEqual([]);
-    for (const kind of ["Stocks", "Fixed deposits"]) {
-      await page.getByRole("tab", { name: kind }).tap();
+    for (const [tab, kind] of [
+      ["Stocks", "Stocks"],
+      ["FDs", "Fixed deposits"],
+    ]) {
+      await page.getByRole("tab", { name: tab }).tap();
       await expect(page.getByRole("heading", { level: 2, name: kind })).toBeVisible();
       expect(await problems(page)).toEqual([]);
     }
@@ -115,12 +123,53 @@ test.describe("on a phone", () => {
 
   test("the transaction history of a fund and its filters fit", async ({ page }) => {
     await open(page, "/funds/122639");
-    await page.getByRole("tab", { name: "Transaction history" }).tap();
+    await page.getByRole("tab", { name: "History" }).tap();
     await expect(page.getByRole("heading", { level: 2, name: "Transactions" })).toBeVisible();
     expect(await problems(page)).toEqual([]);
     await page.getByRole("button", { name: "More filters" }).tap();
     await expect(page.getByRole("combobox", { name: "Type" })).toBeVisible();
     expect(await problems(page)).toEqual([]);
+  });
+
+  test("one line with the title and the way back stays at the top, and the choices stay on one line", async ({ page }) => {
+    for (const path of ["/funds", "/portfolio", "/funds/122639", "/spending", "/accounts", "/analysis"]) {
+      await open(page, path);
+      await page.evaluate(() => scrollTo(0, 900));
+      const top = await page.locator(".topbar").boundingBox();
+      expect([top!.y, top!.height <= 88], path).toEqual([0, true]);
+      for (const row of await page.locator(".segments").all()) {
+        if (await row.isVisible()) expect((await row.boundingBox())!.height, path).toBeLessThan(60);
+      }
+    }
+    await open(page, "/funds");
+    await page.getByRole("button", { name: "About Mutual funds" }).tap();
+    await expect(page.getByText("How the funds you hold are doing")).toBeVisible();
+    await open(page, "/funds/122639");
+    await page.getByRole("link", { name: "Back to Mutual funds" }).tap();
+    await expect(page.getByRole("heading", { level: 1, name: "Mutual funds" })).toBeVisible();
+  });
+
+  test("a sheet goes away when it is pulled down, and stays after a short pull", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Only Chromium can pretend to be a moving finger");
+    await open(page, "");
+    await page.locator(".phone-bar").getByRole("button", { name: "More" }).tap();
+    const sheet = page.getByRole("dialog");
+    await sheet.evaluate((one) => Promise.all(one.getAnimations().map((each) => each.finished)));
+    const devtools = await page.context().newCDPSession(page);
+    const pull = async (distance: number) => {
+      const { y } = (await sheet.boundingBox())!;
+      const finger = (type: string, down?: number) =>
+        devtools.send("Input.dispatchTouchEvent", { type, touchPoints: down === undefined ? [] : [{ x: 150, y: y + 30 + down }] } as never);
+      await finger("touchStart", 0);
+      await finger("touchMove", distance / 2);
+      await finger("touchMove", distance);
+      await finger("touchEnd");
+    };
+    await pull(20);
+    await expect(sheet).toBeVisible();
+    await sheet.evaluate((one) => Promise.all(one.getAnimations().map((each) => each.finished)));
+    await pull(200);
+    await expect(sheet).toHaveCount(0);
   });
 
   test("everything to press is large enough for a finger", async ({ page, browserName }) => {

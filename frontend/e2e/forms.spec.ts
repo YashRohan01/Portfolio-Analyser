@@ -14,7 +14,7 @@ async function addAccount(page: Page) {
 }
 
 async function isOnScreen(page: Page) {
-  const box = (await page.locator(".reason").boundingBox())!;
+  const box = (await page.locator("dialog .reason").boundingBox())!;
   const { width, height } = page.viewportSize()!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.y).toBeGreaterThanOrEqual(0);
@@ -26,17 +26,17 @@ test("required fields have a star, and the main button says under the mouse what
   await addAccount(page);
   expect(await star(page, "Name")).toBe(true);
   expect(await star(page, "Bank, optional")).toBe(false);
-  await expect(page.locator(".reason")).toBeHidden();
+  await expect(page.locator("dialog .reason")).toBeHidden();
   const button = page.getByRole("button", { name: "Save account" });
   await button.hover({ force: true }); // it counts as disabled
   await expect(page.locator(".reason li")).toHaveText(["Name"]);
-  await expect(page.locator(".reason")).toBeVisible();
+  await expect(page.locator("dialog .reason")).toBeVisible();
   await isOnScreen(page);
   await page.getByLabel("Name").hover();
-  await expect(page.locator(".reason")).toBeHidden();
+  await expect(page.locator("dialog .reason")).toBeHidden();
   await page.getByLabel("Name").fill("HDFC savings");
   await button.hover({ force: true });
-  await expect(page.locator(".reason")).toHaveCount(0);
+  await expect(page.locator("dialog .reason")).toHaveCount(0);
 });
 
 test.describe("on a phone", () => {
@@ -45,11 +45,11 @@ test.describe("on a phone", () => {
   test("a tap on the main button says what is left, and a tap elsewhere closes it", async ({ page }) => {
     await addAccount(page);
     await page.getByRole("button", { name: "Save account" }).tap({ force: true }); // it counts as disabled
-    await expect(page.locator(".reason")).toBeVisible();
+    await expect(page.locator("dialog .reason")).toBeVisible();
     await isOnScreen(page);
     expect(await problems(page)).toEqual([]);
     await expect(page.getByText("Enter the name.")).toBeVisible();
     await page.locator("dialog[open] h2").first().tap();
-    await expect(page.locator(".reason")).toBeHidden();
+    await expect(page.locator("dialog .reason")).toBeHidden();
   });
 });

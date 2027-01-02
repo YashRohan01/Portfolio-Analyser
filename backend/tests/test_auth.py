@@ -142,6 +142,13 @@ def test_refresh_swaps_the_token(client, user):
     assert client.get("/users/me", headers=bearer(response.json()["access_token"])).status_code == 200
 
 
+def test_the_address_of_the_app_gets_no_further_with_a_login_of_the_website(client, user):
+    login(client)
+    # Other programs on a computer can be at this address too. The app itself sends its token, not a cookie
+    assert client.post("/auth/refresh", headers={"Origin": "https://localhost"}).status_code == 403
+    assert client.post("/auth/refresh", headers={"Origin": "http://localhost:5173"}).status_code == 200
+
+
 def use(client, token):
     """Refresh with this token, and return the new one."""
     client.cookies.clear()
@@ -351,6 +358,7 @@ def test_somebody_with_an_account_needs_no_list(client, user, monkeypatch):
 def outbox(monkeypatch):
     """Email is set up, and every message lands here instead of being sent."""
     sent = []
+    monkeypatch.setattr(settings, "EMAILS_ON", True)
     monkeypatch.setattr(settings, "SMTP_HOST", "smtp.test")
     monkeypatch.setattr(settings, "EMAIL_FROM", "Kosh <hello@kosh.test>")
     monkeypatch.setattr(smtp_client, "send", sent.append)
@@ -364,6 +372,16 @@ def link_token(message) -> str:
 
 def join(client, password="long enough"):
     return client.post("/users/create-new-user", json={**NEW_USER, "password": password})
+
+
+def test_while_emails_are_off_nobody_waits_for_one(client, outbox, monkeypatch):
+    join(client)
+    assert login(client, NEW_USER["email"], "long enough").status_code == 403
+    monkeypatch.setattr(settings, "EMAILS_ON", False)  # the rest stays filled in
+    assert login(client, NEW_USER["email"], "long enough").status_code == 200
+    second = client.post("/users/create-new-user", json={**NEW_USER, "email": "b@example.com"})
+    assert second.json()["awaits_confirmation"] is False
+    assert len(outbox) == 2  # both from before
 
 
 def test_a_new_account_works_once_its_email_is_confirmed(client, outbox):
