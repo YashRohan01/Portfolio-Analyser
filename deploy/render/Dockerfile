@@ -25,8 +25,7 @@ COPY --from=website /src/dist /usr/share/nginx/html
 
 ENV PROMETHEUS_MULTIPROC_DIR=/tmp/kosh-metrics
 RUN ln -s /etc/nginx/kosh/headers.conf /etc/nginx/kosh-headers.conf \
-    && useradd --uid 1000 app && mkdir -p data/nav_history credentials $PROMETHEUS_MULTIPROC_DIR \
-    && chown -R app data $PROMETHEUS_MULTIPROC_DIR
+    && useradd --uid 1000 app && mkdir -p data/nav_history credentials && chown -R app data
 # A free host has little processor time and starts Kosh often, so what can be prepared is prepared here
 RUN python -m compileall -q app alembic \
     && python -c "from alembic.config import Config; from alembic.script import ScriptDirectory as S; print(*S.from_config(Config('alembic.ini')).get_heads())" > /etc/kosh/newest-tables

@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,6 +32,24 @@ TRIPS = Histogram(
     buckets=(0, 1, 2, 4, 8, 16, 32, 64),
 )
 ANSWERS = Counter("kosh_kept_answers", "Answers that were found ready, or had to be worked out", ["found"])
+
+
+_is_broken = False
+
+
+def _count(step: Callable[[], None]) -> None:
+    """Nobody's request may fail because its numbers can't be written down. The log says it once."""
+    global _is_broken
+    try:
+        step()
+    except Exception:
+        if not _is_broken:
+            log.exception("The numbers for /metrics can't be written down")
+        _is_broken = True
+
+
+def note_answer(was_kept: bool) -> None:
+    _count(lambda: ANSWERS.labels("yes" if was_kept else "no").inc())
 
 
 @dataclass
@@ -62,8 +81,8 @@ def begin(request_id: str) -> Seen:
 
 def end(seen: Seen, method: str, path: str, status: int) -> None:
     ms = seen.ms
-    SECONDS.labels(method, path, str(status)).observe(ms / 1000)
-    TRIPS.labels(method, path).observe(seen.trips)
+    _count(lambda: SECONDS.labels(method, path, str(status)).observe(ms / 1000))
+    _count(lambda: TRIPS.labels(method, path).observe(seen.trips))
     is_slow = ms > settings.SLOW_REQUEST_MS
     log.log(
         logging.WARNING if is_slow or status >= 500 else logging.INFO,

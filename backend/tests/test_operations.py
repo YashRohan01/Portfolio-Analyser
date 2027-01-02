@@ -64,6 +64,19 @@ def test_numbers_need_the_admin_token_and_name_nobody(client, api, user, add_acc
     assert account["id"] not in numbers and user.email not in numbers
 
 
+def test_numbers_that_cannot_be_written_break_no_request(api, monkeypatch, caplog):
+    """As on a host where their folder is missing."""
+
+    def no_folder(*_):
+        raise FileNotFoundError("/tmp/kosh-metrics/counter_10.db")
+
+    for numbers in (watching.SECONDS, watching.TRIPS, watching.ANSWERS):
+        monkeypatch.setattr(numbers, "labels", no_folder)
+    monkeypatch.setattr(watching, "_is_broken", False)
+    assert [api.get("/accounts").status_code for _ in range(2)] == [200, 200]
+    assert caplog.text.count("can't be written down") == 1
+
+
 def test_a_line_of_the_log_is_json_without_what_was_asked(api, caplog):
     with caplog.at_level(logging.INFO, "kosh.requests"):
         api.get("/entries", params={"q": "secret payee"})
