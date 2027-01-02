@@ -110,8 +110,14 @@ def test_a_new_day_account_and_end(api, change, add_account, add):  # noqa: F811
     assert now["plan"]["end_date"] == "2024-12-31"
     sip = show(api, sip["id"])
     assert (sip["next_date"], sip["account_id"], sip["end_date"]) == ("2024-02-15", axis["id"], "2024-12-31")
-    change({"recurring_id": netflix["ref"], "end_date": None})
-    assert found(api)[0]["plan"]["end_date"] is None
+    # An empty end is one that wasn't touched
+    change(
+        {"recurring_id": netflix["ref"], "amount": "600", "end_date": None},
+        {"sip_id": sip["id"], "amount": "600", "end_date": None},
+    )
+    assert found(api)[0]["plan"]["end_date"] == show(api, sip["id"])["end_date"] == "2024-12-31"
+    change({"recurring_id": netflix["ref"], "no_end": True}, {"sip_id": sip["id"], "no_end": True})
+    assert found(api)[0]["plan"]["end_date"] is None and show(api, sip["id"])["end_date"] is None
 
 
 def test_what_cannot_be_right_is_refused(api, change, add_account, add):  # noqa: F811

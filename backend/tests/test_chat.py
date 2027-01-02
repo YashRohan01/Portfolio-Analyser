@@ -16,7 +16,7 @@ from app.services.chat_names import fitting
 from tests.helpers import D
 from tests.test_payment_changes import loan  # noqa: F401
 from tests.test_recurring import add, found  # noqa: F401
-from tests.test_sips import create, fund  # noqa: F401
+from tests.test_sips import create, fund, show  # noqa: F401
 from tests.test_voice import wav
 
 NOTHING = {**dict.fromkeys(HeardAsk.model_fields), "names": [], "but_not": []}
@@ -43,12 +43,12 @@ def say(api, monkeypatch):
     answers = []
     monkeypatch.setattr(voice_models, "extract", extract)
 
-    def send(text, *asks, details=(), earlier=(), expected=200, client=api):
+    def send(text, *asks, details=(), earlier=(), expected=200, client=api, sip_id=None):
         from app.services.rate_limiter import chat_throttle
 
         chat_throttle.reset()
         answers[:] = [HeardChat(asks=[{**NOTHING, "thing": "OTHER", **ask} for ask in asks]), *details]
-        response = client.post("/chat", json={"text": text, "earlier": list(earlier)})
+        response = client.post("/chat", json={"text": text, "earlier": list(earlier), "sip_id": sip_id})
         assert response.status_code == expected, response.text
         return response.json()["parts"] if expected == 200 else response.json()["detail"]
 
@@ -122,6 +122,119 @@ def test_two_changes_to_one_payment_become_one_line(say, funds, add_account):
     after = item["after"]
     assert (after["amount"], after["account_id"], after["next_date"]) == ("1700.00", axis["id"], "2024-02-09")
     assert (item["before"]["frequency"], after["frequency"]) == ("Every month", "Every 2 weeks on Friday")
+
+
+SECOND_MONDAY = {"weekday": "MONDAY", "week": "SECOND", "every": 1, "interval": "MONTH"}
+
+
+def confirm(api, part):
+    response = api.post("/recurring/changes", json={"changes": [item["change"] for item in part["changes"]]})
+    assert response.status_code == 204, response.text
+
+
+def kept(before: dict, after: dict, *changed: str) -> None:
+    """All of a SIP or payment is as it was, apart from what was asked for."""
+    assert {name for name in before if before[name] != after[name]} == set(changed)
+
+
+def test_only_the_amount_changes_when_only_that_was_said(api, say, add_account):
+    plan = {"interval_count": 2, "interval_unit": "WEEK", "start_date": "2024-02-09", "end_date": "2025-01-31"}
+    sip = create(api, **plan, account_id=add_account()["id"])
+    first, second = (item["id"] for item in show(api, sip["id"])["installments"][:2])
+    assert api.patch(f"/sips/{sip['id']}/installments", json={"ids": [second], "skipped": True}).status_code == 200
+    before = api.get(f"/sips/{sip['id']}").json()
+    dates = [(item["date"], item["status"]) for item in show(api, sip["id"])["installments"]]
+    # A model may take "a month" for a rhythm
+    [part] = say(
+        "Update this SIP to 2.5k a month", change(way="TO", amount=2500, every=1, interval="MONTH"), sip_id=sip["id"]
+    )
+    [item] = part["changes"]
+    assert {name for name, value in item["change"].items() if value} == {"sip_id", "amount"}
+    assert "It stays every 2 weeks on Friday" in part["notes"][0]
+    confirm(api, part)
+    kept(before, api.get(f"/sips/{sip['id']}").json(), "amount", "next_purchase")
+    assert [(item["date"], item["status"]) for item in show(api, sip["id"])["installments"]] == dates
+
+
+def test_the_amount_and_the_day_change_together(api, say, funds, add_account, add):  # noqa: F811
+    words = "Update this SIP to 2.5k a month and shift it to the second Monday of every month"
+    before = api.get(f"/sips/{funds[1]['id']}").json()
+    [part] = say(words, change(names=["this SIP"], way="TO", amount=2500, **SECOND_MONDAY), sip_id=funds[1]["id"])
+    [item] = part["changes"]
+    assert (item["name"], item["is_sure"], part["notes"]) == ("Beta Small Cap Fund", True, [])
+    confirm(api, part)
+    after = api.get(f"/sips/{funds[1]['id']}").json()
+    assert (after["amount"], after["next_date"], after["repeat_on"]) == ("2500.00", "2024-02-12", "SAME_WEEKDAY")
+    assert after["frequency"] == "Every month on the second Monday"
+    assert after["end_date"] == before["end_date"] and after["account_id"] == before["account_id"]
+    dates = [item["date"] for item in show(api, after["id"])["installments"] if item["status"] == "SCHEDULED"]
+    assert dates[:3] == ["2024-02-12", "2024-03-11", "2024-04-08"]
+    # The same for any other payment, whose category and note stay too
+    add(add_account(), note="Family plan", end_date="2024-12-31")
+    plan = found(api)[0]
+    [part] = say(
+        "netflix to the last Friday", {**change(names=["netflix"], weekday="FRIDAY", week="LAST"), "thing": "PAYMENT"}
+    )
+    confirm(api, part)
+    now = found(api)[0]
+    kept(plan, now, "frequency", "next_date", "plan")
+    kept(plan["plan"], now["plan"], "repeat_on")
+    assert (now["frequency"], now["next_date"]) == ("Every month on the last Friday", "2024-02-23")
+
+
+def test_a_new_day_moves_a_payment_within_its_month(api, say, add_account, add):  # noqa: F811
+    add(add_account(), interval_count=3, start_date="2024-04-12")
+
+    def said(text, **fields):
+        [part] = say(text, {**change(names=["netflix"]), "thing": "PAYMENT", **fields})
+        return part
+
+    def moved(text, **fields):
+        after = said(text, **fields)["changes"][0]["after"]
+        return after["next_date"], after["frequency"]
+
+    # A model may also name the next 5th there is
+    assert moved("Netflix on the 5th", day_of_month=5) == ("2024-04-05", "Every 3 months")
+    assert moved("second Monday", weekday="MONDAY", week="SECOND") == (
+        "2024-04-08",
+        "Every 3 months on the second Monday",
+    )
+    assert moved("from 20 March", date="2024-03-20") == ("2024-03-20", "Every 3 months")
+    assert moved("Mondays from 20 March", date="2024-03-20", weekday="MONDAY", interval="WEEK")[0] == "2024-03-25"
+    part = said("on the 31st", day_of_month=31)
+    assert part["changes"][0]["after"]["next_date"] == "2024-04-30" and "no day 31" in part["notes"][0]
+    assert "which one of the month" in said("on a Monday", weekday="MONDAY")["text"]
+    assert "like that already" in said("every three months", every=3, interval="MONTH")["text"]
+    confirm(api, said("second Monday", weekday="MONDAY", week="SECOND"))
+    # Which Monday it is stays when only the weekday or the rhythm is said
+    assert moved("on Tuesday instead", weekday="TUESDAY")[1] == "Every 3 months on the second Tuesday"
+    assert moved("every month", every=1, interval="MONTH") == ("2024-04-08", "Every month on the second Monday")
+
+
+def test_the_form_keeps_what_was_not_said(api, say, add_account, add):  # noqa: F811
+    add(add_account())
+    ask = {**change(names=["netflix"], way="MORE", amount=100, new_name="Netflix 4K"), "thing": "PAYMENT"}
+    [part] = say("Netflix is 100 more a month, call it Netflix 4K", {**ask, "every": 1, "interval": "MONTH"})
+    values = {name: value for name, value in part["values"].items() if value is not None}
+    assert values == {"name": "Netflix 4K", "amount": "600.00"}
+    [part] = say("Netflix 4K on the second Monday", {**ask, "amount": None, "way": None, **SECOND_MONDAY})
+    assert (part["values"]["date"], part["values"]["repeat_on"]) == ("2024-02-12", "SAME_WEEKDAY")
+
+
+def test_something_new_can_start_on_a_second_monday(say, funds):
+    [part] = say("Gym 1500 every second Monday", {"do": "ADD", "thing": "PAYMENT", "names": ["Gym"], **SECOND_MONDAY})
+    assert (part["values"]["date"], part["values"]["repeat_on"]) == ("2024-02-12", "SAME_WEEKDAY")
+    sip = {"amount": 5000, "units": None, "every": 1, "interval": "MONTH", "first_date": None}
+    sip |= {"last_date": None, "purchases": None, "months": None}
+    draft = HeardInvestment(name="Alpha", kind="FUND", sip=sip, changes=[], trades=[], account=None, others=None)
+    words = "Start a SIP of 5000 in Alpha on the second Monday of every month"
+    [part] = say(words, {"do": "ADD", "thing": "SIP", "names": ["Alpha"], **SECOND_MONDAY}, details=[draft])
+    assert part["draft"]["sip"]["repeat_on"] == "SAME_WEEKDAY" and part["draft"]["sip"]["start_date"] == "2024-02-12"
+
+
+def test_this_sip_is_never_one_of_somebody_else(say, funds, other_api):
+    text = "Update this SIP to 2.5k"
+    assert say(text, change(way="TO", amount=2500), sip_id=funds[0]["id"], client=other_api, expected=404)
 
 
 def test_an_amount_that_was_not_said_is_pointed_out(say, funds):
